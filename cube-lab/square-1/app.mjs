@@ -15,7 +15,6 @@ if (split) {
   for (const element of [canvas, controls]) {
     element.setAttribute('aria-label', element.getAttribute('aria-label').replace('Square-1', 'Square-2'));
   }
-  find('solve').hidden = true;
   find('square1-link').removeAttribute('aria-current');
   find('square2-link').setAttribute('aria-current', 'page');
 }
@@ -298,8 +297,8 @@ function showPlaybackPosition(work) {
 }
 
 function solve() {
-  if (split || busy() || model.solved) return;
-  const active = worker ??= new Worker(new URL('./worker.mjs', import.meta.url), { type: 'module' });
+  if (busy() || model.solved) return;
+  const active = worker ??= new Worker(new URL('./worker.mjs?v=2', import.meta.url), { type: 'module' });
   planning = true;
   progress.removeAttribute('value');
   progress.hidden = false;
@@ -317,8 +316,8 @@ function solve() {
     if (moves.length) play(moves, moves[0].stage);
     else stop();
   };
-  active.onerror = () => { if (worker === active) stop('Could not load the Square-1 solver'); };
-  active.postMessage({ top: model.top, bottom: model.bottom, flipped: model.flipped });
+  active.onerror = () => { if (worker === active) stop('Could not load the solver'); };
+  active.postMessage({ top: model.top, bottom: model.bottom, flipped: model.flipped, split });
 }
 
 function turn(top, bottom) {
