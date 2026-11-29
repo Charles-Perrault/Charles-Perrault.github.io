@@ -1,4 +1,4 @@
-import { spatialPuzzle } from './model.mjs?v=7';
+import { hypercube, spatialPuzzle } from './model.mjs?v=7';
 import { solveRedi } from './redi-solver.mjs';
 import { solveSkewb } from './skewb-solver.mjs';
 import { solveTutt } from './tutt-solver.mjs?v=2';
@@ -11,19 +11,32 @@ const solvers = {
   dodecacopter: [3, solveDodeca],
 };
 
+async function finishHypercube(state, layers) {
+  const [{ solveHypercube }, { solveMoves }] = await Promise.all([
+    import('./hyper-solver.mjs?v=2'),
+    import('./ndsolve.mjs'),
+  ]);
+  return solveHypercube(state, solveMoves, layers);
+}
+
 self.onmessage = async ({ data: { kind, state, layers, shape, method } }) => {
   try {
     if (kind === 'hypercube' && method === 'blocks') {
       const { planHyperBlocks } = await import('./hyper-blocks.mjs');
-      postMessage(planHyperBlocks(layers, state));
+      const plan = planHyperBlocks(layers, state);
+      if (layers <= 3 && plan.remaining) {
+        const draft = hypercube(layers);
+        draft.state.set(state);
+        for (const { index, direction } of plan.moves) draft.turn(draft.moves[index], direction);
+        const endgame = await finishHypercube(draft.state, layers);
+        plan.moves.push(...endgame);
+        plan.remaining = 0;
+      }
+      postMessage(plan);
       return;
     }
-    if (kind === 'hypercube' && layers === 3) {
-      const [{ solveHypercube }, { solveMoves }] = await Promise.all([
-        import('./hyper-solver.mjs'),
-        import('./ndsolve.mjs'),
-      ]);
-      postMessage({ moves: solveHypercube(state, solveMoves) });
+    if (kind === 'hypercube' && (layers === 2 || layers === 3)) {
+      postMessage({ moves: await finishHypercube(state, layers) });
       return;
     }
     if (!Object.hasOwn(solvers, kind)) throw new Error('No solver for this puzzle.');
