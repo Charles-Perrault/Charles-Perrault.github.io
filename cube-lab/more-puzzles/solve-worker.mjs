@@ -13,6 +13,14 @@ const solvers = {
 
 self.onmessage = async ({ data: { kind, state, layers } }) => {
   try {
+    if (kind === 'hypercube' && layers === 3) {
+      const [{ solveHypercube }, { solveMoves }] = await Promise.all([
+        import('./hyper-solver.mjs'),
+        import('./ndsolve.mjs'),
+      ]);
+      postMessage({ moves: solveHypercube(state, solveMoves) });
+      return;
+    }
     if (!Object.hasOwn(solvers, kind)) throw new Error('No solver for this puzzle.');
     let [order, solve] = solvers[kind];
     if (kind === 'tuttminx' && layers > 2) {

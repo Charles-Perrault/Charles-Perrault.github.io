@@ -46,8 +46,11 @@
       </div>
       <div class="row"><button id="instant" type="button">Instant scramble</button><button id="stop" type="button" disabled>Stop</button></div>
       <button id="solve" type="button" hidden>Solve</button>
-      <div class="speed-row"><label for="speed">Turn speed</label><input id="speed" type="number" min="0" step="any" value="24" required></div>
-      <output id="speed-rate" for="speed">24 turns/sec</output>
+      <div class="speed-row">
+        <label for="speed" title="1 = 1 turn per second">Turn speed</label>
+        <input id="speed" type="number" min="0" step="any" value="24" required aria-describedby="speed-rate">
+        <span id="speed-rate">24 turns/sec</span>
+      </div>
     </aside>
     <div class="status"><span id="status" role="status"></span><progress class="playback-progress" id="turn-progress" max="100" value="0" hidden aria-label="Turn progress"></progress></div>
   </main>
@@ -56,6 +59,6 @@
     .controls select { flex: 1; width: 0; }
     .controls [hidden] { display: none; }
   </style>
-  <script type="module" src="app.mjs?v=9"></script>
+  <script type="module" src="app.mjs?v=10"></script>
 </body>
 </html>

@@ -241,6 +241,7 @@ function resize(id, layers) {
     solveButton.hidden = !(
       id === 'skewb' && layers === 2 ||
       id === 'tuttminx' && layers <= 5 ||
+      id === 'hypercube' && layers === 3 ||
       (id === 'redi' || id === 'dodecacopter') && layers === 3
     );
     canvas.setAttribute('aria-label', id === 'hypercube' ? '4D cube. Drag to orbit, Shift-drag to rotate in 4D, or scroll to zoom.' :
@@ -384,7 +385,7 @@ get('instant').onclick = () => {
 
 solveButton.onclick = () => {
   if (playback || solverWorker || solveButton.hidden || solveButton.disabled) return;
-  const worker = new Worker(new URL('./solve-worker.mjs?v=3', import.meta.url), { type: 'module' });
+  const worker = new Worker(new URL('./solve-worker.mjs?v=4', import.meta.url), { type: 'module' });
   solverWorker = worker;
   for (const input of inputs) input.disabled = true;
   stop.disabled = false;
