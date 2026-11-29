@@ -30,7 +30,7 @@ function orbit(home, permutations) {
     for (const [move, permutation] of permutations.entries()) {
       const next = apply(previous, permutation);
       if (records.has(next)) continue;
-      records.set(next, { previous, move });
+      records.set(next, { previous, move, depth: (records.get(previous)?.depth ?? 0) + 1 });
       queue.push(next);
     }
   }
@@ -67,9 +67,10 @@ function buildTables(actions, homeCorners, homeCenters) {
   const frames = [...rotations.keys()].map(position =>
     pathTo(position, rotations).flatMap(index => [baseMoves[index], baseMoves[index] + 2]));
   const centersOnly = baseMoves.map(move => actions[move].centers);
-  const centerCount = orbit(homeCenters, centersOnly).size;
+  const centerDistances = orbit(homeCenters, centersOnly);
+  const centerCount = centerDistances.size;
   const queue = [homeCorners];
-  const corners = new Map([[homeCorners, { center: homeCenters }]]);
+  const corners = new Map([[homeCorners, { center: homeCenters, depth: 0 }]]);
   const macros = [], permutations = [];
   let kernel = orbit(homeCenters, permutations);
   for (const previous of queue) {
@@ -80,7 +81,7 @@ function buildTables(actions, homeCorners, homeCenters) {
       const center = kernel.size < centerCount ? apply(record.center, action.centers) : null;
       const destination = corners.get(next);
       if (!destination) {
-        corners.set(next, { previous, move, center });
+        corners.set(next, { previous, move, center, depth: record.depth + 1 });
         queue.push(next);
       } else if (center !== null && center !== destination.center) {
         // Two paths to the same corner arrangement differ only in the centers.
@@ -94,7 +95,30 @@ function buildTables(actions, homeCorners, homeCenters) {
       }
     }
   }
-  return { corners, kernels: kernel, macros, frames };
+  return { corners, kernels: kernel, macros, frames, baseMoves, centerDistances };
+}
+
+function shortFinish(corners, centers, actions, tables, fallback) {
+  const { baseMoves, centerDistances } = tables;
+  const distance = (a, b) => Math.max(tables.corners.get(a).depth, centerDistances.get(b)?.depth ?? 0);
+  const word = [];
+  function search(a, b, remaining, last) {
+    const estimate = distance(a, b);
+    if (estimate > remaining) return false;
+    if (!estimate) return true;
+    for (const move of baseMoves) {
+      if ((move >> 1) === last) continue;
+      const action = actions[move];
+      word.push(move);
+      if (search(apply(a, action.corners), apply(b, action.centers), remaining - 1, move >> 1)) return true;
+      word.pop();
+    }
+    return false;
+  }
+  for (let limit = distance(corners, centers); limit < fallback.length; limit++) {
+    if (search(corners, centers, limit, -1)) return word;
+  }
+  return fallback;
 }
 
 function simplify(word) {
@@ -137,11 +161,14 @@ export function solveSkewb(puzzle, state = puzzle.state) {
     corners: frame.reduce((current, move) => apply(current, actions[move].corners), position),
   })).find(({ corners }) => cached.corners.has(corners));
   if (!framed) throw new Error('Invalid Skewb corner arrangement.');
-  const cornerWord = [...framed.frame, ...inverseWord(pathTo(framed.corners, cached.corners))];
+  const cornerWord = inverseWord(pathTo(framed.corners, cached.corners));
   const centerLabels = new Map(centers.map((slot, i) => [puzzle.home[slot], i]));
-  let center = String.fromCharCode(...centers.map(slot => centerLabels.get(state[slot])));
+  const originalCenter = String.fromCharCode(...centers.map(slot => centerLabels.get(state[slot])));
+  const framedCenter = framed.frame.reduce((current, move) => apply(current, actions[move].centers), originalCenter);
+  let center = framedCenter;
   for (const move of cornerWord) center = apply(center, actions[move].centers);
   if (!cached.kernels.has(center)) throw new Error('Invalid Skewb center arrangement.');
   const centerWord = inverseWord(pathTo(center, cached.kernels).flatMap(move => cached.macros[move]));
-  return simplify([...cornerWord, ...centerWord]).map(move => ({ turn: puzzle.moves[move >> 1], direction: move & 1 ? -1 : 1 }));
+  const finish = shortFinish(framed.corners, framedCenter, actions, cached, simplify([...cornerWord, ...centerWord]));
+  return simplify([...framed.frame, ...finish]).map(move => ({ turn: puzzle.moves[move >> 1], direction: move & 1 ? -1 : 1 }));
 }

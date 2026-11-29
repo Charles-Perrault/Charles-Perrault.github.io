@@ -2,6 +2,7 @@ import { variants, hypercube, inTurn, spatialPuzzle } from './model.mjs?v=5';
 import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 import { CellTextures } from './cell-textures.mjs';
 import { FaceTextures } from './face-textures.mjs';
+import { drawHypercube, hyperStickerAt } from './hyper-view.mjs';
 
 const get = id => document.getElementById(id);
 const canvas = get('puzzle'), ctx = canvas.getContext('2d');
@@ -12,6 +13,7 @@ faceCanvas.hidden = true;
 canvas.after(faceCanvas);
 const controls = document.querySelector('.controls'), nav = document.querySelector('nav');
 const size = get('size'), move = get('move'), section = get('section'), stop = get('stop');
+const hyperView = get('hyper-view');
 const speed = get('speed'), jumbleAngle = get('jumble-angle'), jumble = get('jumble');
 const colors = ['#f3f1ea', '#e9c73e', '#d54b49', '#f08e39', '#3da363', '#4486ce', '#9058ce', '#ed85b7'];
 const color = index => colors[index] ?? `hsl(${index * 137.508}, 58%, ${index % 2 ? 68 : 47}%)`;
@@ -26,6 +28,8 @@ const cellLabels = ['+X', '−X', '+Y', '−Y', '+Z', '−Z', '+W', '−W'];
 let puzzle, kind, order, yaw = 0.69, pitch = 0.49, zoom = 1, drag, project, playback;
 let visible = [];
 let cellTextures, revision = 0;
+let hyperSurfaces = [], tiltX = 0, tiltY = 0;
+const projectedHyper = () => kind === 'hypercube' && hyperView.value === 'projection';
 let faceTextures, textureView, textureRevision;
 let solverWorker;
 const solveButton = get('solve');
@@ -60,6 +64,13 @@ function draw() {
   textureView = null;
   if (kind === 'hypercube') {
     faceCanvas.hidden = true;
+    if (projectedHyper()) {
+      hyperSurfaces = drawHypercube(ctx, puzzle, {
+        yaw, pitch: pitch + 0.11, zoom, tiltX, tiltY,
+        center: [roomWidth / 2, top + roomHeight / 2], span: Math.min(roomWidth, roomHeight) * 1.04,
+      }, playback?.current, playback?.fraction ?? 0, color);
+      return;
+    }
     const cols = roomWidth >= 500 ? 4 : 2, rows = 8 / cols;
     const side = Math.min(roomWidth / cols - 12, roomHeight / rows - 20);
     if (side <= 0) return;
@@ -164,10 +175,12 @@ function draw() {
 
 function renderState() {
   revision++;
-  get('status').textContent = puzzle.isJumbled?.() ? 'Jumbled' :
-    puzzle.state.every((value, i) => value === puzzle.home[i]) ? 'Solved' : 'Scrambled';
+  const jumbled = puzzle.isJumbled?.();
+  const solved = puzzle.state.every((value, i) => value === puzzle.home[i]);
+  get('status').textContent = jumbled ? 'Jumbled' : solved ? 'Solved' : 'Scrambled';
   updateJumble();
-  solveButton.disabled = !solveButton.hidden && puzzle.state.every((value, i) => value === puzzle.home[i]);
+  solveButton.disabled = !solveButton.hidden && (solved || jumbled);
+  solveButton.title = jumbled ? 'Restore the shape to solve.' : '';
   draw();
 }
 
@@ -217,10 +230,17 @@ function resize(id, layers) {
     get('resize').hidden = id === 'skewb';
     section.max = layers;
     section.value = Math.ceil(layers / 2);
-    get('section-control').hidden = id !== 'hypercube';
+    get('hyper-view-control').hidden = id !== 'hypercube';
+    get('hyper-hint').hidden = id !== 'hypercube';
+    hyperView.options[0].disabled = layers > 12;
+    if (layers > 12) hyperView.value = 'slices';
+    get('section-control').hidden = id !== 'hypercube' || projectedHyper();
     get('jumble-controls').hidden = !puzzle.options;
-    solveButton.hidden = id !== 'skewb' && (id !== 'redi' || layers !== 3);
-    canvas.setAttribute('aria-label', id === 'hypercube' ? 'Slices of the eight cells of the 4D cube' :
+    solveButton.hidden = !(
+      (id === 'skewb' || id === 'tuttminx') && layers === 2 ||
+      (id === 'redi' || id === 'dodecacopter') && layers === 3
+    );
+    canvas.setAttribute('aria-label', id === 'hypercube' ? '4D cube. Drag to orbit, Shift-drag to rotate in 4D, or scroll to zoom.' :
       'Twisty puzzle. Drag a sticker to turn or drag the background to orbit. Scroll to zoom.');
     move.replaceChildren(...puzzle.moves.map(({ name }, i) => new Option(name, i)));
     get('name').textContent = variants[id][0];
@@ -300,6 +320,10 @@ function apply(direction) {
 
 get('resize').onsubmit = event => { event.preventDefault(); resize(kind, size.valueAsNumber); };
 section.oninput = draw;
+hyperView.onchange = () => {
+  get('section-control').hidden = projectedHyper();
+  draw();
+};
 get('turn').onclick = () => apply(1);
 get('reverse').onclick = () => apply(-1);
 move.onchange = updateJumble;
@@ -338,7 +362,7 @@ get('instant').onclick = () => {
 
 solveButton.onclick = () => {
   if (playback || solverWorker || solveButton.hidden || solveButton.disabled) return;
-  const worker = new Worker(new URL('./solve-worker.mjs', import.meta.url), { type: 'module' });
+  const worker = new Worker(new URL('./solve-worker.mjs?v=2', import.meta.url), { type: 'module' });
   solverWorker = worker;
   for (const input of inputs) input.disabled = true;
   stop.disabled = false;
@@ -369,20 +393,44 @@ function stickerAt([x, y]) {
 }
 
 canvas.onpointerdown = event => {
-  if (kind === 'hypercube') return;
+  if (kind === 'hypercube' && !projectedHyper()) return;
   canvas.setPointerCapture(event.pointerId);
   const point = eventPoint(event);
-  drag = { point, hit: !playback && event.button === 0 ? stickerAt(point) : null };
+  drag = { point, travel: 0, hit: !playback && !solverWorker && event.button === 0 && kind !== 'hypercube' ? stickerAt(point) : null };
 };
 canvas.onpointermove = event => {
   if (!drag || drag.hit) return;
   const point = eventPoint(event);
-  yaw += (point[0] - drag.point[0]) * 0.01;
-  pitch = Math.max(-1.55, Math.min(1.55, pitch + (point[1] - drag.point[1]) * 0.01));
+  const dx = (point[0] - drag.point[0]) * 0.01, dy = (point[1] - drag.point[1]) * 0.01;
+  drag.travel += Math.hypot(dx, dy);
+  if (projectedHyper() && event.shiftKey) {
+    tiltX += dx;
+    tiltY += dy;
+  } else {
+    yaw += dx;
+    pitch = Math.max(-1.55, Math.min(1.55, pitch + dy));
+  }
   drag.point = point;
   draw();
 };
 canvas.onpointerup = event => {
+  if (projectedHyper()) {
+    const clicked = drag?.travel < 0.04 && !event.shiftKey && !playback;
+    drag = null;
+    if (!clicked) return;
+    const sticker = hyperStickerAt(hyperSurfaces, ...eventPoint(event));
+    if (!sticker) return;
+    const c = sticker.cell >> 1;
+    const layer = sticker.indices4[c];
+    const rotationPlane = sticker.axes.filter((_, i) => i !== (sticker.side >> 1));
+    const id = puzzle.moves.findIndex(({ a, b, c: axis, layer: slice }) =>
+      a === rotationPlane[0] && b === rotationPlane[1] && axis === c && slice === layer);
+    if (id >= 0) {
+      move.value = id;
+      apply(event.button === 2 ? -1 : 1);
+    }
+    return;
+  }
   if (!drag?.hit) return;
   const [x, y] = eventPoint(event), [a, b] = drag.point;
   const dx = x - a, dy = y - b, length = Math.hypot(dx, dy);
@@ -408,7 +456,7 @@ canvas.onpointerup = event => {
 canvas.oncontextmenu = event => event.preventDefault();
 canvas.onlostpointercapture = () => { drag = null; };
 canvas.addEventListener('wheel', event => {
-  if (kind === 'hypercube') return;
+  if (kind === 'hypercube' && !projectedHyper()) return;
   event.preventDefault();
   zoom = Math.max(0.45, Math.min(24, zoom * Math.exp(-event.deltaY * 0.001)));
   draw();
