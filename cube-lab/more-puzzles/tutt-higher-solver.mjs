@@ -217,6 +217,17 @@ export function solveHigherTutt(puzzle, input) {
   if (order < 3 || order > 5 || input.length !== puzzle.home.length) {
     throw new Error('Choose a three-, four-, or five-layer Tuttminx to solve.');
   }
+  return solveByOrbits(puzzle, input);
+}
+
+export function solveHigherRedi(puzzle, input) {
+  if (input.length !== puzzle.home.length || input.length > 65_536) {
+    throw new Error('This Redi sticker count is unsupported.');
+  }
+  return solveByOrbits(puzzle, input, true);
+}
+
+function solveByOrbits(puzzle, input, alignCorners = false) {
   if (input.every((value, id) => value === puzzle.home[id])) return [];
   const model = geometry(puzzle);
   const { pieces, actions, orbits, stickerOrbit } = model;
@@ -233,7 +244,7 @@ export function solveHigherTutt(puzzle, input) {
     })) return toMoves([first, second]);
   }
   const schedule = findSchedule(model);
-  if (!schedule) throw new Error('Could not find an orbit schedule for this Tuttminx.');
+  if (!schedule) throw new Error('Could not find a complete piece-orbit schedule.');
   let state = input.slice(), buffer = input.slice();
   const word = [];
   function execute(sequence) {
@@ -243,6 +254,26 @@ export function solveHigherTutt(puzzle, input) {
       [state, buffer] = [buffer, state];
       if (word.at(-1) === (id ^ 1)) word.pop();
       else word.push(id);
+    }
+  }
+  if (alignCorners) {
+    const corners = orbits.filter(members => members.length === 1 && pieces[members[0]].length === 3)
+      .map(([piece]) => {
+        const slots = pieces[piece];
+        return { slots, moves: actions.flatMap(({ forward }, id) => forward.has(slots[0]) ? [id] : []) };
+      }).sort((a, b) => a.moves.length - b.moves.length);
+    const fixed = [];
+    for (const { slots, moves } of corners) {
+      if (slots.some(slot => state[slot] !== home[slot])) {
+        const move = moves.find(id => {
+          const { backward } = actions[id];
+          return fixed.every(slot => !backward.has(slot)) &&
+            slots.every(slot => state[identityUnlessMoved(backward, slot)] === home[slot]);
+        });
+        if (move === undefined) throw new Error('Invalid Redi corner orientation.');
+        execute([move]);
+      }
+      fixed.push(...slots);
     }
   }
   for (const { orbit, choices } of schedule) {
@@ -269,6 +300,6 @@ export function solveHigherTutt(puzzle, input) {
       execute(inverse(find(a[0], b[0], c)));
     }
   }
-  if (state.some((color, id) => color !== home[id])) throw new Error('Could not verify the higher-order Tuttminx solution.');
+  if (state.some((color, id) => color !== home[id])) throw new Error('Could not verify the higher-order solution.');
   return toMoves(word);
 }

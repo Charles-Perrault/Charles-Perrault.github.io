@@ -26,7 +26,11 @@ self.onmessage = async ({ data: { kind, state, layers, shape } }) => {
     if (kind === 'tuttminx' && layers > 2) {
       if (!Number.isInteger(layers) || layers > 5) throw new Error('Tuttminx solving supports sizes 2 through 5.');
       order = layers;
-      ({ solveHigherTutt: solve } = await import('./tutt-higher-solver.mjs'));
+      ({ solveHigherTutt: solve } = await import('./tutt-higher-solver.mjs?v=2'));
+    }
+    if (kind === 'redi' && layers > 3) {
+      order = layers;
+      ({ solveHigherRedi: solve } = await import('./tutt-higher-solver.mjs?v=2'));
     }
     const puzzle = spatialPuzzle(kind, order);
     if (shape) puzzle.restore(shape);

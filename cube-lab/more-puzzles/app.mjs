@@ -31,6 +31,7 @@ let cellTextures, revision = 0;
 let hyperSurfaces = [], tiltX = 0, tiltY = 0;
 const projectedHyper = () => kind === 'hypercube' && hyperView.value === 'projection';
 let faceTextures, textureView, textureRevision;
+let voidTutt = false;
 let solverWorker;
 const solveButton = get('solve');
 const progress = get('turn-progress');
@@ -204,20 +205,34 @@ function updateJumble() {
   get('reverse').disabled = !alignments.length;
 }
 
+function configureFaceTextures(next) {
+  try {
+    faceTextures ??= new FaceTextures(faceCanvas);
+    const palette = next.palette ?? Array.from({ length: 32 }, (_, i) => color(i));
+    faceTextures.setPuzzle(next, palette.map(rgb), affected);
+    textureRevision = undefined;
+  } catch {
+    faceTextures = null;
+  }
+}
+
+function setTuttCenters(next) {
+  const centers = new Map();
+  for (const tile of next.stickers) {
+    const distance = Math.hypot(...add(tile.center, scale(tile.normal, -dot(tile.center, tile.normal))));
+    const previous = centers.get(tile.face);
+    if (!previous || distance < previous.distance) centers.set(tile.face, { tile, distance });
+  }
+  for (const { tile } of centers.values()) tile.hiddenSticker = voidTutt;
+}
+
 function resize(id, layers) {
   if (!Object.hasOwn(variants, id) || !Number.isSafeInteger(layers) || layers < (id === 'redi' ? 3 : 2)) return;
   try {
     const next = id === 'hypercube' ? hypercube(layers) : spatialPuzzle(id, layers);
     const cells = id === 'hypercube' ? new CellTextures(layers, colors.map(rgb)) : null;
-    if (next.stickers) {
-      try {
-        faceTextures ??= new FaceTextures(faceCanvas);
-        const palette = next.palette ?? Array.from({ length: 32 }, (_, i) => color(i));
-        faceTextures.setPuzzle(next, palette.map(rgb), affected);
-      } catch {
-        faceTextures = null;
-      }
-    }
+    if (id === 'tuttminx' && voidTutt) setTuttCenters(next);
+    if (next.stickers) configureFaceTextures(next);
     puzzle = next;
     cellTextures = cells;
     kind = id;
@@ -239,14 +254,15 @@ function resize(id, layers) {
     get('jumble-controls').hidden = !puzzle.options;
     solveButton.hidden = !(
       id === 'skewb' && layers === 2 ||
+      id === 'redi' ||
       id === 'tuttminx' && layers <= 5 ||
       id === 'hypercube' && layers === 3 ||
-      (id === 'redi' || id === 'dodecacopter') && layers === 3
+      id === 'dodecacopter' && layers === 3
     );
     canvas.setAttribute('aria-label', id === 'hypercube' ? '4D cube. Drag to orbit, Shift-drag to rotate in 4D, or scroll to zoom.' :
       'Twisty puzzle. Drag a sticker to turn or drag the background to orbit. Scroll to zoom.');
     move.replaceChildren(...puzzle.moves.map(({ name }, i) => new Option(name, i)));
-    get('name').textContent = variants[id][0];
+    get('name').textContent = id === 'tuttminx' && voidTutt ? 'Void Tuttminx' : variants[id][0];
     document.title = `${variants[id][0]} · Cube Lab`;
     history.replaceState(null, '', `?puzzle=${id}&layers=${layers}`);
     renderState();
@@ -384,7 +400,7 @@ get('instant').onclick = () => {
 
 solveButton.onclick = () => {
   if (playback || solverWorker || solveButton.hidden || solveButton.disabled) return;
-  const worker = new Worker(new URL('./solve-worker.mjs?v=5', import.meta.url), { type: 'module' });
+  const worker = new Worker(new URL('./solve-worker.mjs?v=6', import.meta.url), { type: 'module' });
   solverWorker = worker;
   for (const input of inputs) input.disabled = true;
   stop.disabled = false;
@@ -487,6 +503,15 @@ canvas.addEventListener('wheel', event => {
   draw();
 }, { passive: false });
 new ResizeObserver(draw).observe(canvas);
+window.addEventListener('keydown', event => {
+  if (kind !== 'tuttminx' || event.repeat || event.ctrlKey || event.metaKey || event.altKey ||
+      event.key.toLowerCase() !== 'v' || event.target.closest?.('input, textarea, select, [contenteditable]')) return;
+  voidTutt = !voidTutt;
+  setTuttCenters(puzzle);
+  configureFaceTextures(puzzle);
+  get('name').textContent = voidTutt ? 'Void Tuttminx' : 'Tuttminx';
+  draw();
+});
 
 const params = new URLSearchParams(location.search);
 const id = Object.hasOwn(variants, params.get('puzzle')) ? params.get('puzzle') : 'skewb';
