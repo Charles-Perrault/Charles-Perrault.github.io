@@ -1,4 +1,4 @@
-import { variants, hypercube, inTurn, spatialPuzzle } from './model.mjs?v=7';
+import { variants, hypercube, inTurn, spatialPuzzle } from './model.mjs?v=8';
 import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 import { CellTextures } from './cell-textures.mjs';
 import { FaceTextures } from './face-textures.mjs';
@@ -258,7 +258,7 @@ function resize(id, layers) {
       id === 'skewb' && layers === 2 ||
       id === 'redi' ||
       id === 'tuttminx' && layers <= 5 ||
-      id === 'hypercube' && layers <= 3 ||
+      id === 'hypercube' && layers <= 5 ||
       id === 'dodecacopter' && layers === 3
     );
     hyperBlocks.hidden = id !== 'hypercube';
@@ -403,7 +403,7 @@ get('instant').onclick = () => {
 
 function startSolve(button, method) {
   if (playback || solverWorker || button.hidden || button.disabled) return;
-  const worker = new Worker(new URL('./solve-worker.mjs?v=8', import.meta.url), { type: 'module' });
+  const worker = new Worker(new URL('./solve-worker.mjs?v=9', import.meta.url), { type: 'module' });
   solverWorker = worker;
   for (const input of inputs) input.disabled = true;
   stop.disabled = false;

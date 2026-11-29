@@ -1,4 +1,4 @@
-import { hypercube, spatialPuzzle } from './model.mjs?v=7';
+import { hypercube, spatialPuzzle } from './model.mjs?v=8';
 import { solveRedi } from './redi-solver.mjs';
 import { solveSkewb } from './skewb-solver.mjs';
 import { solveTutt } from './tutt-solver.mjs?v=2';
@@ -12,6 +12,10 @@ const solvers = {
 };
 
 async function finishHypercube(state, layers) {
+  if (layers >= 4) {
+    const { solveLargerHypercube } = await import('./hyper-size-four.mjs');
+    return solveLargerHypercube(state, layers);
+  }
   const [{ solveHypercube }, { solveMoves }] = await Promise.all([
     import('./hyper-solver.mjs?v=2'),
     import('./ndsolve.mjs'),
@@ -24,7 +28,7 @@ self.onmessage = async ({ data: { kind, state, layers, shape, method } }) => {
     if (kind === 'hypercube' && method === 'blocks') {
       const { planHyperBlocks } = await import('./hyper-blocks.mjs');
       const plan = planHyperBlocks(layers, state);
-      if (layers <= 3 && plan.remaining) {
+      if (layers <= 5 && plan.remaining) {
         const draft = hypercube(layers);
         draft.state.set(state);
         for (const { index, direction } of plan.moves) draft.turn(draft.moves[index], direction);
@@ -35,7 +39,7 @@ self.onmessage = async ({ data: { kind, state, layers, shape, method } }) => {
       postMessage(plan);
       return;
     }
-    if (kind === 'hypercube' && (layers === 2 || layers === 3)) {
+    if (kind === 'hypercube' && layers >= 2 && layers <= 5) {
       postMessage({ moves: await finishHypercube(state, layers) });
       return;
     }

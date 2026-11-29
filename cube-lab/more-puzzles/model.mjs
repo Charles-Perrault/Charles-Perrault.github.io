@@ -132,6 +132,9 @@ export function hypercube(n) {
   const area = n ** 3, count = 8 * area;
   const home = Uint8Array.from({ length: count }, (_, id) => Math.floor(id / area));
   const state = home.slice(), next = home.slice();
+  const permutations = new WeakMap();
+  // Cache compact move maps while the model is small enough to keep them all.
+  const cacheTurns = count * n < 500_000;
   const moves = [];
   for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) {
     for (let c = 0; c < 4; c++) if (c !== a && c !== b) {
@@ -159,6 +162,25 @@ export function hypercube(n) {
     return (2 * destAxis + Number(!destPositive)) * area + dest;
   }
   return { n, home, state, moves, destination, turn(move, direction) {
+    if (cacheTurns) {
+      let permutation = permutations.get(move);
+      if (!permutation) {
+        const sources = [], targets = [];
+        for (let id = 0; id < count; id++) {
+          const to = destination(id, move, 1);
+          if (id !== to) {
+            sources.push(id);
+            targets.push(to);
+          }
+        }
+        permutation = [Uint32Array.from(sources), Uint32Array.from(targets)];
+        permutations.set(move, permutation);
+      }
+      const [a, b] = permutation, source = direction > 0 ? a : b, target = direction > 0 ? b : a;
+      for (let i = 0; i < source.length; i++) next[i] = state[source[i]];
+      for (let i = 0; i < target.length; i++) state[target[i]] = next[i];
+      return;
+    }
     for (let id = 0; id < count; id++) {
       next[destination(id, move, direction)] = state[id];
     }
