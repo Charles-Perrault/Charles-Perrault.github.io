@@ -181,6 +181,12 @@ export function jumblingDodecacopter(faces, vertices, moves, palette) {
   }
   return {
     stickers, moves, palette, home, state, options, prepare, isJumbled,
+    snapshot: () => ({ state: state.slice(), poses: poses.slice() }),
+    restore(snapshot) {
+      state.set(snapshot.state);
+      poses = snapshot.poses.slice();
+      captureCache.clear();
+    },
     poseFor: tile => poses[tile.part],
     transformFor(tile, animated, fraction) {
       const pose = poses[tile.part];

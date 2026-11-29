@@ -152,6 +152,39 @@ function locatePieces(members, pieces, state, home) {
   return target;
 }
 
+// Search legal edge alignments from the current geometry. No turn history
+// is required, and a failed branch never leaves the puzzle changed.
+export function alignDodeca(puzzle) {
+  if (!puzzle.isJumbled()) return [];
+  const original = puzzle.snapshot(), word = [];
+  const seen = new Map();
+  let remaining = 3500;
+  function search(depth, previousEdge) {
+    if (!puzzle.isJumbled()) return true;
+    if (!depth || --remaining <= 0) return false;
+    const checkpoint = puzzle.snapshot();
+    const key = previousEdge + ':' + checkpoint.poses.flat(2).map(x => Math.round(x * 1e6)).join(',');
+    if ((seen.get(key) ?? -1) >= depth) return false;
+    seen.set(key, depth);
+    const candidates = puzzle.moves.flatMap(({ edge }) => edge === previousEdge ? [] : puzzle.options(edge));
+    candidates.sort((a, b) => Math.abs(Math.sin(a.target)) - Math.abs(Math.sin(b.target)));
+    for (const move of candidates) {
+      puzzle.turn(move, 1);
+      word.push({ index: move.edge, direction: 1, angle: move.angle });
+      if (search(depth - 1, move.edge)) return true;
+      word.pop();
+      puzzle.restore(checkpoint);
+      if (remaining <= 0) break;
+    }
+    return false;
+  }
+  for (let depth = 1; depth <= 6 && remaining > 0; depth++) {
+    if (search(depth, -1)) return word;
+  }
+  puzzle.restore(original);
+  throw new Error('Could not align all edges within the search limit.');
+}
+
 export function solveDodeca(puzzle, input) {
   if (!puzzle.isJumbled || puzzle.isJumbled() ||
       input.length !== puzzle.home.length) throw new Error('Select an unjumbled order-3 Dodecacopter.');

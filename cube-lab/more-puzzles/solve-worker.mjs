@@ -1,8 +1,8 @@
-import { spatialPuzzle } from './model.mjs?v=6';
+import { spatialPuzzle } from './model.mjs?v=7';
 import { solveRedi } from './redi-solver.mjs';
 import { solveSkewb } from './skewb-solver.mjs';
 import { solveTutt } from './tutt-solver.mjs?v=2';
-import { solveDodeca } from './dodeca-solver.mjs';
+import { alignDodeca, solveDodeca } from './dodeca-solver.mjs?v=2';
 
 const solvers = {
   redi: [3, solveRedi],
@@ -11,7 +11,7 @@ const solvers = {
   dodecacopter: [3, solveDodeca],
 };
 
-self.onmessage = async ({ data: { kind, state, layers } }) => {
+self.onmessage = async ({ data: { kind, state, layers, shape } }) => {
   try {
     if (kind === 'hypercube' && layers === 3) {
       const [{ solveHypercube }, { solveMoves }] = await Promise.all([
@@ -29,8 +29,11 @@ self.onmessage = async ({ data: { kind, state, layers } }) => {
       ({ solveHigherTutt: solve } = await import('./tutt-higher-solver.mjs'));
     }
     const puzzle = spatialPuzzle(kind, order);
-    const moves = solve(puzzle, state).map(({ turn, direction }) => ({ index: puzzle.moves.indexOf(turn), direction }));
-    postMessage({ moves });
+    if (shape) puzzle.restore(shape);
+    const alignment = kind === 'dodecacopter' ? alignDodeca(puzzle) : [];
+    const moves = solve(puzzle, shape ? puzzle.state : state)
+      .map(({ turn, direction }) => ({ index: puzzle.moves.indexOf(turn), direction }));
+    postMessage({ moves: [...alignment, ...moves] });
   } catch (error) {
     postMessage({ error: error.message });
   }

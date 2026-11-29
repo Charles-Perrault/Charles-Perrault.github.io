@@ -1,4 +1,4 @@
-import { variants, hypercube, inTurn, spatialPuzzle } from './model.mjs?v=6';
+import { variants, hypercube, inTurn, spatialPuzzle } from './model.mjs?v=7';
 import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 import { CellTextures } from './cell-textures.mjs';
 import { FaceTextures } from './face-textures.mjs';
@@ -181,8 +181,7 @@ function renderState() {
   const solved = puzzle.state.every((value, i) => value === puzzle.home[i]);
   get('status').textContent = jumbled ? 'Jumbled' : solved ? 'Solved' : 'Scrambled';
   updateJumble();
-  solveButton.disabled = !solveButton.hidden && (solved || jumbled);
-  solveButton.title = jumbled ? 'Restore the shape to solve.' : '';
+  solveButton.disabled = !solveButton.hidden && (solved && !jumbled);
   draw();
 }
 
@@ -385,7 +384,7 @@ get('instant').onclick = () => {
 
 solveButton.onclick = () => {
   if (playback || solverWorker || solveButton.hidden || solveButton.disabled) return;
-  const worker = new Worker(new URL('./solve-worker.mjs?v=4', import.meta.url), { type: 'module' });
+  const worker = new Worker(new URL('./solve-worker.mjs?v=5', import.meta.url), { type: 'module' });
   solverWorker = worker;
   for (const input of inputs) input.disabled = true;
   stop.disabled = false;
@@ -396,10 +395,10 @@ solveButton.onclick = () => {
   worker.onmessage = ({ data }) => {
     if (solverWorker !== worker) return;
     if (data.error || !data.moves?.length) { finish(data.error); return; }
-    play(data.moves.map(({ index, direction }) => ({ turn: puzzle.moves[index], direction })));
+    play(data.moves.map(({ index, direction, angle }) => ({ turn: angle === undefined ? puzzle.moves[index] : { ...puzzle.moves[index], angle }, direction })));
   };
   worker.onerror = () => { if (solverWorker === worker) finish('Could not start the solver.'); };
-  worker.postMessage({ kind, layers: order, state: puzzle.state });
+  worker.postMessage({ kind, layers: order, state: puzzle.state, shape: puzzle.isJumbled?.() ? puzzle.snapshot() : undefined });
 };
 
 const eventPoint = event => {
