@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Curvy Copter Plus · Cube Lab</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 <link rel="stylesheet" href="../puzzle-switcher.css?v=5">
 <main class="stage">
   <canvas id="puzzle" tabindex="0" aria-label="Interactive Curvy Copter Plus"></canvas>
@@ -35,9 +35,13 @@
       <div class="row"><button id="jumble">Jumble</button><button id="jumble-scramble">Jumbled scramble</button></div>
       <div class="fields">
         <label>Moves <input id="count" type="number" min="1" max="1000" value="40"></label>
-        <label>Turns/sec <input id="speed" type="number" min="0.1" step="any" value="10"></label>
       </div>
     </section>
+    <div class="speed-row">
+      <label for="speed" title="1 = 1 turn per second">Turn speed</label>
+      <input id="speed" type="number" min="0" step="any" value="24" required aria-describedby="speed-rate">
+      <span id="speed-rate">24 turns/sec</span>
+    </div>
     <section aria-label="Puzzle state">
       <h2>Puzzle state</h2>
       <div class="row"><select id="edge" aria-label="Edge"></select><select id="angle" aria-label="Turn position"></select><button id="flip">Turn</button></div>
@@ -50,6 +54,7 @@
   </div>
   <div class="status" id="status" role="status">Solved</div>
   <p class="hint" id="hint">Click an edge to select it · Drag to orbit · Scroll to zoom</p>
+  <progress id="progress" max="1" value="0" hidden aria-label="Turn progress"></progress>
 </main>
-<script type="module" src="app.mjs?v=4"></script>
+<script type="module" src="app.mjs?v=5"></script>
 </html>

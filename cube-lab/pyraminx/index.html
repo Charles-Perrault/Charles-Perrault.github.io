@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0b1017">
     <title>Pyraminx · Cube Lab</title>
     <link rel="icon" href="data:,">
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=2">
     <link rel="stylesheet" href="../puzzle-switcher.css?v=5">
   </head>
   <body>
@@ -59,12 +59,18 @@
           <button id="solve" type="button">Solve</button>
           <button id="stop" type="button" disabled>Stop</button>
         </div>
-        <label class="speed">Turn speed <input id="speed" type="number" value="24" min="0.01" step="any" required> turns/sec</label>
+        <div class="speed-row">
+          <label for="speed" title="1 = 1 turn per second">Turn speed</label>
+          <input id="speed" type="number" min="0" step="any" value="24" required aria-describedby="speed-rate">
+          <span id="speed-rate">24 turns/sec</span>
+        </div>
         <button id="reset-view" type="button">Reset view</button>
       </aside>
-      <div class="status"><span id="status" role="status">Solved</span><span id="moves">0 moves</span></div>
+      <div class="status"><span id="status" role="status">Solved</span><span id="moves">0 moves</span>
+        <progress class="playback-progress" id="turn-progress" max="100" value="0" hidden aria-label="Turn progress"></progress>
+      </div>
       <p class="hint">Drag a sticker to turn · Right-drag or drag the background to orbit · Scroll or pinch to zoom</p>
     </main>
-    <script type="module" src="app.mjs?v=4"></script>
+    <script type="module" src="app.mjs?v=5"></script>
   </body>
 </html>

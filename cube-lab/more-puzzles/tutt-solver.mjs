@@ -105,8 +105,8 @@ function cycleFinder(model, group, seeds) {
   const n = ids.length;
   function position(a, b, c) { return (a * n + b) * n + c; }
   const before = new Int32Array(n ** 3).fill(-1), byMove = new Uint8Array(before.length);
-  const queue = [], roots = new Map();
-  for (const seed of seeds) {
+  const queues = [], roots = new Map();
+  for (const seed of seeds.slice().sort((a, b) => a.word.length - b.word.length)) {
     const a = pieces[seed.piece].find(sticker => local[sticker] >= 0);
     const destination = sticker => seed.word.reduce((from, move) => actions[move][from], sticker);
     const b = destination(a), c = destination(b);
@@ -117,44 +117,67 @@ function cycleFinder(model, group, seeds) {
         if (roots.has(start)) continue;
         roots.set(start, i === 0 ? seed.word : inverse(seed.word));
         before[start] = start;
-        queue.push(start);
+        (queues[seed.word.length / 2] ??= []).push(start);
       }
     }
   }
-  let head = 0;
-  return function find(first, second, third) {
-    const target = position(local[first], local[second], local[third]);
-    while (before[target] < 0 && head < queue.length) {
-      const node = queue[head++], last = node % n, middle = Math.floor(node / n) % n;
+  const scores = new Uint8Array(before.length).fill(255);
+  for (const [root, word] of roots) scores[root] = word.length / 2;
+  let rank = 0, head = 0;
+  const cost = target => {
+    while (rank < scores[target]) {
+      const queue = queues[rank];
+      if (!queue || head === queue.length) {
+        if (rank >= queues.length) return Infinity;
+        rank++;
+        head = 0;
+        continue;
+      }
+      const node = queue[head++];
+      if (scores[node] !== rank) continue;
+      const last = node % n, middle = Math.floor(node / n) % n;
       const first = Math.floor(node / (n * n));
       for (const [move, row] of rows.entries()) {
         const next = position(row[first], row[middle], row[last]);
-        if (before[next] >= 0) continue;
+        if (scores[next] <= rank + 1) continue;
+        scores[next] = rank + 1;
         before[next] = node;
         byMove[next] = move;
-        queue.push(next);
+        (queues[rank + 1] ??= []).push(next);
       }
     }
-    if (before[target] < 0) throw new Error('No compatible Tuttminx setup for this position.');
+    return scores[target] * 2;
+  };
+  function find(first, second, third) {
+    const target = position(local[first], local[second], local[third]);
+    if (!Number.isFinite(cost(target))) throw new Error('No compatible Tuttminx setup for this position.');
     const undo = [];
     let node = target;
     for (; node !== before[node]; node = before[node]) undo.push(byMove[node] ^ 1);
     return [...undo, ...roots.get(node), ...inverse(undo)];
-  };
+  }
+  find.cost = (first, second, third) => cost(position(local[first], local[second], local[third]));
+  return find;
 }
 
-function compact(word, moves) {
+function compact(word, moves, actions) {
+  const commutes = moves.map((_, a) => moves.map((_, b) => {
+    const first = actions[2 * a], second = actions[2 * b];
+    return first.every((from, to) => first[second[to]] === second[from]);
+  }));
   const runs = [];
   for (const id of word) {
     const face = id >> 1, delta = id & 1 ? -1 : 1, order = moves[face].order;
-    const last = runs.at(-1);
-    if (last?.face !== face) {
+    let i = runs.length - 1;
+    while (i >= 0 && runs[i].face !== face && commutes[face][runs[i].face]) i--;
+    if (runs[i]?.face !== face) {
       runs.push({ face, angle: delta });
       continue;
     }
     const halfway = order >> 1;
+    const last = runs[i];
     last.angle = ((last.angle + delta + halfway + order) % order) - halfway;
-    if (!last.angle) runs.pop();
+    if (!last.angle) runs.splice(i, 1);
   }
   return runs.flatMap(({ face, angle }) =>
     Array.from({ length: Math.abs(angle) }, () => face * 2 + Number(angle < 0)));
@@ -162,22 +185,66 @@ function compact(word, moves) {
 
 const prepared = new WeakMap();
 
+function moved(state, sources) {
+  const result = new Uint8Array(state.length);
+  for (let i = 0; i < result.length; i++) result[i] = state[sources[i]];
+  return result;
+}
+
+function solveNearby(home, input, model) {
+  const { actions } = model;
+  const key = state => String.fromCharCode(...state);
+  function explore(state, visit, tryPairs = () => true) {
+    visit(state, []);
+    for (const [first, action] of actions.entries()) {
+      const once = moved(state, action);
+      visit(once, [first ^ 1]);
+    }
+    if (!tryPairs()) return;
+    for (const [first, action] of actions.entries()) {
+      const once = moved(state, action);
+      for (const [second, next] of actions.entries()) {
+        if (second === (first ^ 1)) continue;
+        visit(moved(once, next), [first ^ 1, second ^ 1]);
+      }
+    }
+  }
+  if (!model.fromHome) {
+    model.fromHome = new Map();
+    explore(home, (state, word) => {
+      const id = key(state);
+      if (!model.fromHome.has(id)) model.fromHome.set(id, inverse(word));
+    });
+  }
+  let best;
+  explore(input, (state, word) => {
+    if (best?.length <= word.length) return;
+    const tail = model.fromHome.get(key(state));
+    if (tail && (!best || word.length + tail.length < best.length)) best = [...word, ...tail];
+  }, () => !best || best.length > 2);
+  return best;
+}
+
 export function solveTutt(puzzle, input) {
   if (puzzle.moves.length !== 32 || puzzle.state.length !== 392 || input.length !== puzzle.state.length) {
     throw new Error('Choose the standard two-layer Tuttminx to solve.');
   }
   if (input.every((color, sticker) => color === puzzle.home[sticker])) return [];
-  if (!prepared.has(puzzle)) {
-    const model = geometry(puzzle);
+  const model = prepared.get(puzzle) ?? geometry(puzzle);
+  prepared.set(puzzle, model);
+  const toTurns = solution => solution.map(id => ({ turn: puzzle.moves[id >> 1], direction: id & 1 ? -1 : 1 }));
+  const nearby = solveNearby(puzzle.home, input, model);
+  if (nearby) return toTurns(nearby);
+  if (!model.finders) {
     const seeds = seedCycles(model);
-    prepared.set(puzzle, { ...model, finders: model.groupsByType.map((group, type) => cycleFinder(model, group, seeds[type])) });
+    model.finders = model.groupsByType.map((group, type) => cycleFinder(model, group, seeds[type]));
   }
-  const { pieces, groupsByType, actions, finders } = prepared.get(puzzle);
+  const { pieces, groupsByType, actions, finders } = model;
   let state = input.slice();
   const word = [];
   const key = (piece, colors) => pieces[piece].map(sticker => colors[sticker]).sort((a, b) => a - b).join(',');
   function execute(sequence) {
-    for (const id of sequence) state = Uint8Array.from(actions[id ^ 1], from => state[from]);
+    for (const id of sequence) state = moved(state, actions[id ^ 1]);
     word.push(...sequence);
   }
 
@@ -189,13 +256,7 @@ export function solveTutt(puzzle, input) {
     if (target.includes(undefined) || new Set(target).size !== group.length) {
       throw new Error('Tuttminx pieces do not match a legal color state.');
     }
-    const misplaced = i => target[i] !== i;
-    for (let a = target.findIndex((_, i) => misplaced(i)); a >= 0; a = target.findIndex((_, i) => misplaced(i))) {
-      const b = target[a];
-      const c = target[b] === a
-        ? target.findIndex((_, i) => i !== a && i !== b && misplaced(i))
-        : target[b];
-      if (c < 0) throw new Error('Tuttminx piece permutation has invalid parity.');
+    function candidate(a, b, c, fixes) {
       const second = group[b].anchors[0];
       let first = group[a].anchors[0], third = group[c].anchors[0];
       if (type === 0) {
@@ -204,6 +265,27 @@ export function solveTutt(puzzle, input) {
         if (state[first] !== puzzle.home[second]) first = group[a].anchors[1];
         if (target[b] === c && state[second] !== puzzle.home[third]) third = group[c].anchors[1];
       }
+      const cost = find.cost(first, second, third) / (fixes === 1 ? 1 : 1.5);
+      return { a, b, c, first, second, third, cost };
+    }
+    while (target.some((value, i) => value !== i)) {
+      const misplaced = [...target.keys()].filter(i => target[i] !== i);
+      let best;
+      for (const a of misplaced) {
+        const b = target[a], c = target[b];
+        if (c !== a) {
+          const option = candidate(a, b, c, target[c] === a ? 3 : 2);
+          if (!best || option.cost < best.cost) best = option;
+        } else {
+          for (const c of misplaced) {
+            if (c === a || c === b) continue;
+            const option = candidate(a, b, c, 1);
+            if (!best || option.cost < best.cost) best = option;
+          }
+        }
+      }
+      if (!best) throw new Error('Tuttminx piece permutation has invalid parity.');
+      const { a, b, c, first, second, third } = best;
       execute(find(first, second, third));
       [target[a], target[b], target[c]] = [target[c], target[a], target[b]];
     }
@@ -212,17 +294,25 @@ export function solveTutt(puzzle, input) {
     if (flipped.length % 2) throw new Error('Tuttminx edge orientation has invalid parity.');
     for (let i = 0; i < flipped.length; i += 2) {
       const [a, b] = [flipped[i], flipped[i + 1]];
-      const c = group.find(edge => edge !== a && edge !== b);
-      execute(find(a.anchors[0], b.anchors[1], c.anchors[0]));
-      execute(inverse(find(a.anchors[0], b.anchors[0], c.anchors[0])));
+      const { sticker: c } = group.reduce((best, edge) => {
+        if (edge === a || edge === b) return best;
+        for (const anchor of edge.anchors) {
+          const cost = find.cost(a.anchors[0], b.anchors[1], anchor) +
+            find.cost(a.anchors[0], b.anchors[0], anchor);
+          if (cost < best.cost) best = { cost, sticker: anchor };
+        }
+        return best;
+      }, { cost: Infinity });
+      execute(find(a.anchors[0], b.anchors[1], c));
+      execute(inverse(find(a.anchors[0], b.anchors[0], c)));
     }
   }
 
-  const solution = compact(word, puzzle.moves);
+  const solution = compact(word, puzzle.moves, actions);
   state = input.slice();
-  for (const id of solution) state = Uint8Array.from(actions[id ^ 1], from => state[from]);
+  for (const id of solution) state = moved(state, actions[id ^ 1]);
   if (!state.every((color, sticker) => color === puzzle.home[sticker])) {
     throw new Error('Could not verify the Tuttminx solution.');
   }
-  return solution.map(id => ({ turn: puzzle.moves[id >> 1], direction: id & 1 ? -1 : 1 }));
+  return toTurns(solution);
 }

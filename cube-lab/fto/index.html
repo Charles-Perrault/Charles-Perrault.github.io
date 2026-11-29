@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0b1017">
     <title>Face-Turning Octahedron · Cube Lab</title>
     <link rel="icon" href="data:,">
-    <link rel="stylesheet" href="style.css?v=3">
+    <link rel="stylesheet" href="style.css?v=4">
     <link rel="stylesheet" href="../puzzle-switcher.css?v=5">
   </head>
   <body>
@@ -58,7 +58,11 @@
           <button id="instant-scramble" type="button">Instant scramble</button>
           <button id="outer-scramble" type="button" hidden>Scramble outer faces</button>
         </div>
-        <label class="speed-row" for="turn-speed">Turn speed <input id="turn-speed" type="number" min="0.01" step="any" value="10" required> turns/sec</label>
+        <div class="speed-row">
+          <label for="turn-speed" title="1 = 1 turn per second">Turn speed</label>
+          <input id="turn-speed" type="number" min="0" step="any" value="24" required aria-describedby="speed-rate">
+          <span id="speed-rate">24 turns/sec</span>
+        </div>
         <div class="row">
           <button id="solve" type="button">Solve</button>
           <button id="stop-solve" type="button" disabled>Stop</button>
@@ -66,9 +70,11 @@
         <p id="solver-credit">3-layer solver · <a href="https://omelettehedron.arhan.sh/" target="_blank" rel="noopener noreferrer">Omelettehedron by Arhan Chaudhary</a></p>
         <button id="reset-view" type="button">Reset view</button>
       </aside>
-      <div class="status"><span id="status" role="status">Solved</span><span id="moves">0 moves</span></div>
+      <div class="status"><span id="status" role="status">Solved</span><span id="moves">0 moves</span>
+        <progress class="playback-progress" id="turn-progress" max="100" value="0" hidden aria-label="Turn progress"></progress>
+      </div>
       <p class="hint">Drag a sticker to turn · Right-drag or drag the background to orbit · Scroll or pinch to zoom</p>
     </main>
-    <script type="module" src="app.mjs?v=9"></script>
+    <script type="module" src="app.mjs?v=10"></script>
   </body>
 </html>

@@ -8,6 +8,7 @@ const get = id => document.getElementById(id);
 const canvas = get('puzzle'), drawDepth = depthRenderer(canvas);
 const ctx = drawDepth ? null : canvas.getContext('2d');
 const status = get('status'), list = get('moves'), edgeInput = get('edge');
+const speed = get('speed'), speedRate = get('speed-rate'), progress = get('progress');
 const palette = get('palette'), angleInput = get('angle');
 const names = ['White', 'Yellow', 'Green', 'Blue', 'Red', 'Orange'];
 let state = solved.slice(), yaw = 0.64, pitch = 0.47, zoom = 1, ratio = 1;
@@ -19,6 +20,21 @@ const flips = edges.map((_, edge) => optionsAt(flat, edge).find(move => move.tar
 const livePoses = () => poses ?? flat;
 const busy = () => Boolean(playback || planning);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const animationLimit = 100_000;
+const countFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
+let rate = speed.valueAsNumber;
+
+speed.oninput = () => {
+  const next = speed.valueAsNumber;
+  if (!speed.validity.valid || !Number.isFinite(next) || next <= 0) {
+    speedRate.textContent = 'Enter a positive speed';
+    return;
+  }
+  if (next > animationLimit && rate <= animationLimit && playback) draw();
+  rate = next;
+  const formatted = next < 0.01 || next >= 1e7 ? next.toExponential(2) : countFormat.format(next);
+  speedRate.textContent = `${formatted} ${next === 1 ? 'turn' : 'turns'}/sec`;
+};
 
 edges.forEach(({ name }, index) => edgeInput.add(new Option(name, index)));
 sides.forEach((side, i) => {
@@ -239,6 +255,7 @@ function stop(message = poses ? 'Jumbled' : isSolved(state) ? 'Solved' : 'Ready'
   cancelAnimationFrame(frame);
   playback?.active?.classList.remove('current');
   playback = undefined;
+  progress.hidden = true;
   if (planning) {
     worker.terminate();
     worker = undefined;
@@ -269,15 +286,26 @@ function settle() {
 function tick(now) {
   const p = playback;
   if (!p || p.paused) return;
-  while (p.index < p.moves.length && now >= p.start + (p.index + 1) * p.duration) {
+  const snap = rate > animationLimit;
+  const deadline = performance.now() + (snap ? 12 : 7);
+  p.credit += clamp(now - p.last, 0, 100) * rate / 1000;
+  p.last = now;
+  while (p.index < p.moves.length && p.credit >= 1) {
     const move = p.moves[p.index++];
     if (move.regular || move.startAligned) settle();
     perform(move);
+    p.credit--;
+    if (performance.now() >= deadline) {
+      p.credit = 0;
+      break;
+    }
   }
+  if (!planning) progress.value = p.index;
   if (p.index === p.moves.length) {
     settle();
     if (planning) {
       p.waiting = true;
+      p.credit = 0;
       status.textContent = 'Waiting for more solution moves…';
       draw();
     } else stop(p.message);
@@ -293,7 +321,11 @@ function tick(now) {
     p.active = active;
     status.textContent = `${move.name} · Move ${p.index + 1}/${p.moves.length}${planning ? '+' : ''} · ${moveName(move)}`;
   }
-  draw(move, clamp((now - p.start) / p.duration - p.index, 0, 1));
+  if (!snap) draw(move, p.credit);
+  else if (now - p.lastDraw >= 32) {
+    draw();
+    p.lastDraw = now;
+  }
   frame = requestAnimationFrame(tick);
 }
 
@@ -301,7 +333,6 @@ function play(stages, message, append = false) {
   const moves = stages.flatMap(({ name, moves }) => moves.map(move => Number.isInteger(move)
     ? { ...flips[move], name, regular: true } : { ...move, name }));
   if (!moves.length) { if (!append) stop(); return; }
-  const speed = get('speed').valueAsNumber;
   const nodes = moves.map(move => {
     const span = document.createElement('span');
     span.textContent = moveName(move);
@@ -314,15 +345,18 @@ function play(stages, message, append = false) {
     list.append(...nodes);
     if (p.waiting) {
       p.waiting = false;
-      const now = performance.now();
-      p.start = now - p.index * p.duration;
-      if (p.paused) p.paused = now;
-      else frame = requestAnimationFrame(tick);
+      p.last = performance.now();
+      if (!p.paused) frame = requestAnimationFrame(tick);
     }
     return;
   }
   list.replaceChildren(...nodes);
-  playback = { moves, nodes, message, index: 0, start: performance.now(), duration: 1000 / (speed > 0 ? speed : 10) };
+  playback = { moves, nodes, message, index: 0, credit: 0, last: performance.now(), lastDraw: -Infinity };
+  progress.max = moves.length;
+  progress.setAttribute('aria-label', 'Turn progress');
+  if (planning) progress.removeAttribute('value');
+  else progress.value = 0;
+  progress.hidden = !planning && moves.length === 1;
   controls();
   frame = requestAnimationFrame(tick);
 }
@@ -346,10 +380,17 @@ get('solve').onclick = () => {
     if (data.error) { stop(data.error); return; }
     planning = false;
     if (!playback || playback.waiting) stop();
-    else controls();
+    else {
+      progress.max = playback.moves.length;
+      progress.value = playback.index;
+      controls();
+    }
   };
   worker.onerror = () => stop('Could not load the solver');
   planning = true;
+  progress.removeAttribute('value');
+  progress.setAttribute('aria-label', 'Planning progress');
+  progress.hidden = false;
   controls();
   list.replaceChildren();
   status.textContent = 'Planning…';
@@ -420,11 +461,11 @@ get('view').onclick = () => { yaw = 0.64; pitch = 0.47; zoom = 1; if (!playback)
 get('pause').onclick = () => {
   if (!playback) return;
   if (playback.paused) {
-    playback.start += performance.now() - playback.paused;
-    playback.paused = undefined;
-    frame = requestAnimationFrame(tick);
+    playback.last = performance.now();
+    playback.paused = false;
+    if (!playback.waiting) frame = requestAnimationFrame(tick);
   } else {
-    playback.paused = performance.now();
+    playback.paused = true;
     cancelAnimationFrame(frame);
   }
   controls();

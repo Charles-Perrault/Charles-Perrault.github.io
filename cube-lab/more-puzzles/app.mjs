@@ -1,4 +1,4 @@
-import { variants, hypercube, inTurn, spatialPuzzle } from './model.mjs?v=5';
+import { variants, hypercube, inTurn, spatialPuzzle } from './model.mjs?v=6';
 import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 import { CellTextures } from './cell-textures.mjs';
 import { FaceTextures } from './face-textures.mjs';
@@ -33,7 +33,9 @@ const projectedHyper = () => kind === 'hypercube' && hyperView.value === 'projec
 let faceTextures, textureView, textureRevision;
 let solverWorker;
 const solveButton = get('solve');
+const progress = get('turn-progress');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const animationLimit = 100_000;
 const affected = (tile, turn) => turn.edge === undefined ? inTurn(tile.center, turn) :
   turn.capture ? turn.capture.has(tile.part) : puzzle.prepare ? puzzle.prepare(turn)?.capture.has(tile.part) :
     tile.turns.includes(turn.edge);
@@ -237,7 +239,8 @@ function resize(id, layers) {
     get('section-control').hidden = id !== 'hypercube' || projectedHyper();
     get('jumble-controls').hidden = !puzzle.options;
     solveButton.hidden = !(
-      (id === 'skewb' || id === 'tuttminx') && layers === 2 ||
+      id === 'skewb' && layers === 2 ||
+      id === 'tuttminx' && layers <= 5 ||
       (id === 'redi' || id === 'dodecacopter') && layers === 3
     );
     canvas.setAttribute('aria-label', id === 'hypercube' ? '4D cube. Drag to orbit, Shift-drag to rotate in 4D, or scroll to zoom.' :
@@ -259,6 +262,7 @@ function finish(message) {
   playback = null;
   for (const input of inputs) input.disabled = false;
   stop.disabled = true;
+  progress.hidden = true;
   renderState();
   if (message) get('status').textContent = message;
 }
@@ -273,8 +277,15 @@ function resolve(entry, randomize = false) {
 }
 
 let rate = speed.valueAsNumber;
+const countFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
 speed.oninput = () => {
-  if (speed.validity.valid && Number.isFinite(speed.valueAsNumber)) rate = speed.valueAsNumber;
+  const next = speed.valueAsNumber;
+  const output = get('speed-rate');
+  if (speed.validity.valid && next > 0 && Number.isFinite(next)) {
+    rate = next;
+    const formatted = next < 0.01 || next >= 1e7 ? next.toExponential(2) : countFormat.format(next);
+    output.textContent = `${formatted} ${next === 1 ? 'turn' : 'turns'}/sec`;
+  } else output.textContent = 'Enter a positive speed';
 };
 
 function play(sequence, randomize = false) {
@@ -284,17 +295,21 @@ function play(sequence, randomize = false) {
     get('status').textContent = 'This edge is blocked in the current shape.';
     return;
   }
-  const run = { current, fraction: 0, index: 0, start: performance.now() };
+  const run = { current, fraction: 0, index: 0, previous: null, elapsed: 0 };
   playback = run;
   for (const input of inputs) input.disabled = true;
   stop.disabled = false;
+  progress.max = sequence.length;
+  progress.value = 0;
+  progress.setAttribute('aria-label', 'Turn progress');
+  progress.hidden = sequence.length === 1;
   function frame(now) {
     if (playback !== run) return;
-    const duration = reducedMotion.matches || rate > 100000 ? 1 : 1000 / rate;
-    const t = Math.min(1, (now - run.start) / duration);
-    run.fraction = t * t * (3 - 2 * t);
-    get('status').textContent = `Move ${run.index + 1}/${sequence.length}`;
-    if (t === 1) {
+    const duration = 1000 / rate;
+    run.elapsed += Math.min(100, now - (run.previous ?? now));
+    run.previous = now;
+    const deadline = performance.now() + 6;
+    while (run.elapsed >= duration) {
       try {
         puzzle.turn(run.current.turn, run.current.direction);
         revision++;
@@ -305,9 +320,16 @@ function play(sequence, randomize = false) {
       if (++run.index === sequence.length) { finish(); return; }
       run.current = resolve(sequence[run.index], randomize);
       if (!run.current) { finish('No edge can turn in the current shape.'); return; }
-      run.start = now;
-      run.fraction = 0;
+      run.elapsed -= duration;
+      if (performance.now() >= deadline) {
+        run.elapsed = Math.min(run.elapsed, duration);
+        break;
+      }
     }
+    const t = reducedMotion.matches || rate > animationLimit ? 0 : Math.min(1, run.elapsed / duration);
+    run.fraction = t * t * (3 - 2 * t);
+    get('status').textContent = `Move ${run.index + 1}/${sequence.length}`;
+    progress.value = run.index;
     draw();
     requestAnimationFrame(frame);
   }
@@ -362,18 +384,21 @@ get('instant').onclick = () => {
 
 solveButton.onclick = () => {
   if (playback || solverWorker || solveButton.hidden || solveButton.disabled) return;
-  const worker = new Worker(new URL('./solve-worker.mjs?v=2', import.meta.url), { type: 'module' });
+  const worker = new Worker(new URL('./solve-worker.mjs?v=3', import.meta.url), { type: 'module' });
   solverWorker = worker;
   for (const input of inputs) input.disabled = true;
   stop.disabled = false;
   get('status').textContent = 'Planning solution…';
+  progress.setAttribute('aria-label', 'Planning progress');
+  progress.removeAttribute('value');
+  progress.hidden = false;
   worker.onmessage = ({ data }) => {
     if (solverWorker !== worker) return;
     if (data.error || !data.moves?.length) { finish(data.error); return; }
     play(data.moves.map(({ index, direction }) => ({ turn: puzzle.moves[index], direction })));
   };
   worker.onerror = () => { if (solverWorker === worker) finish('Could not start the solver.'); };
-  worker.postMessage({ kind, state: puzzle.state });
+  worker.postMessage({ kind, layers: order, state: puzzle.state });
 };
 
 const eventPoint = event => {

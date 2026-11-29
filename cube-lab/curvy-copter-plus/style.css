@@ -46,6 +46,10 @@ canvas:focus-visible { outline-offset: -4px; }
 .fields label { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
 .fields input { width: 54px; min-height: 29px; background: #101821; font-family: Consolas, monospace; }
 .status { left: var(--edge); bottom: var(--edge); display: flex; gap: 12px; font-size: 13px; }
+.speed-row { display: grid; grid-template-columns: auto minmax(54px, 1fr) minmax(0, auto); gap: 8px; align-items: center; margin: 12px 0 8px; font-size: 13px; }
+#speed { width: 100%; }
+#speed-rate { color: var(--muted); font-size: 12px; max-width: 74px; overflow-wrap: anywhere; }
+#progress { position: absolute; bottom: 5px; left: var(--edge); width: calc(100% - 2 * var(--edge)); height: 3px; accent-color: var(--accent); }
 .hint { bottom: var(--edge); left: 50%; transform: translateX(-50%); margin: 0; width: min(48vw, 450px); text-align: center; font-size: 12px; pointer-events: none; }
 @media (max-width: 700px) {
   .controls { top: auto; bottom: calc(var(--edge) + 34px); left: var(--edge); right: var(--edge); width: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

@@ -93,26 +93,37 @@ export function spatialPuzzle(kind, n) {
   const moves = normalizedAxes.flatMap(({ normal, order, cuts, ranges }, axis) =>
     ranges.map(([low, high]) => ({ normal, order, cuts, low, high, name: `Axis ${axis + 1} · ${low + 1}${low === high ? '' : '–' + (high + 1)}` })));
   const state = home.slice();
+  const buffer = state.slice(), permutations = new WeakMap();
   const palette = kind === 'redi' ? styleRedi(stickers, n) : undefined;
-  return { stickers, moves, home, state, palette, turn(move, direction) {
+  function permutation(move) {
+    if (permutations.has(move)) return permutations.get(move);
     const { normal, order } = move;
-    const angle = direction * 2 * Math.PI / order;
-    const next = state.slice();
-    const destinations = new Set();
+    const angle = 2 * Math.PI / order;
+    const from = [], to = [], destinations = new Set();
     for (const [id, { center }] of stickers.entries()) {
       if (!inTurn(center, move)) continue;
       const target = rotate(center, normal, angle);
       const [x, y, z] = grid(target);
       let found;
-      for (const dx of [0, -1, 1]) for (const dy of [0, -1, 1]) for (const dz of [0, -1, 1]) {
+      search: for (const dx of [0, -1, 1]) for (const dy of [0, -1, 1]) for (const dz of [0, -1, 1]) {
         const bucket = locations.get(`${x + dx},${y + dy},${z + dz}`);
-        if (found === undefined) found = bucket?.find(i => Math.hypot(...sub(stickers[i].center, target)) < 1e-7);
+        found = bucket?.find(i => Math.hypot(...sub(stickers[i].center, target)) < 1e-7);
+        if (found !== undefined) break search;
       }
       if (found === undefined || destinations.has(found)) throw new Error('The selected cut does not produce a valid turn.');
       destinations.add(found);
-      next[found] = state[id];
+      from.push(id);
+      to.push(found);
     }
-    state.set(next);
+    const result = [Uint32Array.from(from), Uint32Array.from(to)];
+    permutations.set(move, result);
+    return result;
+  }
+  return { stickers, moves, home, state, palette, turn(move, direction) {
+    const pair = permutation(move);
+    const [sources, targets] = direction < 0 ? [pair[1], pair[0]] : pair;
+    for (let i = 0; i < sources.length; i++) buffer[i] = state[sources[i]];
+    for (let i = 0; i < targets.length; i++) state[targets[i]] = buffer[i];
   } };
 }
 

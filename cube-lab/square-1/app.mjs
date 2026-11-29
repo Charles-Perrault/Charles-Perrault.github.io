@@ -22,6 +22,8 @@ if (split) {
 const pointers = new Map();
 const getTop = find('top'), getBottom = find('bottom'), speed = find('speed');
 const progress = find('progress');
+const animationLimit = 100_000;
+const countFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
 const clamp = (value, lo, hi) => Math.min(hi, Math.max(lo, value));
 const plus = (a, b) => a.map((value, i) => value + b[i]);
 const times = (a, value) => a.map(x => x * value);
@@ -250,31 +252,42 @@ function animate(now) {
   if (!work) return;
   work.credit += clamp(now - work.last, 0, 100) * rate / 1000;
   work.last = now;
+  const snap = rate > animationLimit;
+  const deadline = performance.now() + (snap ? 12 : 7);
   while (work.credit >= 1 && work.index < work.moves.length) {
     apply(work.moves[work.index++]);
     work.credit--;
+    if (performance.now() >= deadline) {
+      work.credit = 0;
+      break;
+    }
   }
   if (work.index === work.moves.length) return stop();
-  progress.value = work.index + work.credit;
-  if (work.moves[work.index].stage) showSolvePosition(work);
-  draw(work.moves[work.index], work.credit);
+  progress.value = work.index;
+  showPlaybackPosition(work);
+  if (!snap) draw(work.moves[work.index], work.credit);
+  else if (now - work.lastDraw >= 32) {
+    draw();
+    work.lastDraw = now;
+  }
   frame = requestAnimationFrame(animate);
 }
 
 function play(moves, message) {
   if (busy() || !moves.length) return;
-  playback = { moves, index: 0, credit: 0, last: performance.now() };
+  playback = { moves, index: 0, credit: 0, last: performance.now(), lastDraw: -Infinity };
   progress.max = moves.length;
   progress.value = 0;
-  progress.hidden = false;
+  progress.hidden = moves.length === 1;
+  progress.setAttribute('aria-label', 'Turn progress');
   update(message);
-  if (moves[0].stage) showSolvePosition(playback);
+  showPlaybackPosition(playback);
   frame = requestAnimationFrame(animate);
 }
 
-function showSolvePosition(work) {
+function showPlaybackPosition(work) {
   const stage = work.moves[work.index].stage;
-  if (stage !== work.stage) {
+  if (stage && stage !== work.stage) {
     work.stage = stage;
     find('state').textContent = stage;
   }
@@ -290,6 +303,7 @@ function solve() {
   planning = true;
   progress.removeAttribute('value');
   progress.hidden = false;
+  progress.setAttribute('aria-label', 'Planning progress');
   update('Planning solution…');
   active.onmessage = ({ data }) => {
     if (worker !== active || !planning) return;
@@ -338,9 +352,12 @@ find('solve').onclick = solve;
 find('reset').onclick = () => { model.reset(); applied = 0; stop(); };
 find('view').onclick = () => { yaw = 0.62; pitch = 0.49; zoom = 1; if (!playback) draw(); };
 speed.oninput = () => {
-  if (speed.validity.valid && speed.valueAsNumber > 0 && Number.isFinite(speed.valueAsNumber)) {
-    rate = speed.valueAsNumber;
-    find('speed-rate').textContent = `${rate.toLocaleString()} ${rate === 1 ? 'turn' : 'turns'}/sec`;
+  const next = speed.valueAsNumber;
+  if (speed.validity.valid && next > 0 && Number.isFinite(next)) {
+    if (next > animationLimit && rate <= animationLimit && playback) draw();
+    rate = next;
+    const formatted = next < 0.01 || next >= 1e7 ? next.toExponential(2) : countFormat.format(next);
+    find('speed-rate').textContent = `${formatted} ${next === 1 ? 'turn' : 'turns'}/sec`;
   } else find('speed-rate').textContent = 'Enter a positive speed';
 };
 

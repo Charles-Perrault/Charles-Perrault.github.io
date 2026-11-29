@@ -42,6 +42,8 @@ button:disabled { opacity: .45; cursor: default; }
 canvas:focus-visible { outline-offset: -4px; }
 .row { display: flex; gap: 6px; }
 .row button, .row input { flex: 1; }
+.speed-row { display: grid; grid-template-columns: auto minmax(56px, 1fr) minmax(0, auto); align-items: center; gap: 6px; }
+.speed-row input { width: 100%; }
 form .row button { flex: 0 0 auto; }
 .presets, .turn-settings { display: grid; gap: 6px; }
 .presets { grid-template-columns: repeat(5, minmax(0, 1fr)); }
@@ -52,6 +54,8 @@ form .row button { flex: 0 0 auto; }
 .turn-settings input, .turn-settings select { flex: 1; width: 100%; }
 .status, .hint { position: absolute; bottom: var(--edge); pointer-events: none; }
 .status { left: var(--edge); right: var(--edge); display: flex; gap: 4px 12px; flex-wrap: wrap; font-size: 13px; }
+.playback-progress { position: absolute; left: 0; bottom: -9px; width: 100%; height: 3px; accent-color: var(--accent); }
+main:has(.playback-progress:not([hidden])) .hint { display: none; }
 #moves, .hint { color: var(--muted); }
 .hint { margin: 0; left: 52%; transform: translateX(-50%); width: 50vw; text-align: center; font-size: 12px; }
 @media (max-width: 700px) {
@@ -61,5 +65,3 @@ form .row button { flex: 0 0 auto; }
 @media (max-height: 545px) and (max-width: 700px) {
   .controls { max-height: 51dvh; overflow-y: auto; }
 }
-.speed { display: flex; align-items: center; gap: 5px; font-size: 12px; }
-.speed input { width: 64px; }

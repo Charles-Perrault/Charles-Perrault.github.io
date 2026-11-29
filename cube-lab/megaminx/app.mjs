@@ -226,7 +226,7 @@ function play(moves) {
   playback = { moves, index: 0, credit: 0, last: performance.now(), stage: moves[0].stage };
   progress.max = moves.length;
   progress.value = 0;
-  progress.hidden = false;
+  progress.hidden = moves.length === 1;
   lock(true);
   const { face, layer, stage } = moves[0];
   const slice = layer > 1 ? ` · Layer ${layer}` : '';

@@ -4,13 +4,23 @@ import { add, cross, dot, FaceRenderer, rotate, scale } from './renderer.mjs';
 const get = id => document.getElementById(id);
 const canvas = get('puzzle'), controls = document.querySelector('.controls');
 const selectors = [...controls.querySelectorAll('button, input, select')]
-  .filter(element => element.id !== 'reset-view' && element.id !== 'stop-solve');
+  .filter(element => !['reset-view', 'stop-solve', 'turn-speed'].includes(element.id));
 const presets = [...document.querySelectorAll('[data-size]')];
 const sizeInput = get('size'), faceInput = get('face'), sliceInput = get('slice');
 const status = get('status'), moveCount = get('moves');
 const solveButton = get('solve'), stopButton = get('stop-solve'), outerScramble = get('outer-scramble');
 const scrambleButton = get('scramble');
-const speedInput = get('turn-speed');
+const speedInput = get('turn-speed'), progress = get('turn-progress');
+const speedFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+let rate = speedInput.valueAsNumber;
+speedInput.oninput = () => {
+  const next = speedInput.valueAsNumber;
+  if (speedInput.validity.valid && Number.isFinite(next) && next > 0) {
+    rate = next;
+    const formatted = next < 0.01 || next >= 1e7 ? next.toExponential(2) : speedFormat.format(next);
+    get('speed-rate').textContent = `${formatted} ${next === 1 ? 'turn' : 'turns'}/sec`;
+  } else get('speed-rate').textContent = 'Enter a positive speed';
+};
 let renderer, puzzle, moves = 0, working = false;
 let solverWorker, solving = false, scrambling = false, planningSolve = false, solveFrame = 0;
 let yaw = 0.62, pitch = 0.48, zoom = 1;
@@ -49,6 +59,7 @@ function lock(active) {
   solveButton.disabled = active || !puzzle || puzzle.size < 3;
   sliceInput.disabled = active || puzzle?.depth === 1;
   stopButton.disabled = !solving && !scrambling;
+  if (!active) progress.hidden = true;
 }
 
 function updateStatus() {
@@ -97,31 +108,36 @@ function playTurns(sequence, solution = false, scramble = false) {
   let index = 0;
   scrambling = scramble;
   lock(true);
-  let start = performance.now();
+  let last = performance.now(), credit = 0;
+  progress.max = sequence.length;
+  progress.value = 0;
+  progress.hidden = sequence.length === 1 && !solution && !scramble;
   const describe = () => {
     const { axis, layer } = sequence[index];
     const name = faces[axis].name;
     status.textContent = solution || scramble ? `Move ${index + 1}/${sequence.length}` :
       layer === 1 ? `Turning ${name}` : `Turning ${name} · Slice ${layer}`;
   };
-  const speed = speedInput.valueAsNumber;
-  const duration = Number.isFinite(speed) && speed > 0 ? 1000 / speed : 100;
   describe();
   function animate(now) {
-    const move = sequence[index];
-    const fraction = speed > 100_000 ? 1 : clamp((now - start) / duration, 0, 1);
-    if (fraction < 1) {
-      draw(move, fraction ** 2 * (3 - 2 * fraction));
-      solveFrame = requestAnimationFrame(animate);
-      return;
+    credit = Math.min(sequence.length - index, credit + clamp(now - last, 0, 100) * rate / 1000);
+    last = now;
+    const deadline = performance.now() + 8;
+    const previous = index;
+    while (credit >= 1 && index < sequence.length) {
+      const { axis, layer, direction } = sequence[index++];
+      puzzle.turn(axis, layer, direction);
+      moves++;
+      credit--;
+      if (performance.now() >= deadline) break;
     }
-    puzzle.turn(move.axis, move.layer, move.direction);
-    moves++;
-    renderer.sync(puzzle);
-    index++;
+    if (index !== previous) renderer.sync(puzzle);
     if (index < sequence.length) {
-      start = now;
       describe();
+      const fraction = Math.min(1, credit);
+      progress.value = index + fraction;
+      if (rate > 100_000) draw();
+      else draw(sequence[index], fraction ** 2 * (3 - 2 * fraction));
       solveFrame = requestAnimationFrame(animate);
       return;
     }
@@ -143,6 +159,8 @@ function solve() {
   planningSolve = true;
   lock(true);
   status.textContent = 'Preparing solve…';
+  progress.removeAttribute('value');
+  progress.hidden = false;
   const fail = message => {
     if (solverWorker !== worker) return;
     planningSolve = false;

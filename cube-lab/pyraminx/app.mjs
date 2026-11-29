@@ -8,6 +8,17 @@ const selectors = [...controls.querySelectorAll('button, input, select')]
 const presets = [...document.querySelectorAll('[data-size]')];
 const sizeInput = get('size'), faceInput = get('face'), sliceInput = get('slice');
 const status = get('status'), moveCount = get('moves');
+const speedInput = get('speed'), progress = get('turn-progress');
+const speedFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+let rate = speedInput.valueAsNumber;
+speedInput.oninput = () => {
+  const next = speedInput.valueAsNumber;
+  if (speedInput.validity.valid && Number.isFinite(next) && next > 0) {
+    rate = next;
+    const formatted = next < 0.01 || next >= 1e7 ? next.toExponential(2) : speedFormat.format(next);
+    get('speed-rate').textContent = `${formatted} ${next === 1 ? 'turn' : 'turns'}/sec`;
+  } else get('speed-rate').textContent = 'Enter a positive speed';
+};
 let renderer, puzzle, moves = 0, working = false;
 let solution, solveFrame;
 let yaw = 0.33, pitch = 0.23, zoom = 1;
@@ -45,6 +56,7 @@ function lock(active) {
   for (const element of selectors) element.disabled = active;
   get('stop').disabled = !solution;
   sliceInput.disabled = active || puzzle?.depth === 1;
+  if (!active) progress.hidden = true;
 }
 
 function updateStatus() {
@@ -89,11 +101,11 @@ function play(move) {
   lock(true);
   const name = faces[move.axis].name;
   status.textContent = move.layer === 1 ? `Turning ${name}` : `Turning ${name} · Slice ${move.layer}`;
-  const start = performance.now();
-  const rate = get('speed').valueAsNumber;
-  const duration = Number.isFinite(rate) && rate > 0 ? 1000 / rate : 180;
+  let last = performance.now(), credit = 0;
   function animate(now) {
-    const fraction = rate > 100_000 ? 1 : clamp((now - start) / duration, 0, 1);
+    credit += clamp(now - last, 0, 100) * rate / 1000;
+    last = now;
+    const fraction = rate > 100_000 ? 1 : Math.min(1, credit);
     if (fraction < 1) {
       draw(move, fraction ** 2 * (3 - 2 * fraction));
       requestAnimationFrame(animate);
@@ -116,6 +128,9 @@ function scramble(instant = false) {
     solution = { moves: [...scrambleMoves(puzzle.size)], index: 0, credit: 0,
       last: performance.now(), finished: true, remaining: 0 };
     lock(true);
+    progress.max = solution.moves.length;
+    progress.value = 0;
+    progress.hidden = false;
     solveFrame = requestAnimationFrame(playSolution);
     return;
   }
@@ -158,9 +173,7 @@ function playSolution(now) {
   solveFrame = 0;
   const run = solution;
   if (!run) return;
-  const rate = get('speed').valueAsNumber;
-  const speed = rate > 0 ? rate : 24;
-  run.credit = Math.min(run.moves.length - run.index, run.credit + Math.min(100, now - run.last) * speed / 1000);
+  run.credit = Math.min(run.moves.length - run.index, run.credit + clamp(now - run.last, 0, 100) * rate / 1000);
   run.last = now;
   const deadline = performance.now() + 8;
   let applied = false;
@@ -181,13 +194,17 @@ function playSolution(now) {
   const move = run.moves[run.index];
   if (!move) {
     status.textContent = 'Planning more turns…';
+    progress.removeAttribute('value');
     draw();
     return;
   }
   status.textContent = `Move ${(run.index + 1).toLocaleString()}/${run.finished ? run.moves.length.toLocaleString() : '?'}`;
   moveCount.textContent = run.finished ? '' : `${run.moves.length.toLocaleString()} moves generated`;
-  if (speed > 100_000) draw();
-  else draw(move, Math.min(1, run.credit));
+  const fraction = Math.min(1, run.credit);
+  progress.max = run.moves.length;
+  progress.value = run.index + fraction;
+  if (rate > 100_000) draw();
+  else draw(move, fraction ** 2 * (3 - 2 * fraction));
   solveFrame = requestAnimationFrame(playSolution);
 }
 
@@ -197,6 +214,8 @@ function solvePuzzle() {
   const run = { worker, moves: [], index: 0, credit: 0, last: performance.now(), finished: false };
   solution = run;
   lock(true);
+  progress.removeAttribute('value');
+  progress.hidden = false;
   status.textContent = 'Planning solution…';
   moveCount.textContent = '0 moves generated';
   worker.onmessage = ({ data }) => {

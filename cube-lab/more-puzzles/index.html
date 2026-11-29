@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Skewb · Cube Lab</title>
-  <link rel="stylesheet" href="../fto/style.css?v=3">
+  <link rel="stylesheet" href="../fto/style.css?v=4">
   <link rel="stylesheet" href="../puzzle-switcher.css?v=5">
 </head>
 <body>
@@ -46,15 +46,16 @@
       </div>
       <div class="row"><button id="instant" type="button">Instant scramble</button><button id="stop" type="button" disabled>Stop</button></div>
       <button id="solve" type="button" hidden>Solve</button>
-      <label class="speed-row">Turn speed <input id="speed" type="number" min="0.01" step="any" value="7" required> turns/sec</label>
+      <div class="speed-row"><label for="speed">Turn speed</label><input id="speed" type="number" min="0" step="any" value="24" required></div>
+      <output id="speed-rate" for="speed">24 turns/sec</output>
     </aside>
-    <div class="status"><span id="status" role="status"></span></div>
+    <div class="status"><span id="status" role="status"></span><progress class="playback-progress" id="turn-progress" max="100" value="0" hidden aria-label="Turn progress"></progress></div>
   </main>
   <style>
     .controls label.row { align-items: center; }
     .controls select { flex: 1; width: 0; }
     .controls [hidden] { display: none; }
   </style>
-  <script type="module" src="app.mjs?v=8"></script>
+  <script type="module" src="app.mjs?v=9"></script>
 </body>
 </html>
