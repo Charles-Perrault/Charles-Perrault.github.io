@@ -1,4 +1,4 @@
-import { variants, hypercube, inTurn, spatialPuzzle } from './model.mjs?v=8';
+import { variants, canPlanLargerHypercube, hypercube, inTurn, spatialPuzzle } from './model.mjs?v=9';
 import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 import { CellTextures } from './cell-textures.mjs';
 import { FaceTextures } from './face-textures.mjs';
@@ -258,7 +258,7 @@ function resize(id, layers) {
       id === 'skewb' && layers === 2 ||
       id === 'redi' ||
       id === 'tuttminx' && layers <= 5 ||
-      id === 'hypercube' && layers <= 5 ||
+      id === 'hypercube' && (layers <= 3 || canPlanLargerHypercube(layers)) ||
       id === 'dodecacopter' && layers === 3
     );
     hyperBlocks.hidden = id !== 'hypercube';
@@ -403,7 +403,7 @@ get('instant').onclick = () => {
 
 function startSolve(button, method) {
   if (playback || solverWorker || button.hidden || button.disabled) return;
-  const worker = new Worker(new URL('./solve-worker.mjs?v=9', import.meta.url), { type: 'module' });
+  const worker = new Worker(new URL('./solve-worker.mjs?v=10', import.meta.url), { type: 'module' });
   solverWorker = worker;
   for (const input of inputs) input.disabled = true;
   stop.disabled = false;
@@ -413,6 +413,14 @@ function startSolve(button, method) {
   progress.hidden = false;
   worker.onmessage = ({ data }) => {
     if (solverWorker !== worker) return;
+    if (data.status) {
+      get('status').textContent = `Planning · ${data.status}`;
+      if (Number.isFinite(data.fraction)) {
+        progress.max = 1;
+        progress.value = data.fraction;
+      }
+      return;
+    }
     const completion = data.remaining > 0 ? `Search stopped · ${data.remaining} stickers remaining` : undefined;
     if (data.error || !data.moves?.length) { finish(data.error ?? completion); return; }
     play(data.moves.map(({ index, direction, angle }) => ({ turn: angle === undefined ? puzzle.moves[index] : { ...puzzle.moves[index], angle }, direction })), false, completion);

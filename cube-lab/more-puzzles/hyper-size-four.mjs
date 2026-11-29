@@ -1,4 +1,4 @@
-import { hypercube } from './model.mjs?v=7';
+import { canPlanLargerHypercube, hypercube } from './model.mjs?v=9';
 import { solveHyperCorners } from './hyper-corners.mjs';
 import { solveHypercube } from './hyper-solver.mjs?v=2';
 import { solveMoves } from './ndsolve.mjs';
@@ -45,7 +45,9 @@ function seedFor(size, width, middles) {
 
 function model(puzzle) {
   const size = puzzle.n, area = size ** 3, count = puzzle.home.length;
-  const pieces = [], positions = [], pieceOf = new Uint16Array(count);
+  const pieces = [], positions = [];
+  const Index = count <= 65_536 ? Uint16Array : Uint32Array;
+  const pieceOf = new Index(count);
   const positionIds = new Map();
   for (let sticker = 0; sticker < count; sticker++) {
     const cell = Math.floor(sticker / area), offset = sticker % area;
@@ -61,7 +63,6 @@ function model(puzzle) {
     pieceOf[sticker] = piece;
     pieces[piece].push(sticker);
   }
-  const Index = count <= 65_536 ? Uint16Array : Uint32Array;
   const actions = puzzle.moves.flatMap(move => [1, -1].map(direction =>
     Index.from(puzzle.home, (_, id) => puzzle.destination(id, move, direction))));
   const orbits = [], included = new Set();
@@ -85,6 +86,8 @@ function model(puzzle) {
 function isolatedSeeds(geometry) {
   const { size, count, pieces, pieceOf, actions, orbitOf } = geometry;
   const seeds = new Map();
+  // A rotation preserves each coordinate's distance from the midpoint.
+  // Lift the small recipes by choosing which radii their layers address.
   const last = size - 1, middle = last / 2;
   const realRadii = Array.from({ length: Math.ceil(middle) - 1 }, (_, id) => id + 1);
   const radii = Number.isInteger(middle) ? [...realRadii, middle] : realRadii;
@@ -140,6 +143,8 @@ function isolatedSeeds(geometry) {
       }
       for (const z of radii) {
         if (z === x || z === y) continue;
+        // A face piece can have three distinct inner radii. Change one
+        // selector in the two-radius recipe and check which side it isolates.
         for (const i of signed(x)) for (const j of signed(y)) for (const k of signed(z)) {
           for (const layers of [[i, k, j, i, last, j], [i, i, j, k, last, j], [k, i, j, i, last, j],
             [i, i, j, i, last, k], [i, i, k, i, last, j]]) {
@@ -216,11 +221,16 @@ function cycleFinder(stickers, geometry, seed) {
   const length = stickers.length, square = length ** 2;
   const local = new Int16Array(count).fill(-1);
   stickers.forEach((id, i) => { local[id] = i; });
-  const maps = actions.map((action, id) => ({ id, map: stickers.map(sticker => local[action[sticker]]) }))
-    .filter(({ map }) => map.some((target, source) => target !== source));
+  const maps = actions.map(action => Uint16Array.from(stickers, sticker => local[action[sticker]]));
+  const active = stickers.map((_, i) => maps.flatMap((map, move) => map[i] !== i ? [move] : []));
   const afterSeed = sticker => seed.reduce((id, move) => actions[move][id], sticker);
   const first = stickers.find(id => pieceOf[afterSeed(id)] !== pieceOf[id]);
   const second = afterSeed(first), third = afterSeed(second);
+  const affected = new Set([pieceOf[first], pieceOf[second], pieceOf[third]]);
+  if (affected.size !== 3 || afterSeed(third) !== first) throw new Error('Invalid 4D three-cycle.');
+  for (let id = 0; id < count; id++) {
+    if (!affected.has(pieceOf[id]) && afterSeed(id) !== id) throw new Error('The 4D three-cycle changes another piece.');
+  }
   const code = (a, b, c) => a * square + b * length + c;
   const root = code(local[first], local[second], local[third]);
   const parent = new Int32Array(length ** 3).fill(-1);
@@ -235,13 +245,17 @@ function cycleFinder(stickers, geometry, seed) {
     while (head < tail && targets.every(key => parent[key] < 0)) {
       const key = queue[head++];
       const i = Math.floor(key / square), j = Math.floor(key / length) % length, k = key % length;
-      for (const { id, map } of maps) {
+      function visit(id) {
+        const map = maps[id];
         const next = code(map[i], map[j], map[k]);
-        if (parent[next] >= 0) continue;
+        if (parent[next] >= 0) return;
         parent[next] = key;
         via[next] = id;
         queue[tail++] = next;
       }
+      for (const id of active[i]) visit(id);
+      for (const id of active[j]) if (maps[id][i] === i) visit(id);
+      for (const id of active[k]) if (maps[id][i] === i && maps[id][j] === j) visit(id);
     }
     const found = targets.findIndex(key => parent[key] >= 0);
     if (found < 0) throw new Error('No setup found for this 4D three-cycle.');
@@ -251,37 +265,45 @@ function cycleFinder(stickers, geometry, seed) {
   };
 }
 
-export function solveLargerHypercube(input, size) {
-  if (!Number.isSafeInteger(size) || size < 4 || size > 8) throw new Error('The isolated-orbit solver supports sizes 4 through 8.');
+export function solveLargerHypercube(input, size, report = () => {}) {
+  if (!canPlanLargerHypercube(size)) throw new Error('This 4D size exceeds the solver’s move-table memory budget.');
   const puzzle = hypercube(size);
   if (input.length !== puzzle.home.length) throw new Error('Invalid 4D sticker count.');
   if (input.every((value, id) => value === puzzle.home[id])) return [];
+  report('Solving the outer projection');
   const first = size % 2 === 0 ? solveHyperCorners(puzzle, input) : midpointProjection(puzzle, input);
   puzzle.state.set(input);
   for (const { index, direction } of first) puzzle.turn(puzzle.moves[index], direction);
 
   const geometry = model(puzzle);
   const { actions, pieces, positions, orbits, pieceOf } = geometry;
+  if (size > 5) report('Building isolated commutators');
   const generated = size > 5 ? isolatedSeeds(geometry) : null;
-  let state = puzzle.state.slice(), buffer = state.slice();
+  const state = puzzle.state.slice();
   const word = [];
-  function execute(sequence) {
+  function execute(sequence, affected) {
+    const updates = affected.map(from => {
+      const to = sequence.reduce((id, move) => actions[move][id], from);
+      if (!affected.includes(to)) throw new Error('The 4D insertion did not stay in its three slots.');
+      return { to, color: state[from] };
+    });
+    for (const { to, color } of updates) state[to] = color;
     for (const move of sequence) {
-      actions[move].forEach((to, from) => { buffer[to] = state[from]; });
-      [state, buffer] = [buffer, state];
       if (word.at(-1) === (move ^ 1)) word.pop();
+      else if (word.at(-1) === move && word.at(-2) === move) word.splice(-2, 2, move ^ 1);
       else word.push(move);
     }
   }
   for (const [group, orbit] of orbits.entries()) {
     const slots = orbit.map(id => pieces[id]), width = slots[0].length;
     if (slots.every(piece => piece.every(id => state[id] === puzzle.home[id]))) continue;
+    report(`Piece group ${group + 1}/${orbits.length}`, group / orbits.length);
     const middles = size === 5 ? positions[orbit[0]].filter(coordinate => coordinate === 2).length : 0;
     const seed = generated ? generated.get(group) : seedFor(size, width, middles);
     if (!seed) throw new Error('No isolated three-cycle for this 4D piece orbit.');
     const target = placement(orbit, geometry, state, puzzle.home);
     const orient = supportsOrientation(orbit, geometry);
-    const stickers = orient ? slots.flat() : [slots[0][0]];
+    const stickers = orient || width === 1 ? slots.flat() : [slots[0][0]];
     if (!orient && width > 1) {
       const seen = new Set(stickers);
       for (const anchor of stickers) for (const action of actions) {
@@ -290,13 +312,16 @@ export function solveLargerHypercube(input, size) {
         seen.add(next);
         stickers.push(next);
       }
-    } else if (width === 1) stickers.push(...slots.slice(1).flat());
-    const byPiece = new Map(stickers.slice().reverse().map(slot => [pieceOf[slot], slot]));
-    const anchors = orient ? slots.map(piece => piece[0]) : orbit.map(piece => byPiece.get(piece));
+    }
+    let anchors = slots.map(piece => piece[0]);
+    if (!orient && width > 1) {
+      const byPiece = new Map(stickers.map(slot => [pieceOf[slot], slot]));
+      anchors = orbit.map(piece => byPiece.get(piece));
+    }
     const cycle = cycleFinder(stickers, geometry, seed);
     for (let a = target.findIndex((to, i) => to !== i); a >= 0; a = target.findIndex((to, i) => to !== i)) {
       const b = target[a], c = target[b] === a ? target.findIndex((to, i) => to !== i && i !== a && i !== b) : target[b];
-      execute(cycle(anchors[a], anchors[b], anchors[c]));
+      execute(cycle(anchors[a], anchors[b], anchors[c]), [...slots[a], ...slots[b], ...slots[c]]);
       [target[a], target[b], target[c]] = [target[c], target[a], target[b]];
     }
     if (!orient) continue;
@@ -304,14 +329,13 @@ export function solveLargerHypercube(input, size) {
     for (const piece of slots.slice(0, -1)) {
       const b = piece[0];
       if (state[b] === puzzle.home[b]) continue;
-      const a = slots.find(other => other !== piece && other !== last)[0];
+      const helper = slots.find(other => other !== piece && other !== last), a = helper[0];
       const source = piece.find(id => state[id] === puzzle.home[b]);
-      execute(invert(cycle(a, source, c)));
-      execute(cycle(a, b, c));
+      const affected = [...helper, ...piece, ...last];
+      execute(invert(cycle(a, source, c)), affected);
+      execute(cycle(a, b, c), affected);
     }
   }
   if (!state.every((value, id) => value === puzzle.home[id])) throw new Error('The larger 4D solution did not verify.');
   return [...first, ...word.map(move => ({ index: move >> 1, direction: move % 2 ? -1 : 1 }))];
 }
-
-export const solveHypercubeFour = input => solveLargerHypercube(input, 4);

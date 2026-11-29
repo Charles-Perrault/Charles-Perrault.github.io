@@ -128,6 +128,13 @@ export function spatialPuzzle(kind, n) {
 }
 
 const coordinates = ['X', 'Y', 'Z', 'W'];
+export function canPlanLargerHypercube(size) {
+  const stickers = 8 * size ** 3;
+  const bytesPerIndex = stickers <= 65_536 ? 2 : 4;
+  return Number.isSafeInteger(size) && size >= 4 &&
+    24 * size * stickers * bytesPerIndex <= 96 * 1024 ** 2;
+}
+
 export function hypercube(n) {
   const area = n ** 3, count = 8 * area;
   const home = Uint8Array.from({ length: count }, (_, id) => Math.floor(id / area));
