@@ -34,6 +34,7 @@ let faceTextures, textureView, textureRevision;
 let voidTutt = false;
 let solverWorker;
 const solveButton = get('solve');
+const hyperBlocks = get('solve-hyper-blocks');
 const progress = get('turn-progress');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const animationLimit = 100_000;
@@ -183,6 +184,7 @@ function renderState() {
   get('status').textContent = jumbled ? 'Jumbled' : solved ? 'Solved' : 'Scrambled';
   updateJumble();
   solveButton.disabled = !solveButton.hidden && (solved && !jumbled);
+  hyperBlocks.disabled = solved;
   draw();
 }
 
@@ -259,6 +261,7 @@ function resize(id, layers) {
       id === 'hypercube' && layers === 3 ||
       id === 'dodecacopter' && layers === 3
     );
+    hyperBlocks.hidden = id !== 'hypercube';
     canvas.setAttribute('aria-label', id === 'hypercube' ? '4D cube. Drag to orbit, Shift-drag to rotate in 4D, or scroll to zoom.' :
       'Twisty puzzle. Drag a sticker to turn or drag the background to orbit. Scroll to zoom.');
     move.replaceChildren(...puzzle.moves.map(({ name }, i) => new Option(name, i)));
@@ -304,7 +307,7 @@ speed.oninput = () => {
   } else output.textContent = 'Enter a positive speed';
 };
 
-function play(sequence, randomize = false) {
+function play(sequence, randomize = false, completion) {
   if (playback || !sequence.length) return;
   const current = resolve(sequence[0], randomize);
   if (!current) {
@@ -333,7 +336,7 @@ function play(sequence, randomize = false) {
         finish(error.message);
         return;
       }
-      if (++run.index === sequence.length) { finish(); return; }
+      if (++run.index === sequence.length) { finish(completion); return; }
       run.current = resolve(sequence[run.index], randomize);
       if (!run.current) { finish('No edge can turn in the current shape.'); return; }
       run.elapsed -= duration;
@@ -398,9 +401,9 @@ get('instant').onclick = () => {
   }
 };
 
-solveButton.onclick = () => {
-  if (playback || solverWorker || solveButton.hidden || solveButton.disabled) return;
-  const worker = new Worker(new URL('./solve-worker.mjs?v=6', import.meta.url), { type: 'module' });
+function startSolve(button, method) {
+  if (playback || solverWorker || button.hidden || button.disabled) return;
+  const worker = new Worker(new URL('./solve-worker.mjs?v=7', import.meta.url), { type: 'module' });
   solverWorker = worker;
   for (const input of inputs) input.disabled = true;
   stop.disabled = false;
@@ -410,12 +413,15 @@ solveButton.onclick = () => {
   progress.hidden = false;
   worker.onmessage = ({ data }) => {
     if (solverWorker !== worker) return;
-    if (data.error || !data.moves?.length) { finish(data.error); return; }
-    play(data.moves.map(({ index, direction, angle }) => ({ turn: angle === undefined ? puzzle.moves[index] : { ...puzzle.moves[index], angle }, direction })));
+    const completion = data.remaining > 0 ? `Search stopped · ${data.remaining} stickers remaining` : undefined;
+    if (data.error || !data.moves?.length) { finish(data.error ?? completion); return; }
+    play(data.moves.map(({ index, direction, angle }) => ({ turn: angle === undefined ? puzzle.moves[index] : { ...puzzle.moves[index], angle }, direction })), false, completion);
   };
   worker.onerror = () => { if (solverWorker === worker) finish('Could not start the solver.'); };
-  worker.postMessage({ kind, layers: order, state: puzzle.state, shape: puzzle.isJumbled?.() ? puzzle.snapshot() : undefined });
-};
+  worker.postMessage({ kind, layers: order, method, state: puzzle.state, shape: puzzle.isJumbled?.() ? puzzle.snapshot() : undefined });
+}
+solveButton.onclick = () => startSolve(solveButton);
+hyperBlocks.onclick = () => startSolve(hyperBlocks, 'blocks');
 
 const eventPoint = event => {
   const bounds = canvas.getBoundingClientRect();

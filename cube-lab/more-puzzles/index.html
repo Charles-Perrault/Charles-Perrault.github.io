@@ -46,6 +46,7 @@
       </div>
       <div class="row"><button id="instant" type="button">Instant scramble</button><button id="stop" type="button" disabled>Stop</button></div>
       <button id="solve" type="button" hidden>Solve</button>
+      <button id="solve-hyper-blocks" type="button" hidden>Try blocks and bars</button>
       <div class="speed-row">
         <label for="speed" title="1 = 1 turn per second">Turn speed</label>
         <input id="speed" type="number" min="0" step="any" value="24" required aria-describedby="speed-rate">
@@ -59,6 +60,6 @@
     .controls select { flex: 1; width: 0; }
     .controls [hidden] { display: none; }
   </style>
-  <script type="module" src="app.mjs?v=12"></script>
+  <script type="module" src="app.mjs?v=13"></script>
 </body>
 </html>

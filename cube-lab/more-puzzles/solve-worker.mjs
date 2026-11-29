@@ -11,8 +11,13 @@ const solvers = {
   dodecacopter: [3, solveDodeca],
 };
 
-self.onmessage = async ({ data: { kind, state, layers, shape } }) => {
+self.onmessage = async ({ data: { kind, state, layers, shape, method } }) => {
   try {
+    if (kind === 'hypercube' && method === 'blocks') {
+      const { planHyperBlocks } = await import('./hyper-blocks.mjs');
+      postMessage(planHyperBlocks(layers, state));
+      return;
+    }
     if (kind === 'hypercube' && layers === 3) {
       const [{ solveHypercube }, { solveMoves }] = await Promise.all([
         import('./hyper-solver.mjs'),
