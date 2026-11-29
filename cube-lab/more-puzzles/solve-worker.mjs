@@ -33,7 +33,7 @@ self.onmessage = async ({ data: { kind, state, layers, shape, method } }) => {
         draft.state.set(state);
         for (const { index, direction } of plan.moves) draft.turn(draft.moves[index], direction);
         const endgame = await finishHypercube(draft.state, layers);
-        plan.moves.push(...endgame);
+        plan.moves = plan.moves.concat(endgame);
         plan.remaining = 0;
       }
       postMessage(plan);
