@@ -4,13 +4,9 @@
   if (!study) return;
   const paper = study.querySelector('.word-paper');
   const resultsSection = paper.querySelector('.study-results');
-  const resultsData = resultsSection.querySelector('.study-results-data');
-  const statistics = resultsData.querySelector('ul');
   const title = paper.querySelector('.standalone-study-title');
-  const announcement = paper.querySelector('.results-announcement');
   const documentId = '1dHttdjSnuX73fnJlae1UNR9Ba1dhbFBmCvsCzX-EUTU';
-  const sourceUrl = `https://docs.google.com/document/d/${documentId}/edit`;
-  const cacheKey = 'bench-study-document-v1';
+  const cacheKey = 'bench-study-document-v2';
   let pending, lastAttempt = 0, signature = '';
   const escape = value => String(value).replace(/[&<>"']/g, character => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[character]));
   const headingName = value => value.replace(/^\s*(?:[IVXLCDM]+[.)]|\d+[.)])\s+/i, '').trim();
@@ -98,7 +94,8 @@
         resultsSection.querySelector('h2').textContent = heading;
         const manuscript = document.createElement('div'); manuscript.className = 'study-results-manuscript';
         manuscript.innerHTML = blocksHtml(section.blocks);
-        resultsData.replaceChildren(manuscript, statistics);
+        resultsSection.querySelector('.study-results-manuscript')?.remove();
+        if (section.blocks.length) resultsSection.append(manuscript);
         fragment.append(resultsSection);
       } else {
         const element = document.createElement('section');
@@ -107,7 +104,6 @@
         fragment.append(element);
       }
     });
-    if (announcement) fragment.append(announcement);
     paper.replaceChildren(fragment);
     signature = nextSignature;
   }
@@ -133,8 +129,8 @@
     try { await pending; } finally { pending = null; }
   }
 
-  // Reuse the Word template's styles, but export the same manuscript and live
-  // numbers that are actually displayed, so there is no second text copy to edit.
+  // Reuse the Word template's styles, but export the same manuscript and final
+  // results that are actually displayed, so there is no second text copy to edit.
   function writeWordBody(xml) {
     const ns = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
     const body = xml.getElementsByTagNameNS(ns, 'body')[0];
@@ -144,7 +140,7 @@
       for (const [key, value] of Object.entries(attributes)) node.setAttributeNS(ns, `w:${key}`, value);
       return node;
     };
-    const paragraphs = [];
+    const blocks = [];
     function paragraph(nodes, style, level = 0, bold = false) {
       const p = element('p'), properties = element('pPr');
       properties.append(element('pStyle', {val:style}));
@@ -169,28 +165,50 @@
         for (const child of node.childNodes) runs(child, next);
       }
       for (const node of nodes) runs(node, {b:bold});
-      paragraphs.push(p);
+      return p;
+    }
+    function table(node) {
+      const result = element('tbl'), properties = element('tblPr');
+      properties.append(element('tblStyle', {val:'TableGrid'}), element('tblW', {w:'0', type:'auto'}));
+      result.append(properties);
+      const grid = element('tblGrid');
+      for (const cell of node.rows[0].cells) grid.append(element('gridCol'));
+      result.append(grid);
+      for (const row of node.rows) {
+        const tr = element('tr'), rowProperties = element('trPr');
+        rowProperties.append(element('cantSplit'));
+        if (row.parentElement.tagName === 'THEAD') rowProperties.append(element('tblHeader'));
+        tr.append(rowProperties);
+        for (const cell of row.cells) {
+          const tc = element('tc');
+          tc.append(paragraph(cell.childNodes, 'Normal', 0, cell.tagName === 'TH'));
+          tr.append(tc);
+        }
+        result.append(tr);
+      }
+      return result;
     }
     function walk(node, level = 0) {
       if (node.nodeType !== 1) return;
       if (node.tagName === 'IMG' || node.classList.contains('study-chart')) return;
-      if (/^H[1-6]$/.test(node.tagName)) { paragraph(node.childNodes, node.tagName === 'H1' ? 'Title' : 'Heading1'); return; }
+      if (/^H[1-6]$/.test(node.tagName)) { blocks.push(paragraph(node.childNodes, node.tagName === 'H1' ? 'Title' : 'Heading1')); return; }
+      if (node.tagName === 'TABLE') { blocks.push(table(node)); return; }
       if (node.tagName === 'UL' || node.tagName === 'OL') {
         const depth = node.classList.contains('study-doc-list') ? Math.round((parseFloat(node.style.marginLeft) || 0) / 24) : level;
         for (const item of node.children) {
           if (item.tagName !== 'LI') continue;
-          paragraph(Array.from(item.childNodes).filter(child => !['UL','OL'].includes(child.tagName)), depth ? 'ListBullet2' : 'ListBullet', depth);
+          blocks.push(paragraph(Array.from(item.childNodes).filter(child => !['UL','OL'].includes(child.tagName)), depth ? 'ListBullet2' : 'ListBullet', depth));
           for (const list of item.children) if (['UL','OL'].includes(list.tagName)) walk(list, depth + 1);
         }
         return;
       }
-      if (node.tagName === 'P') { paragraph(node.childNodes, 'Normal', 0, node.classList.contains('results-announcement')); return; }
+      if (node.tagName === 'P') { blocks.push(paragraph(node.childNodes, 'Normal')); return; }
       for (const child of node.children) walk(child, level);
     }
     for (const child of paper.children) walk(child);
-    if (!paragraphs.length) throw new Error('Study document is empty');
+    if (!blocks.length) throw new Error('Study document is empty');
     for (const child of Array.from(body.children)) if (child !== sectionProperties) child.remove();
-    for (const p of paragraphs) body.insertBefore(p, sectionProperties || null);
+    for (const block of blocks) body.insertBefore(block, sectionProperties || null);
   }
 
   window.BenchStudyDocument = {refresh, writeWordBody};
