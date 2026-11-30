@@ -20,6 +20,20 @@ function rotatePlane(point, a, b, cos, sin) {
   point[b] = sin * x + cos * y;
 }
 
+function displayRanges(size, movingLayer = -1) {
+  const resolution = Math.min(size, 12);
+  const boundaries = Array.from({ length: resolution + 1 }, (_, i) => Math.floor(i * size / resolution));
+  if (movingLayer >= 0) {
+    boundaries.push(movingLayer, movingLayer + 1);
+    boundaries.sort((a, b) => a - b);
+  }
+  return boundaries.flatMap((start, i) => {
+    const end = boundaries[i + 1];
+    if (!(end > start)) return [];
+    return [{ index: Math.floor((start + end - 1) / 2), center: (start + end) / size - 1, radius: 0.43 * (end - start) / size }];
+  });
+}
+
 export function drawHypercube(ctx, puzzle, camera, current, fraction, color) {
   const { yaw, pitch, zoom, tiltX, tiltY, center, span } = camera;
   const forward = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
@@ -27,7 +41,9 @@ export function drawHypercube(ctx, puzzle, camera, current, fraction, color) {
   const cx = Math.cos(tiltX), sx = Math.sin(tiltX), cy = Math.cos(tiltY), sy = Math.sin(tiltY);
   const theta = (current?.direction ?? 0) * fraction * Math.PI / 2;
   const cos = Math.cos(theta), sin = Math.sin(theta);
-  const { n, state } = puzzle, area = n ** 3, radius = 0.43 / n;
+  const { n, state } = puzzle, area = n ** 3;
+  const staticRanges = displayRanges(n);
+  const movingRanges = current ? displayRanges(n, current.turn.layer) : staticRanges;
   const surfaces = [];
   for (let cell = 0; cell < 8; cell++) {
     const axis = cell >> 1, sign = cell % 2 ? -1 : 1;
@@ -42,21 +58,22 @@ export function drawHypercube(ctx, puzzle, camera, current, fraction, color) {
     }
     const stationaryNormal = view(normal.slice(), false);
     const movingNormal = current && view(normal.slice(), true);
-    for (let offset = 0; offset < area; offset++) {
-      const indices = [Math.floor(offset / (n * n)), Math.floor(offset / n) % n, offset % n];
+    const [xs, ys, zs] = axes.map(a => a === current?.turn.c ? movingRanges : staticRanges);
+    for (const x of xs) for (const y of ys) for (const z of zs) {
+      const ranges = [x, y, z];
       const indices4 = [];
-      axes.forEach((a, i) => { indices4[a] = indices[i]; });
+      axes.forEach((a, i) => { indices4[a] = ranges[i].index; });
       indices4[axis] = sign > 0 ? n - 1 : 0;
       const moving = current && indices4[current.turn.c] === current.turn.layer;
       if ((moving ? movingNormal : stationaryNormal)[3] > 0.85) continue;
-      const id = cell * area + offset;
+      const id = cell * area + (x.index * n + y.index) * n + z.index;
       const vertices = new Map();
       function project(corner) {
         const key = Number(corner[0] > 0) + 2 * Number(corner[1] > 0) + 4 * Number(corner[2] > 0);
         if (vertices.has(key)) return vertices.get(key);
         const point = [];
         point[axis] = 1.57 * sign;
-        for (const [i, a] of axes.entries()) point[a] = (2 * indices[i] + 1) / n - 1 + radius * corner[i];
+        for (const [i, a] of axes.entries()) point[a] = ranges[i].center + ranges[i].radius * corner[i];
         const [x, y, z, w] = view(point, moving);
         const h = 2.7 / (2.7 - w);
         const xyz = [x * h, y * h, z * h];

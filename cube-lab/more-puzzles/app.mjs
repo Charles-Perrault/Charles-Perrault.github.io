@@ -2,7 +2,7 @@ import { variants, canPlanLargerHypercube, hypercube, inTurn, spatialPuzzle } fr
 import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 import { CellTextures } from './cell-textures.mjs';
 import { FaceTextures } from './face-textures.mjs';
-import { drawHypercube, hyperStickerAt } from './hyper-view.mjs';
+import { drawHypercube, hyperStickerAt } from './hyper-view.mjs?v=2';
 
 const get = id => document.getElementById(id);
 const canvas = get('puzzle'), ctx = canvas.getContext('2d');
@@ -89,6 +89,7 @@ function draw() {
     };
     const active = playback?.current;
     const t = playback?.fraction ?? 0;
+    cellTextures ??= new CellTextures(n, colors.map(rgb));
     const moving = cellTextures.prepare(puzzle, plane, active, revision);
     ctx.imageSmoothingEnabled = false;
     for (let cell = 0; cell < 8; cell++) {
@@ -232,11 +233,10 @@ function resize(id, layers) {
   if (!Object.hasOwn(variants, id) || !Number.isSafeInteger(layers) || layers < (id === 'redi' ? 3 : 2)) return;
   try {
     const next = id === 'hypercube' ? hypercube(layers) : spatialPuzzle(id, layers);
-    const cells = id === 'hypercube' ? new CellTextures(layers, colors.map(rgb)) : null;
     if (id === 'tuttminx' && voidTutt) setTuttCenters(next);
     if (next.stickers) configureFaceTextures(next);
     puzzle = next;
-    cellTextures = cells;
+    cellTextures = null;
     kind = id;
     order = layers;
     const current = nav.querySelector(`[data-variant="${id}"]`);
@@ -250,8 +250,6 @@ function resize(id, layers) {
     section.value = Math.ceil(layers / 2);
     get('hyper-view-control').hidden = id !== 'hypercube';
     get('hyper-hint').hidden = id !== 'hypercube';
-    hyperView.options[0].disabled = layers > 12;
-    if (layers > 12) hyperView.value = 'slices';
     get('section-control').hidden = id !== 'hypercube' || projectedHyper();
     get('jumble-controls').hidden = !puzzle.options;
     solveButton.hidden = !(
