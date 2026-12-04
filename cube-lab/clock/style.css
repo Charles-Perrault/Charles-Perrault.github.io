@@ -1,0 +1,25 @@
+.boards { position:absolute; inset:86px 290px 42px 24px; display:flex; align-items:center; justify-content:center; gap:clamp(18px, 4vw, 68px); }
+.clock-face { flex:1; max-width:340px; min-width:0; text-align:center; }
+.clock-face h2 { margin:0 0 12px; font-size:13px; color:var(--muted); }
+.clock-body { position:relative; width:100%; aspect-ratio:1; border-radius:26%; border:2px solid #6382a2; background:linear-gradient(150deg,#40688b,#213449); box-shadow:inset 0 0 0 5px #0a111c52, 0 14px 42px #03070b8c; }
+.clock-body.back { border-color:#778c83; background:linear-gradient(150deg,#344a41,#202e2a); }
+.dial { position:absolute; width:22%; height:22%; translate:-50% -50%; border-radius:50%; background:#dde2df; border:2px solid #0e1922; box-shadow:inset 0 0 0 3px #f8f9f3, 0 2px 4px #0008; }
+.tick { position:absolute; width:2%; height:9%; left:49%; top:10%; transform-origin:50% 444%; background:#526471; border-radius:2px; }
+.tick:first-child { width:4%; left:48%; background:#9a453a; }
+.hand { position:absolute; width:7%; height:41%; bottom:50%; left:46.5%; transform-origin:50% 100%; background:#1a3752; border-radius:6px 6px 0 0; transition:transform var(--turn-duration, 110ms) ease-out; }
+.back .hand { background:#375a47; }
+.dial::after { content:""; position:absolute; width:12%; height:12%; border-radius:50%; inset:44%; background:#16232d; }
+.clock-body button { position:absolute; translate:-50% -50%; padding:0; border-radius:50%; display:grid; place-items:center; min-height:0; aspect-ratio:1; touch-action:manipulation; }
+.clock-body .pin { width:8%; border:2px solid #192028; background:#26333f; box-shadow:inset 0 2px 3px #000a; }
+.clock-body .pin[aria-pressed="true"] { background:#e4ba68; box-shadow:inset 0 1px 2px #fff9,0 2px 4px #0009; }
+.clock-body .wheel { width:10%; background:#13202c; color:#e6edf1; border:1px solid #72879a; font-size:clamp(10px, 1.5vw, 19px); }
+.clock-body .wheel[aria-pressed="true"] { color:var(--accent); border-color:var(--accent); }
+.wheel-setting { display:grid; gap:5px; }
+.wheel-setting select { min-width:0; width:100%; padding:6px; background:#111a24; color:inherit; border:1px solid var(--line); border-radius:4px; }
+@media (max-width:700px) {
+  main { display:grid; grid-template-rows:minmax(100px, 1fr) auto; gap:12px; padding:94px 12px 42px; overflow-y:auto; }
+  .boards { position:relative; inset:auto; gap:12px; container-type:size; }
+  .clock-face { max-width:min(44vw, calc(100cqh - 25px)); }
+  .clock-face h2 { margin-bottom:5px; }
+  .controls { position:relative; inset:auto; max-height:none; }
+}

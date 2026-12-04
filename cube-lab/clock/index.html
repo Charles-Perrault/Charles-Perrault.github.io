@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clock · Cube Lab</title>
+  <link rel="stylesheet" href="../fto/style.css?v=4">
+  <link rel="stylesheet" href="../puzzle-switcher.css?v=5">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <header><h1>Rubik’s Clock</h1></header>
+    <nav class="puzzle-switcher" aria-label="Puzzles">
+        <a href="../">Cube</a>
+        <a href="../megaminx/">Minx family</a>
+        <a href="../curvy-copter-plus/">Curvy Copter Plus</a>
+        <a href="../fto/">FTO</a>
+        <a href="../pyraminx/">Pyraminx</a>
+        <a href="../square-1/">Square-1</a>
+        <a href="../square-1/?square2">Square-2</a>
+        <a data-variant="skewb" href="../more-puzzles/?puzzle=skewb">Skewb</a>
+        <a data-variant="redi" href="../more-puzzles/?puzzle=redi">Redi Cube</a>
+        <a data-variant="dodecacopter" href="../more-puzzles/?puzzle=dodecacopter">Dodecacopter</a>
+        <a data-variant="tuttminx" href="../more-puzzles/?puzzle=tuttminx">Tuttminx</a>
+        <a data-variant="hypercube" href="../more-puzzles/?puzzle=hypercube">4D Cube</a>
+        <a aria-current="page" href="../clock/">Clock</a>
+      </nav>
+    <section class="boards" aria-label="Clock faces">
+      <div class="clock-face"><h2>Front</h2><div class="clock-body front" id="front"></div></div>
+      <div class="clock-face"><h2>Back</h2><div class="clock-body back" id="back"></div></div>
+    </section>
+    <aside class="controls" aria-label="Clock controls">
+      <label class="wheel-setting" for="wheel">Wheel
+        <select id="wheel">
+          <optgroup label="Front">
+            <option value="0">Front upper left</option><option value="1">Front upper right</option>
+            <option value="2">Front lower left</option><option value="3">Front lower right</option>
+          </optgroup>
+          <optgroup label="Back">
+            <option value="4">Back upper left</option><option value="5">Back upper right</option>
+            <option value="6">Back lower left</option><option value="7">Back lower right</option>
+          </optgroup>
+        </select>
+      </label>
+      <div class="row">
+        <button id="reverse" type="button" aria-label="Turn counterclockwise">−1 hour</button>
+        <button id="turn" type="button" aria-label="Turn clockwise">+1 hour</button>
+      </div>
+      <div class="row"><button id="scramble" type="button">Scramble</button><button id="instant" type="button">Instant scramble</button></div>
+      <div class="row"><button id="solve" type="button">Solve</button><button id="reset" type="button">Reset puzzle</button></div>
+      <div class="speed-row">
+        <label for="speed" title="1 = 1 turn per second">Turn speed</label>
+        <input id="speed" type="number" min="0" step="any" value="24" required aria-describedby="speed-rate">
+        <span id="speed-rate">24 turns/sec</span>
+      </div>
+      <button id="stop" type="button" disabled>Stop</button>
+    </aside>
+    <div class="status"><span id="status" role="status">Solved</span><progress class="playback-progress" hidden aria-label="Turn progress"></progress></div>
+  </main>
+  <script type="module" src="app.mjs"></script>
+</body>
+</html>
