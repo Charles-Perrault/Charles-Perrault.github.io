@@ -1,21 +1,27 @@
-import { dialHours, isSolved, mirror, scramble, solve, turn } from './puzzle.mjs';
+import { dialHours, isSolved, scramble, solve, turn, genericTurn, genericDialHours } from './puzzle.mjs?v=2';
 
 const get = id => document.getElementById(id);
 const progress = document.querySelector('progress');
-const state = new Int32Array(14);
+let size = 3, state = new Int32Array(14);
 const names = ['upper left', 'upper right', 'lower left', 'lower right'];
 const boards = [];
 let pins = 0, selection = 0, rate = 24, playback;
 const speedFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
+function buildBoards() {
+boards.length = 0;
+const count = (size - 1) ** 2;
+get('wheel').replaceChildren();
 for (const [side, id] of ['front', 'back'].entries()) {
-  const body = get(id);
-  const hands = Array.from({ length: 9 }, (_, dial) => {
+  const group = document.createElement('optgroup'); group.label = side ? 'Back' : 'Front'; get('wheel').append(group);
+  const body = get(id); body.replaceChildren();
+  const hands = Array.from({ length: size * size }, (_, dial) => {
     const face = document.createElement('div');
     face.className = 'dial';
-    face.style.left = `${20 + 30 * (dial % 3)}%`;
-    face.style.top = `${20 + 30 * Math.floor(dial / 3)}%`;
+    face.style.width = face.style.height = `${66 / size}%`;
+    face.style.left = `${20 + 60 * (dial % size) / (size - 1)}%`;
+    face.style.top = `${20 + 60 * Math.floor(dial / size) / (size - 1)}%`;
     for (let i = 0; i < 12; i++) {
       const tick = document.createElement('span');
       tick.className = 'tick';
@@ -29,27 +35,33 @@ for (const [side, id] of ['front', 'back'].entries()) {
     return { face, hand };
   });
   const pinButtons = [], wheels = [];
-  for (let corner = 0; corner < 4; corner++) {
+  for (let corner = 0; corner < count; corner++) {
     const pin = document.createElement('button'), wheel = document.createElement('button');
     pin.type = wheel.type = 'button';
     pin.className = 'pin';
     wheel.className = 'wheel';
-    pin.style.left = `${35 + (corner % 2) * 30}%`;
-    pin.style.top = `${35 + (corner >> 1) * 30}%`;
-    wheel.style.left = `${7 + (corner % 2) * 86}%`;
-    wheel.style.top = `${7 + (corner >> 1) * 86}%`;
-    pin.setAttribute('aria-label', `${id} ${names[corner]} pin`);
-    wheel.setAttribute('aria-label', `${id} ${names[corner]} wheel, turn clockwise`);
+    const row = Math.floor(corner / (size - 1)), col = corner % (size - 1);
+    pin.style.left = `${20 + 60 * (col + .5) / (size - 1)}%`;
+    pin.style.top = `${20 + 60 * (row + .5) / (size - 1)}%`;
+    wheel.style.left = size === 3 ? `${7 + (corner % 2) * 86}%` : pin.style.left;
+    wheel.style.top = size === 3 ? `${7 + (corner >> 1) * 86}%` : pin.style.top;
+    if (size !== 3) wheel.hidden = true;
+    pin.style.width = `${24 / size}%`;
+    pin.setAttribute('aria-label', `${id} ${size === 3 ? names[corner] : `row ${row + 1}, column ${col + 1}`} pin`);
+    wheel.setAttribute('aria-label', `${id} ${size === 3 ? names[corner] : `row ${row + 1}, column ${col + 1}`} wheel, turn clockwise`);
     wheel.title = 'Click to turn one hour. Shift-click to reverse.';
     wheel.textContent = '↻';
     pin.onclick = () => {
-      pins ^= 1 << (side ? mirror(corner) : corner);
+      const index = side ? mirrorPin(corner) : corner;
+      if (size === 3) pins ^= 1 << index; else pins[index] = !pins[index];
       draw();
     };
     wheel.onclick = event => {
-      selection = side * 4 + corner;
+      selection = side * count + corner;
       manual(event.shiftKey ? -1 : 1);
     };
+    const option = document.createElement('option'); option.value = side * count + corner;
+    option.textContent = `${side ? 'Back' : 'Front'} ${size === 3 ? names[corner] : `row ${row + 1}, column ${col + 1}`}`; group.append(option);
     pinButtons.push(pin);
     wheels.push(wheel);
     body.append(pin, wheel);
@@ -57,39 +69,47 @@ for (const [side, id] of ['front', 'back'].entries()) {
   boards.push({ hands, pinButtons, wheels });
 }
 
+}
+function mirrorPin(index) { const width = size - 1; return Math.floor(index / width) * width + width - 1 - index % width; }
+
 function draw(message) {
   const snap = reducedMotion.matches || rate > 100_000;
   document.documentElement.style.setProperty('--turn-duration', snap ? '0ms' : `${Math.min(160, 1000 / rate)}ms`);
   for (const [side, { hands, pinButtons, wheels }] of boards.entries()) {
     for (const [i, { face, hand }] of hands.entries()) {
-      const hours = dialHours(state, side, i);
+      const hours = size === 3 ? dialHours(state, side, i) : genericDialHours(state, size, side, i);
       hand.style.transform = `rotate(${hours * 30}deg)`;
       const hour = ((hours % 12) + 12) % 12 || 12;
       face.setAttribute('aria-label', `${hour} o’clock`);
     }
     for (const [corner, pin] of pinButtons.entries()) {
-      const frontUp = Boolean(pins & (1 << (side ? mirror(corner) : corner)));
+      const index = side ? mirrorPin(corner) : corner;
+      const frontUp = size === 3 ? Boolean(pins & (1 << index)) : pins[index];
       pin.setAttribute('aria-pressed', frontUp !== Boolean(side));
-      wheels[corner].setAttribute('aria-pressed', selection === side * 4 + corner);
+      wheels[corner].setAttribute('aria-pressed', selection === side * (size - 1) ** 2 + corner);
       pin.disabled = wheels[corner].disabled = Boolean(playback);
     }
   }
   get('wheel').value = selection;
-  for (const id of ['wheel', 'turn', 'reverse', 'scramble', 'instant', 'reset']) get(id).disabled = Boolean(playback);
-  get('solve').disabled = Boolean(playback) || isSolved(state);
+  for (const id of ['wheel', 'turn', 'reverse', 'scramble', 'instant', 'reset', 'size']) get(id).disabled = Boolean(playback);
+  get('solve').disabled = Boolean(playback) || size !== 3 || isSolved(state);
+  get('solver-note').hidden = size === 3;
+  get('solve').title = size === 3 ? '' : 'Solver is available for 3×3 Clock only';
   get('stop').disabled = !playback;
   get('status').textContent = message ?? (isSolved(state) ? 'Solved' : 'Scrambled');
 }
 
 function execute(move) {
-  pins = move.pins;
-  selection = move.back ? 4 + mirror(move.wheel) : move.wheel;
-  turn(state, pins, move.wheel, move.amount);
+  pins = size === 3 ? move.pins : move.pins.slice();
+  const count = (size - 1) ** 2;
+  selection = move.back ? count + mirrorPin(move.wheel) : move.wheel;
+  if (size === 3) turn(state, pins, move.wheel, move.amount);
+  else genericTurn(state, size, pins, move.wheel, move.amount);
 }
 
 function manual(amount) {
-  const back = selection >= 4, corner = selection % 4;
-  execute({ pins, back, wheel: back ? mirror(corner) : corner, amount: back ? -amount : amount });
+  const count = (size - 1) ** 2, back = selection >= count, corner = selection % count;
+  execute({ pins, back, wheel: back ? mirrorPin(corner) : corner, amount: back ? -amount : amount });
   draw();
 }
 
@@ -123,12 +143,26 @@ function play(moves) {
   requestAnimationFrame(frame);
 }
 
+function randomMoves() {
+  if (size === 3) return scramble();
+  const count = (size - 1) ** 2;
+  return Array.from({ length: Math.max(14, count * 2) }, () => ({
+    pins: Array.from({ length: count }, () => Math.random() < .5),
+    wheel: Math.floor(Math.random() * count), back: Math.random() < .5, amount: Math.floor(Math.random() * 11) - 5 || 1,
+  }));
+}
+get('size').onchange = event => {
+  const n = event.target.valueAsNumber;
+  if (!Number.isInteger(n) || n < 2 || n > 20) { event.target.value = size; return; }
+  size = n; state = new Int32Array(size === 3 ? 14 : 2 * size * size - 4);
+  pins = size === 3 ? 0 : Array((size - 1) ** 2).fill(false); selection = 0; buildBoards(); draw();
+};
 get('wheel').onchange = event => { selection = Number(event.target.value); draw(); };
 get('turn').onclick = () => manual(1);
 get('reverse').onclick = () => manual(-1);
-get('reset').onclick = () => { state.fill(0); pins = 0; draw(); };
-get('scramble').onclick = () => play(scramble());
-get('instant').onclick = () => { scramble().forEach(execute); draw(); };
+get('reset').onclick = () => { state.fill(0); pins = size === 3 ? 0 : Array((size - 1) ** 2).fill(false); draw(); };
+get('scramble').onclick = () => play(randomMoves());
+get('instant').onclick = () => { randomMoves().forEach(execute); draw(); };
 get('solve').onclick = () => play(solve(state));
 get('stop').onclick = stop;
 get('speed').oninput = event => {
@@ -140,5 +174,6 @@ get('speed').oninput = event => {
   } else get('speed-rate').textContent = 'Enter a positive speed';
 };
 
+buildBoards();
 document.querySelector('[aria-current="page"]').scrollIntoView({ block: 'nearest', inline: 'nearest' });
 draw();

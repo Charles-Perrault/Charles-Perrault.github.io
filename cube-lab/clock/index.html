@@ -6,7 +6,7 @@
   <title>Clock · Cube Lab</title>
   <link rel="stylesheet" href="../fto/style.css?v=4">
   <link rel="stylesheet" href="../puzzle-switcher.css?v=5">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
   <main>
@@ -31,6 +31,9 @@
       <div class="clock-face"><h2>Back</h2><div class="clock-body back" id="back"></div></div>
     </section>
     <aside class="controls" aria-label="Clock controls">
+      <label class="wheel-setting" for="size">Clock size (2–20)
+        <input id="size" type="number" min="2" max="20" step="1" value="3">
+      </label>
       <label class="wheel-setting" for="wheel">Wheel
         <select id="wheel">
           <optgroup label="Front">
@@ -48,6 +51,7 @@
         <button id="turn" type="button" aria-label="Turn clockwise">+1 hour</button>
       </div>
       <div class="row"><button id="scramble" type="button">Scramble</button><button id="instant" type="button">Instant scramble</button></div>
+      <p id="solver-note" hidden>Solving is available for 3×3 Clock only.</p>
       <div class="row"><button id="solve" type="button">Solve</button><button id="reset" type="button">Reset puzzle</button></div>
       <div class="speed-row">
         <label for="speed" title="1 = 1 turn per second">Turn speed</label>
@@ -58,6 +62,6 @@
     </aside>
     <div class="status"><span id="status" role="status">Solved</span><progress class="playback-progress" hidden aria-label="Turn progress"></progress></div>
   </main>
-  <script type="module" src="app.mjs"></script>
+  <script type="module" src="app.mjs?v=2"></script>
 </body>
 </html>

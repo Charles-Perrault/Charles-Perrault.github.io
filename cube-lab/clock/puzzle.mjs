@@ -68,3 +68,36 @@ export function solve(state) {
   return basis.map((move, i) => ({ ...move, amount: mod(4 * a[i] + 9 * b[i] + 5) - 5 }))
     .filter(move => move.amount);
 }
+
+// Larger clocks extend the four shared corner gears and connect overlapping
+// 2×2 groups whose pins are on the same side.
+export function genericVector(n, pins, wheel) {
+  const count = n * n, width = n - 1, front = pins[wheel];
+  const vector = new Int8Array(2 * count - 4);
+  const corners = [0, n - 1, count - n, count - 1];
+  const backSlot = dial => count + dial - corners.filter(corner => corner < dial).length;
+  const seen = new Set([wheel]), queue = [wheel];
+  for (let at = 0; at < queue.length; at++) {
+    const pin = queue[at], row = Math.floor(pin / width), col = pin % width;
+    for (const dial of [row * n + col, row * n + col + 1, (row + 1) * n + col, (row + 1) * n + col + 1]) {
+      const shared = corners.includes(dial);
+      vector[shared || front ? dial : backSlot(dial)] = front || shared ? 1 : -1;
+    }
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      const r = row + dr, c = col + dc, next = r * width + c;
+      if (r >= 0 && r < width && c >= 0 && c < width && !seen.has(next) && pins[next] === front) {
+        seen.add(next); queue.push(next);
+      }
+    }
+  }
+  return vector;
+}
+export function genericTurn(state, n, pins, wheel, amount) {
+  genericVector(n, pins, wheel).forEach((sign, dial) => { state[dial] += sign * amount; });
+}
+export function genericDialHours(state, n, back, dial) {
+  if (!back) return state[dial];
+  const count = n * n, mapped = Math.floor(dial / n) * n + n - 1 - dial % n;
+  const corners = [0, n - 1, count - n, count - 1];
+  return corners.includes(mapped) ? -state[mapped] : state[count + mapped - corners.filter(corner => corner < mapped).length];
+}

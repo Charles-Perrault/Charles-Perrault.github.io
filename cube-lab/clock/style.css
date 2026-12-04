@@ -23,3 +23,5 @@
   .clock-face h2 { margin-bottom:5px; }
   .controls { position:relative; inset:auto; max-height:none; }
 }
+
+.clock-body .wheel[hidden] { display:none; }
