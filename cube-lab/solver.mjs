@@ -657,6 +657,91 @@ function insertionPaths(target, last, protectedFaces, alignDonors) {
   return queue;
 }
 
+function blindCenterSetups(point, last) {
+  const points = orbit(point, last), ids = new Map(points.map((p, id) => [key(p), id]));
+  const seed = [...incomingCycles(point, last, []).values()][0]?.[0];
+  if (!seed) throw new Error('Could not find a numbered center insertion.');
+  const generators = [];
+  for (let axis = 0; axis < 3; axis++) for (let layer = 0; layer <= last; layer++) {
+    for (const turns of [1, -1]) generators.push(inner(axis, layer, turns));
+  }
+  const maps = generators.map(move => points.map(p => p[move.axis] === move.layer ?
+    ids.get(key(rotate(p, move.axis, move.turns, last))) : ids.get(key(p))));
+  const start = seed.cycle.map(p => ids.get(key(p)));
+  const paths = new Map([[start.join(), null]]), queue = [start];
+  for (const triple of queue) for (const [id, map] of maps.entries()) {
+    const next = triple.map(slot => map[slot]), nextKey = next.join();
+    if (paths.has(nextKey)) continue;
+    paths.set(nextKey, { from: triple.join(), move: generators[id] });
+    queue.push(next);
+  }
+  return (a, b, c) => {
+    const target = [a, b, c].join();
+    if (!paths.has(target)) throw new Error('Could not align the numbered center targets.');
+    const setup = [];
+    for (let step = paths.get(target); step; step = paths.get(step.from)) setup.push(step.move);
+    setup.reverse();
+    return [...undo(setup), ...seed.moves, ...setup];
+  };
+}
+
+export function solveBlindCentersInPlace(cube, onStage = () => {}) {
+  const { size } = cube, last = size - 1;
+  const seen = new Set(), tables = new Map();
+  for (let row = 1; row < last; row++) for (let col = 1; col < last; col++) {
+    const origin = pointAt(0, row, col, last);
+    if (seen.has(key(origin))) continue;
+    const points = orbit(origin, last);
+    points.forEach(point => seen.add(key(point)));
+    const slots = points.map(point => stickerAddress(point, last));
+    const wanted = slots.map(([face]) => solvedColors[face]);
+    const colors = slots.map(slot => cube.stickerAt(...slot));
+    if (colors.every((color, i) => color === wanted[i])) continue;
+    // Keep home-colored centers in place where possible and assign the rest
+    // to unique numbered slots. Same-color labels can absorb odd parity.
+    const labels = colors.map((color, i) => color === wanted[i] ? i : -1);
+    const free = new Set(wanted.keys());
+    for (const target of labels) free.delete(target);
+    for (const [i, color] of colors.entries()) {
+      if (labels[i] >= 0) continue;
+      const slot = [...free].find(target => wanted[target] === color);
+      if (slot === undefined) throw new Error('Invalid colors in a center orbit.');
+      labels[i] = slot;
+      free.delete(slot);
+    }
+    let odd = false;
+    for (const [i, a] of labels.entries()) for (let j = 0; j < i; j++) if (labels[j] > a) odd = !odd;
+    if (odd) {
+      const b = colors.findIndex((color, i) => colors.indexOf(color) < i);
+      if (b < 0) throw new Error('A fixed center orbit has the wrong orientation.');
+      const a = colors.indexOf(colors[b]);
+      [labels[a], labels[b]] = [labels[b], labels[a]];
+    }
+    const layers = [...new Set([0, last, ...origin, ...origin.map(value => last - value)])].sort((a, b) => a - b);
+    const canonical = origin.map(value => layers.indexOf(value));
+    const id = [layers.length, ...canonical].join();
+    if (!tables.has(id)) tables.set(id, blindCenterSetups(canonical, layers.length - 1));
+    const cycle = tables.get(id), moves = [], memo = [];
+    const number = i => {
+      const [face, r, c] = slots[i];
+      return 1 + (face * size + r) * size + c;
+    };
+    const buffer = 0;
+    for (let shotIndex = 0; labels.some((target, i) => target !== i); shotIndex++) {
+      if (shotIndex >= 2 * slots.length) throw new Error('The numbered center cycle did not close.');
+      const a = labels[buffer] || labels.findIndex((target, i) => target !== i);
+      const b = labels[a] || labels.findIndex((target, i) => target !== i && i !== buffer && i !== a);
+      if (b < 0) throw new Error('Could not close the numbered center cycle.');
+      const shot = cycle(buffer, a, b).map(move => ({ ...move, layer: layers[move.layer] }));
+      for (const move of shot) cube.apply(move);
+      moves.push(...shot);
+      memo.push(number(a), number(b));
+      [labels[buffer], labels[a], labels[b]] = [labels[b], labels[buffer], labels[a]];
+    }
+    onStage({ name: `Centers · buffer ${number(buffer)}`, moves, memo });
+  }
+}
+
 const insertionTemplates = new Map();
 
 function fillSpot(cube, target, color, protectedFaces, emit, alignDonors, simulateCycles) {

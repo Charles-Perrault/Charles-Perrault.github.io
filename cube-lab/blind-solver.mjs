@@ -1,4 +1,6 @@
 import { Cube, faceCoordinates, parseMoves } from './cube.mjs?v=17';
+import { solveBlindWingsInPlace } from './edge-solver.mjs?v=16';
+import { orientWhitePlanningCube, solveBlindCentersInPlace } from './solver.mjs?v=16';
 import { parseFacelets } from './vendor/optimal3/engine.mjs';
 
 const size = 3;
@@ -103,7 +105,8 @@ function shootCycles(labels, { slots, buffer, shots }) {
 }
 
 export function solveBlind(cube, onStage = () => {}) {
-  if (cube.size !== size) throw new RangeError('Blind solving is available for the 3 × 3 cube.');
+  if (cube.size > size) return solveBlindLarge(cube, onStage);
+  if (cube.size !== size) throw new RangeError('Blind solving requires size 3 or greater.');
   const colors = facelets(cube);
   if (!parseFacelets(colors).ok) throw new Error('The 3 × 3 sticker layout is invalid.');
   if (cube.isSolved()) return [];
@@ -125,4 +128,50 @@ export function solveBlind(cube, onStage = () => {}) {
   if (!replay.isSolved()) throw new Error('Old Pochmann solution replay did not solve the cube.');
   for (const stage of stages) if (stage.moves.length) onStage(stage);
   return moves;
+}
+
+
+function solveBlindLarge(source, onStage) {
+  if (source.isSolved()) return [];
+  const cube = source.clone(), n = cube.size, last = n - 1, mid = Math.floor(last / 2);
+  const layers = [0, mid, last], stages = [];
+  const record = stage => {
+    if (!stage.moves.length) return;
+    stages.push(stage);
+  };
+  const orientation = orientWhitePlanningCube(cube);
+  record({ name: 'Orient cube', moves: orientation, memo: [] });
+  const projection = () => {
+    const virtual = new Cube(3);
+    for (let face = 0; face < 6; face++) for (let row = 0; row < 3; row++) for (let col = 0; col < 3; col++) {
+      if (n % 2 === 0 && (row === 1 || col === 1)) continue;
+      virtual.setSticker(face, row, col, cube.stickerAt(face, layers[row], layers[col]));
+    }
+    return virtual;
+  };
+  let virtual = projection();
+  if (n % 2 === 0 && !parseFacelets(facelets(virtual)).ok) {
+    const moves = parseMoves('U', n);
+    for (const move of moves) cube.apply(move);
+    record({ name: 'Corner parity setup', moves, memo: [] });
+    virtual = projection();
+  }
+  if (!parseFacelets(facelets(virtual)).ok) throw new Error('The corner or middle-edge sticker layout is invalid.');
+  solveBlind(virtual, stage => {
+    const moves = stage.moves.map(move => ({ ...move, layer: layers[move.layer],
+      ...(move.endLayer === undefined ? {} : { endLayer: layers[move.endLayer] }) }));
+    for (const move of moves) cube.apply(move);
+    const method = stage.name === 'Edges' ? methods.edges : methods.corners;
+    const memo = stage.memo.map(letter => {
+      const slot = method.slots[letter.charCodeAt(0) - 65];
+      const face = Math.floor(slot / 9), index = slot % 9;
+      return face * n * n + layers[Math.floor(index / 3)] * n + layers[index % 3] + 1;
+    });
+    record({ ...stage, name: stage.name === 'Edges' ? 'Middle edges' : stage.name, moves, memo });
+  });
+  solveBlindWingsInPlace(cube, record);
+  solveBlindCentersInPlace(cube, record);
+  if (!cube.isSolved()) throw new Error('Blind solution replay did not solve the cube.');
+  for (const stage of stages) onStage(stage);
+  return stages.flatMap(stage => stage.moves);
 }

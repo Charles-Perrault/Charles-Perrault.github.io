@@ -90,7 +90,7 @@ function setBusy(busy, label) {
   for (const button of [solveWhiteButton, greedyWhiteButton, solveBlocksButton, solveYellowButton, solveCubeButton, solveFastButton, ...faceButtons]) {
     button.disabled = locked;
   }
-  solveBlindButton.disabled = locked || cube.size !== 3;
+  solveBlindButton.disabled = locked || cube.size < 3;
   get('move-form').querySelector('button').disabled = locked;
   get('reset-cube').disabled = editing;
   get('size-form').querySelector('button').disabled = editing;
@@ -447,7 +447,7 @@ function instantScramble() {
 
 function startSolve(center) {
   if (paintDraft || task || worker) return;
-  if (center === 'blind' && cube.size !== 3) return;
+  if (center === 'blind' && cube.size < 3) return;
   if (cube.size === 2 && center !== 'full' && center !== 'fast') {
     showMessage('A 2 × 2 × 2 cube has no centers');
     return;
@@ -455,10 +455,15 @@ function startSolve(center) {
   solutionList.clear();
   const blindMemo = get('blind-memo');
   blindMemo.replaceChildren();
+  if (center === 'blind' && cube.size > 3) {
+    const key = document.createElement('div');
+    key.textContent = 'Sticker numbers: U, R, F, D, L, B faces, left to right and top to bottom.';
+    blindMemo.append(key);
+  }
   blindMemo.hidden = true;
   renderer.cancelDrag();
   try {
-    const job = new Worker(new URL('./solver-worker.mjs?v=22', import.meta.url), { type: 'module' });
+    const job = new Worker(new URL('./solver-worker.mjs?v=23', import.meta.url), { type: 'module' });
     worker = job;
     let bestSearch;
     let phase = 'white';
@@ -518,7 +523,7 @@ function startSolve(center) {
       if (data.movesBatch) {
         if (data.blindStage) {
           const line = document.createElement('div');
-          line.textContent = `${data.blindStage} · ${data.memo.length ? data.memo.join(' ') : 'Ra permutation'}`;
+          line.textContent = data.memo.length ? `${data.blindStage}: ${data.memo.join(' ')}` : data.blindStage;
           blindMemo.append(line);
           blindMemo.hidden = false;
         }
@@ -556,14 +561,14 @@ function startSolve(center) {
         beginTurns(null, bestSearch.length, { center, backend: 'Gullicube', sequence: bestSearch });
       };
     }
-    showMessage(center === 'blind' ? 'Planning Old Pochmann' : center === 'blocks' ? 'Planning the white center with blocks' : 'Planning the white center');
+    showMessage(center === 'blind' ? 'Planning blind solve' : center === 'blocks' ? 'Planning the white center with blocks' : 'Planning the white center');
     progress.max = 100;
     progress.setAttribute('aria-label', 'Planning progress for the white center');
     progress.hidden = false;
     planningEstimate.hidden = false;
     if (center === 'blind') {
       progress.removeAttribute('value');
-      progress.setAttribute('aria-label', 'Planning Old Pochmann');
+      progress.setAttribute('aria-label', 'Planning blind solve');
     } else showPlanningProgress('white', 0);
     job.postMessage({
       size: cube.size,

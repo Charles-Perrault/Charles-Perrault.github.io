@@ -138,6 +138,52 @@ function pairWingOrbit(cube, depth, middle, emit) {
   }
 }
 
+export function solveBlindWingsInPlace(cube, onStage = () => {}) {
+  const size = cube.size, last = size - 1, area = size * size;
+  const plan = [];
+  const emit = (name, moves, memo) => {
+    if (!moves.length) return;
+    plan.push(...moves);
+    onStage({ name, moves, memo });
+  };
+  for (let depth = 1; depth < (size - 1) / 2; depth++) {
+    const slots = edgeSlots(last, depth, true);
+    const wanted = slots.map(stickers => colorPair(...stickers.map(({ face }) => solvedColors[face])));
+    const stickerNumber = index => {
+      const { face, row, col } = slots[index][0];
+      return 1 + face * area + row * size + col;
+    };
+    const labels = () => slots.map(stickers => wanted.indexOf(readPair(cube, stickers)));
+    let current = labels();
+    if (current.includes(-1) || new Set(current).size !== wingCount) throw new Error('Invalid wing stickers.');
+    if (isOddPermutation(current, [...wanted.keys()])) {
+      const parityMoves = parseMoves(`${depth}m`, size);
+      parityMoves.forEach(move => cube.apply(move));
+      emit(`Wing orbit ${depth} parity`, parityMoves, []);
+      current = labels();
+      if (isOddPermutation(current, [...wanted.keys()])) throw new Error('Wing parity could not be corrected.');
+    }
+    const moves = [], memo = [];
+    const buffer = 0;
+    for (let shot = 0; current.some((to, from) => to !== from); shot++) {
+      if (shot >= 2 * wingCount) throw new Error('Wing buffer cycle did not close.');
+      const a = current[buffer] === buffer ? current.findIndex((to, from) => to !== from) : current[buffer];
+      const b = current[a] === buffer ? current.findIndex((to, from) => to !== from && from !== buffer && from !== a) : current[a];
+      if (b < 0 || b === a || b === buffer) throw new Error('Could not close the wing buffer cycle.');
+      const sequence = wingCycle(buffer, a, b, depth, last);
+      for (const move of sequence) cube.apply(move);
+      moves.push(...sequence);
+      memo.push(stickerNumber(a), stickerNumber(b));
+      const expected = current.slice();
+      [expected[buffer], expected[a], expected[b]] = [current[b], current[buffer], current[a]];
+      current = labels();
+      if (current.some((id, index) => id !== expected[index])) throw new Error('Wing insertion did not match its numeric targets.');
+    }
+    emit(`Wings ${depth} · buffer ${stickerNumber(buffer)}`, moves, memo);
+  }
+  return plan;
+}
+
 export function solveEdges(source, onProgress, candidates, onMove) {
   return planEdgesInPlace(source.clone(), onProgress, candidates, undefined, onMove);
 }

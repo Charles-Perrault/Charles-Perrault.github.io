@@ -183,7 +183,7 @@ self.onmessage = async ({ data: { size, faces, orientations, center, cuda, brobd
       self.postMessage({ progress: { phase, fraction } });
     };
     if (center === 'blind') {
-      const { solveBlind } = await import('./blind-solver.mjs');
+      const { solveBlind } = await import('./blind-solver.mjs?v=23');
       solveBlind(cube, ({ name, memo, moves }) => {
         self.postMessage({ blindStage: name, memo, movesBatch: moves });
         streamedMoves = true;
