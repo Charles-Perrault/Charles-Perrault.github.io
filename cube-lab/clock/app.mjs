@@ -1,4 +1,4 @@
-import { dialHours, isSolved, scramble, solve, turn, genericTurn, genericDialHours } from './puzzle.mjs?v=2';
+import { dialHours, isSolved, scramble, solve, turn, genericTurn, genericDialHours } from './puzzle.mjs?v=3';
 
 const get = id => document.getElementById(id);
 const progress = document.querySelector('progress');
@@ -15,7 +15,32 @@ const count = (size - 1) ** 2;
 get('wheel').replaceChildren();
 for (const [side, id] of ['front', 'back'].entries()) {
   const group = document.createElement('optgroup'); group.label = side ? 'Back' : 'Front'; get('wheel').append(group);
+  for (let corner = 0; corner < 4; corner++) {
+    const option = document.createElement('option');
+    option.value = side * 4 + corner;
+    option.textContent = (side ? 'Back ' : 'Front ') + names[corner];
+    group.append(option);
+  }
   const body = get(id); body.replaceChildren();
+  if (size > 20) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = Math.min(2048, Math.max(512, size * 12));
+    canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;cursor:pointer;touch-action:manipulation';
+    canvas.setAttribute('aria-label', id + ' clock. Click between dials to toggle a pin.');
+    canvas.onclick = event => {
+      if (playback) return;
+      const bounds = canvas.getBoundingClientRect();
+      const col = Math.round(((event.clientX - bounds.left) / bounds.width * 100 - 20) * (size - 1) / 60 - .5);
+      const row = Math.round(((event.clientY - bounds.top) / bounds.height * 100 - 20) * (size - 1) / 60 - .5);
+      if (row < 0 || col < 0 || row >= size - 1 || col >= size - 1) return;
+      const corner = row * (size - 1) + col, index = side ? mirrorPin(corner) : corner;
+      pins[index] = !pins[index];
+      draw();
+    };
+    body.append(canvas);
+    boards.push({ canvas, hands: [], pinButtons: [], wheels: [] });
+    continue;
+  }
   const hands = Array.from({ length: size * size }, (_, dial) => {
     const face = document.createElement('div');
     face.className = 'dial';
@@ -45,7 +70,7 @@ for (const [side, id] of ['front', 'back'].entries()) {
     pin.style.top = `${20 + 60 * (row + .5) / (size - 1)}%`;
     wheel.style.left = size === 3 ? `${7 + (corner % 2) * 86}%` : pin.style.left;
     wheel.style.top = size === 3 ? `${7 + (corner >> 1) * 86}%` : pin.style.top;
-    if (size !== 3) wheel.hidden = true;
+    wheel.hidden = size !== 3;
     pin.style.width = `${24 / size}%`;
     pin.setAttribute('aria-label', `${id} ${size === 3 ? names[corner] : `row ${row + 1}, column ${col + 1}`} pin`);
     wheel.setAttribute('aria-label', `${id} ${size === 3 ? names[corner] : `row ${row + 1}, column ${col + 1}`} wheel, turn clockwise`);
@@ -57,11 +82,10 @@ for (const [side, id] of ['front', 'back'].entries()) {
       draw();
     };
     wheel.onclick = event => {
-      selection = side * count + corner;
+      selection = side * 4 + corner;
       manual(event.shiftKey ? -1 : 1);
     };
-    const option = document.createElement('option'); option.value = side * count + corner;
-    option.textContent = `${side ? 'Back' : 'Front'} ${size === 3 ? names[corner] : `row ${row + 1}, column ${col + 1}`}`; group.append(option);
+
     pinButtons.push(pin);
     wheels.push(wheel);
     body.append(pin, wheel);
@@ -76,6 +100,27 @@ function draw(message) {
   const snap = reducedMotion.matches || rate > 100_000;
   document.documentElement.style.setProperty('--turn-duration', snap ? '0ms' : `${Math.min(160, 1000 / rate)}ms`);
   for (const [side, { hands, pinButtons, wheels }] of boards.entries()) {
+    const board = boards[side];
+    if (board.canvas) {
+      const canvas = board.canvas, ctx = canvas.getContext('2d'), dim = canvas.width;
+      ctx.clearRect(0, 0, dim, dim);
+      const spacing = .6 * dim / (size - 1), radius = Math.min(spacing * .33, 17);
+      ctx.lineWidth = Math.max(.5, radius * .09);
+      for (let row = 0; row < size; row++) for (let col = 0; col < size; col++) {
+        const x = .2 * dim + col * spacing, y = .2 * dim + row * spacing;
+        const angle = genericDialHours(state, size, side, row * size + col) * Math.PI / 6;
+        ctx.beginPath(); ctx.arc(x, y, radius, 0, 2 * Math.PI);
+        ctx.fillStyle = '#dde2df'; ctx.fill(); ctx.strokeStyle = '#0e1922'; ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.sin(angle) * radius * .72, y - Math.cos(angle) * radius * .72);
+        ctx.strokeStyle = side ? '#375a47' : '#1a3752'; ctx.lineWidth = Math.max(1, radius * .12); ctx.stroke();
+      }
+      for (let row = 0; row < size - 1; row++) for (let col = 0; col < size - 1; col++) {
+        const index = row * (size - 1) + col, physical = side ? mirrorPin(index) : index;
+        const x = .2 * dim + (col + .5) * spacing, y = .2 * dim + (row + .5) * spacing;
+        ctx.beginPath(); ctx.arc(x, y, Math.max(1, radius * .28), 0, 2 * Math.PI);
+        ctx.fillStyle = pins[physical] !== Boolean(side) ? '#e4ba68' : '#26333f'; ctx.fill();
+      }
+    }
     for (const [i, { face, hand }] of hands.entries()) {
       const hours = size === 3 ? dialHours(state, side, i) : genericDialHours(state, size, side, i);
       hand.style.transform = `rotate(${hours * 30}deg)`;
@@ -86,7 +131,7 @@ function draw(message) {
       const index = side ? mirrorPin(corner) : corner;
       const frontUp = size === 3 ? Boolean(pins & (1 << index)) : pins[index];
       pin.setAttribute('aria-pressed', frontUp !== Boolean(side));
-      wheels[corner].setAttribute('aria-pressed', selection === side * (size - 1) ** 2 + corner);
+      wheels[corner].setAttribute('aria-pressed', selection === side * 4 + corner);
       pin.disabled = wheels[corner].disabled = Boolean(playback);
     }
   }
@@ -100,16 +145,20 @@ function draw(message) {
 }
 
 function execute(move) {
-  pins = size === 3 ? move.pins : move.pins.slice();
+  pins = size === 3 ? move.pins : move.randomPins ?
+    Array.from({ length: (size - 1) ** 2 }, () => Math.random() < .5) : move.pins.slice();
   const count = (size - 1) ** 2;
-  selection = move.back ? count + mirrorPin(move.wheel) : move.wheel;
+  const corner = [0, size - 2, count - size + 1, count - 1].indexOf(move.wheel);
+  if (corner >= 0) selection = move.back ? 4 + (corner ^ 1) : corner;
   if (size === 3) turn(state, pins, move.wheel, move.amount);
   else genericTurn(state, size, pins, move.wheel, move.amount);
 }
 
 function manual(amount) {
-  const count = (size - 1) ** 2, back = selection >= count, corner = selection % count;
-  execute({ pins, back, wheel: back ? mirrorPin(corner) : corner, amount: back ? -amount : amount });
+  const width = size - 1, back = selection >= 4, corner = selection % 4;
+  const physical = back ? corner ^ 1 : corner;
+  const wheel = (physical >> 1) * width * (width - 1) + (physical & 1) * (width - 1);
+  execute({ pins, back, wheel, amount: back ? -amount : amount });
   draw();
 }
 
@@ -146,15 +195,18 @@ function play(moves) {
 function randomMoves() {
   if (size === 3) return scramble();
   const count = (size - 1) ** 2;
-  return Array.from({ length: Math.max(14, count * 2) }, () => ({
-    pins: Array.from({ length: count }, () => Math.random() < .5),
-    wheel: Math.floor(Math.random() * count), back: Math.random() < .5, amount: Math.floor(Math.random() * 11) - 5 || 1,
+  return Array.from({ length: Math.max(14, size * 20) }, () => ({
+    randomPins: true,
+    wheel: [0, size - 2, count - size + 1, count - 1][Math.floor(Math.random() * 4)], back: Math.random() < .5, amount: Math.floor(Math.random() * 11) - 5 || 1,
   }));
 }
 get('size').onchange = event => {
   const n = event.target.valueAsNumber;
-  if (!Number.isInteger(n) || n < 2 || n > 20) { event.target.value = size; return; }
-  size = n; state = new Int32Array(size === 3 ? 14 : 2 * size * size - 4);
+  if (!Number.isSafeInteger(n) || n < 2 || !Number.isSafeInteger(2 * n * n)) { event.target.value = size; return; }
+  let next;
+  try { next = new Int32Array(n === 3 ? 14 : 2 * n * n - 4); }
+  catch { event.target.value = size; get('status').textContent = 'This size exceeds available memory.'; return; }
+  size = n; state = next;
   pins = size === 3 ? 0 : Array((size - 1) ** 2).fill(false); selection = 0; buildBoards(); draw();
 };
 get('wheel').onchange = event => { selection = Number(event.target.value); draw(); };
