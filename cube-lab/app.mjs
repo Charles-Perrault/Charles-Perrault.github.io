@@ -1,8 +1,9 @@
 import { Cube, formatTurn, parseMoves, scrambleLength, scrambleMoves, solvedColors } from './cube.mjs?v=18';
-import { CubeRenderer } from './renderer.mjs?v=17';
+import { CubeRenderer } from './renderer.mjs?v=18';
 import { greedyWhiteMoves } from './greedy-white.mjs?v=11';
 import { PackedTurns, unpackTurns } from './packed-turns.mjs?v=16';
 import { SolutionList } from './solution-list.mjs?v=18';
+import { PictureState, pictureFaces } from './cube-display.mjs';
 import { validatePaintedCube } from './painted-cube.mjs?v=17';
 
 const get = (id) => document.getElementById(id);
@@ -63,6 +64,63 @@ function rememberTurn(move) {
   turnHistory?.append(move);
 }
 let renderer;
+let pictureState = null;
+let pictureImages = [];
+let displayMode = 'cube';
+const displayButtons = [...document.querySelectorAll('[data-display]')];
+const picturePanel = get('picture-panel');
+function makePictureState() {
+  const state = new PictureState(cube.size);
+  if (turnHistory) for (const move of turnHistory) state.apply(move);
+  return state;
+}
+async function loadPicture(source) {
+  const image = new Image();
+  image.src = source;
+  await image.decode();
+  return image;
+}
+async function displayAtlas(sources) {
+  const images = await Promise.all(sources.map(loadPicture));
+  const atlas = document.createElement('canvas');
+  atlas.width = 6 * 128; atlas.height = 128;
+  const ctx = atlas.getContext('2d');
+  for (const [face, index] of pictureFaces(images.length).entries()) {
+    const image = images[index], crop = Math.min(image.width, image.height);
+    ctx.drawImage(image, (image.width-crop)/2, (image.height-crop)/2, crop, crop, face*128, 0, 128, 128);
+  }
+  return atlas;
+}
+async function chooseDisplay(mode) {
+  if (task || worker || paintDraft) return;
+  if ((mode === 'picture' || mode === 'gurt') && cube.size > 255) {
+    showMessage('Picture cubes support up to 255 layers'); return;
+  }
+  if ((mode === 'picture' || mode === 'gurt') && !turnHistory && !pictureState) {
+    showMessage('Reset the cube before using pictures after editing colors'); return;
+  }
+  let atlas = null;
+  if (mode === 'gurt') atlas = await displayAtlas(['gurt.png']);
+  if (mode === 'picture' && pictureImages.length) atlas = await displayAtlas(pictureImages);
+  if ((mode === 'picture' || mode === 'gurt') && !pictureState) pictureState = makePictureState();
+  displayMode = mode;
+  for (const button of displayButtons) button.setAttribute('aria-pressed', String(button.dataset.display === mode));
+  picturePanel.hidden = mode !== 'picture';
+  renderer.setDisplay(({ barrel: 1, sphere: 2 })[mode] || 0,
+    (mode === 'gurt' || (mode === 'picture' && pictureImages.length)) ? pictureState : null, atlas);
+  setBusy(false);
+}
+async function resizePicture(file) {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const image = await loadPicture(objectUrl), canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 128;
+    const crop = Math.min(image.width,image.height);
+    canvas.getContext('2d').drawImage(image,(image.width-crop)/2,(image.height-crop)/2,crop,crop,0,0,128,128);
+    return canvas.toDataURL('image/jpeg',0.72);
+  } finally { URL.revokeObjectURL(objectUrl); }
+}
+
 let task = null;
 let worker = null;
 let frame = 0;
@@ -83,7 +141,8 @@ function setBusy(busy, label) {
   status.textContent = busy ? label : editing ? 'Editing colors' : solved ? 'Solved' : 'Scrambled';
   status.dataset.state = locked ? 'busy' : solved ? 'solved' : 'scrambled';
   stopButton.disabled = !busy;
-  paintToggle.disabled = busy;
+  paintToggle.disabled = busy || displayMode === 'gurt' || displayMode === 'picture';
+  for (const button of displayButtons) button.disabled = locked;
   animatedButton.disabled = locked;
   instantButton.disabled = locked;
   lightScrambleForm.querySelector('button').disabled = locked;
@@ -154,6 +213,9 @@ function resizeCube(size, updateUrl = true) {
       return;
     }
     cube = next;
+    pictureState = pictureState && size <= 255 ? new PictureState(size) : null;
+    if ((displayMode === 'picture' || displayMode === 'gurt') && !pictureState) { displayMode = 'cube'; renderer.setDisplay(0); }
+    else if (pictureState && (displayMode === 'picture' || displayMode === 'gurt')) renderer.setDisplay(0, pictureState);
     turnHistory = new PackedTurns();
     totalMoves = 0;
     settle('Ready to turn');
@@ -201,6 +263,7 @@ function closeColorPicker(apply) {
       return;
     }
     cube = paintDraft;
+    pictureState = null;
     turnHistory = null;
     totalMoves = 0;
     updateMoves();
@@ -248,6 +311,7 @@ function animate(now) {
     const move = work.move;
     renderer.recordTurn(cube, move);
     cube.apply(move);
+    pictureState?.apply(move);
     rememberTurn(move);
     work.done++;
     applied++;
@@ -427,7 +491,7 @@ function instantScramble() {
         return;
       }
       cube = new Cube(size, data.faces, data.orientations);
-      for (const move of unpackTurns(data.history)) rememberTurn(move);
+      for (const move of unpackTurns(data.history)) { pictureState?.apply(move); rememberTurn(move); }
       totalMoves += scrambleLength(size);
       updateMoves();
       settle('Scramble complete');
@@ -463,7 +527,7 @@ function startSolve(center) {
   blindMemo.hidden = true;
   renderer.cancelDrag();
   try {
-    const job = new Worker(new URL('./solver-worker.mjs?v=23', import.meta.url), { type: 'module' });
+    const job = new Worker(new URL('./solver-worker.mjs?v=24', import.meta.url), { type: 'module' });
     worker = job;
     let bestSearch;
     let phase = 'white';
@@ -520,13 +584,14 @@ function startSolve(center) {
         acceptSolutionBatch(data.batch, center, true, data.backend ?? 'Brobdicube');
         return;
       }
+      if (data.blindStage) {
+        const line = document.createElement('div');
+        line.textContent = data.memo.length ? `${data.blindStage}: ${data.memo.join(' ')}` : data.blindStage;
+        blindMemo.append(line);
+        if (cube.size > 32 && blindMemo.children.length > 17) blindMemo.children[1].remove();
+        blindMemo.hidden = false;
+      }
       if (data.movesBatch) {
-        if (data.blindStage) {
-          const line = document.createElement('div');
-          line.textContent = data.memo.length ? `${data.blindStage}: ${data.memo.join(' ')}` : data.blindStage;
-          blindMemo.append(line);
-          blindMemo.hidden = false;
-        }
         acceptSolutionBatch(data.movesBatch, center, false);
         return;
       }
@@ -610,6 +675,26 @@ function initialize() {
   renderer.canPaint = () => Boolean(paintDraft);
   renderer.onPaint = paintSticker;
   renderer.onTurn = (move, start) => beginTurns([move].values(), 1, { start });
+  for (const button of displayButtons) button.addEventListener('click', () => chooseDisplay(button.dataset.display).catch(error => showMessage(error.message)));
+  get('picture-files').addEventListener('change', async event => {
+    const files = [...event.target.files];
+    const message = get('picture-message');
+    if (![1,2,3,6].includes(files.length)) { message.textContent = 'Choose 1, 2, 3, or 6 images.'; return; }
+    try {
+      pictureImages = await Promise.all(files.map(resizePicture));
+      await chooseDisplay('picture');
+      message.textContent = 'Images are cropped to squares for the cube.';
+    } catch { message.textContent = 'Could not read those images.'; }
+  });
+  get('share-picture').addEventListener('click', async () => {
+    if (!pictureImages.length) { get('picture-message').textContent = 'Choose images first.'; return; }
+    const url = new URL(location.href); url.hash = '';
+    const params = new URLSearchParams({id: String(cube.size)});
+    for (const image of pictureImages) params.append('picture',image.split(',')[1]);
+    url.hash = params.toString();
+    try { await navigator.clipboard.writeText(url.href); get('picture-message').textContent = 'Picture link copied.'; }
+    catch { get('picture-message').textContent = 'Clipboard unavailable; copy the link from the address bar.'; location.hash = params.toString(); }
+  });
   paintToggle.addEventListener('click', openColorPicker);
   get('apply-colors').addEventListener('click', () => closeColorPicker(true));
   get('cancel-colors').addEventListener('click', () => closeColorPicker(false));
@@ -672,6 +757,7 @@ function initialize() {
   playbackButton.addEventListener('click', togglePlayback);
   get('reset-cube').addEventListener('click', () => {
     cube.reset();
+    if (pictureState) { pictureState = new PictureState(cube.size); if (displayMode === 'picture' || displayMode === 'gurt') renderer.setDisplay(0, pictureState); }
     turnHistory = new PackedTurns();
     totalMoves = 0;
     updateMoves();
@@ -702,6 +788,11 @@ function initialize() {
   setBusy(false);
   updateSpeed();
   useHash();
+  const sharedPictures = new URLSearchParams(location.hash.slice(1)).getAll('picture');
+  if ([1,2,3,6].includes(sharedPictures.length)) {
+    pictureImages = sharedPictures.map(data => 'data:image/jpeg;base64,' + data);
+    chooseDisplay('picture').catch(() => showMessage('Could not load picture link'));
+  }
 }
 
 initialize();

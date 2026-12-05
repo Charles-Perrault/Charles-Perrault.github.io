@@ -159,9 +159,9 @@ export function solveBlindWingsInPlace(cube, onStage = () => {}) {
     if (isOddPermutation(current, [...wanted.keys()])) {
       const parityMoves = parseMoves(`${depth}m`, size);
       parityMoves.forEach(move => cube.apply(move));
-      emit(`Wing orbit ${depth} parity`, parityMoves, []);
       current = labels();
       if (isOddPermutation(current, [...wanted.keys()])) throw new Error('Wing parity could not be corrected.');
+      emit(`Wing orbit ${depth} parity`, parityMoves, []);
     }
     const moves = [], memo = [];
     const buffer = 0;

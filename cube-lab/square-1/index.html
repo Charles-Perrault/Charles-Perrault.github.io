@@ -22,17 +22,24 @@
       <a id="square1-link" aria-current="page" href="../square-1/">Square-1</a>
       <a id="square2-link" href="../square-1/?square2">Square-2</a>
       <a id="square3-link" href="../square-1/?square3">Square-3</a>
+      <a id="squaren-link" href="../square-1/?order=4">Square-N</a>
       <a data-variant="skewb" href="../more-puzzles/?puzzle=skewb">Skewb</a>
       <a data-variant="redi" href="../more-puzzles/?puzzle=redi">Redi Cube</a>
       <a data-variant="dodecacopter" href="../more-puzzles/?puzzle=dodecacopter">Dodecacopter</a>
       <a data-variant="tuttminx" href="../more-puzzles/?puzzle=tuttminx">Tuttminx</a>
       <a data-variant="hypercube" href="../more-puzzles/?puzzle=hypercube">4D Cube</a>
+      <a href="../more-puzzles/high-cube.html?dimensions=5">5D Cube</a>
+      <a href="../more-puzzles/high-cube.html?dimensions=6">6D Cube</a>
+      <a href="../gear-cube/">Gear Cube</a>
+      <a href="../radiolarian-3/">Radiolarian III</a>
       <a href="../clock/">Clock</a>
     </nav>
     <button class="reset-view" id="view" type="button">Reset view</button>
     <aside class="controls" aria-label="Square-1 controls">
       <section>
         <h2>Turns</h2>
+        <label class="layer-size">Cut order <input id="order" type="number" min="1" step="1" value="1" required></label>
+        <p id="order-note"></p>
         <label class="layer-size">Layers <input id="layers" type="number" min="2" step="1" value="3" required></label>
         <form id="turn-form" class="turn-form">
           <label id="top-field">Top <input id="top" type="number" min="-5" max="6" step="1" value="0" required></label>
@@ -68,6 +75,6 @@
     <div class="status"><span id="state" role="status">Solved</span><span id="moves">0 moves</span></div>
     <progress id="progress" max="1" value="0" hidden aria-label="Turn progress"></progress>
   </main>
-  <script type="module" src="app.mjs?v=11"></script>
+  <script type="module" src="app.mjs?v=12"></script>
 </body>
 </html>

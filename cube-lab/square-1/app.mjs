@@ -1,4 +1,4 @@
-import { Square1, readRing, sideColors, step } from './puzzle.mjs?v=3';
+import { Square1, readRing, sideColors, step, validOrder } from './puzzle.mjs?v=4';
 import { depthRenderer } from './depth-renderer.mjs?v=2';
 
 const find = id => document.getElementById(id);
@@ -7,11 +7,12 @@ const controls = document.querySelector('.controls');
 const drawDepth = depthRenderer(canvas);
 const ctx = drawDepth ? null : canvas.getContext('2d');
 const params = new URLSearchParams(location.search);
-const variant = params.has('square3') ? 3 : params.has('square2') ? 2 : 1;
+const requestedOrder = Number(params.get('order'));
+const variant = validOrder(requestedOrder) ? requestedOrder : params.has('square3') ? 3 : params.has('square2') ? 2 : 1;
 const split = variant === 2;
 const initialLayers = Number(new URLSearchParams(location.hash.slice(1)).get('layers'));
 const validLayers = n => Number.isSafeInteger(n) && n >= 2;
-let model = new Square1(split, validLayers(initialLayers) ? initialLayers : 3, variant);
+let model = new Square1(split, validLayers(initialLayers) && validOrder(variant, initialLayers) ? initialLayers : 3, variant);
 if (variant !== 1) {
   for (const element of [document.querySelector('title'), document.querySelector('h1')]) {
     element.textContent = element.textContent.replace('Square-1', `Square-${variant}`);
@@ -20,10 +21,13 @@ if (variant !== 1) {
     element.setAttribute('aria-label', element.getAttribute('aria-label').replace('Square-1', `Square-${variant}`));
   }
   find('square1-link').removeAttribute('aria-current');
-  find(`square${variant}-link`).setAttribute('aria-current', 'page');
+  (find(`square${variant}-link`) ?? find('squaren-link')).setAttribute('aria-current', 'page');
 }
 const pointers = new Map();
 const getTop = find('top'), getBottom = find('bottom'), speed = find('speed');
+const order = find('order');
+order.value = variant;
+find('order-note').textContent = variant > 3 ? 'Orders above 3 are extrapolated; solving is available for orders 1–3.' : 'Solving is available for orders 1–3.';
 const layers = find('layers'), selectedLayer = find('layer'), amount = find('amount');
 const progress = find('progress');
 const animationLimit = 100_000;
@@ -132,7 +136,12 @@ function meshes(move, fraction) {
       const flipped = piece.layer !== layer;
       const outline = [[0, 0], polar(angle, radiusAt(piece.start + (flipped ? width : 0), increment))];
       // Only unsplit corners have an extra vertex where their two side colors meet.
-      if (piece.sides.length === 2) outline.push(polar(angle + increment, Math.SQRT2));
+      if (piece.sides.length === 2) {
+        const quarter = model.slots / 4, corner = quarter / 3;
+        const localStart = piece.start % quarter;
+        const cornerOffset = flipped ? width - (corner - localStart) : corner - localStart;
+        outline.push(polar(angle + cornerOffset * increment, Math.SQRT2));
+      }
       outline.push(polar(angle + width * increment, radiusAt(piece.start + (flipped ? 0 : width), increment)));
       const sides = flipped ? piece.sides.slice().reverse() : piece.sides;
       const turn = point => {
@@ -256,11 +265,11 @@ function update(message) {
   find('state').textContent = message ?? (model.solved ? 'Solved' : 'Scrambled');
   find('moves').textContent = `${applied.toLocaleString()} ${applied === 1 ? 'move' : 'moves'}`;
   find('slice-status').textContent = model.canSlash ? 'Slice ready' : 'Turn the layers to line up the slice';
-  for (const id of ['turn', 'instant', 'animate', 'layers']) find(id).disabled = busy();
+  for (const id of ['turn', 'instant', 'animate', 'layers', 'order']) find(id).disabled = busy();
   getTop.disabled = getBottom.disabled = busy() || model.ringCount > 2;
   selectedLayer.disabled = amount.disabled = busy() || model.ringCount === 2;
   find('slash').disabled = busy() || !model.canSlash;
-  find('solve').disabled = busy() || model.solved;
+  find('solve').disabled = busy() || model.solved || variant > 3;
   find('stop').disabled = !busy();
 }
 
@@ -390,9 +399,15 @@ find('turn-form').onsubmit = event => {
   if (model.ringCount === 2) turn(getTop.valueAsNumber, getBottom.valueAsNumber);
   else turnLayer(Number(selectedLayer.value), amount.valueAsNumber);
 };
+order.onchange = () => {
+  const next = order.valueAsNumber;
+  if (!validOrder(next, model.layers)) { order.value = variant; find('order-note').textContent = 'That order and layer count exceed the geometry limit.'; return; }
+  const query = next === 1 ? '' : next <= 3 ? `?square${next}` : `?order=${next}`;
+  location.href = `${location.pathname}${query}${location.hash}`;
+};
 layers.onchange = () => {
   const next = layers.valueAsNumber;
-  if (!validLayers(next)) {
+  if (!validLayers(next) || !validOrder(variant, next)) {
     layers.value = model.layers;
     return;
   }

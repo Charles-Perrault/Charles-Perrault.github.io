@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cuboid · Cube Lab</title>
+  <link rel="stylesheet" href="../fto/style.css?v=4">
+  <link rel="stylesheet" href="../puzzle-switcher.css?v=5">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <canvas aria-label="3D cuboid. Drag a sticker to turn a layer, drag the background to orbit, or scroll to zoom."></canvas>
+    <header><h1 id="title">Cuboid</h1></header>
+    <nav class="puzzle-switcher" aria-label="Puzzles">
+      <a href="../">Cube</a><a href="../megaminx/">Minx family</a><a href="../curvy-copter-plus/">Curvy Copter Plus</a>
+      <a href="../fto/">FTO</a><a href="../pyraminx/">Pyraminx</a><a href="../square-1/">Square-1</a>
+      <a href="../square-1/?square2">Square-2</a><a href="../square-1/?square3">Square-3</a>
+      <a href="../more-puzzles/?puzzle=skewb">Skewb</a><a href="../more-puzzles/?puzzle=redi">Redi Cube</a>
+      <a href="../more-puzzles/?puzzle=dodecacopter">Dodecacopter</a><a href="../more-puzzles/?puzzle=tuttminx">Tuttminx</a>
+      <a href="../more-puzzles/?puzzle=hypercube">4D Cube</a>
+      <a href="../more-puzzles/high-cube.html?dimensions=5">5D Cube</a>
+      <a href="../more-puzzles/high-cube.html?dimensions=6">6D Cube</a>
+      <a href="../gear-cube/">Gear Cube</a>
+      <a href="../radiolarian-3/">Radiolarian III</a><a href="../clock/">Clock</a>
+    </nav>
+    <nav class="cuboid-switcher" aria-label="Cube variants"><a href="../">Standard cube</a><a href="./" aria-current="page">Cuboid</a></nav>
+    <aside class="controls" aria-label="Cuboid controls">
+      <form id="dimensions">
+        <div class="row">
+          <label>X<input type="number" id="x" inputmode="numeric" min="1" required></label>
+          <label>Y<input type="number" id="y" inputmode="numeric" min="1" required></label>
+          <label>Z<input type="number" id="z" inputmode="numeric" min="1" required></label>
+        </div>
+        <button type="submit">Resize</button>
+      </form>
+      <div class="row turn-settings">
+        <label>Axis<select id="axis"><option value="0">X</option><option value="1">Y</option><option value="2">Z</option></select></label>
+        <label>Layer<input id="layer" type="number" min="1" value="1" required></label>
+      </div>
+      <div class="row"><button type="button" id="reverse">Turn −</button><button type="button" id="turn">Turn +</button></div>
+      <div class="row"><button type="button" id="scramble">Scramble</button><button type="button" id="instant">Instant scramble</button></div>
+      <div class="speed-row"><label for="speed">Turn speed</label><input id="speed" type="number" min="0.001" step="any" value="24"><span id="turn-rate">24 turns/sec</span></div>
+      <div class="row"><button type="button" id="reset">Reset puzzle</button><button type="button" id="stop" disabled>Stop</button></div>
+    </aside>
+    <div class="status"><span id="status" role="status">Solved</span><progress class="playback-progress" hidden aria-label="Turn progress"></progress></div>
+    <p class="hint">Drag a sticker to turn · Drag the background or right-drag to orbit · Scroll to zoom</p>
+  </main>
+  <script type="module" src="app.mjs"></script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 import { Cube, faceCoordinates, parseMoves } from './cube.mjs?v=17';
-import { solveBlindWingsInPlace } from './edge-solver.mjs?v=16';
-import { orientWhitePlanningCube, solveBlindCentersInPlace } from './solver.mjs?v=16';
+import { solveBlindWingsInPlace } from './edge-solver.mjs?v=17';
+import { orientWhitePlanningCube, solveBlindCentersInPlace } from './solver.mjs?v=17';
 import { parseFacelets } from './vendor/optimal3/engine.mjs';
 
 const size = 3;
@@ -104,8 +104,8 @@ function shootCycles(labels, { slots, buffer, shots }) {
   }
 }
 
-export function solveBlind(cube, onStage = () => {}) {
-  if (cube.size > size) return solveBlindLarge(cube, onStage);
+export function solveBlind(cube, onStage = () => {}, { collect = true } = {}) {
+  if (cube.size > size) return solveBlindLarge(cube, onStage, collect);
   if (cube.size !== size) throw new RangeError('Blind solving requires size 3 or greater.');
   const colors = facelets(cube);
   if (!parseFacelets(colors).ok) throw new Error('The 3 × 3 sticker layout is invalid.');
@@ -131,13 +131,14 @@ export function solveBlind(cube, onStage = () => {}) {
 }
 
 
-function solveBlindLarge(source, onStage) {
+function solveBlindLarge(source, onStage, collect) {
   if (source.isSolved()) return [];
   const cube = source.clone(), n = cube.size, last = n - 1, mid = Math.floor(last / 2);
   const layers = [0, mid, last], stages = [];
   const record = stage => {
     if (!stage.moves.length) return;
-    stages.push(stage);
+    if (collect) stages.push(stage);
+    onStage(stage);
   };
   const orientation = orientWhitePlanningCube(cube);
   record({ name: 'Orient cube', moves: orientation, memo: [] });
@@ -172,6 +173,5 @@ function solveBlindLarge(source, onStage) {
   solveBlindWingsInPlace(cube, record);
   solveBlindCentersInPlace(cube, record);
   if (!cube.isSolved()) throw new Error('Blind solution replay did not solve the cube.');
-  for (const stage of stages) onStage(stage);
   return stages.flatMap(stage => stage.moves);
 }

@@ -1,0 +1,6 @@
+.faces { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; }
+.reverse { display:flex; gap:7px; align-items:center; font-size:12px; margin-top:10px; }
+.reverse input { width:auto; min-height:0; accent-color:var(--accent); }
+.detail { color:var(--muted); font-size:12px; line-height:1.45; }
+.detail a { color:var(--accent); }
+@media(max-width:740px) { .detail { margin:5px 0; } }

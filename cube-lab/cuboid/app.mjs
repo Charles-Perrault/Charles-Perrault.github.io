@@ -1,0 +1,252 @@
+import { Cuboid, faces, faceColors } from './model.mjs';
+import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
+
+const get = id => document.getElementById(id);
+const canvas = document.querySelector('canvas');
+const ctx = canvas.getContext('2d');
+const progress = document.querySelector('progress');
+const fields = ['x', 'y', 'z'].map(get);
+const names = ['X', 'Y', 'Z'];
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const textures = faces.map(() => document.createElement('canvas'));
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+let model, colorsDirty, playback, drag, visible = [], rate = 24;
+let yaw = .6, pitch = .38, zoom = 1, layout;
+const rgb = faceColors.map(color => [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16)));
+
+function updateTextures() {
+  const dims = model.dimensions;
+  for (const [id, { u, v }] of faces.entries()) {
+    const texture = textures[id], context = texture.getContext('2d'), width = dims[u], height = dims[v];
+    if (texture.width !== width) texture.width = width;
+    if (texture.height !== height) texture.height = height;
+    const pixels = context.createImageData(width, height);
+    model.sides[id].forEach((color, index) => {
+      const [red, green, blue] = rgb[color], offset = 4 * index;
+      pixels.data[offset] = red;
+      pixels.data[offset + 1] = green;
+      pixels.data[offset + 2] = blue;
+      pixels.data[offset + 3] = 255;
+    });
+    context.putImageData(pixels, 0, 0);
+  }
+  colorsDirty = false;
+}
+
+function redraw(move, fraction = 0) {
+  const { clientWidth: width, clientHeight: height } = canvas;
+  if (!model || !width || !height) return;
+  const dpr = devicePixelRatio;
+  if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+  }
+  const dims = model.dimensions;
+  const offset = width > 700 ? 265 : 0;
+  const availableWidth = width - offset;
+  const availableHeight = height * (width > 700 ? .8 : .48);
+  const unit = Math.min(availableWidth * .86, availableHeight * .86) / Math.hypot(...dims) * zoom;
+  const cx = availableWidth / 2, cy = height * (width > 700 ? .54 : .33);
+  const eye = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
+  const right = [Math.cos(yaw), 0, -Math.sin(yaw)], up = cross(eye, right);
+  const project = point => [cx + unit * dot(point, right), cy - unit * dot(point, up)];
+  layout = { project, unit };
+  const patches = [];
+  const angle = fraction * (move ? model.factor(move.axis) * move.direction * Math.PI / 2 : 0);
+  const vector = (axis, amount = 1) => [0, 1, 2].map(index => index === axis ? amount : 0);
+  const twist = angle ? vector(move.axis) : null;
+  const level = angle ? move.layer : -1;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  ctx.imageSmoothingEnabled = false;
+  if (colorsDirty) updateTextures();
+  visible = [];
+  for (const [id, { axis, sign, u, v }] of faces.entries()) {
+    const normal = vector(axis, sign);
+    const coords = (col, row) => {
+      const point = scale(normal, dims[axis] / 2);
+      point[u] = col - dims[u] / 2;
+      point[v] = row - dims[v] / 2;
+      return point;
+    };
+    function patch(col, row, columns, rows, turning) {
+      if (!columns || !rows) return;
+      const transform = point => turning ? rotate(point, twist, angle) : point;
+      const light = dot(eye, transform(normal));
+      if (light <= .00001) return;
+      const corners = [coords(col, row), coords(col + columns, row), coords(col, row + rows)].map(transform);
+      const [a, b, c] = corners.map(project);
+      patches.push({ id, col, row, columns, rows, a, b, c, light, depth: dot(eye, scale(add(corners[1], corners[2]), .5)) });
+    }
+    if (angle && u === move.axis) {
+      patch(0, 0, level, dims[v], false);
+      patch(level, 0, 1, dims[v], true);
+      patch(level + 1, 0, dims[u] - level - 1, dims[v], false);
+    } else if (angle && v === move.axis) {
+      patch(0, 0, dims[u], level, false);
+      patch(0, level, dims[u], 1, true);
+      patch(0, level + 1, dims[u], dims[v] - level - 1, false);
+    } else patch(0, 0, dims[u], dims[v], Boolean(angle && level === (sign > 0 ? dims[axis] - 1 : 0)));
+  }
+  patches.sort((a, b) => a.depth - b.depth);
+  for (const patch of patches) {
+    const { id, col, row, columns, rows, a, b, c, light } = patch;
+    const dx = scale(add(b, scale(a, -1)), 1 / columns), dy = scale(add(c, scale(a, -1)), 1 / rows);
+    ctx.save();
+    ctx.transform(dx[0], dx[1], dy[0], dy[1], a[0], a[1]);
+    ctx.drawImage(textures[id], col, row, columns, rows, 0, 0, columns, rows);
+    ctx.fillStyle = `rgba(0,0,0,${.26 * (1 - light)})`;
+    ctx.fillRect(0, 0, columns, rows);
+    if (unit >= 2.8) {
+      ctx.strokeStyle = '#151b23';
+      ctx.lineWidth = clamp(.8 / unit, .025, .22);
+      ctx.beginPath();
+      for (let x = 0; x <= columns; x++) { ctx.moveTo(x, 0); ctx.lineTo(x, rows); }
+      for (let y = 0; y <= rows; y++) { ctx.moveTo(0, y); ctx.lineTo(columns, y); }
+      ctx.stroke();
+    }
+    ctx.restore();
+    visible.push({ ...patch, dx, dy });
+  }
+}
+
+function hit(x, y) {
+  for (const { id, a, dx, dy, columns, rows } of [...visible].reverse()) {
+    const X = x - a[0], Y = y - a[1], d = dx[0] * dy[1] - dx[1] * dy[0];
+    const col = (X * dy[1] - Y * dy[0]) / d, row = (dx[0] * Y - dx[1] * X) / d;
+    if (col >= 0 && col < columns && row >= 0 && row < rows) return { id, col, row };
+  }
+}
+
+function updateControls() {
+  const axis = Number(get('axis').value), layer = get('layer');
+  layer.max = model.dimensions[axis];
+  layer.value = clamp(layer.valueAsNumber || 1, 1, Number(layer.max));
+  const degrees = 90 * model.factor(axis);
+  get('turn').textContent = `Turn +${degrees}°`;
+  get('reverse').textContent = `Turn −${degrees}°`;
+  const busy = Boolean(playback);
+  document.querySelectorAll('.controls button, .controls input, #axis').forEach(input => {
+    if (input.id !== 'speed') input.disabled = input.id === 'stop' ? !busy : busy;
+  });
+  if (!busy) get('status').textContent = model.solved ? 'Solved' : 'Scrambled';
+}
+
+function resize(dimensions, share = true) {
+  const replacement = new Cuboid(dimensions);
+  model = replacement;
+  fields.forEach((field, i) => field.value = dimensions[i]);
+  get('title').textContent = `${dimensions.join(' × ')} Cuboid`;
+  if (share) history.replaceState(null, '', `?size=${dimensions.join('x')}`);
+  colorsDirty = true;
+  zoom = 1;
+  updateControls();
+  redraw();
+}
+
+function stop() {
+  playback = null;
+  progress.hidden = true;
+  updateControls();
+  redraw();
+}
+
+function play(moves) {
+  if (!moves.length || playback) return;
+  const run = { index: 0, previous: performance.now(), credit: 0 };
+  playback = run;
+  progress.hidden = moves.length === 1;
+  progress.max = moves.length;
+  progress.value = 0;
+  updateControls();
+  function frame(now) {
+    if (playback !== run) return;
+    run.credit += Math.min(100, now - run.previous) * rate / 1000;
+    run.previous = now;
+    const deadline = performance.now() + 7;
+    while (run.credit >= 1 && run.index < moves.length) {
+      model.turn(moves[run.index++]);
+      colorsDirty = true;
+      run.credit--;
+      if (performance.now() >= deadline) { run.credit = Math.min(1, run.credit); break; }
+    }
+    if (run.index === moves.length) { stop(); return; }
+    progress.value = run.index;
+    get('status').textContent = `Move ${run.index + 1}/${moves.length}`;
+    redraw(moves[run.index], reducedMotion.matches || rate > 100_000 ? 0 : Math.min(1, run.credit));
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+const selected = direction => ({ axis: Number(get('axis').value), layer: get('layer').valueAsNumber - 1, direction });
+const manual = direction => { if (get('layer').checkValidity()) play([selected(direction)]); };
+get('axis').onchange = updateControls;
+get('turn').onclick = () => manual(1);
+get('reverse').onclick = () => manual(-1);
+get('reset').onclick = () => resize(model.dimensions, false);
+get('stop').onclick = stop;
+get('scramble').onclick = () => play(model.scramble());
+get('instant').onclick = () => {
+  model.scramble().forEach(move => model.turn(move));
+  colorsDirty = true;
+  stop();
+};
+get('dimensions').onsubmit = event => {
+  event.preventDefault();
+  try { resize(fields.map(field => field.valueAsNumber)); }
+  catch (error) { get('status').textContent = error.message; }
+};
+get('speed').oninput = event => {
+  const speed = event.target.valueAsNumber;
+  if (!event.target.validity.valid || !Number.isFinite(speed) || speed <= 0) return;
+  rate = speed;
+  get('turn-rate').textContent = `${speed} ${speed === 1 ? 'turn' : 'turns'}/sec`;
+};
+
+canvas.onpointerdown = event => {
+  if (event.button !== 0 && event.button !== 2) return;
+  const { offsetX: x, offsetY: y } = event;
+  drag = { id: event.pointerId, x, y, yaw, pitch, tile: !playback && event.button === 0 ? hit(x, y) : null };
+  canvas.setPointerCapture(event.pointerId);
+};
+canvas.onpointermove = event => {
+  if (drag?.id !== event.pointerId || drag.tile) return;
+  yaw = drag.yaw - (event.offsetX - drag.x) * .012;
+  pitch = clamp(drag.pitch + (event.offsetY - drag.y) * .012, -1.52, 1.52);
+  redraw();
+};
+canvas.onpointerup = event => {
+  if (drag?.id !== event.pointerId) return;
+  const { x, y, tile } = drag;
+  drag = null;
+  const shift = [event.offsetX - x, event.offsetY - y];
+  if (!tile || Math.hypot(...shift) < 8 || playback) return;
+  const { axis: normal, sign, u, v } = faces[tile.id], dims = model.dimensions;
+  const point = [];
+  point[normal] = sign * dims[normal] / 2;
+  point[u] = tile.col - dims[u] / 2;
+  point[v] = tile.row - dims[v] / 2;
+  const choice = [[u, tile.col], [v, tile.row]].map(([axis, layer]) => {
+    const normal = [0, 1, 2].map(i => Number(i === axis));
+    const source = layout.project(point), target = layout.project(rotate(point, normal, .04));
+    const delta = add(target, scale(source, -1));
+    const similarity = (shift[0] * delta[0] + shift[1] * delta[1]) / Math.max(.001, Math.hypot(...delta));
+    return { axis, layer: Math.floor(layer), similarity, direction: Math.sign(similarity) || 1 };
+  }).sort((a, b) => Math.abs(b.similarity) - Math.abs(a.similarity))[0];
+  get('axis').value = choice.axis;
+  get('layer').value = choice.layer + 1;
+  play([choice]);
+};
+canvas.onpointercancel = () => { drag = null; };
+canvas.oncontextmenu = event => event.preventDefault();
+canvas.onwheel = event => {
+  if (event.ctrlKey) return;
+  event.preventDefault();
+  zoom = clamp(zoom * Math.exp(-event.deltaY * .001), .4, 100);
+  redraw();
+};
+new ResizeObserver(() => redraw()).observe(canvas);
+const requested = new URLSearchParams(location.search).get('size');
+try { resize(requested?.split('x').map(Number) ?? [3, 3, 5], false); }
+catch { resize([3, 3, 5], false); }

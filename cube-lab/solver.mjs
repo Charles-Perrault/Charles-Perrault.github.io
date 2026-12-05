@@ -738,6 +738,9 @@ export function solveBlindCentersInPlace(cube, onStage = () => {}) {
       memo.push(number(a), number(b));
       [labels[buffer], labels[a], labels[b]] = [labels[b], labels[buffer], labels[a]];
     }
+    if (slots.some((slot, i) => cube.stickerAt(...slot) !== wanted[i])) {
+      throw new Error('Center orbit verification failed.');
+    }
     onStage({ name: `Centers · buffer ${number(buffer)}`, moves, memo });
   }
 }

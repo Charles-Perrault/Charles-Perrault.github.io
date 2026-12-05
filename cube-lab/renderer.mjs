@@ -6,7 +6,12 @@ in vec3 aPosition;
 in vec2 aUV;
 uniform vec3 uRight, uUp, uEye;
 uniform float uAspect, uZoom, uAngle;
-uniform int uAxis;
+uniform int uAxis, uShape;
+vec3 shapePoint(vec3 p) {
+  if(uShape==1) { float m=max(abs(p.x),abs(p.z)); if(m>0.0001) { vec2 q=normalize(p.xz)*m; p.xz=mix(p.xz,q,0.72); } p.xz *= 0.82+0.18*(1.0-p.y*p.y); }
+  if(uShape==2) p=normalize(p)*1.22;
+  return p;
+}
 out vec2 vUV;
 vec3 rotatePoint(vec3 p) {
   float c=cos(uAngle), s=sin(uAngle);
@@ -15,7 +20,7 @@ vec3 rotatePoint(vec3 p) {
   return vec3(c*p.x-s*p.y,s*p.x+c*p.y,p.z);
 }
 void main(){
-  vec3 p=rotatePoint(aPosition), d=p-uEye;
+  vec3 p=rotatePoint(shapePoint(aPosition)), d=p-uEye;
   float z=-dot(d,normalize(uEye));
   float near=0.1, far=100.0;
   gl_Position=vec4(dot(d,uRight)*uZoom/uAspect,dot(d,uUp)*uZoom+${viewCenterY}*z,
@@ -27,6 +32,9 @@ precision highp float;
 precision highp usampler2D;
 in vec2 vUV;
 uniform highp usampler2D uTexture;
+uniform highp usampler2D uPictureState;
+uniform sampler2D uPictureAtlas;
+uniform bool uPicture;
 uniform float uSize, uLight;
 uniform int uFaceRotation;
 uniform bool uCap;
@@ -45,6 +53,20 @@ void main(){
   float edge=min(min(f.x,1.0-f.x),min(f.y,1.0-f.y));
   float aa=max(fwidth(edge),0.002);
   float sticker=smoothstep(0.045-aa,0.045+aa,edge);
+  if(uPicture) {
+    uvec4 identity=texelFetch(uPictureState,texel,0);
+    vec2 local=fract(cell);
+    if(uFaceRotation==1) local=vec2(local.y,1.0-local.x);
+    else if(uFaceRotation==2) local=1.0-local;
+    else if(uFaceRotation==3) local=vec2(1.0-local.y,local.x);
+    if(identity.a==1u) local=vec2(local.y,1.0-local.x);
+    else if(identity.a==2u) local=1.0-local;
+    else if(identity.a==3u) local=vec2(1.0-local.y,local.x);
+    vec2 pictureUV=(vec2(identity.xy)+local)/uSize;
+    vec2 atlasUV=vec2((float(identity.z)+pictureUV.x)/6.0,pictureUV.y);
+    vec3 picture=texture(uPictureAtlas,atlasUV).rgb;
+    color=vec4(mix(vec3(.035,.040,.048),picture*uLight,sticker),1.0); return;
+  }
   vec3 ink=vec3(.035,.040,.048);
   color=vec4(mix(ink,palette[min(id,5u)]*uLight,sticker),1.0);
 }`;
@@ -122,6 +144,7 @@ export class CubeRenderer {
       'uLight',
       'uFaceRotation',
       'uCap',
+      'uShape', 'uPicture', 'uPictureState', 'uPictureAtlas',
     ])
       this.uniform[name] = gl.getUniformLocation(program, name);
     const position = gl.getAttribLocation(program, 'aPosition'),
@@ -141,10 +164,13 @@ export class CubeRenderer {
     const staticVertices = new Float32Array(6 * 30);
     FACES.forEach(({ o, u, v }, face) => writeQuad(staticVertices, face * 30, o, u, v, 0, 1, 0, 1));
     this.staticGeometry = geometry(staticVertices, gl.STATIC_DRAW);
-    this.turnVertices = new Float32Array(22 * 30);
+    this.turnVertices = new Float32Array(22 * 30 * 144);
     this.turnGeometry = geometry(this.turnVertices, gl.DYNAMIC_DRAW);
     this.dirtySpans = new Int32Array(24);
     this.textures = [];
+    this.pictureTextures = [];
+    this.displayShape = 0;
+    this.pictureState = null;
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.enable(gl.DEPTH_TEST);
     this.yaw = 0.72;
@@ -458,6 +484,20 @@ export class CubeRenderer {
     this.uploadedRevision = cube.revision;
     this.trackedRevision = undefined;
   }
+  setDisplay(shape, pictureState = null, atlas = null) {
+    this.displayShape = shape; this.pictureState = pictureState;
+    if (atlas) {
+      const gl=this.gl;
+      if (!this.atlasTexture) this.atlasTexture=gl.createTexture();
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D,this.atlasTexture);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas);
+    }
+    this._redraw();
+  }
   draw(cube, move = null, progress = 0) {
     if (cube.size > this.maxSize) throw new Error(`This device supports up to ${this.maxSize} layers.`);
     this.upload(cube);
@@ -492,12 +532,30 @@ export class CubeRenderer {
     gl.uniform1f(u.uZoom, projectionScale(cssWidth, cssHeight) * this.lensScale);
     gl.uniform1f(u.uSize, n);
     gl.uniform1i(u.uTexture, 0);
+    gl.uniform1i(u.uShape, this.displayShape);
+    gl.uniform1i(u.uPictureState,1); gl.uniform1i(u.uPictureAtlas,2);
+    const picture = this.pictureState && this.atlasTexture && this.pictureState.size === n;
+    gl.uniform1i(u.uPicture, picture ? 1 : 0);
+    if (picture) {
+      gl.activeTexture(gl.TEXTURE1);
+      while(this.pictureTextures.length<6) this.pictureTextures.push(gl.createTexture());
+      for(let i=0;i<6;i++) {
+        gl.bindTexture(gl.TEXTURE_2D,this.pictureTextures[i]);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8UI,n,n,0,gl.RGBA_INTEGER,gl.UNSIGNED_BYTE,this.pictureState.bytes(i));
+      }
+      gl.uniform1i(u.uPictureState,1); gl.uniform1i(u.uPictureAtlas,2);
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D,this.atlasTexture);
+    }
+    gl.activeTexture(gl.TEXTURE0);
     const angle = move ? ((move.turns * Math.PI) / 2) * clamp(progress, 0, 1) : 0;
     const axis = move?.axis ?? 0,
       layer = move?.layer ?? 0;
     const lo = -1 + (2 * layer) / n,
       hi = -1 + (2 * ((move?.endLayer ?? layer) + 1)) / n;
-    const geometry = move ? this.turnGeometry : this.staticGeometry;
+    const shaped = this.displayShape !== 0;
+    const geometry = (move || shaped) ? this.turnGeometry : this.staticGeometry;
     gl.bindVertexArray(geometry.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, geometry.buffer);
     gl.uniform1i(u.uAxis, axis);
@@ -507,20 +565,25 @@ export class CubeRenderer {
     }
     const quads = [];
     const quad = (o, a, b, s0, s1, t0, t1, rot, face, light) => {
-      writeQuad(this.turnVertices, quads.length * 30, o, a, b, s0, s1, t0, t1);
-      quads.push({ rot, face, light });
+      const divisions = shaped && face >= 0 ? 12 : 1;
+      const first = quads.reduce((sum,q) => sum + q.count, 0);
+      for(let y=0;y<divisions;y++) for(let x=0;x<divisions;x++)
+        writeQuad(this.turnVertices, (first + y*divisions+x)*30, o,a,b,s0+(s1-s0)*x/divisions,s0+(s1-s0)*(x+1)/divisions,t0+(t1-t0)*y/divisions,t0+(t1-t0)*(y+1)/divisions);
+      quads.push({ rot, face, light, first, count: divisions*divisions });
     };
     for (let i = 0; i < 6; i++) {
       const f = FACES[i];
-      if (!move) {
+      if (!move && !shaped) {
         const normal = normals[i];
         if (eye[Math.abs(normal) - 1] * Math.sign(normal) <= 1) continue;
         gl.uniform1i(u.uFaceRotation, cube.orientations[i]);
-        gl.bindTexture(gl.TEXTURE_2D, this.textures[i]);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.textures[i]);
+        if (picture) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,this.pictureTextures[i]); gl.activeTexture(gl.TEXTURE0); }
         gl.uniform1f(u.uLight, f.light);
         gl.drawArrays(gl.TRIANGLES, i * 6, 6);
         continue;
       }
+      if (!move) { quad(f.o,f.u,f.v,0,1,0,1,false,i,f.light); continue; }
       const au = f.u[axis],
         av = f.v[axis],
         fixed = f.o[axis];
@@ -556,22 +619,24 @@ export class CubeRenderer {
         quad(o, a, b, 0, 1, 0, 1, true, -1, 0.9);
       }
     }
-    if (move) {
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.turnVertices, 0, quads.length * 30);
+    if (move || shaped) {
+      const quadCount = quads.reduce((sum,q) => sum + q.count, 0);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.turnVertices, 0, quadCount * 30);
       let previousFace;
       for (let i = 0; i < quads.length; i++) {
-        const { rot, face, light } = quads[i];
+        const { rot, face, light, first, count } = quads[i];
         if (face !== previousFace) {
           gl.uniform1i(u.uCap, face < 0 ? 1 : 0);
           if (face >= 0) {
             gl.uniform1i(u.uFaceRotation, cube.orientations[face]);
-            gl.bindTexture(gl.TEXTURE_2D, this.textures[face]);
+            gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.textures[face]);
+            if (picture) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,this.pictureTextures[face]); gl.activeTexture(gl.TEXTURE0); }
           }
           previousFace = face;
         }
         gl.uniform1f(u.uAngle, rot ? angle : 0);
         gl.uniform1f(u.uLight, light);
-        gl.drawArrays(gl.TRIANGLES, i * 6, 6);
+        gl.drawArrays(gl.TRIANGLES, first * 6, count * 6);
       }
     }
   }

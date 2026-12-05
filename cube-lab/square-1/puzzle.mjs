@@ -17,7 +17,25 @@ export const pieces = Array.from({ length: 16 }, (_, id) => {
 
 const home = faceColors.map((_, layer) =>
   Array.from({ length: 8 }, (_, position) => Array(pieces[layer * 8 + position].width).fill(layer * 8 + position)).flat());
-const cuts = [[2, 1], [1, 1, 1], [2, 2, 1, 1]];
+// Continue the existing progression: alternate splitting the corner and edge
+// wedges. Orders above 3 are a geometric extrapolation, not a physical claim.
+export function validOrder(order, layers = 3) {
+  if (!Number.isSafeInteger(order) || order < 1 || !Number.isSafeInteger(layers) || layers < 2) return false;
+  if (order === 1) return layers * 12 <= 250000;
+  const corners = Math.ceil((order + 1) / 2), edges = Math.ceil(order / 2);
+  const gcd = (a, b) => b ? gcd(b, a % b) : a;
+  const slots = 12 * corners * edges / gcd(corners, 2 * edges);
+  return Number.isSafeInteger(slots) && slots <= 8192 && slots * layers <= 250000;
+}
+
+function cutWidths(order) {
+  if (order === 1) return [2, 1];
+  const corners = Math.ceil((order + 1) / 2), edges = Math.ceil(order / 2);
+  const gcd = (a, b) => b ? gcd(b, a % b) : a;
+  const quarter = 3 * corners * edges / gcd(corners, 2 * edges);
+  return [...Array(corners).fill(quarter * 2 / (3 * corners)),
+    ...Array(edges).fill(quarter / (3 * edges))];
+}
 const modulo = (value, slots) => ((value % slots) + slots) % slots;
 
 function turnRing(ring, steps) {
@@ -41,8 +59,8 @@ export function readRing(ring) {
 }
 
 function stackGeometry(variant, layers) {
-  const widths = cuts[variant - 1];
-  const quarter = variant === 3 ? 6 : 3;
+  const widths = cutWidths(variant);
+  const quarter = widths.reduce((sum, width) => sum + width, 0);
   const corner = quarter / 3;
   const pieces = [];
   const home = Array.from({ length: layers }, (_, layer) => {
@@ -68,11 +86,12 @@ function stackGeometry(variant, layers) {
 
 export class Square1 {
   constructor(split = false, layers = 3, variant = split ? 2 : 1) {
+    if (!validOrder(variant, layers)) throw new RangeError('Square order and layer count exceed the geometry limit.');
     this.split = variant === 2;
     this.variant = variant;
     this.layers = layers;
     this.hasMiddle = layers % 2 !== 0;
-    this.slots = variant === 3 ? 24 : slots;
+    this.slots = 4 * cutWidths(variant).reduce((sum, width) => sum + width, 0);
     this.ringCount = layers - Number(this.hasMiddle);
     if (variant === 1 && this.ringCount === 2) {
       this.home = home;

@@ -1,0 +1,24 @@
+.cuboid-switcher {
+  position: absolute;
+  top: calc(var(--edge) + 63px);
+  left: var(--edge);
+  display: flex;
+  gap: 4px;
+}
+.cuboid-switcher a {
+  padding: 5px 8px;
+  color: var(--muted);
+  font-size: 12px;
+  text-decoration: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+}
+.cuboid-switcher a:hover { background: #202b37; }
+.cuboid-switcher a[aria-current] { border-color: var(--line); color: var(--accent); background: #141e27; }
+#dimensions .row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#dimensions input { display: block; width: 100%; }
+#dimensions button { width: 100%; }
+.controls select { width: 100%; background: #101821; }
+@media (max-width: 680px) {
+  .cuboid-switcher { top: calc(var(--edge) + 73px); }
+}
