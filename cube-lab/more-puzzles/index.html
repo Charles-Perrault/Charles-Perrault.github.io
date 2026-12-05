@@ -19,6 +19,7 @@
       <a href="../pyraminx/">Pyraminx</a>
       <a href="../square-1/">Square-1</a>
       <a href="../square-1/?square2">Square-2</a>
+      <a href="../square-1/?square3">Square-3</a>
       <a data-variant="skewb" href="../more-puzzles/?puzzle=skewb">Skewb</a>
       <a data-variant="redi" href="../more-puzzles/?puzzle=redi">Redi Cube</a>
       <a data-variant="dodecacopter" href="../more-puzzles/?puzzle=dodecacopter">Dodecacopter</a>
@@ -27,6 +28,7 @@
       <a href="../clock/">Clock</a>
     </nav>
     <aside class="controls" aria-label="Puzzle controls">
+      <label class="row" id="skewb-control" hidden>Variant <select id="skewb-variant"></select></label>
       <form id="resize">
         <label for="size">Layers</label>
         <div class="row"><input id="size" type="number" step="1" required><button>Resize</button></div>
@@ -61,6 +63,6 @@
     .controls select { flex: 1; width: 0; }
     .controls [hidden] { display: none; }
   </style>
-  <script type="module" src="app.mjs?v=18"></script>
+  <script type="module" src="app.mjs?v=19"></script>
 </body>
 </html>

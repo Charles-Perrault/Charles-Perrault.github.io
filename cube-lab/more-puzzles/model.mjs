@@ -5,8 +5,15 @@ import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 
 const signs = [1, -1];
 const diagonals = signs.flatMap(x => signs.flatMap(y => signs.map(z => [x, y, z])));
+const skewbAxes = diagonals.filter(([x, y, z]) => x * y * z > 0);
 const unit = point => scale(point, 1 / Math.hypot(...point));
 const sub = (a, b) => add(a, scale(b, -1));
+
+export const skewbOrders = new Map([
+  [2, 'Skewb'],
+  [3, 'DaYan Master F-Skewb'],
+  [7, 'DaYan Professor Skewb (7×7)'],
+]);
 
 export const variants = {
   skewb: ['Skewb', 2],
@@ -21,10 +28,19 @@ function geometry(kind, n) {
   const axis = (normal, order, cuts, ranges) => ({ normal: unit(normal), order, cuts, ranges });
   const caps = count => Array.from({ length: count }, (_, i) => [i + 1, count]);
   if (kind === 'skewb') {
-    if (n !== 2) throw new RangeError('Skewb uses two layers.');
-    const cuts = [0];
-    return [solids.cube, diagonals.filter(([x,y,z]) => x * y * z > 0).map(v =>
-      axis(v, 3, cuts, [...caps(cuts.length), ...cuts.map((_, i) => [0, i])]))];
+    if (!skewbOrders.has(n)) throw new RangeError('Choose a supported Skewb variant.');
+    if (n === 2) return [solids.cube, skewbAxes.map(v => axis(v, 3, [0], [[1, 1], [0, 0]]))];
+    // The shallow cut on each of the four active tips follows the same
+    // surface seam as a deeper cut from a neighboring diagonal. Across
+    // the opposite end, the apparent tips are part of the larger assembly.
+    const master = n === 3;
+    const offset = master ? 1 / 2 : 2 / 3;
+    const depths = [-offset, ...(master ? [] : [0]), offset, 2 + offset];
+    const cuts = depths.map(depth => depth / root);
+    const last = cuts.length;
+    const ranges = [[last, last, 'Tip'], [0, last - 2, 'Opposite corner'], [1, last, 'Deep']];
+    if (!master) ranges.push([2, last, 'Middle']);
+    return [solids.cube, skewbAxes.map(v => axis(v, 3, cuts, ranges))];
   }
   if (kind === 'redi') {
     const cuts = Array.from({ length: n - 2 }, (_, i) => (1 + (i + 0.5) / (n - 2)) / root);
@@ -91,7 +107,9 @@ export function spatialPuzzle(kind, n) {
   });
   const home = Uint8Array.from(stickers, tile => tile.face);
   const moves = normalizedAxes.flatMap(({ normal, order, cuts, ranges }, axis) =>
-    ranges.map(([low, high]) => ({ normal, order, cuts, low, high, name: `Axis ${axis + 1} · ${low + 1}${low === high ? '' : '–' + (high + 1)}` })));
+    ranges.map(([low, high, label]) => ({
+      normal, order, cuts, low, high, name: `Axis ${axis + 1} · ${label ?? (low === high ? low + 1 : `${low + 1}–${high + 1}`)}`,
+    })));
   const state = home.slice();
   const buffer = state.slice(), permutations = new WeakMap();
   const palette = kind === 'redi' ? styleRedi(stickers, n) : undefined;

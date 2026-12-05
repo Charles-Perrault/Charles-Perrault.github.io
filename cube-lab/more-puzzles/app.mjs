@@ -1,4 +1,4 @@
-import { variants, canPlanLargerHypercube, hypercube, inTurn, spatialPuzzle } from './model.mjs?v=9';
+import { variants, skewbOrders, canPlanLargerHypercube, hypercube, inTurn, spatialPuzzle } from './model.mjs?v=10';
 import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 import { CellTextures } from './cell-textures.mjs';
 import { FaceTextures } from './face-textures.mjs';
@@ -229,6 +229,10 @@ function setTuttCenters(next) {
   for (const { tile } of centers.values()) tile.hiddenSticker = voidTutt;
 }
 
+const skewbVariant = get('skewb-variant');
+skewbVariant.replaceChildren(...Array.from(skewbOrders, ([layers, label]) => new Option(label, layers)));
+skewbVariant.onchange = () => resize('skewb', Number(skewbVariant.value));
+
 function resize(id, layers) {
   if (!Object.hasOwn(variants, id) || !Number.isSafeInteger(layers) || layers < (id === 'redi' ? 3 : 2)) return;
   try {
@@ -246,6 +250,8 @@ function resize(id, layers) {
     size.min = id === 'redi' ? 3 : 2;
     size.value = layers;
     get('resize').hidden = id === 'skewb';
+    get('skewb-control').hidden = id !== 'skewb';
+    if (id === 'skewb') skewbVariant.value = layers;
     section.max = layers;
     section.value = Math.ceil(layers / 2);
     get('hyper-view-control').hidden = id !== 'hypercube';
@@ -263,8 +269,10 @@ function resize(id, layers) {
     canvas.setAttribute('aria-label', id === 'hypercube' ? '4D cube. Drag to orbit, Shift-drag to rotate in 4D, or scroll to zoom.' :
       'Twisty puzzle. Drag a sticker to turn or drag the background to orbit. Scroll to zoom.');
     move.replaceChildren(...puzzle.moves.map(({ name }, i) => new Option(name, i)));
-    get('name').textContent = id === 'tuttminx' && voidTutt ? 'Void Tuttminx' : variants[id][0];
-    document.title = `${variants[id][0]} · Cube Lab`;
+    const title = id === 'skewb' ? skewbOrders.get(layers)
+      : id === 'tuttminx' && voidTutt ? 'Void Tuttminx' : variants[id][0];
+    get('name').textContent = title;
+    document.title = `${title} · Cube Lab`;
     history.replaceState(null, '', `?puzzle=${id}&layers=${layers}`);
     renderState();
   } catch (error) {
@@ -528,4 +536,5 @@ window.addEventListener('keydown', event => {
 const params = new URLSearchParams(location.search);
 const id = Object.hasOwn(variants, params.get('puzzle')) ? params.get('puzzle') : 'skewb';
 const layers = Number(params.get('layers'));
-resize(id, id !== 'skewb' && Number.isSafeInteger(layers) && layers >= (id === 'redi' ? 3 : 2) ? layers : variants[id][1]);
+const supported = id === 'skewb' ? skewbOrders.has(layers) : Number.isSafeInteger(layers) && layers >= (id === 'redi' ? 3 : 2);
+resize(id, supported ? layers : variants[id][1]);
