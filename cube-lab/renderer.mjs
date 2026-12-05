@@ -536,15 +536,22 @@ export class CubeRenderer {
     gl.uniform1i(u.uPictureState,1); gl.uniform1i(u.uPictureAtlas,2);
     const picture = this.pictureState && this.atlasTexture && this.pictureState.size === n;
     gl.uniform1i(u.uPicture, picture ? 1 : 0);
-    if (picture) {
+    const pictureRevision = this.pictureState?.channels[0].revision;
+    if (picture && (this.uploadedPicture !== this.pictureState || this.pictureRevision !== pictureRevision)) {
       gl.activeTexture(gl.TEXTURE1);
       while(this.pictureTextures.length<6) this.pictureTextures.push(gl.createTexture());
       for(let i=0;i<6;i++) {
         gl.bindTexture(gl.TEXTURE_2D,this.pictureTextures[i]);
         gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
         gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
-        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8UI,n,n,0,gl.RGBA_INTEGER,gl.UNSIGNED_BYTE,this.pictureState.bytes(i));
+        const { wide } = this.pictureState;
+        gl.texImage2D(gl.TEXTURE_2D,0,wide ? gl.RGBA16UI : gl.RGBA8UI,n,n,0,
+          gl.RGBA_INTEGER,wide ? gl.UNSIGNED_SHORT : gl.UNSIGNED_BYTE,this.pictureState.bytes(i));
       }
+      this.uploadedPicture = this.pictureState;
+      this.pictureRevision = pictureRevision;
+    }
+    if (picture) {
       gl.uniform1i(u.uPictureState,1); gl.uniform1i(u.uPictureAtlas,2);
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D,this.atlasTexture);
     }

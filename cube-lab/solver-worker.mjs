@@ -14,7 +14,7 @@ const solvers = {
   white: solveWhiteCenter,
 };
 
-async function shortCubePlan(cube, center, report) {
+async function shortCubePlan(cube, center, report, publishBest) {
   const { size } = cube;
   if (cube.isSolved()) return { moves: [] };
   if (size <= 3) {
@@ -50,7 +50,7 @@ async function shortCubePlan(cube, center, report) {
       const { solveMediumCube } = await import('./medium-cube-search.mjs?v=20');
       moves = await solveMediumCube(cube, report, {
         compact: compactSmallTurns,
-        onBest: (moves) => self.postMessage({ bestSearch: moves }),
+        onBest: publishBest,
       });
       backend = 'Gullicube';
     }
@@ -152,11 +152,17 @@ async function nativePlan(cube, history, report, publish) {
   }
 }
 
-self.onmessage = async ({ data: { size, faces, orientations, center, cuda, brobdicube, history } }) => {
+self.onmessage = async ({ data: { size, faces, orientations, center, cuda, brobdicube, history, picture, efficient } }) => {
   try {
     const cube = new Cube(size, faces, orientations);
+    let imageState;
+    if (picture) {
+      const { PictureState } = await import('./cube-display.mjs?v=2');
+      imageState = new PictureState(size, picture);
+    }
     const solve = solvers[center];
-    const compact = size <= maxPackedSize;
+    const sendsArrayStages = center === 'blind' && size <= 32 && !efficient;
+    const compact = size <= maxPackedSize && !sendsArrayStages;
     let pending = compact ? new PackedTurns() : [];
     let streamedMoves = false;
     const flush = () => {
@@ -169,9 +175,13 @@ self.onmessage = async ({ data: { size, faces, orientations, center, cuda, brobd
       pending = compact ? new PackedTurns() : [];
     };
     const batchSize = center === 'blind' && size > 32 ? 2048 : 128;
-    const emit = move => {
+    const emitRaw = move => {
       pending.push(move);
       if (pending.length >= batchSize) flush();
+    };
+    const emit = move => {
+      imageState?.apply(move);
+      emitRaw(move);
     };
     let lastPhase;
     let lastReport = -Infinity;
@@ -183,31 +193,44 @@ self.onmessage = async ({ data: { size, faces, orientations, center, cuda, brobd
       lastReport = now;
       self.postMessage({ progress: { phase, fraction } });
     };
+    const finish = async () => {
+      if (imageState && !imageState.isSolved()) {
+        report('picture', null);
+        const { finishPicture } = await import('./picture-solver.mjs?v=1');
+        finishPicture(imageState, emitRaw);
+      }
+      flush();
+      self.postMessage(streamedMoves ? { streamEnd: true } : { moves: [] });
+    };
     if (center === 'blind') {
       const { solveBlind } = await import('./blind-solver.mjs?v=26');
       let nextMemo = -Infinity;
       solveBlind(cube, ({ name, memo, moves }) => {
-        if (size <= 32) {
+        if (sendsArrayStages) {
+          if (imageState) for (const move of moves) imageState.apply(move);
           self.postMessage({ blindStage: name, memo, movesBatch: moves });
           streamedMoves = true;
           return;
         }
         for (const move of moves) emit(move);
         const now = performance.now();
-        if (now >= nextMemo) {
+        if (!efficient && now >= nextMemo) {
           flush();
           self.postMessage({ blindStage: name, memo });
           nextMemo = now + 250;
         }
       }, { collect: false });
-      flush();
-      self.postMessage(streamedMoves ? { streamEnd: true } : { moves: [] });
+      await finish();
       return;
     }
     if ((center === 'full' || center === 'fast') && size <= 7) {
-      const result = await shortCubePlan(cube, center, report);
+      const result = await shortCubePlan(cube, center, report,
+        imageState ? undefined : moves => self.postMessage({ bestSearch: moves }));
       if (result) {
-        self.postMessage(result);
+        if (imageState) {
+          for (const move of result.moves) emit(move);
+          await finish();
+        } else self.postMessage(result);
         return;
       }
     }
@@ -215,14 +238,23 @@ self.onmessage = async ({ data: { size, faces, orientations, center, cuda, brobd
       let streamed = false;
       const packed = await nativePlan(cube, history, report, (batch) => {
         streamed = true;
+        if (imageState) for (const move of unpackTurns(batch)) imageState.apply(move);
         self.postMessage({ batch }, [batch.buffer]);
       });
       if (streamed) {
-        self.postMessage(packed === true ? { streamEnd: true } : { error: 'The solve stream ended early. Run Solve cube fast to continue.' });
+        if (packed === true) {
+          streamedMoves = true;
+          await finish();
+        } else self.postMessage({ error: 'The solve stream ended early. Run Solve cube fast to continue.' });
         return;
       }
       if (packed instanceof Uint32Array) {
-        self.postMessage({ packed, backend: 'Brobdicube' }, [packed.buffer]);
+        if (imageState) {
+          for (const move of unpackTurns(packed)) imageState.apply(move);
+          self.postMessage({ batch: packed, backend: 'Brobdicube' }, [packed.buffer]);
+          streamedMoves = true;
+          await finish();
+        } else self.postMessage({ packed, backend: 'Brobdicube' }, [packed.buffer]);
         return;
       }
       report('fallback', 0);
@@ -236,13 +268,16 @@ self.onmessage = async ({ data: { size, faces, orientations, center, cuda, brobd
         if (Array.isArray(candidates)) {
           for (const move of orientation) emit(move);
           await solve(oriented, report, candidates, emit);
-          flush();
-          self.postMessage(streamedMoves ? { streamEnd: true } : { moves: [] });
+          await finish();
           return;
         }
       }
     }
     const moves = await solve(cube, report, undefined, emit);
+    if (imageState) {
+      await finish();
+      return;
+    }
     flush();
     if (streamedMoves) self.postMessage({ streamEnd: true });
     else if (moves instanceof PackedTurns) {

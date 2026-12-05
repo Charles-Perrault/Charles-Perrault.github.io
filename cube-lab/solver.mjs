@@ -701,12 +701,13 @@ function blindCenterSetups(point, last) {
   };
 }
 
-export function solveBlindCentersInPlace(cube, onStage = () => {}) {
+export function solveBlindCentersInPlace(cube, onStage = () => {}, exactCenterAt) {
   const { size } = cube, last = size - 1;
   const tables = [], colors = new Uint8Array(24), labels = new Int8Array(24);
   const available = new Uint32Array(6);
   const middle = last / 2;
-  if (Number.isInteger(middle) && solvedColors.some((color, face) => cube.stickerAt(face, middle, middle) !== color)) {
+  if (!exactCenterAt && Number.isInteger(middle) &&
+      solvedColors.some((color, face) => cube.stickerAt(face, middle, middle) !== color)) {
     throw new Error('A fixed center orbit has the wrong orientation.');
   }
   // Each orbit has four positions on U related by quarter turns. In this
@@ -730,8 +731,19 @@ export function solveBlindCentersInPlace(cube, onStage = () => {}) {
     const length = slots.length;
     available.fill(0);
     let mismatches = 0;
+    let exactTargets = 0;
     for (let i = 0; i < length; i++) {
       const [face, r, c] = slots[i];
+      if (exactCenterAt) {
+        const target = exactCenterAt(face, layers[r], layers[c], slots, layers);
+        if (target < 0 || target >= length || (exactTargets & (1 << target))) {
+          throw new Error('Invalid picture tile in a center orbit.');
+        }
+        exactTargets |= 1 << target;
+        labels[i] = target;
+        if (target !== i) mismatches++;
+        continue;
+      }
       const color = cube.stickerAt(face, layers[r], layers[c]);
       colors[i] = color;
       labels[i] = color === wanted[i] ? i : -1;
@@ -742,17 +754,20 @@ export function solveBlindCentersInPlace(cube, onStage = () => {}) {
     if (!mismatches) continue;
     // Keep home-colored centers in place where possible and assign the rest
     // to unique numbered slots. Same-color labels can absorb odd parity.
-    for (let i = 0; i < length; i++) {
-      if (labels[i] >= 0) continue;
-      const color = colors[i];
-      const target = available[color] & -available[color];
-      if (!target) throw new Error('Invalid colors in a center orbit.');
-      labels[i] = 31 - Math.clz32(target);
-      available[color] ^= target;
+    if (!exactCenterAt) {
+      for (let i = 0; i < length; i++) {
+        if (labels[i] >= 0) continue;
+        const color = colors[i];
+        const target = available[color] & -available[color];
+        if (!target) throw new Error('Invalid colors in a center orbit.');
+        labels[i] = 31 - Math.clz32(target);
+        available[color] ^= target;
+      }
     }
     let odd = false;
     for (let i = 0; i < length; i++) for (let j = 0; j < i; j++) if (labels[j] > labels[i]) odd = !odd;
     if (odd) {
+      if (exactCenterAt) throw new Error('Picture center parity remains after the color solve.');
       const b = colors.findIndex((color, i) => i < length && colors.indexOf(color) < i);
       if (b < 0) throw new Error('A fixed center orbit has the wrong orientation.');
       const a = colors.indexOf(colors[b]);
@@ -772,15 +787,17 @@ export function solveBlindCentersInPlace(cube, onStage = () => {}) {
       const b = labels[a] || pending.findIndex((target, i) => target !== i && i !== buffer && i !== a);
       if (b < 0) throw new Error('Could not close the numbered center cycle.');
       for (const { axis, layer, turns } of table.cycle(buffer, a, b)) moves.push({ axis, layer: layers[layer], turns });
-      memo.push(number(a), number(b));
+      if (!exactCenterAt) memo.push(number(a), number(b));
       [labels[buffer], labels[a], labels[b]] = [labels[b], labels[buffer], labels[a]];
     }
     // Each emitted word was verified as its exact three-cycle. The labels now
     // register the solved orbit, so write it once instead of updating each shot.
-    for (let i = 0; i < length; i++) {
-      if (colors[i] === wanted[i]) continue;
-      const [face, r, c] = slots[i];
-      cube.setSticker(face, layers[r], layers[c], wanted[i]);
+    if (!exactCenterAt) {
+      for (let i = 0; i < length; i++) {
+        if (colors[i] === wanted[i]) continue;
+        const [face, r, c] = slots[i];
+        cube.setSticker(face, layers[r], layers[c], wanted[i]);
+      }
     }
     onStage({ name: `Centers · buffer ${number(buffer)}`, moves, memo });
   }
