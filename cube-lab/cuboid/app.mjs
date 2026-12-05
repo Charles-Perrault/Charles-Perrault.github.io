@@ -1,4 +1,4 @@
-import { Cuboid, faces, faceColors } from './model.mjs';
+import { Cuboid, ShapeCuboid, faces, faceColors, shapePieceLimit } from './model.mjs?v=2';
 import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 
 const get = id => document.getElementById(id);
@@ -41,7 +41,7 @@ function redraw(move, fraction = 0) {
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
   }
-  const dims = model.dimensions;
+  const dims = model instanceof ShapeCuboid ? model.bounds().map(([lo, hi]) => (hi - lo) / 2 + 1) : model.dimensions;
   const offset = width > 700 ? 265 : 0;
   const availableWidth = width - offset;
   const availableHeight = height * (width > 700 ? .8 : .48);
@@ -59,6 +59,7 @@ function redraw(move, fraction = 0) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
   ctx.imageSmoothingEnabled = false;
+  if (model instanceof ShapeCuboid) { drawPieces(eye, project, unit, move, angle); return; }
   if (colorsDirty) updateTextures();
   visible = [];
   for (const [id, { axis, sign, u, v }] of faces.entries()) {
@@ -110,34 +111,69 @@ function redraw(move, fraction = 0) {
   }
 }
 
+function drawPieces(eye, project, unit, move, angle) {
+  visible = [];
+  const patches = [], positions = new Set(model.pieces.map(p => p.position.join(',')));
+  const axisVector = [0, 1, 2].map(i => Number(i === move?.axis));
+  const selectedLevel = move ? model.levels(move.axis)[move.layer] : null;
+  for (const piece of model.pieces) {
+    const center = piece.position.map(n => n / 2);
+    const turning = angle && piece.position[move.axis] === selectedLevel;
+    const transform = p => turning ? rotate(p, axisVector, angle) : p;
+    for (const [id, face] of faces.entries()) {
+      const {axis, sign, u, v} = face;
+      const neighbor = piece.position.slice(); neighbor[axis] += 2 * sign;
+      if (!turning && !angle && positions.has(neighbor.join(','))) continue;
+      const normal = [0, 1, 2].map(i => i === axis ? sign : 0);
+      const light = dot(eye, turning ? rotate(normal, axisVector, angle) : normal);
+      if (light <= .00001) continue;
+      const corner = center.slice(); corner[axis] += sign * .5; corner[u] -= .5; corner[v] -= .5;
+      const bu = corner.slice(), bv = corner.slice(); bu[u]++; bv[v]++;
+      const corners = [corner, bu, bv].map(transform);
+      const [a,b,c] = corners.map(project);
+      patches.push({ id, a, b, c, light, color: piece.stickers[id], depth: dot(eye, transform(center)), piece });
+    }
+  }
+  patches.sort((a,b) => a.depth - b.depth);
+  for (const patch of patches) {
+    const {a,b,c,light,color} = patch, dx = add(b, scale(a,-1)), dy = add(c, scale(a,-1));
+    ctx.save(); ctx.transform(dx[0],dx[1],dy[0],dy[1],a[0],a[1]);
+    ctx.fillStyle = color < 0 ? '#20252c' : faceColors[color]; ctx.fillRect(0,0,1,1);
+    ctx.fillStyle = `rgba(0,0,0,${.26 * (1-light)})`; ctx.fillRect(0,0,1,1);
+    ctx.strokeStyle = '#151b23'; ctx.lineWidth = clamp(.8/unit,.025,.22); ctx.strokeRect(0,0,1,1);
+    ctx.restore();
+    if (color >= 0) visible.push({...patch, dx, dy, columns:1, rows:1});
+  }
+}
+
 function hit(x, y) {
-  for (const { id, a, dx, dy, columns, rows } of [...visible].reverse()) {
+  for (const { id, a, dx, dy, columns, rows, piece } of [...visible].reverse()) {
     const X = x - a[0], Y = y - a[1], d = dx[0] * dy[1] - dx[1] * dy[0];
     const col = (X * dy[1] - Y * dy[0]) / d, row = (dx[0] * Y - dx[1] * X) / d;
-    if (col >= 0 && col < columns && row >= 0 && row < rows) return { id, col, row };
+    if (col >= 0 && col < columns && row >= 0 && row < rows) return { id, col, row, piece };
   }
 }
 
 function updateControls() {
   const axis = Number(get('axis').value), layer = get('layer');
-  layer.max = model.dimensions[axis];
+  layer.max = model instanceof ShapeCuboid ? model.levels(axis).length : model.dimensions[axis];
   layer.value = clamp(layer.valueAsNumber || 1, 1, Number(layer.max));
   const degrees = 90 * model.factor(axis);
   get('turn').textContent = `Turn +${degrees}°`;
   get('reverse').textContent = `Turn −${degrees}°`;
   const busy = Boolean(playback);
-  document.querySelectorAll('.controls button, .controls input, #axis').forEach(input => {
+  document.querySelectorAll('.controls button, .controls input, .controls select').forEach(input => {
     if (input.id !== 'speed') input.disabled = input.id === 'stop' ? !busy : busy;
   });
   if (!busy) get('status').textContent = model.solved ? 'Solved' : 'Scrambled';
 }
 
 function resize(dimensions, share = true) {
-  const replacement = new Cuboid(dimensions);
+  const replacement = get('mode').value === 'shape' ? new ShapeCuboid(dimensions) : new Cuboid(dimensions);
   model = replacement;
   fields.forEach((field, i) => field.value = dimensions[i]);
   get('title').textContent = `${dimensions.join(' × ')} Cuboid`;
-  if (share) history.replaceState(null, '', `?size=${dimensions.join('x')}`);
+  if (share) history.replaceState(null, '', `?size=${dimensions.join('x')}&mode=${get('mode').value}`);
   colorsDirty = true;
   zoom = 1;
   updateControls();
@@ -165,7 +201,7 @@ function play(moves) {
     run.previous = now;
     const deadline = performance.now() + 7;
     while (run.credit >= 1 && run.index < moves.length) {
-      model.turn(moves[run.index++]);
+      if (!model.turn(moves[run.index++])) { stop(); get('status').textContent = 'That layer cannot turn: pieces would be misaligned.'; return; }
       colorsDirty = true;
       run.credit--;
       if (performance.now() >= deadline) { run.credit = Math.min(1, run.credit); break; }
@@ -182,6 +218,13 @@ function play(moves) {
 const selected = direction => ({ axis: Number(get('axis').value), layer: get('layer').valueAsNumber - 1, direction });
 const manual = direction => { if (get('layer').checkValidity()) play([selected(direction)]); };
 get('axis').onchange = updateControls;
+get('mode').onchange = () => {
+  try { resize(model.dimensions); }
+  catch (error) {
+    get('mode').value = model instanceof ShapeCuboid ? 'shape' : 'rectangular';
+    get('status').textContent = error.message;
+  }
+};
 get('turn').onclick = () => manual(1);
 get('reverse').onclick = () => manual(-1);
 get('reset').onclick = () => resize(model.dimensions, false);
@@ -223,6 +266,16 @@ canvas.onpointerup = event => {
   const shift = [event.offsetX - x, event.offsetY - y];
   if (!tile || Math.hypot(...shift) < 8 || playback) return;
   const { axis: normal, sign, u, v } = faces[tile.id], dims = model.dimensions;
+  if (model instanceof ShapeCuboid) {
+    const point = tile.piece.position.map(n => n / 2); point[normal] += sign * .5;
+    const choice = [u, v].map(axis => {
+      const vector = [0,1,2].map(i => Number(i === axis));
+      const delta = add(layout.project(rotate(point, vector, .04)), scale(layout.project(point), -1));
+      const similarity = (shift[0]*delta[0] + shift[1]*delta[1]) / Math.max(.001, Math.hypot(...delta));
+      return { axis, layer: model.levels(axis).indexOf(tile.piece.position[axis]), direction: Math.sign(similarity) || 1, similarity };
+    }).sort((a,b) => Math.abs(b.similarity)-Math.abs(a.similarity))[0];
+    get('axis').value = choice.axis; updateControls(); get('layer').value = choice.layer + 1; play([choice]); return;
+  }
   const point = [];
   point[normal] = sign * dims[normal] / 2;
   point[u] = tile.col - dims[u] / 2;
@@ -247,6 +300,9 @@ canvas.onwheel = event => {
   redraw();
 };
 new ResizeObserver(() => redraw()).observe(canvas);
-const requested = new URLSearchParams(location.search).get('size');
-try { resize(requested?.split('x').map(Number) ?? [3, 3, 5], false); }
+const params = new URLSearchParams(location.search);
+const dimensions = params.get('size')?.split('x').map(Number) ?? [3, 3, 5];
+const wantsShape = params.get('mode') !== 'rectangular';
+get('mode').value = wantsShape && dimensions.reduce((a, b) => a * b, 1) <= shapePieceLimit ? 'shape' : 'rectangular';
+try { resize(dimensions, false); }
 catch { resize([3, 3, 5], false); }

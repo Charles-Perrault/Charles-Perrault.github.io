@@ -1,6 +1,6 @@
 import { Cube, faceCoordinates, parseMoves } from './cube.mjs?v=17';
 import { solveBlindWingsInPlace } from './edge-solver.mjs?v=17';
-import { orientWhitePlanningCube, solveBlindCentersInPlace } from './solver.mjs?v=18';
+import { orientWhitePlanningCube, solveBlindCentersInPlace } from './solver.mjs?v=19';
 import { parseFacelets } from './vendor/optimal3/engine.mjs';
 
 const size = 3;

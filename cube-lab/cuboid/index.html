@@ -34,6 +34,7 @@
         </div>
         <button type="submit">Resize</button>
       </form>
+      <label>Turn mode<select id="mode"><option value="rectangular">Rectangular</option><option value="shape">Shape shifting</option></select></label>
       <div class="row turn-settings">
         <label>Axis<select id="axis"><option value="0">X</option><option value="1">Y</option><option value="2">Z</option></select></label>
         <label>Layer<input id="layer" type="number" min="1" value="1" required></label>
@@ -46,6 +47,6 @@
     <div class="status"><span id="status" role="status">Solved</span><progress class="playback-progress" hidden aria-label="Turn progress"></progress></div>
     <p class="hint">Drag a sticker to turn · Drag the background or right-drag to orbit · Scroll to zoom</p>
   </main>
-  <script type="module" src="app.mjs"></script>
+  <script type="module" src="app.mjs?v=2"></script>
 </body>
 </html>

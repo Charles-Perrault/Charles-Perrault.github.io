@@ -527,7 +527,7 @@ function startSolve(center) {
   blindMemo.hidden = true;
   renderer.cancelDrag();
   try {
-    const job = new Worker(new URL('./solver-worker.mjs?v=25', import.meta.url), { type: 'module' });
+    const job = new Worker(new URL('./solver-worker.mjs?v=26', import.meta.url), { type: 'module' });
     worker = job;
     let bestSearch;
     let phase = 'white';

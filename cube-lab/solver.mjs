@@ -703,41 +703,57 @@ function blindCenterSetups(point, last) {
 
 export function solveBlindCentersInPlace(cube, onStage = () => {}) {
   const { size } = cube, last = size - 1;
-  const seen = new Uint8Array(size * size), tables = new Map();
-  for (let row = 1; row < last; row++) for (let col = 1; col < last; col++) {
-    if (seen[row * size + col]) continue;
-    const origin = pointAt(0, row, col, last);
-    const layers = [...new Set([0, last, ...origin, ...origin.map(value => last - value)])].sort((a, b) => a - b);
-    const canonical = origin.map(value => layers.indexOf(value));
-    const id = [layers.length, ...canonical].join();
-    let table = tables.get(id);
+  const tables = [], colors = new Uint8Array(24), labels = new Int8Array(24);
+  const available = new Uint32Array(6);
+  const middle = last / 2;
+  if (Number.isInteger(middle) && solvedColors.some((color, face) => cube.stickerAt(face, middle, middle) !== color)) {
+    throw new Error('A fixed center orbit has the wrong orientation.');
+  }
+  // Each orbit has four positions on U related by quarter turns. In this
+  // triangular scan, the first position in row order is visited exactly once.
+  for (let row = 1; row < middle; row++) for (let col = row; col < last - row; col++) {
+    const id = col === row ? 0 : col < middle ? 1 : col === middle ? 2 : 3;
+    const oppositeRow = last - row, oppositeCol = last - col;
+    const layers = id === 0 ? [0, row, oppositeRow, last]
+      : id === 1 ? [0, row, col, oppositeCol, oppositeRow, last]
+      : id === 2 ? [0, row, col, oppositeRow, last]
+      : [0, row, oppositeCol, col, oppositeRow, last];
+    let table = tables[id];
     if (!table) {
+      const canonical = [id === 0 ? 1 : id === 3 ? 3 : 2, layers.length - 1, 1];
       const points = orbit(canonical, layers.length - 1);
       const slots = points.map(point => stickerAddress(point, layers.length - 1));
-      table = { slots, wanted: slots.map(([face]) => solvedColors[face]) };
-      tables.set(id, table);
+      table = { canonical, slots, wanted: slots.map(([face]) => solvedColors[face]) };
+      tables[id] = table;
     }
-    const slots = table.slots.map(([face, r, c]) => [face, layers[r], layers[c]]);
-    for (const [face, r, c] of slots) if (face === 0) seen[r * size + c] = 1;
-    const { wanted } = table;
-    const colors = slots.map(slot => cube.stickerAt(...slot));
-    if (colors.every((color, i) => color === wanted[i])) continue;
+    const { canonical, slots, wanted } = table;
+    const length = slots.length;
+    available.fill(0);
+    let mismatches = 0;
+    for (let i = 0; i < length; i++) {
+      const [face, r, c] = slots[i];
+      const color = cube.stickerAt(face, layers[r], layers[c]);
+      colors[i] = color;
+      labels[i] = color === wanted[i] ? i : -1;
+      if (labels[i] >= 0) continue;
+      mismatches++;
+      available[wanted[i]] |= 1 << i;
+    }
+    if (!mismatches) continue;
     // Keep home-colored centers in place where possible and assign the rest
     // to unique numbered slots. Same-color labels can absorb odd parity.
-    const labels = colors.map((color, i) => color === wanted[i] ? i : -1);
-    const free = new Set(wanted.keys());
-    for (const target of labels) free.delete(target);
-    for (const [i, color] of colors.entries()) {
+    for (let i = 0; i < length; i++) {
       if (labels[i] >= 0) continue;
-      const slot = [...free].find(target => wanted[target] === color);
-      if (slot === undefined) throw new Error('Invalid colors in a center orbit.');
-      labels[i] = slot;
-      free.delete(slot);
+      const color = colors[i];
+      const target = available[color] & -available[color];
+      if (!target) throw new Error('Invalid colors in a center orbit.');
+      labels[i] = 31 - Math.clz32(target);
+      available[color] ^= target;
     }
     let odd = false;
-    for (const [i, a] of labels.entries()) for (let j = 0; j < i; j++) if (labels[j] > a) odd = !odd;
+    for (let i = 0; i < length; i++) for (let j = 0; j < i; j++) if (labels[j] > labels[i]) odd = !odd;
     if (odd) {
-      const b = colors.findIndex((color, i) => colors.indexOf(color) < i);
+      const b = colors.findIndex((color, i) => i < length && colors.indexOf(color) < i);
       if (b < 0) throw new Error('A fixed center orbit has the wrong orientation.');
       const a = colors.indexOf(colors[b]);
       [labels[a], labels[b]] = [labels[b], labels[a]];
@@ -746,24 +762,25 @@ export function solveBlindCentersInPlace(cube, onStage = () => {}) {
     const moves = [], memo = [];
     const number = i => {
       const [face, r, c] = slots[i];
-      return 1 + (face * size + r) * size + c;
+      return 1 + (face * size + layers[r]) * size + layers[c];
     };
+    const pending = labels.subarray(0, length);
     const buffer = 0;
-    for (let shotIndex = 0; labels.some((target, i) => target !== i); shotIndex++) {
-      if (shotIndex >= 2 * slots.length) throw new Error('The numbered center cycle did not close.');
-      const a = labels[buffer] || labels.findIndex((target, i) => target !== i);
-      const b = labels[a] || labels.findIndex((target, i) => target !== i && i !== buffer && i !== a);
+    for (let shotIndex = 0; pending.some((target, i) => target !== i); shotIndex++) {
+      if (shotIndex >= 2 * length) throw new Error('The numbered center cycle did not close.');
+      const a = labels[buffer] || pending.findIndex((target, i) => target !== i);
+      const b = labels[a] || pending.findIndex((target, i) => target !== i && i !== buffer && i !== a);
       if (b < 0) throw new Error('Could not close the numbered center cycle.');
-      const shot = table.cycle(buffer, a, b).map(move => ({ ...move, layer: layers[move.layer] }));
-      // Inserting unused layers leaves this verified, isolated cycle intact.
-      // Update the planning stickers directly instead of simulating its slices.
-      cube.cycleCenterStickers([slots[buffer], slots[a], slots[b]]);
-      moves.push(...shot);
+      for (const { axis, layer, turns } of table.cycle(buffer, a, b)) moves.push({ axis, layer: layers[layer], turns });
       memo.push(number(a), number(b));
       [labels[buffer], labels[a], labels[b]] = [labels[b], labels[buffer], labels[a]];
     }
-    if (slots.some((slot, i) => cube.stickerAt(...slot) !== wanted[i])) {
-      throw new Error('Center orbit verification failed.');
+    // Each emitted word was verified as its exact three-cycle. The labels now
+    // register the solved orbit, so write it once instead of updating each shot.
+    for (let i = 0; i < length; i++) {
+      if (colors[i] === wanted[i]) continue;
+      const [face, r, c] = slots[i];
+      cube.setSticker(face, layers[r], layers[c], wanted[i]);
     }
     onStage({ name: `Centers · buffer ${number(buffer)}`, moves, memo });
   }

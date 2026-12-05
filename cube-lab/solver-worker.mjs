@@ -184,7 +184,7 @@ self.onmessage = async ({ data: { size, faces, orientations, center, cuda, brobd
       self.postMessage({ progress: { phase, fraction } });
     };
     if (center === 'blind') {
-      const { solveBlind } = await import('./blind-solver.mjs?v=25');
+      const { solveBlind } = await import('./blind-solver.mjs?v=26');
       let nextMemo = -Infinity;
       solveBlind(cube, ({ name, memo, moves }) => {
         if (size <= 32) {
