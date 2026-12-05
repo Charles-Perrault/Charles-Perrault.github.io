@@ -1,4 +1,7 @@
-import { dialHours, isSolved, scramble, solve, turn, genericTurn, genericDialHours } from './puzzle.mjs?v=3';
+import {
+  dialHours, isSolved, scramble, solve, turn, genericTurn, genericDialHours,
+  solveLargeClock, largeClockPins, turnRectangles,
+} from './puzzle.mjs?v=4';
 
 const get = id => document.getElementById(id);
 const progress = document.querySelector('progress');
@@ -277,19 +280,21 @@ function draw(message) {
   }
   get('wheel').value = selection;
   for (const id of ['wheel', 'turn', 'reverse', 'scramble', 'instant', 'reset', 'size']) get(id).disabled = Boolean(playback);
-  get('solve').disabled = Boolean(playback) || size !== 3 || isSolved(state);
-  get('solver-note').hidden = size === 3;
-  get('solve').title = size === 3 ? '' : 'Solver is available for 3×3 Clock only';
+  get('solve').disabled = Boolean(playback) || isSolved(state);
   get('stop').disabled = !playback;
   get('status').textContent = message ?? (isSolved(state) ? 'Solved' : 'Scrambled');
 }
 
-function execute(move) {
-  pins = size === 3 ? move.pins : move.randomPins ?
+function setMoveControls(move) {
+  pins = move.rectangle ? largeClockPins(size, move) : size === 3 ? move.pins : move.randomPins ?
     Array.from({ length: (size - 1) ** 2 }, () => Math.random() < .5) : move.pins.slice();
   const count = (size - 1) ** 2;
   const corner = [0, size - 2, count - size + 1, count - 1].indexOf(move.wheel);
   if (corner >= 0) selection = move.back ? 4 + (corner ^ 1) : corner;
+}
+
+function execute(move) {
+  setMoveControls(move);
   if (size === 3) turn(state, pins, move.wheel, move.amount);
   else genericTurn(state, size, pins, move.wheel, move.amount);
 }
@@ -312,7 +317,7 @@ function stop() {
 
 function play(moves) {
   if (!moves.length) return;
-  const run = { index: 0, credit: 0, previous: performance.now() };
+  const run = { index: 0, credit: 0, previous: performance.now(), rectangles: Boolean(moves[0].rectangle) };
   playback = run;
   progress.max = moves.length;
   progress.value = 0;
@@ -322,13 +327,20 @@ function play(moves) {
     if (playback !== run) return;
     run.credit += Math.max(0, Math.min(100, now - run.previous)) * rate / 1000;
     run.previous = now;
-    while (run.credit >= 1 && run.index < moves.length) {
-      execute(moves[run.index++]);
-      run.credit--;
+    const next = Math.min(moves.length, run.index + Math.floor(run.credit));
+    if (next !== run.index) {
+      if (run.rectangles) {
+        turnRectangles(state, size, moves.slice(run.index, next));
+        setMoveControls(moves[next - 1]);
+      } else {
+        for (let i = run.index; i < next; i++) execute(moves[i]);
+      }
+      run.credit -= next - run.index;
+      run.index = next;
+      if (run.index === moves.length) { stop(); return; }
+      progress.value = run.index;
+      draw(`Move ${run.index + 1}/${moves.length}`);
     }
-    if (run.index === moves.length) { stop(); return; }
-    progress.value = run.index;
-    draw(`Move ${run.index + 1}/${moves.length}`);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
@@ -362,7 +374,7 @@ get('reverse').onclick = () => manual(-1);
 get('reset').onclick = () => { state.fill(0); pins = size === 3 ? 0 : Array((size - 1) ** 2).fill(false); draw(); };
 get('scramble').onclick = () => play(randomMoves());
 get('instant').onclick = () => { randomMoves().forEach(execute); draw(); };
-get('solve').onclick = () => play(solve(state));
+get('solve').onclick = () => play(size === 3 ? solve(state) : solveLargeClock(size, state));
 get('stop').onclick = stop;
 get('speed').oninput = event => {
   const next = event.target.valueAsNumber;

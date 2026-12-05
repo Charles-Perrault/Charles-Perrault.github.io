@@ -98,6 +98,103 @@ export function genericTurn(state, n, pins, wheel, amount) {
 export function genericDialHours(state, n, back, dial) {
   if (!back) return state[dial];
   const count = n * n, mapped = Math.floor(dial / n) * n + n - 1 - dial % n;
-  const corners = [0, n - 1, count - n, count - 1];
-  return corners.includes(mapped) ? -state[mapped] : state[count + mapped - corners.filter(corner => corner < mapped).length];
+  const slot = backDialSlot(n, count, mapped);
+  return slot === mapped ? -state[mapped] : state[slot];
+}
+
+function backDialSlot(n, count, dial) {
+  if (dial === 0 || dial === n - 1 || dial === count - n || dial === count - 1) return dial;
+  return count + dial - Number(dial > 0) - Number(dial > n - 1) - Number(dial > count - n);
+}
+
+export function solveLargeClock(n, state) {
+  if (n === 2) {
+    const amount = mod(5 - state[0]) - 5;
+    return amount ? [{ pins: [true], wheel: 0, amount }] : [];
+  }
+  const count = n * n;
+  const coefficients = new Int8Array(8 * count);
+  // Each anchored rectangle comes from setting just its pins to the side being
+  // solved. Differencing four rectangles isolates one dial. Choose a corner
+  // at least two rows and columns away so all four rectangles are legal.
+  const farEnd = index => index < 2 || (index < n - 2 && index * 2 > n - 1);
+  function addDial(cell, amount) {
+    if (amount % 12 === 0) return;
+    coefficients[cell] = mod(coefficients[cell] + amount);
+    coefficients[cell - 1] = mod(coefficients[cell - 1] - amount);
+    coefficients[cell - n] = mod(coefficients[cell - n] - amount);
+    coefficients[cell - n - 1] = mod(coefficients[cell - n - 1] + amount);
+  }
+  for (let row = 0; row < n; row++) for (let col = 0; col < n; col++) {
+    const dial = row * n + col, backSlot = backDialSlot(n, count, dial);
+    const bottom = farEnd(row), right = farEnd(col);
+    const localRow = bottom ? n - 1 - row : row;
+    const localCol = right ? n - 1 - col : col;
+    const index = (2 * Number(bottom) + Number(right)) * count + localRow * n + localCol;
+    addDial(index, -state[dial]);
+    // The front pass handles the shared gears.
+    if (backSlot !== dial) addDial(index + 4 * count, state[backSlot]);
+  }
+  const moves = [];
+  for (let group = 0; group < 8; group++) {
+    const back = group >= 4, bottom = Boolean(group & 2), right = Boolean(group & 1);
+    const wheel = (bottom ? (n - 1) * (n - 2) : 0) + (right ? n - 2 : 0);
+    for (let row = 1; row < n; row++) for (let col = 1; col < n; col++) {
+      const amount = mod(coefficients[group * count + row * n + col] + 5) - 5;
+      if (!amount) continue;
+      moves.push({ back, wheel, amount, rectangle: {
+        top: bottom ? n - 1 - row : 0,
+        bottom: bottom ? n - 1 : row,
+        left: right ? n - 1 - col : 0,
+        right: right ? n - 1 : col,
+      } });
+    }
+  }
+  return moves;
+}
+
+export function largeClockPins(n, { back, rectangle: { top, bottom, left, right } }) {
+  const width = n - 1, pins = Array(width * width).fill(back);
+  for (let row = top; row < bottom; row++) {
+    pins.fill(!back, row * width + left, row * width + right);
+  }
+  return pins;
+}
+
+export function turnRectangles(state, n, moves) {
+  const count = n * n;
+  if (moves.length < 8) {
+    for (const { back, amount, rectangle: { top, bottom, left, right } } of moves) {
+      for (let row = top; row <= bottom; row++) for (let col = left; col <= right; col++) {
+        const dial = row * n + col, slot = back ? backDialSlot(n, count, dial) : dial;
+        state[slot] += slot === dial ? amount : -amount;
+      }
+    }
+    return;
+  }
+
+  // Apply a frame's worth of rectangular turns with four marks per move,
+  // followed by a prefix sum over each face.
+  const width = n + 1, area = width * width;
+  const changes = new Int32Array(2 * area);
+  for (const { back, amount, rectangle: { top, bottom, left, right } } of moves) {
+    const start = back ? area : 0;
+    changes[start + top * width + left] += amount;
+    changes[start + top * width + right + 1] -= amount;
+    changes[start + (bottom + 1) * width + left] -= amount;
+    changes[start + (bottom + 1) * width + right + 1] += amount;
+  }
+  for (const back of [false, true]) {
+    const start = back ? area : 0;
+    for (let row = 0; row < n; row++) {
+      let horizontal = 0;
+      for (let col = 0; col < n; col++) {
+        const index = start + row * width + col;
+        horizontal += changes[index];
+        changes[index] = horizontal + (row ? changes[index - width] : 0);
+        const dial = row * n + col, slot = back ? backDialSlot(n, count, dial) : dial;
+        state[slot] += slot === dial ? changes[index] : -changes[index];
+      }
+    }
+  }
 }
