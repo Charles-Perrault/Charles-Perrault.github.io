@@ -8,7 +8,7 @@ const boards = [];
 let pins = 0, selection = 0, rate = 24, playback;
 const speedFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const scene = get('clock-scene'), object = get('clock-object');
+const viewport = get('clock-viewport'), object = get('clock-object');
 let yaw = -22, pitch = 12, drag, ignoreClick = false;
 
 function buildCase() {
@@ -50,34 +50,38 @@ function showSide(back) {
   orient(target + 360 * Math.round((yaw - target) / 360), 12, true);
 }
 
-scene.addEventListener('pointerdown', event => {
-  if (!event.isPrimary || event.button !== 0) return;
+viewport.addEventListener('pointerdown', event => {
+  if (!event.isPrimary || ![0, 2].includes(event.button) || event.target.closest('.view-controls')) return;
   ignoreClick = false;
   drag = { id: event.pointerId, x: event.clientX, y: event.clientY, yaw, pitch, started: false };
 });
-scene.addEventListener('pointermove', event => {
+window.addEventListener('pointermove', event => {
   if (drag?.id !== event.pointerId) return;
   const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
   if (!drag.started) {
     if (Math.hypot(dx, dy) < 5) return;
     drag.started = true;
     ignoreClick = true;
-    scene.setPointerCapture(drag.id);
-    scene.classList.add('dragging');
+    viewport.setPointerCapture(drag.id);
+    viewport.classList.add('dragging');
   }
   orient(drag.yaw + dx * .55, Math.max(-65, Math.min(65, drag.pitch - dy * .45)));
 });
-for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-  scene.addEventListener(type, event => {
-    if (drag?.id !== event.pointerId) return;
-    drag = null;
-    scene.classList.remove('dragging');
-  });
+function finishDrag(event) {
+  if (event.type !== 'blur' && drag?.id !== event.pointerId) return;
+  drag = null;
+  viewport.classList.remove('dragging');
 }
-scene.addEventListener('pointerleave', () => {
-  if (!drag?.started) drag = null;
+window.addEventListener('pointerup', finishDrag);
+window.addEventListener('pointercancel', finishDrag);
+window.addEventListener('blur', finishDrag);
+viewport.addEventListener('lostpointercapture', event => {
+  if (event.target === viewport) finishDrag(event);
 });
-scene.addEventListener('click', event => {
+viewport.addEventListener('contextmenu', event => {
+  if (!event.target.closest('.view-controls')) event.preventDefault();
+});
+viewport.addEventListener('click', event => {
   if (!ignoreClick || !event.detail) return;
   event.preventDefault();
   event.stopPropagation();
