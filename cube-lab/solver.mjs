@@ -1,4 +1,4 @@
-import { solvedColors } from './cube.mjs?v=14';
+import { Cube, solvedColors } from './cube.mjs?v=14';
 import { findShortCenterPlan } from './near-centers.mjs?v=14';
 import { greedyWhiteMoves } from './greedy-white.mjs?v=11';
 import { maxPackedSize, PackedTurns } from './packed-turns.mjs';
@@ -675,26 +675,51 @@ function blindCenterSetups(point, last) {
     paths.set(nextKey, { from: triple.join(), move: generators[id] });
     queue.push(next);
   }
+  const verified = new Map();
+  const side = last + 1;
+  const labels = Array.from({ length: 6 }, (_, face) =>
+    Uint8Array.from({ length: side ** 2 }, (_, at) => face * side ** 2 + at));
   return (a, b, c) => {
     const target = [a, b, c].join();
+    if (verified.has(target)) return verified.get(target);
     if (!paths.has(target)) throw new Error('Could not align the numbered center targets.');
     const setup = [];
     for (let step = paths.get(target); step; step = paths.get(step.from)) setup.push(step.move);
     setup.reverse();
-    return [...undo(setup), ...seed.moves, ...setup];
+    const moves = [...undo(setup), ...seed.moves, ...setup];
+    const replay = new Cube(side, labels.map(face => face.slice()));
+    const expected = replay.clone();
+    expected.cycleCenterStickers([a, b, c].map(id => stickerAddress(points[id], last)));
+    for (const move of moves) replay.apply(move);
+    for (let face = 0; face < 6; face++) for (let row = 0; row < side; row++) for (let col = 0; col < side; col++) {
+      if (replay.stickerAt(face, row, col) !== expected.stickerAt(face, row, col)) {
+        throw new Error('Numbered center template moved stickers outside its three targets.');
+      }
+    }
+    verified.set(target, moves);
+    return moves;
   };
 }
 
 export function solveBlindCentersInPlace(cube, onStage = () => {}) {
   const { size } = cube, last = size - 1;
-  const seen = new Set(), tables = new Map();
+  const seen = new Uint8Array(size * size), tables = new Map();
   for (let row = 1; row < last; row++) for (let col = 1; col < last; col++) {
+    if (seen[row * size + col]) continue;
     const origin = pointAt(0, row, col, last);
-    if (seen.has(key(origin))) continue;
-    const points = orbit(origin, last);
-    points.forEach(point => seen.add(key(point)));
-    const slots = points.map(point => stickerAddress(point, last));
-    const wanted = slots.map(([face]) => solvedColors[face]);
+    const layers = [...new Set([0, last, ...origin, ...origin.map(value => last - value)])].sort((a, b) => a - b);
+    const canonical = origin.map(value => layers.indexOf(value));
+    const id = [layers.length, ...canonical].join();
+    let table = tables.get(id);
+    if (!table) {
+      const points = orbit(canonical, layers.length - 1);
+      const slots = points.map(point => stickerAddress(point, layers.length - 1));
+      table = { slots, wanted: slots.map(([face]) => solvedColors[face]) };
+      tables.set(id, table);
+    }
+    const slots = table.slots.map(([face, r, c]) => [face, layers[r], layers[c]]);
+    for (const [face, r, c] of slots) if (face === 0) seen[r * size + c] = 1;
+    const { wanted } = table;
     const colors = slots.map(slot => cube.stickerAt(...slot));
     if (colors.every((color, i) => color === wanted[i])) continue;
     // Keep home-colored centers in place where possible and assign the rest
@@ -717,11 +742,8 @@ export function solveBlindCentersInPlace(cube, onStage = () => {}) {
       const a = colors.indexOf(colors[b]);
       [labels[a], labels[b]] = [labels[b], labels[a]];
     }
-    const layers = [...new Set([0, last, ...origin, ...origin.map(value => last - value)])].sort((a, b) => a - b);
-    const canonical = origin.map(value => layers.indexOf(value));
-    const id = [layers.length, ...canonical].join();
-    if (!tables.has(id)) tables.set(id, blindCenterSetups(canonical, layers.length - 1));
-    const cycle = tables.get(id), moves = [], memo = [];
+    table.cycle ??= blindCenterSetups(canonical, layers.length - 1);
+    const moves = [], memo = [];
     const number = i => {
       const [face, r, c] = slots[i];
       return 1 + (face * size + r) * size + c;
@@ -732,8 +754,10 @@ export function solveBlindCentersInPlace(cube, onStage = () => {}) {
       const a = labels[buffer] || labels.findIndex((target, i) => target !== i);
       const b = labels[a] || labels.findIndex((target, i) => target !== i && i !== buffer && i !== a);
       if (b < 0) throw new Error('Could not close the numbered center cycle.');
-      const shot = cycle(buffer, a, b).map(move => ({ ...move, layer: layers[move.layer] }));
-      for (const move of shot) cube.apply(move);
+      const shot = table.cycle(buffer, a, b).map(move => ({ ...move, layer: layers[move.layer] }));
+      // Inserting unused layers leaves this verified, isolated cycle intact.
+      // Update the planning stickers directly instead of simulating its slices.
+      cube.cycleCenterStickers([slots[buffer], slots[a], slots[b]]);
       moves.push(...shot);
       memo.push(number(a), number(b));
       [labels[buffer], labels[a], labels[b]] = [labels[b], labels[buffer], labels[a]];
