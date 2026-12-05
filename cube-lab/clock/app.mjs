@@ -2,6 +2,7 @@ import {
   dialHours, isSolved, scramble, solve, turn, genericTurn, genericDialHours,
   solveLargeClock, largeClockPins, turnRectangles,
 } from './puzzle.mjs?v=4';
+import { createDialView, dialViewPoint, paintDialView } from './dial-view.mjs';
 
 const get = id => document.getElementById(id);
 const progress = document.querySelector('progress');
@@ -15,6 +16,27 @@ const viewport = get('clock-viewport'), scene = get('clock-scene'), object = get
 let yaw = -22, pitch = 12, drag, ignoreClick = false;
 let zoom = 1, panX = 0, panY = 0;
 let layout;
+let dialFrame;
+
+function paintLargeFaces() {
+  if (size <= 20) return;
+  const bounds = viewport.getBoundingClientRect();
+  const textureScale = scene.clientWidth * zoom * devicePixelRatio * 1.5;
+  boards.forEach(({ dialView }, side) => {
+    paintDialView(dialView, bounds, textureScale, layout, size, side, state, pins);
+  });
+}
+
+function scheduleDialPaint() {
+  if (size <= 20 || dialFrame) return;
+  dialFrame = requestAnimationFrame(() => {
+    dialFrame = 0;
+    paintLargeFaces();
+    if (object.getAnimations().some(animation => animation.playState === 'running')) scheduleDialPaint();
+  });
+}
+
+new ResizeObserver(scheduleDialPaint).observe(viewport);
 
 function buildCase() {
   // Flatten the perimeter gradually as the grid grows toward the corners.
@@ -82,6 +104,7 @@ function zoomBy(factor, x, y) {
   scene.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
   get('zoom-out').disabled = zoom === 1;
   get('zoom-in').disabled = zoom === Math.max(8, size);
+  scheduleDialPaint();
 }
 
 viewport.addEventListener('wheel', event => {
@@ -102,6 +125,7 @@ function orient(nextYaw, nextPitch, animate = false) {
   const back = Math.cos(yaw * Math.PI / 180) < 0;
   get('front').inert = back;
   get('back').inert = !back;
+  scheduleDialPaint();
 }
 
 function showSide(back) {
@@ -162,6 +186,7 @@ for (const [side, id] of ['front', 'back'].entries()) {
     group.append(option);
   }
   const body = get(id); body.replaceChildren();
+  body.onclick = null;
   const wheels = names.map((name, corner) => {
     const wheel = document.createElement('button');
     wheel.type = 'button';
@@ -177,20 +202,21 @@ for (const [side, id] of ['front', 'back'].entries()) {
     return wheel;
   });
   if (size > 20) {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = Math.min(2048, Math.max(512, size * 12));
-    canvas.setAttribute('aria-label', id + ' clock. Click between dials to toggle a pin.');
-    canvas.onclick = event => {
-      if (playback) return;
-      const col = Math.round((100 * event.offsetX / canvas.clientWidth - inset) / spacing - .5);
-      const row = Math.round((100 * event.offsetY / canvas.clientHeight - inset) / spacing - .5);
+    const dialView = createDialView(body);
+    body.onclick = event => {
+      if (playback || event.target !== body) return;
+      const point = dialViewPoint(dialView, event.clientX, event.clientY);
+      if (!point) return;
+      const [x, y] = point;
+      const col = Math.round((100 * x - inset) / spacing - .5);
+      const row = Math.round((100 * y - inset) / spacing - .5);
       if (row < 0 || col < 0 || row >= size - 1 || col >= size - 1) return;
       const corner = row * (size - 1) + col, index = side ? mirrorPin(corner) : corner;
       pins[index] = !pins[index];
       draw();
     };
-    body.append(canvas, ...wheels);
-    boards.push({ canvas, hands: [], pinButtons: [], wheels });
+    body.append(...wheels);
+    boards.push({ dialView, hands: [], pinButtons: [], wheels });
     continue;
   }
   const hands = Array.from({ length: size * size }, (_, dial) => {
@@ -239,28 +265,8 @@ function mirrorPin(index) { const width = size - 1; return Math.floor(index / wi
 function draw(message) {
   const snap = reducedMotion.matches || rate > 100_000;
   document.documentElement.style.setProperty('--turn-duration', snap ? '0ms' : `${Math.min(160, 1000 / rate)}ms`);
+  scheduleDialPaint();
   for (const [side, { hands, pinButtons, wheels }] of boards.entries()) {
-    const board = boards[side];
-    if (board.canvas) {
-      const canvas = board.canvas, ctx = canvas.getContext('2d'), dim = canvas.width;
-      ctx.clearRect(0, 0, dim, dim);
-      const start = layout.inset * dim / 100, spacing = layout.spacing * dim / 100, radius = spacing * .4;
-      for (let row = 0; row < size; row++) for (let col = 0; col < size; col++) {
-        const x = start + col * spacing, y = start + row * spacing;
-        const angle = genericDialHours(state, size, side, row * size + col) * Math.PI / 6;
-        ctx.beginPath(); ctx.arc(x, y, radius, 0, 2 * Math.PI);
-        ctx.fillStyle = side ? '#12386c' : '#85c9ea'; ctx.fill();
-        ctx.strokeStyle = '#132d4f'; ctx.lineWidth = Math.max(.5, radius * .09); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.sin(angle) * radius * .72, y - Math.cos(angle) * radius * .72);
-        ctx.strokeStyle = '#f8cb4d'; ctx.lineWidth = Math.max(.75, radius * .13); ctx.stroke();
-      }
-      for (let row = 0; row < size - 1; row++) for (let col = 0; col < size - 1; col++) {
-        const index = row * (size - 1) + col, physical = side ? mirrorPin(index) : index;
-        const x = start + (col + .5) * spacing, y = start + (row + .5) * spacing;
-        ctx.beginPath(); ctx.arc(x, y, Math.max(.65, radius * .4), 0, 2 * Math.PI);
-        ctx.fillStyle = pins[physical] !== Boolean(side) ? '#ffe15c' : '#ad7c19'; ctx.fill();
-      }
-    }
     for (const [i, { face, hand }] of hands.entries()) {
       const hours = size === 3 ? dialHours(state, side, i) : genericDialHours(state, size, side, i);
       hand.style.transform = `rotate(${hours * 30}deg)`;

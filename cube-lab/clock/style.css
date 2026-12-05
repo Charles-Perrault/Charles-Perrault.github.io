@@ -61,7 +61,16 @@
   background: linear-gradient(140deg, #b4e4f3, #73b7de 57%, #539ac7);
   transform: rotateY(180deg) translateZ(var(--depth));
 }
-.clock-body canvas { cursor: pointer; border-radius: inherit; }
+.clock-body:has(.clock-dials) { cursor: pointer; }
+.clock-dials {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.clock-dials canvas { inset: auto; }
+.clock-projection-point { position: absolute; width: 0; height: 0; }
 .view-controls { position:relative; z-index:1; display:flex; flex-wrap:wrap; justify-content:center; gap:6px; align-items:center; color:var(--muted); font-size:12px; cursor:default; }
 .view-controls span { margin-right:6px; }
 .view-controls button { min-height:30px; background:#151f29; }

@@ -1,4 +1,4 @@
-import { Square1, readRing, sideColors, step } from './puzzle.mjs?v=2';
+import { Square1, readRing, sideColors, step } from './puzzle.mjs?v=3';
 import { depthRenderer } from './depth-renderer.mjs?v=2';
 
 const find = id => document.getElementById(id);
@@ -6,20 +6,25 @@ const canvas = find('puzzle');
 const controls = document.querySelector('.controls');
 const drawDepth = depthRenderer(canvas);
 const ctx = drawDepth ? null : canvas.getContext('2d');
-const split = new URLSearchParams(location.search).has('square2');
-const model = new Square1(split);
-if (split) {
+const params = new URLSearchParams(location.search);
+const variant = params.has('square3') ? 3 : params.has('square2') ? 2 : 1;
+const split = variant === 2;
+const initialLayers = Number(new URLSearchParams(location.hash.slice(1)).get('layers'));
+const validLayers = n => Number.isSafeInteger(n) && n >= 2;
+let model = new Square1(split, validLayers(initialLayers) ? initialLayers : 3, variant);
+if (variant !== 1) {
   for (const element of [document.querySelector('title'), document.querySelector('h1')]) {
-    element.textContent = element.textContent.replace('Square-1', 'Square-2');
+    element.textContent = element.textContent.replace('Square-1', `Square-${variant}`);
   }
   for (const element of [canvas, controls]) {
-    element.setAttribute('aria-label', element.getAttribute('aria-label').replace('Square-1', 'Square-2'));
+    element.setAttribute('aria-label', element.getAttribute('aria-label').replace('Square-1', `Square-${variant}`));
   }
   find('square1-link').removeAttribute('aria-current');
-  find('square2-link').setAttribute('aria-current', 'page');
+  find(`square${variant}-link`).setAttribute('aria-current', 'page');
 }
 const pointers = new Map();
 const getTop = find('top'), getBottom = find('bottom'), speed = find('speed');
+const layers = find('layers'), selectedLayer = find('layer'), amount = find('amount');
 const progress = find('progress');
 const animationLimit = 100_000;
 const countFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
@@ -31,15 +36,40 @@ const mean = points => times(points.reduce(plus), 1 / points.length);
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const dot = (a, b) => a.reduce((sum, value, i) => sum + value * b[i], 0);
 const polar = (angle, radius) => [Math.cos(angle) * radius, Math.sin(angle) * radius];
-const edgeRadius = 1 / Math.cos(step / 2);
 const edgeStart = -Math.PI / 2;
 const black = '#101720';
-const outer = { top: 1, bottom: -1 };
 const gap = 0.025;
 const fixedCorners = Array.from({ length: 4 }, (_, i) => polar(edgeStart + step + i * Math.PI / 2, Math.SQRT2));
 let yaw = 0.62, pitch = 0.49, zoom = 1, projected = [], gesture, playback, frame = 0;
 let rate = speed.valueAsNumber, applied = 0, planning = false, worker;
 const busy = () => planning || Boolean(playback);
+const canSolve = () => model.layers === 3 && variant <= 2;
+
+function syncLayerControls() {
+  const useStack = model.ringCount > 2;
+  layers.value = model.layers;
+  for (const field of ['top-field', 'bottom-field']) find(field).hidden = useStack;
+  for (const field of ['layer-field', 'amount-field']) find(field).hidden = !useStack;
+  for (const input of [getTop, getBottom, amount]) {
+    input.min = 1 - model.slots / 2;
+    input.max = model.slots / 2;
+    input.value = input === amount ? 1 : 0;
+  }
+  selectedLayer.replaceChildren();
+  if (!useStack) return;
+  const choices = document.createDocumentFragment();
+  for (let i = 0; i < model.ringCount; i++) {
+    const number = 1 + i + Number(model.hasMiddle && i >= model.ringCount / 2);
+    choices.append(new Option(String(number), String(i)));
+  }
+  selectedLayer.append(choices);
+}
+
+function radiusAt(slot, increment) {
+  const quarter = Math.PI / 2;
+  const phase = ((slot * increment - step) % quarter + quarter) % quarter;
+  return 1 / Math.cos(phase - Math.PI / 4);
+}
 
 function rotateLayer([x, y, z], angle) {
   const c = Math.cos(angle), s = Math.sin(angle);
@@ -89,30 +119,36 @@ function meshes(move, fraction) {
       faces.push({ points: [a[i], b[i], b[j], a[j]], color: walls[i], layer });
     }
   };
-  for (const [layer, name] of ['top', 'bottom'].entries()) {
-    const top = layer === 0;
-    for (const { id, start, width } of readRing(model[name])) {
-      const piece = model.pieces[id], angle = edgeStart + start * step;
+  const increment = 2 * Math.PI / model.slots;
+  const equator = model.hasMiddle ? (model.layers === 3 ? 0.27 : 1 / model.layers) : 0;
+  const height = 2 * (1 - equator) / model.ringCount;
+  const half = model.slots / 2;
+  for (const [layer, ring] of model.rings.entries()) {
+    const upper = layer < model.ringCount / 2;
+    const edge = upper ? 1 - layer * height : -1 + (model.ringCount - 1 - layer) * height;
+    const low = upper ? edge - height : edge, high = upper ? edge : edge + height;
+    const turnSteps = move?.turns?.[layer] ?? (layer === 0 ? move?.top : layer === model.ringCount - 1 ? -move?.bottom : 0);
+    for (const { id, start, width } of readRing(ring)) {
+      const piece = model.pieces[id], angle = edgeStart + start * increment;
       const flipped = piece.layer !== layer;
-      const homeStart = id % 3;
-      const cornerSide = split ? ((homeStart === 1 ? -1 : homeStart === 0 ? 1 : 0) * (flipped ? -1 : 1)) : 0;
-      const outline = [[0, 0], polar(angle, cornerSide === -1 ? Math.SQRT2 : edgeRadius)];
-      if (width === 2) outline.push(polar(angle + step, Math.SQRT2));
-      outline.push(polar(angle + width * step, cornerSide === 1 ? Math.SQRT2 : edgeRadius));
+      const outline = [[0, 0], polar(angle, radiusAt(piece.start + (flipped ? width : 0), increment))];
+      // Only unsplit corners have an extra vertex where their two side colors meet.
+      if (piece.sides.length === 2) outline.push(polar(angle + increment, Math.SQRT2));
+      outline.push(polar(angle + width * increment, radiusAt(piece.start + (flipped ? 0 : width), increment)));
       const sides = flipped ? piece.sides.slice().reverse() : piece.sides;
       const turn = point => {
-        if (move?.slash && start < 6) return rotateSlice(point, Math.PI * fraction);
-        if (!move?.slash && move?.[name]) return rotateLayer(point, move[name] * outer[name] * step * fraction);
+        if (move?.slash && start < half) return rotateSlice(point, Math.PI * fraction);
+        if (!move?.slash && turnSteps) return rotateLayer(point, turnSteps * increment * fraction);
         return point;
       };
-      const low = top ? 0.27 : -1, high = top ? 1 : -0.27;
-      prism(outline, low, high, top ? [null, piece.color] : [piece.color, null],
+      prism(outline, low, high, layer === 0 ? [null, piece.color] : layer === model.ringCount - 1 ? [piece.color, null] : [null, null],
         [null, ...sides, null], turn, layer);
     }
   }
-  for (const { polygon, walls, rightHalf } of middle) {
+  if (model.hasMiddle) for (const { polygon, walls, rightHalf } of middle) {
     const turn = point => rightHalf ? rotateSlice(point, (Number(model.flipped) + (move?.slash ? fraction : 0)) * Math.PI) : point;
-    prism(polygon, -0.27 + gap, 0.27 - gap, [null, null], walls, turn, null, !move?.slash);
+    const seam = Math.min(gap, equator / 8);
+    prism(polygon, -equator + seam, equator - seam, [null, null], walls, turn, null, !move?.slash);
   }
   return faces;
 }
@@ -221,15 +257,19 @@ function update(message) {
   find('state').textContent = message ?? (model.solved ? 'Solved' : 'Scrambled');
   find('moves').textContent = `${applied.toLocaleString()} ${applied === 1 ? 'move' : 'moves'}`;
   find('slice-status').textContent = model.canSlash ? 'Slice ready' : 'Turn the layers to line up the slice';
-  for (const id of ['turn', 'instant', 'animate', 'top', 'bottom']) find(id).disabled = busy();
+  for (const id of ['turn', 'instant', 'animate', 'layers']) find(id).disabled = busy();
+  getTop.disabled = getBottom.disabled = busy() || model.ringCount > 2;
+  selectedLayer.disabled = amount.disabled = busy() || model.ringCount === 2;
   find('slash').disabled = busy() || !model.canSlash;
-  find('solve').disabled = busy() || model.solved;
+  find('solve').disabled = busy() || model.solved || !canSolve();
+  find('solve').title = canSolve() ? '' : 'Solving is available for the standard Square-1 and Square-2 only';
   find('stop').disabled = !busy();
 }
 
 function apply(move) {
-  if (move.slash ? model.slash() : model.turn(move.top, move.bottom)) {
-    if (move.slash || move.top || move.bottom) applied++;
+  const changed = move.slash ? model.slash() : move.turns ? model.turnLayers(move.turns) : model.turn(move.top, move.bottom);
+  if (changed && (move.slash || move.turns?.some(Boolean) || move.top || move.bottom)) {
+    applied++;
   }
 }
 
@@ -297,7 +337,7 @@ function showPlaybackPosition(work) {
 }
 
 function solve() {
-  if (busy() || model.solved) return;
+  if (busy() || model.solved || !canSolve()) return;
   const active = worker ??= new Worker(new URL('./worker.mjs?v=2', import.meta.url), { type: 'module' });
   planning = true;
   progress.removeAttribute('value');
@@ -324,6 +364,13 @@ function turn(top, bottom) {
   if (top || bottom) play([{ top, bottom }], `Turning (${top}, ${bottom})`);
 }
 
+function turnLayer(layer, steps) {
+  if (!steps) return;
+  const turns = Array(model.ringCount).fill(0);
+  turns[layer] = steps;
+  play([{ turns }], 'Turning layer');
+}
+
 function slash() {
   if (!busy() && model.canSlash) play([{ slash: true }], 'Turning the right half');
 }
@@ -341,7 +388,21 @@ function scramble(animated) {
 
 find('turn-form').onsubmit = event => {
   event.preventDefault();
-  turn(getTop.valueAsNumber, getBottom.valueAsNumber);
+  if (model.ringCount === 2) turn(getTop.valueAsNumber, getBottom.valueAsNumber);
+  else turnLayer(Number(selectedLayer.value), amount.valueAsNumber);
+};
+layers.onchange = () => {
+  const next = layers.valueAsNumber;
+  if (!validLayers(next)) {
+    layers.value = model.layers;
+    return;
+  }
+  model = new Square1(split, next, variant);
+  applied = 0;
+  syncLayerControls();
+  history.replaceState(null, '', next === 3 ? location.pathname + location.search : `#layers=${next}`);
+  update();
+  draw();
 };
 find('slash').onclick = slash;
 find('stop').onclick = () => stop('Stopped');
@@ -414,8 +475,7 @@ function release(event) {
   const tangent = minus(project(rotateLayer(part.center, 0.02)), project(rotateLayer(part.center, -0.02)));
   const aligned = dot(drag, tangent);
   const amount = clamp(Math.round(distance / 50), 1, 5) * (aligned < 0 ? -1 : 1);
-  if (part.layer === 0) turn(amount, 0);
-  else turn(0, -amount);
+  turnLayer(part.layer, amount);
 }
 for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(event, release);
 canvas.addEventListener('wheel', event => {
@@ -426,8 +486,8 @@ canvas.addEventListener('wheel', event => {
 canvas.addEventListener('keydown', event => {
   const amount = event.shiftKey ? -1 : 1;
   switch (event.key.toLowerCase()) {
-    case 'u': turn(amount, 0); break;
-    case 'd': turn(0, amount); break;
+    case 'u': turnLayer(0, amount); break;
+    case 'd': turnLayer(model.ringCount - 1, -amount); break;
     case '/': slash(); break;
     case 'arrowleft': yaw += 0.14; break;
     case 'arrowright': yaw -= 0.14; break;
@@ -442,5 +502,6 @@ canvas.addEventListener('keydown', event => {
 const observer = new ResizeObserver(() => { if (!playback) draw(); });
 observer.observe(canvas);
 observer.observe(controls);
+syncLayerControls();
 update();
 draw();

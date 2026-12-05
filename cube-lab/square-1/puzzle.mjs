@@ -9,6 +9,7 @@ export const pieces = Array.from({ length: 16 }, (_, id) => {
   return {
     layer,
     width: position % 2 ? 1 : 2,
+    start: side * 3 + (position % 2) * 2,
     color: faceColors[layer],
     sides: position % 2 ? [sideColors[side]] : [sideColors[(side + 3) % 4], sideColors[side]],
   };
@@ -16,49 +17,90 @@ export const pieces = Array.from({ length: 16 }, (_, id) => {
 
 const home = faceColors.map((_, layer) =>
   Array.from({ length: 8 }, (_, position) => Array(pieces[layer * 8 + position].width).fill(layer * 8 + position)).flat());
-const splitPieces = home.flatMap(ring => {
-  const offsets = new Map();
-  return ring.map(id => {
-    const piece = pieces[id], offset = offsets.get(id) ?? 0;
-    offsets.set(id, offset + 1);
-    return { ...piece, width: 1, sides: [piece.sides[offset]] };
-  });
-});
-const splitHome = faceColors.map((_, layer) => Array.from({ length: slots }, (_, i) => layer * slots + i));
-const modulo = value => ((value % slots) + slots) % slots;
+const cuts = [[2, 1], [1, 1, 1], [2, 2, 1, 1]];
+const modulo = (value, slots) => ((value % slots) + slots) % slots;
 
 function turnRing(ring, steps) {
-  return ring.map((_, i) => ring[modulo(i - steps)]);
+  return ring.map((_, i) => ring[modulo(i - steps, ring.length)]);
 }
 
-function atCut(ring) {
-  return ring[11] !== ring[0] && ring[5] !== ring[6];
+function atCut(ring, shift = 0) {
+  const half = ring.length / 2, start = modulo(-shift, ring.length);
+  const opposite = (start + half) % ring.length;
+  return ring[modulo(start - 1, ring.length)] !== ring[start] &&
+    ring[modulo(opposite - 1, ring.length)] !== ring[opposite];
 }
 
 export function readRing(ring) {
-  return ring.flatMap((id, i) => ring[modulo(i - 1)] === id ? [] :
-    [{ id, start: i, width: ring[modulo(i + 1)] === id ? 2 : 1 }]);
+  return ring.flatMap((id, i) => {
+    if (ring[modulo(i - 1, ring.length)] === id) return [];
+    let width = 1;
+    while (ring[(i + width) % ring.length] === id) width++;
+    return [{ id, start: i, width }];
+  });
+}
+
+function stackGeometry(variant, layers) {
+  const widths = cuts[variant - 1];
+  const quarter = variant === 3 ? 6 : 3;
+  const corner = quarter / 3;
+  const pieces = [];
+  const home = Array.from({ length: layers }, (_, layer) => {
+    const ring = [];
+    for (let side = 0; side < 4; side++) {
+      let start = 0;
+      for (const width of widths) {
+        const id = pieces.length, sides = [];
+        for (let offset = start; offset < start + width; offset++) {
+          const color = sideColors[(side + (offset < corner ? 3 : 0)) % 4];
+          if (sides.at(-1) !== color) sides.push(color);
+        }
+        pieces.push({ layer, width, start: side * quarter + start, sides,
+          color: layer === 0 ? faceColors[0] : layer === layers - 1 ? faceColors[1] : null });
+        for (let unit = 0; unit < width; unit++) ring.push(id);
+        start += width;
+      }
+    }
+    return ring;
+  });
+  return { pieces, home };
 }
 
 export class Square1 {
-  constructor(split = false) {
-    this.split = split;
-    this.pieces = split ? splitPieces : pieces;
-    this.home = split ? splitHome : home;
+  constructor(split = false, layers = 3, variant = split ? 2 : 1) {
+    this.split = variant === 2;
+    this.variant = variant;
+    this.layers = layers;
+    this.hasMiddle = layers % 2 !== 0;
+    this.slots = variant === 3 ? 24 : slots;
+    this.ringCount = layers - Number(this.hasMiddle);
+    if (variant === 1 && this.ringCount === 2) {
+      this.home = home;
+      this.pieces = pieces;
+    } else {
+      Object.assign(this, stackGeometry(variant, this.ringCount));
+    }
     this.reset();
   }
 
+  get rings() { return [this.top, ...this.inner, this.bottom]; }
+  set rings(rings) {
+    this.top = rings[0];
+    this.bottom = rings.at(-1);
+    this.inner = rings.slice(1, -1);
+  }
+
   reset() {
-    [this.top, this.bottom] = this.home.map(ring => ring.slice());
+    this.rings = this.home.map(ring => ring.slice());
     this.flipped = false;
   }
 
   get canSlash() {
-    return atCut(this.top) && atCut(this.bottom);
+    return this.rings.every(ring => atCut(ring));
   }
 
   get solved() {
-    return !this.flipped && [this.top, this.bottom].every((ring, layer) => ring.every((id, i) => id === this.home[layer][i]));
+    return !this.flipped && this.rings.every((ring, layer) => ring.every((id, i) => id === this.home[layer][i]));
   }
 
   turn(top, bottom) {
@@ -68,29 +110,42 @@ export class Square1 {
     return true;
   }
 
+  turnLayers(turns) {
+    if (turns.length !== this.ringCount || !turns.every(Number.isInteger)) return false;
+    this.rings = this.rings.map((ring, index) => turns[index] ? turnRing(ring, turns[index]) : ring);
+    return true;
+  }
+
   slash() {
     if (!this.canSlash) return false;
-    const rightTop = this.top.slice(0, 6).reverse();
-    const leftTop = this.top.slice(6), leftBottom = this.bottom.slice(6);
-    this.top = [...this.bottom.slice(0, 6).reverse(), ...leftTop];
-    this.bottom = [...rightTop, ...leftBottom];
-    this.flipped = !this.flipped;
+    const rings = this.rings, half = this.slots / 2;
+    this.rings = rings.map((ring, layer) => [...rings[this.ringCount - 1 - layer].slice(0, half).reverse(), ...ring.slice(half)]);
+    if (this.hasMiddle) this.flipped = !this.flipped;
     return true;
   }
 
   planScramble(length = 12, random = Math.random) {
-    const draft = new Square1(this.split);
-    draft.top = this.top.slice();
-    draft.bottom = this.bottom.slice();
+    const draft = new Square1(this.split, this.layers, this.variant);
+    draft.rings = this.rings.map(ring => ring.slice());
     draft.flipped = this.flipped;
     const sequence = [];
-    const offsets = [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6];
+    const offsets = Array.from({ length: this.slots }, (_, i) => i + 1 - this.slots / 2);
     for (let i = 0; i < length; i++) {
-      const top = offsets.filter(step => atCut(turnRing(draft.top, step)));
-      const bottom = offsets.filter(step => atCut(turnRing(draft.bottom, -step)));
-      const pairs = top.flatMap(x => bottom.filter(y => x || y).map(y => ({ top: x, bottom: y })));
-      const move = pairs[Math.floor(random() * pairs.length)] ?? { top: 0, bottom: 0 };
-      draft.turn(move.top, move.bottom);
+      let move;
+      if (this.ringCount === 2) {
+        const top = offsets.filter(step => atCut(draft.top, step));
+        const bottom = offsets.filter(step => atCut(draft.bottom, -step));
+        const pairs = top.flatMap(x => bottom.filter(y => x || y).map(y => ({ top: x, bottom: y })));
+        move = pairs[Math.floor(random() * pairs.length)] ?? { top: 0, bottom: 0 };
+        draft.turn(move.top, move.bottom);
+      } else {
+        const turns = draft.rings.map(ring => {
+          const available = offsets.filter(step => atCut(ring, step));
+          return available[Math.floor(random() * available.length)];
+        });
+        move = { turns };
+        draft.turnLayers(turns);
+      }
       draft.slash();
       sequence.push(move, { slash: true });
     }
