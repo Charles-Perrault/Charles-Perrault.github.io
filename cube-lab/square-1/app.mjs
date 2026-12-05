@@ -43,7 +43,6 @@ const fixedCorners = Array.from({ length: 4 }, (_, i) => polar(edgeStart + step 
 let yaw = 0.62, pitch = 0.49, zoom = 1, projected = [], gesture, playback, frame = 0;
 let rate = speed.valueAsNumber, applied = 0, planning = false, worker;
 const busy = () => planning || Boolean(playback);
-const canSolve = () => model.layers === 3 && variant <= 2;
 
 function syncLayerControls() {
   const useStack = model.ringCount > 2;
@@ -261,8 +260,7 @@ function update(message) {
   getTop.disabled = getBottom.disabled = busy() || model.ringCount > 2;
   selectedLayer.disabled = amount.disabled = busy() || model.ringCount === 2;
   find('slash').disabled = busy() || !model.canSlash;
-  find('solve').disabled = busy() || model.solved || !canSolve();
-  find('solve').title = canSolve() ? '' : 'Solving is available for the standard Square-1 and Square-2 only';
+  find('solve').disabled = busy() || model.solved;
   find('stop').disabled = !busy();
 }
 
@@ -337,8 +335,8 @@ function showPlaybackPosition(work) {
 }
 
 function solve() {
-  if (busy() || model.solved || !canSolve()) return;
-  const active = worker ??= new Worker(new URL('./worker.mjs?v=2', import.meta.url), { type: 'module' });
+  if (busy() || model.solved) return;
+  const active = worker ??= new Worker(new URL('./worker.mjs?v=3', import.meta.url), { type: 'module' });
   planning = true;
   progress.removeAttribute('value');
   progress.hidden = false;
@@ -357,7 +355,8 @@ function solve() {
     else stop();
   };
   active.onerror = () => { if (worker === active) stop('Could not load the solver'); };
-  active.postMessage({ top: model.top, bottom: model.bottom, flipped: model.flipped, split });
+  active.postMessage({ top: model.top, bottom: model.bottom, rings: model.rings,
+    flipped: model.flipped, split, layers: model.layers, variant });
 }
 
 function turn(top, bottom) {
