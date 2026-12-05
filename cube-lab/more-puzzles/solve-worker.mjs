@@ -1,4 +1,4 @@
-import { canPlanLargerHypercube, hypercube, spatialPuzzle } from './model.mjs?v=9';
+import { canPlanLargerHypercube, hypercube, spatialPuzzle } from './model.mjs?v=10';
 import { solveRedi } from './redi-solver.mjs';
 import { solveSkewb } from './skewb-solver.mjs';
 import { solveTutt } from './tutt-solver.mjs?v=2';
@@ -45,6 +45,10 @@ self.onmessage = async ({ data: { kind, state, layers, shape, method } }) => {
     }
     if (!Object.hasOwn(solvers, kind)) throw new Error('No solver for this puzzle.');
     let [order, solve] = solvers[kind];
+    if (kind === 'skewb' && layers === 3) {
+      order = layers;
+      ({ solveDaYanSkewb: solve } = await import('./dayan-skewb-solver.mjs'));
+    }
     if (kind === 'tuttminx' && layers > 2) {
       if (!Number.isInteger(layers) || layers > 5) throw new Error('Tuttminx solving supports sizes 2 through 5.');
       order = layers;

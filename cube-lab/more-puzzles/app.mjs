@@ -259,7 +259,7 @@ function resize(id, layers) {
     get('section-control').hidden = id !== 'hypercube' || projectedHyper();
     get('jumble-controls').hidden = !puzzle.options;
     solveButton.hidden = !(
-      id === 'skewb' && layers === 2 ||
+      id === 'skewb' && (layers === 2 || layers === 3) ||
       id === 'redi' ||
       id === 'tuttminx' && layers <= 5 ||
       id === 'hypercube' && (layers <= 3 || canPlanLargerHypercube(layers)) ||
@@ -409,7 +409,7 @@ get('instant').onclick = () => {
 
 function startSolve(button, method) {
   if (playback || solverWorker || button.hidden || button.disabled) return;
-  const worker = new Worker(new URL('./solve-worker.mjs?v=11', import.meta.url), { type: 'module' });
+  const worker = new Worker(new URL('./solve-worker.mjs?v=12', import.meta.url), { type: 'module' });
   solverWorker = worker;
   for (const input of inputs) input.disabled = true;
   stop.disabled = false;
