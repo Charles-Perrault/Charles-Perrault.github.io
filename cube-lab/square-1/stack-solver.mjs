@@ -1,7 +1,8 @@
-import { Square1 } from './puzzle.mjs?v=3';
+import { Square1 } from './puzzle.mjs?v=4';
 import { solveSquare1 } from './solver.mjs';
 import { solveSquare2 } from './square2-solver.mjs';
-import { solveSquare3 } from './square3-solver.mjs';
+import { solveSquare3 } from './square3-solver.mjs?v=4';
+import { solveSquare4 } from './square4-solver.mjs?v=1';
 
 function shortestTurn(steps, slots) {
   const limit = slots / 2 - 1;
@@ -19,11 +20,13 @@ function pairSolutions(draft, flipped, report) {
     const normalize = ring => ring.map(id => labels.get(id));
     const pair = { top: normalize(rings[index]), bottom: normalize(rings[opposite]), flipped };
     if (draft.variant === 3) return solveSquare3(pair);
+    if (draft.variant === 4) return solveSquare4(pair);
     return (draft.variant === 1 ? solveSquare1(pair) : solveSquare2(pair)).flatMap(stage => stage.moves);
   });
 }
 
 export function solveSquareStack({ variant, layers, rings, flipped }, report = () => {}) {
+  if (![1, 2, 3, 4].includes(variant)) throw new RangeError('Solving is available for Square orders 1–4.');
   const draft = new Square1(variant === 2, layers, variant);
   if (draft.ringCount !== rings.length || rings.some(ring => ring.length !== draft.slots)) {
     throw new Error('Invalid Square stack.');

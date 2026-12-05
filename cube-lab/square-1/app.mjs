@@ -27,7 +27,7 @@ const pointers = new Map();
 const getTop = find('top'), getBottom = find('bottom'), speed = find('speed');
 const order = find('order');
 order.value = variant;
-find('order-note').textContent = variant > 3 ? 'Orders above 3 are extrapolated; solving is available for orders 1–3.' : 'Solving is available for orders 1–3.';
+find('order-note').textContent = variant > 3 ? 'Orders above 3 extend the cut pattern. Solving is available for orders 1â€“4.' : 'Solving is available for orders 1â€“4.';
 const layers = find('layers'), selectedLayer = find('layer'), amount = find('amount');
 const progress = find('progress');
 const animationLimit = 100_000;
@@ -269,7 +269,7 @@ function update(message) {
   getTop.disabled = getBottom.disabled = busy() || model.ringCount > 2;
   selectedLayer.disabled = amount.disabled = busy() || model.ringCount === 2;
   find('slash').disabled = busy() || !model.canSlash;
-  find('solve').disabled = busy() || model.solved || variant > 3;
+  find('solve').disabled = busy() || model.solved || variant > 4;
   find('stop').disabled = !busy();
 }
 
@@ -345,7 +345,7 @@ function showPlaybackPosition(work) {
 
 function solve() {
   if (busy() || model.solved) return;
-  const active = worker ??= new Worker(new URL('./worker.mjs?v=3', import.meta.url), { type: 'module' });
+  const active = worker ??= new Worker(new URL('./worker.mjs?v=5', import.meta.url), { type: 'module' });
   planning = true;
   progress.removeAttribute('value');
   progress.hidden = false;
