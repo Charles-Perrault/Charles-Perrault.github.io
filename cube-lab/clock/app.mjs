@@ -8,20 +8,31 @@ const boards = [];
 let pins = 0, selection = 0, rate = 24, playback;
 const speedFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const viewport = get('clock-viewport'), object = get('clock-object');
+const viewport = get('clock-viewport'), scene = get('clock-scene'), object = get('clock-object');
 let yaw = -22, pitch = 12, drag, ignoreClick = false;
+let zoom = 1, panX = 0, panY = 0;
+let layout;
 
 function buildCase() {
-  // The side walls follow the same quarter-circle corners as the two face plates.
-  const radius = 25;
-  const centers = [[75, 25], [75, 75], [25, 75], [25, 25]];
-  const outline = centers.flatMap(([x, y], corner) => Array.from({ length: 9 }, (_, step) => {
-    const angle = (corner - 1 + step / 8) * Math.PI / 2;
+  // Flatten the perimeter gradually as the grid grows toward the corners.
+  const radius = size <= 3 ? 50 : Math.max(10, 135 / size);
+  const far = 100 - radius;
+  const inset = Math.max(5, 69 / size);
+  const spacing = (100 - 2 * inset) / (size - 1);
+  const wheelInset = radius * (1 - Math.SQRT1_2);
+  const wheelWidth = size <= 3 ? 16 : 12;
+  layout = { inset, spacing, wheelInset, wheelWidth };
+  object.style.setProperty('--case-radius', `${radius}%`);
+  object.querySelectorAll('.clock-wall, .clock-gear').forEach(part => part.remove());
+  const centers = [[far, radius], [far, far], [radius, far], [radius, radius]];
+  const outline = centers.flatMap(([x, y], corner) => Array.from({ length: 13 }, (_, step) => {
+    const angle = (corner - 1 + step / 12) * Math.PI / 2;
     return [x + radius * Math.cos(angle), y + radius * Math.sin(angle)];
   }));
-  const walls = outline.map(([x, y], index) => {
+  const walls = outline.flatMap(([x, y], index) => {
     const [nextX, nextY] = outline[(index + 1) % outline.length];
     const dx = nextX - x, dy = nextY - y;
+    if (Math.hypot(dx, dy) < .01) return [];
     const wall = document.createElement('div');
     wall.className = 'clock-wall';
     wall.setAttribute('aria-hidden', 'true');
@@ -31,8 +42,53 @@ function buildCase() {
     wall.style.setProperty('--edge-angle', `${Math.atan2(dy, dx)}rad`);
     return wall;
   });
-  object.prepend(...walls);
+  const gears = names.map((_, corner) => {
+    const gear = document.createElement('div');
+    gear.className = 'clock-gear';
+    gear.setAttribute('aria-hidden', 'true');
+    gear.style.width = `${wheelWidth}%`;
+    positionWheel(gear, corner);
+    for (let tooth = 0; tooth < 24; tooth++) {
+      const grip = document.createElement('span');
+      const angle = tooth * Math.PI / 12;
+      grip.style.left = `${50 + 50 * Math.sin(angle)}%`;
+      grip.style.top = `${50 - 50 * Math.cos(angle)}%`;
+      grip.style.setProperty('--angle', `${angle}rad`);
+      gear.append(grip);
+    }
+    return gear;
+  });
+  object.prepend(...walls, ...gears);
 }
+
+function positionWheel(element, corner) {
+  const { wheelInset } = layout;
+  element.style.left = `${corner & 1 ? 100 - wheelInset : wheelInset}%`;
+  element.style.top = `${corner & 2 ? 100 - wheelInset : wheelInset}%`;
+}
+
+function zoomBy(factor, x, y) {
+  const next = Math.max(1, Math.min(Math.max(8, size), zoom * factor));
+  const bounds = scene.getBoundingClientRect();
+  const ratio = next / zoom;
+  const centerX = bounds.left + bounds.width / 2 - panX;
+  const centerY = bounds.top + bounds.height / 2 - panY;
+  panX = next === 1 ? 0 : panX * ratio + (x === undefined ? 0 : (x - centerX) * (1 - ratio));
+  panY = next === 1 ? 0 : panY * ratio + (y === undefined ? 0 : (y - centerY) * (1 - ratio));
+  zoom = next;
+  scene.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
+  get('zoom-out').disabled = zoom === 1;
+  get('zoom-in').disabled = zoom === Math.max(8, size);
+}
+
+viewport.addEventListener('wheel', event => {
+  if (event.ctrlKey || event.target.closest('.view-controls')) return;
+  event.preventDefault();
+  const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1);
+  zoomBy(Math.exp(-Math.max(-120, Math.min(120, delta)) * .0035), event.clientX, event.clientY);
+}, { passive: false });
+get('zoom-out').onclick = () => zoomBy(1 / 1.5);
+get('zoom-in').onclick = () => zoomBy(1.5);
 
 function orient(nextYaw, nextPitch, animate = false) {
   yaw = nextYaw;
@@ -89,8 +145,10 @@ viewport.addEventListener('click', event => {
 get('flip').onclick = () => showSide(get('back').inert);
 
 function buildBoards() {
+buildCase();
 boards.length = 0;
 const count = (size - 1) ** 2;
+const { inset, spacing, wheelWidth } = layout;
 get('wheel').replaceChildren();
 for (const [side, id] of ['front', 'back'].entries()) {
   const group = document.createElement('optgroup'); group.label = side ? 'Back' : 'Front'; get('wheel').append(group);
@@ -105,11 +163,10 @@ for (const [side, id] of ['front', 'back'].entries()) {
     const wheel = document.createElement('button');
     wheel.type = 'button';
     wheel.className = 'wheel';
-    wheel.style.left = `${9.5 + (corner % 2) * 81}%`;
-    wheel.style.top = `${9.5 + (corner >> 1) * 81}%`;
+    positionWheel(wheel, corner);
+    wheel.style.width = `${wheelWidth}%`;
     wheel.setAttribute('aria-label', `${id} ${name} wheel, turn clockwise`);
     wheel.title = 'Click to turn one hour. Shift-click to reverse.';
-    wheel.textContent = '↻';
     wheel.onclick = event => {
       selection = side * 4 + corner;
       manual(event.shiftKey ? -1 : 1);
@@ -122,8 +179,8 @@ for (const [side, id] of ['front', 'back'].entries()) {
     canvas.setAttribute('aria-label', id + ' clock. Click between dials to toggle a pin.');
     canvas.onclick = event => {
       if (playback) return;
-      const col = Math.round((event.offsetX / canvas.clientWidth - .2) * (size - 1) / .6 - .5);
-      const row = Math.round((event.offsetY / canvas.clientHeight - .2) * (size - 1) / .6 - .5);
+      const col = Math.round((100 * event.offsetX / canvas.clientWidth - inset) / spacing - .5);
+      const row = Math.round((100 * event.offsetY / canvas.clientHeight - inset) / spacing - .5);
       if (row < 0 || col < 0 || row >= size - 1 || col >= size - 1) return;
       const corner = row * (size - 1) + col, index = side ? mirrorPin(corner) : corner;
       pins[index] = !pins[index];
@@ -136,9 +193,9 @@ for (const [side, id] of ['front', 'back'].entries()) {
   const hands = Array.from({ length: size * size }, (_, dial) => {
     const face = document.createElement('div');
     face.className = 'dial';
-    face.style.width = face.style.height = `${66 / size}%`;
-    face.style.left = `${20 + 60 * (dial % size) / (size - 1)}%`;
-    face.style.top = `${20 + 60 * Math.floor(dial / size) / (size - 1)}%`;
+    face.style.width = face.style.height = `${spacing * .8}%`;
+    face.style.left = `${inset + spacing * (dial % size)}%`;
+    face.style.top = `${inset + spacing * Math.floor(dial / size)}%`;
     for (let i = 0; i < 12; i++) {
       const tick = document.createElement('span');
       tick.className = 'tick';
@@ -157,9 +214,9 @@ for (const [side, id] of ['front', 'back'].entries()) {
     pin.type = 'button';
     pin.className = 'pin';
     const row = Math.floor(corner / (size - 1)), col = corner % (size - 1);
-    pin.style.left = `${20 + 60 * (col + .5) / (size - 1)}%`;
-    pin.style.top = `${20 + 60 * (row + .5) / (size - 1)}%`;
-    pin.style.width = `${24 / size}%`;
+    pin.style.left = `${inset + spacing * (col + .5)}%`;
+    pin.style.top = `${inset + spacing * (row + .5)}%`;
+    pin.style.width = `${spacing * .32}%`;
     pin.setAttribute('aria-label', `${id} ${size === 3 ? names[corner] : `row ${row + 1}, column ${col + 1}`} pin`);
     pin.onclick = () => {
       const index = side ? mirrorPin(corner) : corner;
@@ -184,21 +241,21 @@ function draw(message) {
     if (board.canvas) {
       const canvas = board.canvas, ctx = canvas.getContext('2d'), dim = canvas.width;
       ctx.clearRect(0, 0, dim, dim);
-      const spacing = .6 * dim / (size - 1), radius = Math.min(spacing * .33, 17);
-      ctx.lineWidth = Math.max(.5, radius * .09);
+      const start = layout.inset * dim / 100, spacing = layout.spacing * dim / 100, radius = spacing * .4;
       for (let row = 0; row < size; row++) for (let col = 0; col < size; col++) {
-        const x = .2 * dim + col * spacing, y = .2 * dim + row * spacing;
+        const x = start + col * spacing, y = start + row * spacing;
         const angle = genericDialHours(state, size, side, row * size + col) * Math.PI / 6;
         ctx.beginPath(); ctx.arc(x, y, radius, 0, 2 * Math.PI);
-        ctx.fillStyle = '#dde2df'; ctx.fill(); ctx.strokeStyle = '#0e1922'; ctx.stroke();
+        ctx.fillStyle = side ? '#12386c' : '#85c9ea'; ctx.fill();
+        ctx.strokeStyle = '#132d4f'; ctx.lineWidth = Math.max(.5, radius * .09); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.sin(angle) * radius * .72, y - Math.cos(angle) * radius * .72);
-        ctx.strokeStyle = side ? '#375a47' : '#1a3752'; ctx.lineWidth = Math.max(1, radius * .12); ctx.stroke();
+        ctx.strokeStyle = '#f8cb4d'; ctx.lineWidth = Math.max(.75, radius * .13); ctx.stroke();
       }
       for (let row = 0; row < size - 1; row++) for (let col = 0; col < size - 1; col++) {
         const index = row * (size - 1) + col, physical = side ? mirrorPin(index) : index;
-        const x = .2 * dim + (col + .5) * spacing, y = .2 * dim + (row + .5) * spacing;
-        ctx.beginPath(); ctx.arc(x, y, Math.max(1, radius * .28), 0, 2 * Math.PI);
-        ctx.fillStyle = pins[physical] !== Boolean(side) ? '#e4ba68' : '#26333f'; ctx.fill();
+        const x = start + (col + .5) * spacing, y = start + (row + .5) * spacing;
+        ctx.beginPath(); ctx.arc(x, y, Math.max(.65, radius * .4), 0, 2 * Math.PI);
+        ctx.fillStyle = pins[physical] !== Boolean(side) ? '#ffe15c' : '#ad7c19'; ctx.fill();
       }
     }
     for (const [i, { face, hand }] of hands.entries()) {
@@ -292,7 +349,7 @@ get('size').onchange = event => {
   try { next = new Int32Array(n === 3 ? 14 : 2 * n * n - 4); }
   catch { event.target.value = size; get('status').textContent = 'This size exceeds available memory.'; return; }
   size = n; state = next;
-  pins = size === 3 ? 0 : Array((size - 1) ** 2).fill(false); selection = 0; buildBoards(); draw();
+  pins = size === 3 ? 0 : Array((size - 1) ** 2).fill(false); selection = 0; buildBoards(); zoomBy(0); draw();
 };
 get('wheel').onchange = event => {
   selection = Number(event.target.value);
@@ -316,7 +373,6 @@ get('speed').oninput = event => {
   } else get('speed-rate').textContent = 'Enter a positive speed';
 };
 
-buildCase();
 buildBoards();
 document.querySelector('[aria-current="page"]').scrollIntoView({ block: 'nearest', inline: 'nearest' });
 draw();

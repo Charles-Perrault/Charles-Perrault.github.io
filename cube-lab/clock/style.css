@@ -1,7 +1,7 @@
-.boards { position:absolute; inset:86px 290px 42px 0; padding-left:24px; display:grid; justify-items:center; align-content:center; gap:24px; container-type:size; touch-action:none; cursor:grab; }
+.boards { position:absolute; inset:86px 290px 42px 0; padding-left:24px; display:grid; justify-items:center; align-content:center; gap:24px; container-type:size; touch-action:none; cursor:grab; overflow:clip; }
 .clock-scene {
-  --depth: clamp(10px, 3cqw, 24px);
-  width: min(450px, 86cqw, calc(100cqh - 72px));
+  --depth: clamp(12px, 4cqw, 36px);
+  width: min(450px, 82cqw, calc(100cqh - 82px));
   aspect-ratio: 1;
   perspective: 950px;
 }
@@ -17,40 +17,66 @@
 .clock-wall {
   position: absolute;
   height: calc(2 * var(--depth));
-  background: linear-gradient(#50616a, #323f49 22%, #1e2932 48%, #10181f 50%, #26333e 55%, #3c4d58 90%, #586770);
+  background: linear-gradient(#547894, #294051 14%, #223445 46%, #111c2c 49%, #101c2a 51%, #3b5265 55%, #58788f 90%, #86a8bb);
   transform: translate(-50%, -50%) rotateZ(var(--edge-angle)) rotateX(90deg);
   pointer-events: none;
 }
-.clock-body {
+.clock-gear {
+  position: absolute;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+.clock-gear::before, .clock-gear::after {
+  content: "";
   position: absolute;
   inset: 0;
-  border-radius: 25%;
-  border: 2px solid #7995aa;
-  background: radial-gradient(ellipse at 25% 8%, #4c708a, transparent 68%), #223849;
-  box-shadow: inset 0 0 0 5px #0a111c52;
+  border-radius: 50%;
+  background: radial-gradient(circle, #243c60 53%, #142742 55%, #315174 69%, #122238 72%);
+  transform: translateZ(calc(var(--depth) * .65));
+}
+.clock-gear::after { transform: translateZ(calc(var(--depth) * -.65)); }
+.clock-gear span {
+  position: absolute;
+  width: 14%;
+  height: calc(var(--depth) * 1.3);
+  background: linear-gradient(90deg, #14243a 12%, #395a7b 32%, #2b4669 63%, #102034 85%);
+  transform: translate(-50%, -50%) rotateZ(var(--angle)) rotateX(90deg);
+}
+.clock-body {
+  --dial: #85c9ea;
+  --marker: #12386c;
+  position: absolute;
+  inset: 0;
+  border-radius: var(--case-radius, 50%);
+  background: linear-gradient(140deg, #2e72b1, #124e8f 51%, #163c72);
+  box-shadow: inset 0 0 0 2px #87abc6, inset 0 0 0 5px #233c5b70;
   transform: translateZ(var(--depth));
   backface-visibility: hidden;
 }
 .clock-body.back {
-  border-color: #778c83;
-  background: radial-gradient(ellipse at 25% 8%, #4b655b, transparent 68%), #283b33;
+  --dial: #12386c;
+  --marker: #a6ddf5;
+  background: linear-gradient(140deg, #b4e4f3, #73b7de 57%, #539ac7);
   transform: rotateY(180deg) translateZ(var(--depth));
 }
-.clock-body canvas { cursor: pointer; }
-.view-controls { display:flex; gap:12px; align-items:center; color:var(--muted); font-size:12px; cursor:default; }
+.clock-body canvas { cursor: pointer; border-radius: inherit; }
+.view-controls { position:relative; z-index:1; display:flex; flex-wrap:wrap; justify-content:center; gap:6px; align-items:center; color:var(--muted); font-size:12px; cursor:default; }
+.view-controls span { margin-right:6px; }
 .view-controls button { min-height:30px; background:#151f29; }
 .view-controls button:hover { background:#263644; }
-.dial { position:absolute; width:22%; height:22%; translate:-50% -50%; border-radius:50%; background:#dde2df; border:2px solid #0e1922; box-shadow:inset 0 0 0 3px #f8f9f3, 0 2px 4px #0008; }
-.tick { position:absolute; width:2%; height:9%; left:49%; top:10%; transform-origin:50% 444%; background:#526471; border-radius:2px; }
-.tick:first-child { width:4%; left:48%; background:#9a453a; }
-.hand { position:absolute; width:7%; height:41%; bottom:50%; left:46.5%; transform-origin:50% 100%; background:#1a3752; border-radius:6px 6px 0 0; transition:transform var(--turn-duration, 110ms) ease-out; }
-.back .hand { background:#375a47; }
-.dial::after { content:""; position:absolute; width:12%; height:12%; border-radius:50%; inset:44%; background:#16232d; }
+.dial { position:absolute; translate:-50% -50%; border-radius:50%; background:linear-gradient(#ffffff24, transparent 53%, #07192c16), var(--dial); box-shadow:inset 0 0 0 1px #142e54, inset 0 2px 3px #091d4966, 0 1px 0 #c3e6fa77; }
+.tick { position:absolute; width:4%; height:4%; left:48%; top:9%; transform-origin:50% 1025%; background:var(--marker); border-radius:50%; }
+.tick:first-child { background:#f8cb4d; box-shadow:0 0 0 .5px #192941; }
+.hand { position:absolute; width:15%; height:38%; bottom:50%; left:42.5%; transform-origin:50% 100%; background:linear-gradient(90deg, #bd7918, #ffe17b 50%, #e4a72d 55%, #f0c456); clip-path:polygon(50% 0, 100% 83%, 80% 100%, 20% 100%, 0 83%); transition:transform var(--turn-duration, 110ms) ease-out; }
+.dial::after { content:""; position:absolute; width:13%; height:13%; border-radius:50%; inset:43.5%; background:radial-gradient(circle at 40% 32%, #fff0a0, #b87817 75%); box-shadow:0 1px 1px #15314b99; }
 .clock-body button { position:absolute; translate:-50% -50%; padding:0; border-radius:50%; display:grid; place-items:center; min-height:0; aspect-ratio:1; touch-action:manipulation; }
-.clock-body .pin { width:8%; border:2px solid #192028; background:#26333f; box-shadow:inset 0 2px 3px #000a; }
-.clock-body .pin[aria-pressed="true"] { background:#e4ba68; box-shadow:inset 0 1px 2px #fff9,0 2px 4px #0009; }
-.clock-body .wheel { width:8%; background:#13202c; color:#e6edf1; border:1px solid #72879a; font-size:clamp(10px, 1.5vw, 19px); }
-.clock-body .wheel[aria-pressed="true"] { color:var(--accent); border-color:var(--accent); }
+.clock-body .pin { border:1px solid #172d47; background:radial-gradient(circle at 35% 25%, #e6c64d, #ad7c19); box-shadow:inset 0 2px 3px #412c0b99; }
+.clock-body .pin[aria-pressed="true"] { background:radial-gradient(circle at 35% 24%, #fff58d, #f9d741 54%, #c9981b); box-shadow:0 2px 4px #091d44a0; }
+.clock-body .pin:hover:not(:disabled) { filter:brightness(1.12); }
+.clock-body .wheel { background:transparent; border:0; }
+.clock-body .wheel:hover:not(:disabled) { background:transparent; outline:1px dashed #fff4b999; }
 .wheel-setting { display:grid; gap:5px; }
 .wheel-setting select { min-width:0; width:100%; padding:6px; background:#111a24; color:inherit; border:1px solid var(--line); border-radius:4px; }
 @media (max-width:700px) {
