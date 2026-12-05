@@ -6,7 +6,7 @@
   <title>Clock · Cube Lab</title>
   <link rel="stylesheet" href="../fto/style.css?v=4">
   <link rel="stylesheet" href="../puzzle-switcher.css?v=5">
-  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
   <main>
@@ -26,9 +26,17 @@
         <a data-variant="hypercube" href="../more-puzzles/?puzzle=hypercube">4D Cube</a>
         <a aria-current="page" href="../clock/">Clock</a>
       </nav>
-    <section class="boards" aria-label="Clock faces">
-      <div class="clock-face"><h2>Front</h2><div class="clock-body front" id="front"></div></div>
-      <div class="clock-face"><h2>Back</h2><div class="clock-body back" id="back"></div></div>
+    <section class="boards" aria-label="Interactive 3D Clock">
+      <div class="clock-scene" id="clock-scene">
+        <div class="clock-object" id="clock-object">
+          <div class="clock-body front" id="front" role="group" aria-label="Front"></div>
+          <div class="clock-body back" id="back" role="group" aria-label="Back" inert></div>
+        </div>
+      </div>
+      <div class="view-controls">
+        <span>Drag to rotate</span>
+        <button id="flip" type="button">Flip clock</button>
+      </div>
     </section>
     <aside class="controls" aria-label="Clock controls">
       <label class="wheel-setting" for="size">Clock size
@@ -62,6 +70,6 @@
     </aside>
     <div class="status"><span id="status" role="status">Solved</span><progress class="playback-progress" hidden aria-label="Turn progress"></progress></div>
   </main>
-  <script type="module" src="app.mjs?v=3"></script>
+  <script type="module" src="app.mjs?v=4"></script>
 </body>
 </html>

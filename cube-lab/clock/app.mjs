@@ -8,6 +8,81 @@ const boards = [];
 let pins = 0, selection = 0, rate = 24, playback;
 const speedFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const scene = get('clock-scene'), object = get('clock-object');
+let yaw = -22, pitch = 12, drag, ignoreClick = false;
+
+function buildCase() {
+  // The side walls follow the same quarter-circle corners as the two face plates.
+  const radius = 25;
+  const centers = [[75, 25], [75, 75], [25, 75], [25, 25]];
+  const outline = centers.flatMap(([x, y], corner) => Array.from({ length: 9 }, (_, step) => {
+    const angle = (corner - 1 + step / 8) * Math.PI / 2;
+    return [x + radius * Math.cos(angle), y + radius * Math.sin(angle)];
+  }));
+  const walls = outline.map(([x, y], index) => {
+    const [nextX, nextY] = outline[(index + 1) % outline.length];
+    const dx = nextX - x, dy = nextY - y;
+    const wall = document.createElement('div');
+    wall.className = 'clock-wall';
+    wall.setAttribute('aria-hidden', 'true');
+    wall.style.left = `${x + dx / 2}%`;
+    wall.style.top = `${y + dy / 2}%`;
+    wall.style.width = `calc(${Math.hypot(dx, dy)}% + 1px)`;
+    wall.style.setProperty('--edge-angle', `${Math.atan2(dy, dx)}rad`);
+    return wall;
+  });
+  object.prepend(...walls);
+}
+
+function orient(nextYaw, nextPitch, animate = false) {
+  yaw = nextYaw;
+  pitch = nextPitch;
+  object.classList.toggle('flipping', animate);
+  object.style.setProperty('--yaw', `${yaw}deg`);
+  object.style.setProperty('--pitch', `${pitch}deg`);
+  const back = Math.cos(yaw * Math.PI / 180) < 0;
+  get('front').inert = back;
+  get('back').inert = !back;
+}
+
+function showSide(back) {
+  const target = back ? 158 : -22;
+  orient(target + 360 * Math.round((yaw - target) / 360), 12, true);
+}
+
+scene.addEventListener('pointerdown', event => {
+  if (!event.isPrimary || event.button !== 0) return;
+  ignoreClick = false;
+  drag = { id: event.pointerId, x: event.clientX, y: event.clientY, yaw, pitch, started: false };
+});
+scene.addEventListener('pointermove', event => {
+  if (drag?.id !== event.pointerId) return;
+  const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+  if (!drag.started) {
+    if (Math.hypot(dx, dy) < 5) return;
+    drag.started = true;
+    ignoreClick = true;
+    scene.setPointerCapture(drag.id);
+    scene.classList.add('dragging');
+  }
+  orient(drag.yaw + dx * .55, Math.max(-65, Math.min(65, drag.pitch - dy * .45)));
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  scene.addEventListener(type, event => {
+    if (drag?.id !== event.pointerId) return;
+    drag = null;
+    scene.classList.remove('dragging');
+  });
+}
+scene.addEventListener('pointerleave', () => {
+  if (!drag?.started) drag = null;
+});
+scene.addEventListener('click', event => {
+  if (!ignoreClick || !event.detail) return;
+  event.preventDefault();
+  event.stopPropagation();
+}, true);
+get('flip').onclick = () => showSide(get('back').inert);
 
 function buildBoards() {
 boards.length = 0;
@@ -22,23 +97,36 @@ for (const [side, id] of ['front', 'back'].entries()) {
     group.append(option);
   }
   const body = get(id); body.replaceChildren();
+  const wheels = names.map((name, corner) => {
+    const wheel = document.createElement('button');
+    wheel.type = 'button';
+    wheel.className = 'wheel';
+    wheel.style.left = `${9.5 + (corner % 2) * 81}%`;
+    wheel.style.top = `${9.5 + (corner >> 1) * 81}%`;
+    wheel.setAttribute('aria-label', `${id} ${name} wheel, turn clockwise`);
+    wheel.title = 'Click to turn one hour. Shift-click to reverse.';
+    wheel.textContent = '↻';
+    wheel.onclick = event => {
+      selection = side * 4 + corner;
+      manual(event.shiftKey ? -1 : 1);
+    };
+    return wheel;
+  });
   if (size > 20) {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = Math.min(2048, Math.max(512, size * 12));
-    canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;cursor:pointer;touch-action:manipulation';
     canvas.setAttribute('aria-label', id + ' clock. Click between dials to toggle a pin.');
     canvas.onclick = event => {
       if (playback) return;
-      const bounds = canvas.getBoundingClientRect();
-      const col = Math.round(((event.clientX - bounds.left) / bounds.width * 100 - 20) * (size - 1) / 60 - .5);
-      const row = Math.round(((event.clientY - bounds.top) / bounds.height * 100 - 20) * (size - 1) / 60 - .5);
+      const col = Math.round((event.offsetX / canvas.clientWidth - .2) * (size - 1) / .6 - .5);
+      const row = Math.round((event.offsetY / canvas.clientHeight - .2) * (size - 1) / .6 - .5);
       if (row < 0 || col < 0 || row >= size - 1 || col >= size - 1) return;
       const corner = row * (size - 1) + col, index = side ? mirrorPin(corner) : corner;
       pins[index] = !pins[index];
       draw();
     };
-    body.append(canvas);
-    boards.push({ canvas, hands: [], pinButtons: [], wheels: [] });
+    body.append(canvas, ...wheels);
+    boards.push({ canvas, hands: [], pinButtons: [], wheels });
     continue;
   }
   const hands = Array.from({ length: size * size }, (_, dial) => {
@@ -59,37 +147,25 @@ for (const [side, id] of ['front', 'back'].entries()) {
     body.append(face);
     return { face, hand };
   });
-  const pinButtons = [], wheels = [];
+  const pinButtons = [];
   for (let corner = 0; corner < count; corner++) {
-    const pin = document.createElement('button'), wheel = document.createElement('button');
-    pin.type = wheel.type = 'button';
+    const pin = document.createElement('button');
+    pin.type = 'button';
     pin.className = 'pin';
-    wheel.className = 'wheel';
     const row = Math.floor(corner / (size - 1)), col = corner % (size - 1);
     pin.style.left = `${20 + 60 * (col + .5) / (size - 1)}%`;
     pin.style.top = `${20 + 60 * (row + .5) / (size - 1)}%`;
-    wheel.style.left = size === 3 ? `${7 + (corner % 2) * 86}%` : pin.style.left;
-    wheel.style.top = size === 3 ? `${7 + (corner >> 1) * 86}%` : pin.style.top;
-    wheel.hidden = size !== 3;
     pin.style.width = `${24 / size}%`;
     pin.setAttribute('aria-label', `${id} ${size === 3 ? names[corner] : `row ${row + 1}, column ${col + 1}`} pin`);
-    wheel.setAttribute('aria-label', `${id} ${size === 3 ? names[corner] : `row ${row + 1}, column ${col + 1}`} wheel, turn clockwise`);
-    wheel.title = 'Click to turn one hour. Shift-click to reverse.';
-    wheel.textContent = '↻';
     pin.onclick = () => {
       const index = side ? mirrorPin(corner) : corner;
       if (size === 3) pins ^= 1 << index; else pins[index] = !pins[index];
       draw();
     };
-    wheel.onclick = event => {
-      selection = side * 4 + corner;
-      manual(event.shiftKey ? -1 : 1);
-    };
-
     pinButtons.push(pin);
-    wheels.push(wheel);
-    body.append(pin, wheel);
+    body.append(pin);
   }
+  body.append(...wheels);
   boards.push({ hands, pinButtons, wheels });
 }
 
@@ -131,8 +207,11 @@ function draw(message) {
       const index = side ? mirrorPin(corner) : corner;
       const frontUp = size === 3 ? Boolean(pins & (1 << index)) : pins[index];
       pin.setAttribute('aria-pressed', frontUp !== Boolean(side));
-      wheels[corner].setAttribute('aria-pressed', selection === side * 4 + corner);
-      pin.disabled = wheels[corner].disabled = Boolean(playback);
+      pin.disabled = Boolean(playback);
+    }
+    for (const [corner, wheel] of wheels.entries()) {
+      wheel.setAttribute('aria-pressed', selection === side * 4 + corner);
+      wheel.disabled = Boolean(playback);
     }
   }
   get('wheel').value = selection;
@@ -158,7 +237,9 @@ function manual(amount) {
   const width = size - 1, back = selection >= 4, corner = selection % 4;
   const physical = back ? corner ^ 1 : corner;
   const wheel = (physical >> 1) * width * (width - 1) + (physical & 1) * (width - 1);
-  execute({ pins, back, wheel, amount: back ? -amount : amount });
+  const delta = back ? -amount : amount;
+  if (size === 3) turn(state, pins, wheel, delta);
+  else genericTurn(state, size, pins, wheel, delta);
   draw();
 }
 
@@ -209,7 +290,12 @@ get('size').onchange = event => {
   size = n; state = next;
   pins = size === 3 ? 0 : Array((size - 1) ** 2).fill(false); selection = 0; buildBoards(); draw();
 };
-get('wheel').onchange = event => { selection = Number(event.target.value); draw(); };
+get('wheel').onchange = event => {
+  selection = Number(event.target.value);
+  const back = selection >= 4;
+  if (get('back').inert === back) showSide(back);
+  draw();
+};
 get('turn').onclick = () => manual(1);
 get('reverse').onclick = () => manual(-1);
 get('reset').onclick = () => { state.fill(0); pins = size === 3 ? 0 : Array((size - 1) ** 2).fill(false); draw(); };
@@ -226,6 +312,7 @@ get('speed').oninput = event => {
   } else get('speed-rate').textContent = 'Enter a positive speed';
 };
 
+buildCase();
 buildBoards();
 document.querySelector('[aria-current="page"]').scrollIntoView({ block: 'nearest', inline: 'nearest' });
 draw();
