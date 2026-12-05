@@ -33,7 +33,8 @@ function concatenate(...words) {
 }
 
 function planWords(words, puzzle) {
-  const pending = words.slice().reverse().map(word => [word, false]), result = [];
+  const pending = words.slice().reverse().map(word => [word, false]), runs = [];
+  const perAxis = puzzle.moves.length / 4;
   while (pending.length) {
     const [word, reverse] = pending.pop();
     if (!word.length) continue;
@@ -43,15 +44,22 @@ function planWords(words, puzzle) {
       for (const part of parts) pending.push([part, reverse]);
     } else {
       const move = word.move ^ Number(reverse);
-      const last = result.at(-1);
-      if (last === undefined || (last >> 1) !== (move >> 1)) result.push(move);
-      else {
-        result.pop();
-        if (last === move) result.push(move ^ 1);
+      const index = move >> 1, axis = Math.floor(index / perAxis);
+      let run = runs.at(-1);
+      if (run?.axis !== axis) {
+        run = { axis, turns: new Map() };
+        runs.push(run);
       }
+      // Turns about the same diagonal commute, including overlapping cuts.
+      const amount = ((run.turns.get(index) ?? 0) + (move & 1 ? 2 : 1)) % 3;
+      if (amount) run.turns.set(index, amount);
+      else run.turns.delete(index);
+      if (!run.turns.size) runs.pop();
     }
   }
-  return result.map(id => ({ turn: puzzle.moves[id >> 1], direction: id & 1 ? -1 : 1 }));
+  return runs.flatMap(({ turns }) => [...turns].map(([index, amount]) => ({
+    turn: puzzle.moves[index], direction: amount === 1 ? 1 : -1,
+  })));
 }
 
 function baseOrder(puzzle, actions) {
@@ -96,6 +104,7 @@ function transversal(point, generators, identity) {
 function shortRelations(actions, base) {
   const generators = actions.filter((_, i) => !(i & 1));
   const groups = base.map(() => new Map()), pairs = [], triples = [];
+  const alternatives = base.length > 78 ? 2 : 4;
   const seen = new Set(), roots = new Map();
   const orbitOf = new Uint8Array(base.length).fill(255);
   let orbitCount = 0;
@@ -117,7 +126,7 @@ function shortRelations(actions, base) {
     seen.add(key);
     const group = groups[first], target = map[base[first]];
     const bucket = group.get(target) ?? [];
-    if (bucket.length < 4) {
+    if (bucket.length < alternatives) {
       bucket.push(action);
       group.set(target, bucket);
     } else if (word.length < bucket.at(-1).word.length) {
@@ -176,6 +185,14 @@ function shortRelations(actions, base) {
     triples.push(triple);
   }
   for (const triple of triples) for (const a of generators) powers(comm(triple, a));
+  if (base.length > 78) {
+    const small = [...roots.values()];
+    for (let pass = 0; pass < 2; pass++) {
+      for (const root of [...roots.values()]) for (const action of [...generators, ...small]) {
+        powers(comm(root, action));
+      }
+    }
+  }
   for (const root of roots.values()) {
     const queue = [root], visited = new Set([String.fromCharCode(...root.map)]);
     for (let i = 0; i < queue.length && visited.size < 5000; i++) {
@@ -269,7 +286,7 @@ function shortSolution(home, state, actions) {
   return best;
 }
 
-export function solveDaYanSkewb(puzzle, state = puzzle.state) {
+export function solveDaYanSkewb(puzzle, state = puzzle.state, report = () => {}) {
   if (state.length !== puzzle.home.length) throw new Error('Invalid DaYan Skewb sticker count.');
   if (state.every((color, i) => color === puzzle.home[i])) return [];
   let table = tables.get(state.length);
@@ -277,9 +294,11 @@ export function solveDaYanSkewb(puzzle, state = puzzle.state) {
   const nearby = shortSolution(puzzle.home, state, geometry.actions);
   if (nearby) return planWords(nearby, puzzle);
   if (!table) {
+    report('Building the Skewb move tables');
     table = { ...stabilizers(puzzle, geometry), geometry };
     tables.set(state.length, table);
   }
+  report('Placing stickers');
   const { base, levels } = table, words = [];
   function solveAt(i, colors) {
     while (i < base.length && levels[i].paths.size === 1 && colors[base[i]] === puzzle.home[base[i]]) i++;

@@ -32,7 +32,7 @@ let hyperSurfaces = [], tiltX = 0, tiltY = 0;
 const projectedHyper = () => kind === 'hypercube' && hyperView.value === 'projection';
 let faceTextures, textureView, textureRevision;
 let voidTutt = false;
-let solverWorker;
+let solverWorker, dayanWorker;
 const solveButton = get('solve');
 const hyperBlocks = get('solve-hyper-blocks');
 const progress = get('turn-progress');
@@ -259,7 +259,7 @@ function resize(id, layers) {
     get('section-control').hidden = id !== 'hypercube' || projectedHyper();
     get('jumble-controls').hidden = !puzzle.options;
     solveButton.hidden = !(
-      id === 'skewb' && (layers === 2 || layers === 3) ||
+      id === 'skewb' ||
       id === 'redi' ||
       id === 'tuttminx' && layers <= 5 ||
       id === 'hypercube' && (layers <= 3 || canPlanLargerHypercube(layers)) ||
@@ -282,6 +282,7 @@ function resize(id, layers) {
 
 const inputs = [...controls.querySelectorAll('button, input, select')].filter(element => element !== stop && element !== speed);
 function finish(message) {
+  if (solverWorker && solverWorker === dayanWorker) dayanWorker = null;
   solverWorker?.terminate();
   solverWorker = null;
   playback = null;
@@ -409,7 +410,8 @@ get('instant').onclick = () => {
 
 function startSolve(button, method) {
   if (playback || solverWorker || button.hidden || button.disabled) return;
-  const worker = new Worker(new URL('./solve-worker.mjs?v=12', import.meta.url), { type: 'module' });
+  const createWorker = () => new Worker(new URL('./solve-worker.mjs?v=13', import.meta.url), { type: 'module' });
+  const worker = kind === 'skewb' && order > 2 ? (dayanWorker ??= createWorker()) : createWorker();
   solverWorker = worker;
   for (const input of inputs) input.disabled = true;
   stop.disabled = false;
@@ -429,6 +431,7 @@ function startSolve(button, method) {
     }
     const completion = data.remaining > 0 ? `Search stopped · ${data.remaining} stickers remaining` : undefined;
     if (data.error || !data.moves?.length) { finish(data.error ?? completion); return; }
+    if (worker === dayanWorker) solverWorker = null;
     play(data.moves.map(({ index, direction, angle }) => ({ turn: angle === undefined ? puzzle.moves[index] : { ...puzzle.moves[index], angle }, direction })), false, completion);
   };
   worker.onerror = () => { if (solverWorker === worker) finish('Could not start the solver.'); };

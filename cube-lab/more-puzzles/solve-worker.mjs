@@ -45,9 +45,10 @@ self.onmessage = async ({ data: { kind, state, layers, shape, method } }) => {
     }
     if (!Object.hasOwn(solvers, kind)) throw new Error('No solver for this puzzle.');
     let [order, solve] = solvers[kind];
-    if (kind === 'skewb' && layers === 3) {
+    if (kind === 'skewb' && (layers === 3 || layers === 7)) {
       order = layers;
-      ({ solveDaYanSkewb: solve } = await import('./dayan-skewb-solver.mjs'));
+      const { solveDaYanSkewb } = await import('./dayan-skewb-solver.mjs?v=2');
+      solve = (puzzle, state) => solveDaYanSkewb(puzzle, state, status => postMessage({ status }));
     }
     if (kind === 'tuttminx' && layers > 2) {
       if (!Number.isInteger(layers) || layers > 5) throw new Error('Tuttminx solving supports sizes 2 through 5.');
