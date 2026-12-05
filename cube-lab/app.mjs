@@ -590,6 +590,7 @@ function startSolve(center) {
         blindMemo.append(line);
         if (cube.size > 32 && blindMemo.children.length > 17) blindMemo.children[1].remove();
         blindMemo.hidden = false;
+        if (!data.movesBatch) return;
       }
       if (data.movesBatch) {
         acceptSolutionBatch(data.movesBatch, center, false);
