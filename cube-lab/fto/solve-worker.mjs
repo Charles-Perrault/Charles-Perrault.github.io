@@ -1,4 +1,4 @@
-import { constructiveSolution } from './constructive-solver.mjs?v=4';
+import { constructiveSolution } from './constructive-solver.mjs?v=5';
 import { reduceInnerSlices, isOuterReduced } from './reduction.mjs';
 import { standardHold, toPattern, verifiedSolution } from './omelettehedron-adapter.mjs';
 import { Octahedron } from './puzzle.mjs?v=2';
@@ -81,6 +81,33 @@ async function getSolver() {
   return instance;
 }
 
+async function solveOuter(size, state) {
+  const projected = size === 3 ? state : outerProjection(size, state);
+  const pattern = toPattern(projected);
+  const solver = await getSolver();
+  postMessage({ status: 'Searching for a solution…' });
+  const search = seconds => solver.solvePattern(pattern, { usual: standardHold, seconds, maxLength: 32 });
+  let result = search(preparedTier === 'tiny' ? 12 : 55);
+  if (!result.solution && !result.error && preparedTier === 'tiny') {
+    await prepareTables(solver, 'small', await cachedTables('small'));
+    postMessage({ status: 'Searching with larger tables…' });
+    result = search(55);
+  }
+  if (result.error) throw new Error(result.error.message ?? String(result.error));
+  if (!result.solution) throw new Error('Omelettehedron did not find a solution before the search limit.');
+  const moves = verifiedSolution(projected, result.solution);
+  if (size === 3) return moves;
+
+  const full = new Octahedron(size);
+  full.state.set(state);
+  for (const { axis, layer, direction } of moves) full.turn(axis, layer, direction);
+  if (full.solved) return moves;
+  const correction = orientationCorrection(outerProjection(size, full.state));
+  for (const { axis, layer, direction } of correction) full.turn(axis, layer, direction);
+  if (!full.solved) throw new Error('The projected solution did not solve every sticker.');
+  return [...moves, ...correction];
+}
+
 self.onmessage = async ({ data: { size, state } }) => {
   try {
     if (size > 3) {
@@ -90,9 +117,11 @@ self.onmessage = async ({ data: { size, state } }) => {
         return;
       }
     }
-    let prefix = [];
+    const original = state;
+    let prefix = [], triedConstructive = false;
     if (size > 3 && !isOuterReduced(size, state)) {
-      postMessage({ status: 'Reducing inner slices�' });
+      postMessage({ status: 'Reducing inner slices…' });
+      triedConstructive = true;
       const direct = constructiveSolution(size, state);
       if (direct) { postMessage({ moves: direct }); return; }
       prefix = reduceInnerSlices(size, state);
@@ -102,40 +131,15 @@ self.onmessage = async ({ data: { size, state } }) => {
       for (const move of prefix) draft.turn(move.axis, move.layer, move.direction);
       state = draft.state;
     }
-    const projected = size === 3 ? state : outerProjection(size, state);
-    const pattern = toPattern(projected);
-    const solver = await getSolver();
-    postMessage({ status: 'Searching for a solution…' });
-    const search = seconds => solver.solvePattern(pattern, { usual: standardHold, seconds, maxLength: 32 });
-    let result = search(preparedTier === 'tiny' ? 12 : 55);
-    if (!result.solution && !result.error && preparedTier === 'tiny') {
-      await prepareTables(solver, 'small', await cachedTables('small'));
-      postMessage({ status: 'Searching with larger tables…' });
-      result = search(55);
+    try {
+      postMessage({ moves: [...prefix, ...await solveOuter(size, state)] });
+    } catch (error) {
+      if (size <= 3 || triedConstructive) throw error;
+      postMessage({ status: 'Solving from the full sticker state…' });
+      const direct = constructiveSolution(size, original);
+      if (!direct) throw error;
+      postMessage({ moves: direct });
     }
-    if (result.error) throw new Error(size > 3 ?
-      'This position requires inner-slice reduction before Omelettehedron can solve it.' :
-      result.error.message ?? String(result.error));
-    if (!result.solution) throw new Error('Omelettehedron did not find a solution before the search limit.');
-    const moves = verifiedSolution(projected, result.solution);
-    if (size > 3) {
-      const full = new Octahedron(size);
-      full.state.set(state);
-      for (const { axis, layer, direction } of moves) full.turn(axis, layer, direction);
-      if (!full.solved) {
-        const reductionNeeded = 'This position requires inner-slice reduction before Omelettehedron can solve it.';
-        let correction;
-        try {
-          correction = orientationCorrection(outerProjection(size, full.state));
-        } catch {
-          throw new Error(reductionNeeded);
-        }
-        for (const { axis, layer, direction } of correction) full.turn(axis, layer, direction);
-        if (!full.solved) throw new Error(reductionNeeded);
-        moves.push(...correction);
-      }
-    }
-    postMessage({ moves: [...prefix, ...moves] });
   } catch (error) {
     postMessage({ error: error.message });
   }

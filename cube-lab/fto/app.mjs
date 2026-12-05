@@ -95,7 +95,7 @@ function resize(size, share = true) {
   solveButton.disabled = size < 3;
   outerScramble.hidden = size < 4;
   scrambleButton.textContent = size > 3 ? 'Scramble all slices' : 'Scramble';
-  get('solver-credit').firstChild.textContent = size > 3 ? 'Limited inner-slice support · ' : '3-layer solver · ';
+  get('solver-credit').firstChild.textContent = size > 3 ? 'Inner-slice solver · ' : '3-layer solver · ';
   get('name').textContent = size === 2 ? 'Skewb Diamond' : size === 3 ? 'Face-Turning Octahedron' : `${size} × ${size} FTO`;
   for (const preset of presets) preset.setAttribute('aria-pressed', String(Number(preset.dataset.size) === size));
   if (share) history.replaceState(null, '', `#layers=${size}`);
@@ -154,7 +154,7 @@ const play = move => playTurns([move]);
 
 function solve() {
   if (!puzzle || puzzle.size < 3 || working || puzzle.solved) return;
-  const worker = solverWorker ??= new Worker(new URL('./solve-worker.mjs?v=6', import.meta.url), { type: 'module' });
+  const worker = solverWorker ??= new Worker(new URL('./solve-worker.mjs?v=7', import.meta.url), { type: 'module' });
   solving = true;
   planningSolve = true;
   lock(true);

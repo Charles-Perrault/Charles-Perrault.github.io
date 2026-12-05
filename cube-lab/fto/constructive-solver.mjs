@@ -259,6 +259,29 @@ function coreWord(model, state, core) {
   return null;
 }
 
+function independentCoreGroups(model, core) {
+  // A turn that touches two orbits couples their searches. Orbits with
+  // disjoint turn sets can be solved independently, including on even orders.
+  const groups = [];
+  for (const orbit of core) {
+    const slots = orbit.pieces.flatMap(piece => model.pieces[piece]);
+    const moves = new Set();
+    for (let id = 0; id < model.actions.length; id += 2) {
+      if (slots.some(slot => model.actions[id].forward.has(slot))) moves.add(id);
+    }
+    const orbits = [orbit];
+    for (let index = groups.length - 1; index >= 0; index--) {
+      const group = groups[index];
+      if (![...group.moves].some(move => moves.has(move))) continue;
+      group.moves.forEach(move => moves.add(move));
+      orbits.push(...group.orbits);
+      groups.splice(index, 1);
+    }
+    groups.push({ moves, orbits });
+  }
+  return groups.map(group => group.orbits);
+}
+
 function cycleWords(orbit, model, state) {
   const { pieces, actions, pieceOf, home } = model;
   const slots = orbit.pieces;
@@ -337,14 +360,12 @@ function planGeometry(size) {
     remaining = model.orbits.filter(orbit => !orbit.core);
   }
   if (!remaining || remaining.some(orbit => !orbit.seed)) return null;
-  // Corner turns and the two odd-order centroid orbits have disjoint moves.
-  const coreGroups = odd ? [core.slice(0, 1), core.slice(1)] : [core];
+  const coreGroups = independentCoreGroups(model, core);
   cachedPlanGeometry = { size, model, remaining, coreGroups };
   return cachedPlanGeometry;
 }
 
 export function constructiveSolution(size, input) {
-  if (size % 2 === 0 && size > 12) return null;
   const prepared = planGeometry(size);
   if (!prepared) return null;
   const { model, remaining, coreGroups } = prepared;
