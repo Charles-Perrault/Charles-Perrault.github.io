@@ -34,10 +34,10 @@ export function layerAt(size, axis, point) {
   return Math.min(size, Math.floor((1 - (a[0] * point[0] + a[1] * point[1] + a[2] * point[2])) * size / 2) + 1);
 }
 
-export function* scrambleMoves(size, random = Math.random, outerOnly = false) {
+export function* scrambleMoves(size, random = Math.random, outerOnly = false, length = 20 * size) {
   const depth = outerOnly ? 1 : moveDepth(size);
   let previous = -1;
-  for (let i = 0; i < 20 * size; i++) {
+  for (let i = 0; i < length; i++) {
     const range = 8 * depth;
     let id = Math.floor(random() * (range - Number(previous >= 0)));
     if (previous >= 0 && id >= previous) id++;

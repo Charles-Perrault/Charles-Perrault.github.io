@@ -1,5 +1,5 @@
 import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=2';
-import { Cuboid, ShapeCuboid, faces, faceColors, shapePieceLimit } from './model.mjs?v=2';
+import { Cuboid, ShapeCuboid, faces, faceColors, shapePieceLimit } from './model.mjs?v=3';
 import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 
 const get = id => document.getElementById(id);
@@ -228,7 +228,7 @@ get('reverse').hidden = true;
 get('reverse').onclick = () => manual(-1);
 get('reset').onclick = () => resize(model.dimensions, false);
 get('stop').onclick = stop;
-get('scramble').onclick = () => play(model.scramble().slice(0, Number(get('scramble').dataset.length) || undefined));
+get('scramble').onclick = () => play(model.scramble(Math.random, Number(get('scramble').dataset.length) || undefined));
 get('instant').onclick = () => tape.start(model.scramble(), true);
 get('dimensions').onsubmit = event => {
   event.preventDefault();

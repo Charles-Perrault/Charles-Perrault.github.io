@@ -71,8 +71,8 @@ export class Cuboid {
     return true;
   }
 
-  scramble(random = Math.random) {
-    return Array.from({ length: Math.max(12, 6 * Math.max(...this.dimensions)) }, () => {
+  scramble(random = Math.random, length = Math.max(12, 6 * Math.max(...this.dimensions))) {
+    return Array.from({ length }, () => {
       const axis = Math.floor(random() * 3);
       return { axis, layer: Math.floor(random() * this.dimensions[axis]), direction: random() < .5 ? -1 : 1 };
     });
@@ -128,12 +128,12 @@ export class ShapeCuboid {
     this.pieces = next;
     return true;
   }
-  scramble(random = Math.random) {
+  scramble(random = Math.random, length = Math.max(12, 6 * Math.max(...this.dimensions))) {
     const simulation = Object.create(ShapeCuboid.prototype);
     simulation.dimensions = this.dimensions;
     simulation.pieces = this.pieces;
     const moves = [];
-    for (let i = 0; i < Math.max(12, 6 * Math.max(...this.dimensions)); i++) {
+    for (let i = 0; moves.length < length && i < length * 20; i++) {
       const axis = Math.floor(random() * 3);
       const move = {
         axis, layer: Math.floor(random() * simulation.levels(axis).length), direction: random() < .5 ? -1 : 1,

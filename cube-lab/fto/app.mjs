@@ -1,5 +1,5 @@
 import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=2';
-import { faces, layerAt, Octahedron, scrambleMoves, sizeIsValid } from './puzzle.mjs?v=2';
+import { faces, layerAt, Octahedron, scrambleMoves, sizeIsValid } from './puzzle.mjs?v=3';
 import { add, cross, dot, FaceRenderer, rotate, scale } from './renderer.mjs';
 
 const get = id => document.getElementById(id);
@@ -235,8 +235,8 @@ function stopSolve() {
 
 function scramble(outerOnly = false, instant = false) {
   if (!puzzle || working) return;
-  const sequence = [...scrambleMoves(puzzle.size, Math.random, outerOnly)];
-  scrambleTape.start(instant ? sequence : sequence.slice(0, Number(scrambleButton.dataset.length) || undefined), instant);
+  const length = instant ? undefined : Number(scrambleButton.dataset.length) || undefined;
+  scrambleTape.start(scrambleMoves(puzzle.size, Math.random, outerOnly, length), instant);
 }
 
 function hit([x, y], view) {
