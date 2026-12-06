@@ -1,5 +1,5 @@
 import { solutionPlayback } from '../solution-list.mjs?v=19';
-import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=3';
+import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { Square1, readRing, sideColors, step, validOrder } from './puzzle.mjs?v=5';
 import { depthRenderer } from './depth-renderer.mjs?v=2';
 import { maxSolvedOrder } from './square-solver.mjs?v=3';

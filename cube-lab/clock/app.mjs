@@ -1,6 +1,6 @@
 import { currentPlaybackRate } from '../playback-controls.mjs';
 import { solutionPlayback } from '../solution-list.mjs?v=19';
-import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=4';
+import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import {
   dialHours, isSolved, scramble, solve, turn, genericTurn, genericDialHours,
   solveLargeClock, largeClockPins, turnRectangles,

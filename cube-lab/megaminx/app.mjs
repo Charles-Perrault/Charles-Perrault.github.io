@@ -1,6 +1,6 @@
 import { currentPlaybackRate } from '../playback-controls.mjs';
 import { solutionPlayback } from '../solution-list.mjs?v=19';
-import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=3';
+import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { Megaminx, stickers, faces, colors, add, cross, dot, scale, rotate, step, scramble } from './puzzle.mjs';
 import { LayeredMinx, layeredScramble, stickerCount, tileInLayer } from './layered-minx.mjs?v=4';
 import { FaceRenderer } from './face-renderer.mjs?v=3';

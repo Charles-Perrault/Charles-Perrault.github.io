@@ -1,6 +1,6 @@
 import { currentPlaybackRate } from '../playback-controls.mjs';
 import { solutionPlayback } from '../solution-list.mjs?v=19';
-import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=3';
+import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { faces, layerAt, planeDistance, Pyraminx, scrambleMoves, sizeIsValid } from './puzzle.mjs?v=2';
 import { add, cross, dot, FaceRenderer, rotate, scale } from './renderer.mjs';
 

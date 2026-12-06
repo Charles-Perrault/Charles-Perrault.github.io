@@ -1,5 +1,5 @@
 import { solutionPlayback } from '../solution-list.mjs?v=19';
-import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=3';
+import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { faces, layerAt, Octahedron, scrambleMoves, sizeIsValid } from './puzzle.mjs?v=3';
 import { add, cross, dot, FaceRenderer, rotate, scale } from './renderer.mjs';
 

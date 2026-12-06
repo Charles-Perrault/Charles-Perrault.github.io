@@ -1,5 +1,5 @@
 import { solutionPlayback } from '../solution-list.mjs?v=19';
-import { reverseButton } from '../reverse-scramble.mjs?v=3';
+import { countMove, reverseButton } from '../reverse-scramble.mjs?v=5';
 import { variants, skewbOrders, canPlanLargerHypercube, hypercube, inTurn, spatialPuzzle } from './model.mjs?v=10';
 import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 import { CellTextures } from './cell-textures.mjs';
@@ -186,8 +186,8 @@ const invert = entry => ({...entry, direction: -entry.direction,
   turn: entry.turn.angle === undefined ? entry.turn : {...entry.turn, angle: -entry.turn.angle}});
 const undoButton = reverseButton(get('instant'), () => startTimeline(-1));
 const reverseScramble = {
-  clear() { timeline.length = 0; cursor = 0; },
-  record(entry) { timeline.splice(cursor); timeline.push(entry); cursor++; },
+  clear() { timeline.length = 0; cursor = 0; countMove(0, true); },
+  record(entry) { timeline.splice(cursor); timeline.push(entry); cursor++; countMove(); },
   sync(busy) { undoButton.disabled = busy || cursor === 0; },
 };
 function renderState() {
@@ -389,6 +389,7 @@ function runPlayback(sequence, randomize, completion, initialDirection) {
         if (direction < 0) cursor--;
         else if (cursor < timeline.length) cursor++;
         else { timeline.push(run.current); cursor++; run.pending.shift(); }
+        countMove();
         revision++;
         if (solutionMoves) solutionList.show(solutionMoves, Math.max(0, cursor - solutionStart), { ended: cursor - solutionStart === solutionMoves.length });
       } catch (error) { finish(error.message); return; }

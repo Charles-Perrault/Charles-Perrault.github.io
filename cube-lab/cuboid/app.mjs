@@ -1,4 +1,4 @@
-import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=3';
+import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { Cuboid, ShapeCuboid, faces, faceColors, shapePieceLimit } from './model.mjs?v=3';
 import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 

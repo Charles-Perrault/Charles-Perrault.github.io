@@ -1,4 +1,4 @@
-import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=4';
+import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { highCube, stickerIndex } from './high-cube.mjs?v=2';
 import { drawVolume } from './high-cube-volume.mjs?v=2';
 import { drawProjection } from './high-cube-projection.mjs?v=20261206';

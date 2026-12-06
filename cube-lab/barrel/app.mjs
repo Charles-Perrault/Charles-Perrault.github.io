@@ -1,5 +1,5 @@
 import { depthRenderer } from '../curvy-copter-plus/depth-renderer.mjs';
-import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=4';
+import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { Barrel } from './model.mjs?v=20261206';
 import { ShapeCuboid } from '../cuboid/model.mjs';
 const $=id=>document.getElementById(id),canvas=$('puzzle'),submit=depthRenderer(canvas),ctx=submit ? null : canvas.getContext('2d');

@@ -1,4 +1,4 @@
-import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=4';
+import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { createPieces, turnPieces } from './model.mjs';
 import { formatTurn } from '../cube.mjs';
 import { SolutionList } from '../solution-list.mjs?v=19';

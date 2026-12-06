@@ -1,6 +1,6 @@
 import { solutionPlayback } from '../solution-list.mjs?v=19';
 import { currentPlaybackRate } from '../playback-controls.mjs';
-import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=4';
+import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { add, cross, dot, scale, edges, sides, tiles, solved, turn, isSolved } from './puzzle.mjs';
 import { scramble } from './solver.mjs';
 import { applyPose, cubePoses, cubeSlots, jumbleMoves, jumbleScramble, optionsAt, partOf, remapColors, transform } from './jumbling.mjs';
@@ -566,7 +566,7 @@ canvas.addEventListener('pointerup', event => {
     const from = { state, poses };
     state = state.slice();
     state[hit.id] = color;
-    tape.record({ from, to: { state, poses } }, false);
+    tape.record({ from, to: { state, poses } }, false, false);
     list.replaceChildren();
     stop('Sticker updated');
   } else if (tiles[hit.id].kind === 'edge') {

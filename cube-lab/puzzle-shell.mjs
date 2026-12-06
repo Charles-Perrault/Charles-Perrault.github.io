@@ -52,6 +52,18 @@ if (controls && !stage.classList.contains('workbench')) {
 
   const refresh = () => window.dispatchEvent(new Event('resize'));
   requestAnimationFrame(refresh);
+
+  const counter = document.createElement('div');
+  counter.className = 'playground-move-count';
+  counter.append('Moves ');
+  const value = counter.appendChild(document.createElement('strong'));
+  let moves = 0;
+  value.textContent = '0';
+  stage.append(counter);
+  window.addEventListener('playground-move-count', ({ detail }) => {
+    moves = (detail.reset ? 0 : moves) + detail.delta;
+    value.textContent = moves.toLocaleString();
+  });
 }
 
 document.addEventListener('DOMContentLoaded', () => {

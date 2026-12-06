@@ -1,3 +1,18 @@
+let pendingMoves = 0, resetCount = false, queued = false;
+
+export function countMove(delta = 1, reset = false) {
+  if (reset) { pendingMoves = 0; resetCount = true; }
+  pendingMoves += delta;
+  if (queued) return;
+  queued = true;
+  queueMicrotask(() => {
+    const detail = { delta: pendingMoves, reset: resetCount };
+    pendingMoves = 0;
+    resetCount = queued = false;
+    window.dispatchEvent(new CustomEvent('playground-move-count', { detail }));
+  });
+}
+
 export function reverseButton(anchor, run) {
   const button = document.createElement('button');
   button.id = 'reverse-scramble';
@@ -18,8 +33,9 @@ export function recordedTurns(anchor, invert, play) {
     record(move) {
       if (move.reversing) history.pop();
       else history.push(move);
+      countMove();
     },
-    clear() { history.length = 0; },
+    clear() { history.length = 0; countMove(0, true); },
     sync(busy = false) {
       button.disabled = busy || history.length === 0;
     },
@@ -67,6 +83,7 @@ export function scramblePlayback({apply, invert, render, update, speed, preview,
       if (apply(move, dir) === false) { stop(); render(); return; }
       if (dir > 0) committed?.push(move);
       else committed?.pop();
+      if (committed) countMove();
       cursor += dir;
       credit--;
       changed = true;
@@ -107,6 +124,7 @@ export function scramblePlayback({apply, invert, render, update, speed, preview,
         committed?.push(moves[cursor]);
         cursor++;
       }
+      if (committed) countMove(cursor);
       if (cursor < moves.length) moves.length = cursor;
       render();
       report();
@@ -135,14 +153,17 @@ export function scramblePlayback({apply, invert, render, update, speed, preview,
     },
     reset() {
       if (committed) committed.length = 0;
+      if (committed) countMove(0, true);
       this.clear();
     },
-    record(move, notify = true) {
+    record(move, notify = true, count = true) {
       committed?.push(move);
+      if (committed && count) countMove();
       if (notify) report();
     },
     forgetLast(notify = true) {
       committed?.pop();
+      if (committed) countMove();
       if (notify) report();
     },
     get historyLength() { return committed?.length ?? cursor; },

@@ -1,5 +1,5 @@
 import { solutionPlayback } from '../solution-list.mjs?v=19';
-import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=4';
+import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { GearCube, solveGear } from './model.mjs?v=3';
 import { Cube, formatTurn, scrambleMoves } from '../cube.mjs';
 import { StickerIdentity, solveIdentities } from './identity-solver.mjs';

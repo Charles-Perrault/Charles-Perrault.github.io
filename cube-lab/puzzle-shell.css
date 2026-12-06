@@ -210,6 +210,15 @@ main.lab-puzzle:has(> .cube-display-bar:not([hidden])) {
 }
 
 .lab-puzzle .status [role="status"], .lab-puzzle .status[role="status"] { color: var(--text); }
+.playground-move-count {
+  position: absolute;
+  left: var(--left);
+  bottom: calc(var(--bottom) + 23px);
+  color: var(--muted);
+  font: 12px Consolas, monospace;
+  pointer-events: none;
+}
+.playground-move-count strong { color: var(--text); font-variant-numeric: tabular-nums; }
 .lab-puzzle progress {
   position: fixed;
   inset: auto var(--right) 5px var(--left);
