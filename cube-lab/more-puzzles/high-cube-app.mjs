@@ -2,25 +2,58 @@ import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { highCube, stickerIndex } from './high-cube.mjs?v=2';
 import { drawVolume } from './high-cube-volume.mjs?v=2';
 import { drawProjection } from './high-cube-projection.mjs?v=20261206';
+import { solutionPlayback } from '../solution-list.mjs?v=19';
 const $ = id => document.getElementById(id), names = ['X', 'Y', 'Z', 'W', 'V', 'U'];
 const colors = ['#f3f1ea', '#e9c73e', '#d54b49', '#f08e39', '#3da363', '#4486ce', '#9058ce', '#ed85b7', '#72d5cb', '#a67650', '#d6a8f1', '#99a8b8'];
 const dimensions = new URLSearchParams(location.search).get('dimensions') === '6' ? 6 : 5;
 let cube, slices = [], faces = [], yaw = .7, pitch = .5, zoom = 1, tiltX = 0, tiltY = 0, frame = 0;
+let solver, solution;
+const solutionList = solutionPlayback(({ move, direction }) => move.name + (direction < 0 ? '′' : ''));
+const progress = $('progress');
+const solved = () => cube?.state.every((value, id) => value === cube.home[id]);
 $('title').textContent = `${dimensions}D Cube`;
 document.title = `${dimensions}D Cube · Cube Playground`;
 $(`nav${dimensions}`).setAttribute('aria-current', 'page');
-const reverseScramble = reverseButton($('scramble'), () => playback.undo());
+const reverseScramble = reverseButton($('scramble'), () => {
+  clearSolution();
+  playback.undo();
+});
 const playback = scramblePlayback({
   trackHistory: true,
   apply: ({move, direction}) => cube.turn(move, direction),
   invert: entry => ({...entry, direction: -entry.direction}), render,
   speed: () => Number($('speed').value),
-  update: ({historyLength, playing}) => { reverseScramble.disabled = playing || !historyLength; $('turn').disabled = playing; },
+  update({ historyLength, playing, cursor, total }) {
+    syncControls(historyLength, playing);
+    progress.hidden = !playing || !total;
+    progress.max = Math.max(1, total);
+    progress.value = cursor;
+    $('solve-progress').textContent = solution && total ? `Move ${cursor}/${total}` : '';
+    if (solution && total) solutionList.show(solution, cursor, { ended: cursor === total });
+  },
 });
+function syncControls(historyLength = playback.historyLength, playing = playback.playing) {
+  const busy = playing || Boolean(solver);
+  reverseScramble.disabled = busy || !historyLength;
+  for (const id of ['turn', 'scramble', 'instant-scramble']) $(id).disabled = busy;
+  $('solve').hidden = cube?.n !== 2;
+  $('solve').disabled = busy || $('solve').hidden || solved();
+  $('stop').disabled = !busy;
+}
+function clearSolution() {
+  solution = null;
+  solutionList.clear();
+  $('solve-progress').textContent = '';
+}
+function cancelSolver() {
+  solver?.terminate();
+  solver = null;
+}
 function render() {
   const projection = $('view-mode').value === 'projection';
   $('projection').hidden = !projection; $('faces').hidden = projection;
-  if (projection) { drawProjection($('projection'), cube, yaw, pitch, zoom, colors, tiltX, tiltY); $('status').textContent = cube.state.every((value, id) => value === cube.home[id]) ? 'Solved' : 'Scrambled'; return; }
+  $('status').textContent = solver ? 'Planning solution…' : solved() ? 'Solved' : 'Scrambled';
+  if (projection) { drawProjection($('projection'), cube, yaw, pitch, zoom, colors, tiltX, tiltY); return; }
   for (const { cell, canvas, axes, hint, title } of faces) {
     const mode = $('view-mode').value, volume = mode !== '2d', active = volume ? axes.slice(-3) : axes.slice(-2);
     canvas.classList.toggle('volume', volume);
@@ -35,10 +68,11 @@ function render() {
       ctx.fillRect(x * step + 1, y * step + 1, step - 2, step - 2);
     }
   }
-  $('status').textContent = cube.state.every((value, id) => value === cube.home[id]) ? 'Solved' : 'Scrambled';
 }
 function resize(n) {
   try { cube = highCube(n, dimensions); } catch (error) { $('status').textContent = error.message; return false; }
+  cancelSolver();
+  clearSolution();
   playback.reset(); $('faces').replaceChildren(); $('size').value = n; $('depth').max = n; $('depth').value = n;
   slices = Array(dimensions).fill(Math.floor((n - 1) / 2));
   $('slices').replaceChildren(...names.slice(0, dimensions).map((name, axis) => {
@@ -96,14 +130,66 @@ $('view').onclick = () => { yaw = .7; pitch = .5; zoom = 1; tiltX = tiltY = 0; r
 window.addEventListener('resize', redraw);
 $('depth').oninput = () => { if ($('depth').validity.valid && $('depth').value) render(); };
 $('resize').onsubmit = event => { event.preventDefault(); resize(Number($('size').value)); };
-$('turn').onclick = event => { playback.clear(); const entry = { move: cube.moves[Number($('move').value)], direction: event.shiftKey ? -1 : 1 }; cube.turn(entry.move, entry.direction); playback.record(entry); render(); };
+$('turn').onclick = event => {
+  clearSolution();
+  playback.clear();
+  const entry = { move: cube.moves[Number($('move').value)], direction: event.shiftKey ? -1 : 1 };
+  cube.turn(entry.move, entry.direction);
+  playback.record(entry);
+  render();
+};
 function scramble(instant) {
+  clearSolution();
   const count = Number($('scramble').dataset.length) || 20 * cube.n;
   playback.start(Array.from({length: count}, () => ({move: cube.moves[Math.floor(Math.random() * cube.moves.length)], direction: Math.random() < .5 ? 1 : -1})), instant);
 }
 $('scramble').onclick = () => scramble(false);
 $('instant-scramble').onclick = () => scramble(true);
-$('reset').onclick = () => { playback.reset(); cube.state.set(cube.home); render(); };
+$('reset').onclick = () => {
+  cancelSolver();
+  clearSolution();
+  cube.state.set(cube.home);
+  playback.reset();
+  render();
+};
+$('stop').onclick = () => {
+  cancelSolver();
+  playback.stop();
+  render();
+  $('status').textContent = 'Stopped';
+};
+$('solve').onclick = () => {
+  if (cube.n !== 2 || solver || playback.playing || solved()) return;
+  clearSolution();
+  playback.clear();
+  const finish = message => {
+    cancelSolver();
+    progress.hidden = true;
+    syncControls();
+    $('status').textContent = message;
+  };
+  try {
+    const worker = new Worker(new URL('./high-cube-solver-worker.mjs', import.meta.url), { type: 'module' });
+    solver = worker;
+    worker.onmessage = ({ data }) => {
+      if (worker !== solver) return;
+      if (data.error) { finish(data.error); return; }
+      cancelSolver();
+      if (!data.plan.length) { finish('Solved'); return; }
+      solution = data.plan.map(({ index, direction }) => ({ move: cube.moves[index], direction }));
+      playback.start(solution, false, true);
+    };
+    worker.onerror = () => { if (worker === solver) finish('Could not load the solver.'); };
+    const state = cube.state.slice();
+    worker.postMessage({ dimensions, state }, [state.buffer]);
+    syncControls();
+    progress.removeAttribute('value');
+    progress.hidden = false;
+    $('status').textContent = 'Planning solution…';
+  } catch {
+    finish('Could not start the solver.');
+  }
+};
 const n = Number(new URLSearchParams(location.search).get('layers'));
 const loaded = resize(Number.isSafeInteger(n) && n >= 2 ? n : 2);
 if (!loaded) { const message = $('status').textContent; resize(2); $('view-mode').onchange(); $('status').textContent = message; }

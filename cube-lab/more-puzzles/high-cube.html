@@ -57,13 +57,15 @@
       <select id="move"></select>
       <div class="row"><button id="turn" title="Shift-click to reverse">Turn</button></div>
       <div class="row"><button id="scramble">Scramble</button><button id="instant-scramble">Instant scramble</button><button id="reset">Reset puzzle</button></div>
-      <label>Moves per second <input id="speed" type="number" min="1" max="1000" value="24"></label><p class="help" id="view-help"></p>
+      <div class="row"><button id="solve" type="button" hidden>Solve</button><button id="stop" type="button" disabled>Stop</button></div>
+      <label>Turn speed <input id="speed" type="number" min="0.001" step="any" value="24"></label><p class="help" id="view-help"></p>
     </aside>
-    <div class="status"><span id="status" role="status"></span></div>
-    <p class="hint">Based on <a href="https://superliminal.com/andrey/mc7d/instr.html">Magic Cube 7D</a></p>
+    <div class="status"><span id="status" role="status"></span><span id="solve-progress"></span></div>
+    <progress id="progress" max="1" value="0" hidden aria-label="Turn progress"></progress>
+    <p class="hint">Based on <a href="https://superliminal.com/andrey/mc7d/instr.html">Magic Cube 7D</a> · <a href="https://plunk.org/~hatch/MagicCubeNdSolve/">NdSolve</a></p>
   </main>
   <script type="module" src="../puzzle-shell.mjs?v=4"></script>
-  <script type="module" src="high-cube-app.mjs?v=20261206.4"></script>
+  <script type="module" src="high-cube-app.mjs?v=20261206.5"></script>
   <script type="module" src="../puzzle-switcher.mjs?v=2"></script>
 </body>
 </html>
