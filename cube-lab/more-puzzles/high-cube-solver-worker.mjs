@@ -1,4 +1,4 @@
-import { solveHighCube } from './high-cube-solver.mjs?v=2';
+import { solveHighCube } from './high-cube-solver.mjs?v=3';
 
 self.onmessage = ({ data: { dimensions, n, state } }) => {
   try {

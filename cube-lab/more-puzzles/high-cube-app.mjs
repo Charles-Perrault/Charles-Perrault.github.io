@@ -170,7 +170,7 @@ $('solve').onclick = () => {
     $('status').textContent = message;
   };
   try {
-    const worker = new Worker(new URL('./high-cube-solver-worker.mjs?v=2', import.meta.url), { type: 'module' });
+    const worker = new Worker(new URL('./high-cube-solver-worker.mjs?v=3', import.meta.url), { type: 'module' });
     solver = worker;
     planningStatus = 'Planning solution…';
     worker.onmessage = ({ data }) => {

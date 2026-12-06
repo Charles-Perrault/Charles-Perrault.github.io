@@ -1,6 +1,6 @@
 import { highCube } from './high-cube.mjs?v=3';
 import { solveMoves } from './ndsolve.mjs';
-import { searchHighCube } from './high-cube-search.mjs';
+import { searchHighCube } from './high-cube-search.mjs?v=2';
 
 const colors = 'aAbBcCdDeEfF';
 

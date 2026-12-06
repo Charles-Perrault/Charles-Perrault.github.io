@@ -29,7 +29,53 @@ export function searchHighCube(draft, report = () => {}) {
     return { layers, total };
   }
 
-  function candidateMoves(positiveOnly, previous, lastTurn) {
+  // Every wrong sticker in a two-turn solution lies on at least one of
+  // those slices. At least one of the slices therefore contains our witness.
+  function twoTurnSlices() {
+    const dimensionsMask = (1 << dimensions) - 1;
+    let witness, second;
+    const point = new Uint32Array(dimensions);
+    for (let id = 0; id < state.length; id++) {
+      if (state[id] === home[id]) continue;
+      const face = Math.floor(id / area), normal = face >> 1;
+      let offset = id % area;
+      for (let axis = dimensions - 1; axis >= 0; axis--) {
+        if (axis === normal) point[axis] = face % 2 ? 0 : n - 1;
+        else {
+          point[axis] = offset % n;
+          offset = Math.floor(offset / n);
+        }
+      }
+      if (!witness) {
+        witness = point.slice();
+        second = Array.from({ length: dimensions }, () => ({ mask: dimensionsMask, point: null }));
+        continue;
+      }
+      for (let axis = 0; axis < dimensions; axis++) {
+        const pair = second[axis];
+        if (!pair.mask || point[axis] === witness[axis]) continue;
+        if (!pair.point) pair.point = point.slice();
+        else for (let other = 0; other < dimensions; other++) {
+          if (point[other] !== pair.point[other]) pair.mask &= ~(1 << other);
+        }
+      }
+    }
+    if (!witness || second.some(pair => !pair.point)) return null;
+    const slices = new Set();
+    for (let axis = 0; axis < dimensions; axis++) {
+      const pair = second[axis];
+      if (!pair.mask) continue;
+      slices.add(axis * n + witness[axis]);
+      for (let other = 0; other < dimensions; other++) {
+        if (pair.mask & (1 << other)) slices.add(other * n + pair.point[other]);
+      }
+    }
+    return slices;
+  }
+
+  function candidateMoves(positiveOnly, previous, remaining) {
+    const lastTurn = remaining === 1;
+    const slices = remaining === 2 ? twoTurnSlices() : null;
     const coverage = positiveOnly || lastTurn ? wrongLayers() : null;
     const candidates = [];
     let best = 0;
@@ -41,6 +87,7 @@ export function searchHighCube(draft, report = () => {}) {
       if (expired()) break;
       const index = eligible ? eligible[i].index : i;
       const move = moves[index];
+      if (slices && !slices.has(move.c * n + move.layer)) continue;
       if (positiveOnly && eligible[i].count <= best) break;
       const prior = previous && moves[previous.index];
       // The order of adjacent turns on disjoint parallel slices is arbitrary.
@@ -69,7 +116,7 @@ export function searchHighCube(draft, report = () => {}) {
   function depthSearch(remaining, wrong, route) {
     if (!wrong) return true;
     if (expired() || remaining === 0 || wrong > remaining * maxAffected) return false;
-    const candidates = candidateMoves(false, route.at(-1), remaining === 1);
+    const candidates = candidateMoves(false, route.at(-1), remaining);
     for (const move of candidates) {
       const next = wrong - move.gain;
       if (next > (remaining - 1) * maxAffected) break;
@@ -116,7 +163,7 @@ export function searchHighCube(draft, report = () => {}) {
     for (const node of frontier) {
       if (performance.now() >= beamDeadline) break;
       state.set(node.snapshot);
-      const choices = candidateMoves(false, node.route.at(-1), false).slice(0, width);
+      const choices = candidateMoves(false, node.route.at(-1)).slice(0, width);
       for (const move of choices) {
         if (move.gain === node.wrong) {
           apply(move);
