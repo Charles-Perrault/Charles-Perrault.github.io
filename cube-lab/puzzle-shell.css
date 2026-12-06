@@ -1,0 +1,226 @@
+/* Shared Cube Lab layout for puzzle-specific controls and renderers. */
+main.lab-puzzle {
+  --edge: clamp(16px, 2.15vw, 34px);
+  --top: max(var(--edge), env(safe-area-inset-top));
+  --left: max(var(--edge), env(safe-area-inset-left));
+  --right: max(var(--edge), env(safe-area-inset-right));
+  --bottom: max(var(--edge), env(safe-area-inset-bottom));
+  --dock-width: clamp(220px, 19vw, 266px);
+  --accent: #c9f36b;
+  --line: #3b4a57;
+  --muted: #aab8c6;
+  --text: #edf2f3;
+  --field: #101821;
+  --control: #202b37;
+  --controls-top: calc(var(--top) + 68px);
+  position: relative;
+  color: var(--text);
+  font-family: "Segoe UI", Arial, sans-serif;
+  background:
+    radial-gradient(ellipse at center, transparent 15%, #0b1017 85%),
+    radial-gradient(#31404e 1px, transparent 1px) center / 20px 20px,
+    #121b25;
+}
+
+main.lab-puzzle:has(> .cube-display-bar:not([hidden])) {
+  --controls-top: calc(var(--top) + 98px);
+}
+
+.lab-puzzle > header {
+  position: absolute;
+  top: var(--top);
+  left: var(--left);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  pointer-events: none;
+}
+
+.lab-puzzle > header .lab-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  font: 700 21px "Segoe UI", Arial, sans-serif;
+  letter-spacing: -.03em;
+  text-decoration: none;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.lab-brand::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  margin: -10px 10px 0 0;
+  background: #e5edf0;
+  box-shadow: 10px 0 #d4f578, 0 10px #f3a45e, 10px 10px #7baed0;
+}
+
+.lab-puzzle > header .lab-puzzle-name {
+  overflow: hidden;
+  max-width: min(42vw, 340px);
+  margin: 0;
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+  color: var(--muted);
+  font: 13px Consolas, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lab-puzzle .controls {
+  position: absolute;
+  inset: var(--controls-top) var(--right) auto auto;
+  z-index: 2;
+  display: block;
+  width: var(--dock-width);
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  pointer-events: none;
+}
+
+.lab-puzzle .lab-setup {
+  position: absolute;
+  top: 0;
+  right: calc(100vw - var(--left) - var(--right) - var(--dock-width));
+  left: auto;
+  display: grid;
+  width: var(--dock-width);
+  gap: 6px;
+  margin: 0;
+  pointer-events: auto;
+}
+
+.lab-actions {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  max-height: calc(100dvh - var(--controls-top) - var(--bottom) - 20px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 2px 2px 4px;
+}
+
+.lab-actions > *, .lab-puzzle .lab-setup :is(button, input, a, select, label) {
+  pointer-events: auto;
+}
+
+.lab-puzzle .lab-actions section + section { margin-top: 4px; }
+.lab-puzzle .controls h2 { margin: 0 0 8px; font-size: 14px; font-weight: 650; }
+.lab-puzzle .controls form > label:first-child { color: var(--text); }
+.lab-puzzle .controls .row { gap: 6px; }
+.lab-puzzle .controls .speed-row {
+  grid-template-columns: auto minmax(48px, 1fr) minmax(0, auto);
+  margin: 8px 0 0;
+}
+
+.lab-puzzle :is(.controls, .reset-view) :is(button, input:not([type="checkbox"]), select),
+.lab-puzzle :is(button.reset-view) {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--field);
+  color: var(--text);
+  min-width: 0;
+  min-height: 33px;
+  padding-inline: 8px;
+  font-size: 13px;
+}
+
+.lab-puzzle .controls button, .lab-puzzle button.reset-view {
+  background: var(--control);
+  font-weight: 600;
+  touch-action: manipulation;
+}
+
+.lab-puzzle .controls button.lab-primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: #101a0a;
+}
+
+.lab-puzzle .controls button[aria-pressed="true"] {
+  border-color: #81965f;
+  background: #30402c;
+  color: var(--accent);
+}
+
+.lab-puzzle :is(button, input, a, select):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.lab-puzzle :is(.controls button, button.reset-view):disabled { opacity: .48; cursor: not-allowed; }
+.lab-puzzle :is(.controls, .lab-actions, .lab-setup) [hidden] { display: none; }
+
+@media (hover: hover) {
+  .lab-puzzle :is(.controls button:not(:disabled), button.reset-view:not(:disabled)):hover {
+    border-color: #708392;
+    background: #2b3948;
+  }
+  .lab-puzzle .controls button.lab-primary:hover:not(:disabled) {
+    border-color: transparent;
+    background: #ddff96;
+  }
+}
+
+.lab-puzzle > .reset-view {
+  position: absolute;
+  top: var(--top);
+  right: var(--right);
+  z-index: 4;
+}
+
+.lab-puzzle .status {
+  position: absolute;
+  inset: auto var(--right) var(--bottom) var(--left);
+  display: flex;
+  align-items: baseline;
+  gap: 8px 14px;
+  min-height: 18px;
+  color: var(--muted);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.lab-puzzle .status [role="status"], .lab-puzzle .status[role="status"] { color: var(--text); }
+.lab-puzzle progress {
+  position: fixed;
+  inset: auto var(--right) 5px var(--left);
+  width: calc(100% - var(--left) - var(--right));
+  height: 3px;
+  accent-color: var(--accent);
+}
+
+@media (max-width: 700px) {
+  main.lab-puzzle { --edge: 14px; --controls-top: calc(var(--top) + 80px); }
+  main.lab-puzzle:has(> .cube-display-bar:not([hidden])) { --controls-top: calc(var(--top) + 117px); }
+  .lab-puzzle > header { min-height: 34px; gap: 8px; }
+  .lab-puzzle > header .lab-brand { font-size: 18px; }
+  .lab-puzzle > header .lab-puzzle-name { max-width: calc(100vw - 225px); padding-left: 8px; font-size: 12px; }
+  .lab-puzzle .controls {
+    inset: auto var(--right) calc(var(--bottom) + 32px) var(--left);
+    width: auto;
+  }
+  .lab-puzzle .lab-setup {
+    position: fixed;
+    inset: var(--controls-top) var(--right) auto var(--left);
+    width: auto;
+    max-height: 25dvh;
+    overflow: auto;
+  }
+  .lab-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    max-height: min(38dvh, 290px);
+  }
+  .lab-actions > :is(section, .actions) { grid-column: 1 / -1; }
+  .lab-puzzle > .hint { display: none; }
+}

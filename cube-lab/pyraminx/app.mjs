@@ -35,7 +35,8 @@ function camera() {
   const forward = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
   const right = [Math.cos(yaw), 0, -Math.sin(yaw)];
   const up = cross(forward, right);
-  const bottomOfNav = document.querySelector('.puzzle-switcher').getBoundingClientRect().bottom;
+  const bottomOfNav = Math.max(document.querySelector('.puzzle-switcher').getBoundingClientRect().bottom,
+    controls.querySelector('.lab-setup')?.getBoundingClientRect().bottom ?? 0) + 8;
   const room = mobile ? Math.max(64, controls.offsetTop - bottomOfNav) : height;
   const center = mobile ? [width * 0.5, bottomOfNav + room * 0.5] : [width * 0.42, height * 0.5];
   const lens = Math.min(width * (mobile ? 1.02 : 0.52), room * (mobile ? 1.5 : 0.88)) * zoom * 1.58;

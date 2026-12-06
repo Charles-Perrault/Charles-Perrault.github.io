@@ -1,13 +1,17 @@
 import { highCube, stickerIndex } from './high-cube.mjs';
 import { drawVolume } from './high-cube-volume.mjs?v=2';
+import { drawProjection } from './high-cube-projection.mjs?v=2';
 const $ = id => document.getElementById(id), names = ['X', 'Y', 'Z', 'W', 'V', 'U'];
 const colors = ['#f3f1ea', '#e9c73e', '#d54b49', '#f08e39', '#3da363', '#4486ce', '#9058ce', '#ed85b7', '#72d5cb', '#a67650', '#d6a8f1', '#99a8b8'];
 const dimensions = new URLSearchParams(location.search).get('dimensions') === '6' ? 6 : 5;
-let cube, slices = [], faces = [], yaw = .7, pitch = .5, zoom = 1;
+let cube, slices = [], faces = [], yaw = .7, pitch = .5, zoom = 1, tiltX = 0, tiltY = 0, frame = 0;
 $('title').textContent = `${dimensions}D Cube`;
 document.title = `${dimensions}D Cube · Cube Lab`;
 $(`nav${dimensions}`).setAttribute('aria-current', 'page');
 function render() {
+  const projection = $('view-mode').value === 'projection';
+  $('projection').hidden = !projection; $('faces').hidden = projection;
+  if (projection) { drawProjection($('projection'), cube, yaw, pitch, zoom, colors, tiltX, tiltY); $('status').textContent = cube.state.every((value, id) => value === cube.home[id]) ? 'Solved' : 'Scrambled'; return; }
   for (const { cell, canvas, axes, hint, title } of faces) {
     const mode = $('view-mode').value, volume = mode !== '2d', active = volume ? axes.slice(-3) : axes.slice(-2);
     canvas.classList.toggle('volume', volume);
@@ -54,13 +58,32 @@ function resize(n) {
 $('view-mode').onchange = () => {
   const mode = $('view-mode').value;
   $('view-help').textContent = {
+    projection: 'Drag to orbit. Shift-drag to rotate in 4D and see the hidden cell. Scroll to zoom.',
     '2d': 'Each face shows a 2D slice. Change the coordinate values to inspect the other slices.',
     '3d': 'Each face shows three axes. The other coordinates select a slice.',
     nested: 'Tiles within each 3D block show the remaining coordinates of that face.',
   }[mode];
-  $('slices').hidden = mode === 'nested';
+  $('slices').hidden = mode === 'nested' || mode === 'projection';
+  $('depth-control').hidden = mode === 'projection' || mode === '2d';
   render();
 };
+let projectionPointer = null;
+$('projection').onpointerdown = e => { projectionPointer = [e.clientX,e.clientY]; e.currentTarget.setPointerCapture(e.pointerId); };
+function redraw() {
+  if (!frame) frame = requestAnimationFrame(() => { frame = 0; render(); });
+}
+$('projection').onpointermove = e => {
+  if (!projectionPointer) return;
+  const dx = (e.clientX - projectionPointer[0]) * .01, dy = (e.clientY - projectionPointer[1]) * .01;
+  if (e.shiftKey) { tiltX += dx; tiltY += dy; }
+  else { yaw += dx; pitch = Math.max(-1.5, Math.min(1.5, pitch + dy)); }
+  projectionPointer = [e.clientX, e.clientY];
+  redraw();
+};
+$('projection').onpointerup = $('projection').onpointercancel = () => { projectionPointer = null; };
+$('projection').onwheel = e => { e.preventDefault(); zoom=Math.max(.5,Math.min(3,zoom*Math.exp(-e.deltaY*.001))); redraw(); };
+$('view').onclick = () => { yaw = .7; pitch = .5; zoom = 1; tiltX = tiltY = 0; render(); };
+window.addEventListener('resize', redraw);
 $('depth').oninput = () => { if ($('depth').validity.valid && $('depth').value) render(); };
 $('resize').onsubmit = event => { event.preventDefault(); $('faces').replaceChildren(); resize(Number($('size').value)); };
 $('turn').onclick = () => { cube.turn(cube.moves[Number($('move').value)], 1); render(); };
@@ -68,4 +91,5 @@ $('reverse').onclick = () => { cube.turn(cube.moves[Number($('move').value)], -1
 $('scramble').onclick = () => { for (let i = 0; i < 20 * cube.n; i++) cube.turn(cube.moves[Math.floor(Math.random() * cube.moves.length)], Math.random() < .5 ? 1 : -1); render(); };
 $('reset').onclick = () => { cube.state.set(cube.home); render(); };
 const n = Number(new URLSearchParams(location.search).get('layers'));
-resize(Number.isInteger(n) && n >= 2 && n <= 5 ? n : 3);
+resize(Number.isInteger(n) && n >= 2 && n <= 5 ? n : 2);
+$('view-mode').onchange();

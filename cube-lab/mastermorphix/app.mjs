@@ -13,15 +13,110 @@ function shader(type,source){const s=gl.createShader(type);gl.shaderSource(s,sou
 const program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);
 const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);for(const [name,offset] of [['position',0],['ink',12]]){const i=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,offset)}
 const u=Object.fromEntries(['eye','right','up','aspect','zoom','angle','axis','moving'].map(name=>[name,gl.getUniformLocation(program,name)]));
-let pieces=createPieces(),yaw=.7,pitch=.35,distance=5.2,animation=null,history=[],queue=[],worker=null,solving=false;
+let pieces=createPieces(),yaw=.7,pitch=.35,distance=5.2,animation=null,history=[],queue=[],worker=null,solving=false,paused=false,rate=24,total=0,completed=0;
+const speed=document.getElementById("turn-speed"),pause=document.getElementById("pause"),progressBar=document.getElementById("progress");
 const norm=v=>{const l=Math.hypot(...v);return v.map(x=>x/l)},cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 function geometry(piece){const triangles=[],lines=[];for(const face of piece.faces){const add=(array,p,color)=>array.push(...p,...color);for(let i=1;i<face.points.length-1;i++)for(const p of [face.points[0],face.points[i],face.points[i+1]])add(triangles,p,face.color);for(let i=0;i<face.points.length;i++)for(const p of [face.points[i],face.points[(i+1)%face.points.length]])add(lines,p,[.025,.03,.04]);}return {triangles:new Float32Array(triangles),lines:new Float32Array(lines)}}
-function draw(now=0){const dpr=Math.min(devicePixelRatio||1,2),w=Math.max(1,Math.round(canvas.clientWidth*dpr)),h=Math.max(1,Math.round(canvas.clientHeight*dpr));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);const cp=Math.cos(pitch),eye=[distance*Math.sin(yaw)*cp,distance*Math.sin(pitch),distance*Math.cos(yaw)*cp],right=[Math.cos(yaw),0,-Math.sin(yaw)],up=cross(norm(eye),right);gl.uniform3fv(u.eye,eye);gl.uniform3fv(u.right,right);gl.uniform3fv(u.up,up);gl.uniform1f(u.aspect,w/h);gl.uniform1f(u.zoom,w<680?1.8:2.4);let progress=animation?Math.max(0,Math.min(1,(now-animation.start)/220)):0;gl.uniform1i(u.axis,animation?.axis??0);gl.uniform1f(u.angle,animation?animation.turns*Math.PI/2*progress:0);for(const piece of pieces){gl.uniform1i(u.moving,animation&&piece.cell[animation.axis]===animation.layer?1:0);const {triangles,lines}=geometry(piece);gl.bufferData(gl.ARRAY_BUFFER,triangles,gl.DYNAMIC_DRAW);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1,1);gl.drawArrays(gl.TRIANGLES,0,triangles.length/6);gl.disable(gl.POLYGON_OFFSET_FILL);gl.bufferData(gl.ARRAY_BUFFER,lines,gl.DYNAMIC_DRAW);gl.drawArrays(gl.LINES,0,lines.length/6)}if(animation){if(progress>=1){turnPieces(pieces,animation.axis,animation.layer,animation.turns);animation=null;if(queue.length) startMove(queue.shift()); else {status.textContent=solving?'Solved':'Ready to turn';if(solving)history=[];solving=false;requestAnimationFrame(draw)}}else requestAnimationFrame(draw)}}
+let frame = 0;
+function requestDraw() {
+  if (!frame) frame = requestAnimationFrame(now => { frame = 0; draw(now); });
+}
+
+function advance(now) {
+  if (!animation || paused) return;
+  let credit = animation.progress + Math.min(Math.max(0, now - animation.last), 100) * rate / 1000;
+  let applied = 0;
+  while (animation && credit >= 1) {
+    turnPieces(pieces, animation.axis, animation.layer, animation.turns);
+    history.push(formatTurn(animation, 3));
+    const next = queue.shift();
+    animation = next ? { ...next, progress: 0, last: now } : null;
+    credit--;
+    applied++;
+  }
+  if (solving) {
+    completed += applied;
+    progressBar.value = completed;
+  }
+  if (animation) {
+    animation.progress = credit;
+    animation.last = now;
+    if (solving && applied) status.textContent = `Solving ${completed + 1} / ${total} · ${formatTurn(animation, 3)}`;
+  } else {
+    status.textContent = solving ? 'Solved' : 'Ready to turn';
+    if (solving) history = [];
+    solving = false;
+    pause.hidden = true;
+    progressBar.hidden = true;
+  }
+}
+
+function draw(now = performance.now()) {
+  advance(now);
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const width = Math.max(1, Math.round(canvas.clientWidth * dpr));
+  const height = Math.max(1, Math.round(canvas.clientHeight * dpr));
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  gl.viewport(0, 0, width, height);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LEQUAL);
+  const cp = Math.cos(pitch);
+  const eye = [distance * Math.sin(yaw) * cp, distance * Math.sin(pitch), distance * Math.cos(yaw) * cp];
+  const right = [Math.cos(yaw), 0, -Math.sin(yaw)];
+  gl.uniform3fv(u.eye, eye);
+  gl.uniform3fv(u.right, right);
+  gl.uniform3fv(u.up, cross(norm(eye), right));
+  gl.uniform1f(u.aspect, width / height);
+  gl.uniform1f(u.zoom, width < 680 ? 1.8 : 2.4);
+  gl.uniform1i(u.axis, animation?.axis ?? 0);
+  gl.uniform1f(u.angle, animation && rate <= 100_000 ? animation.turns * Math.PI / 2 * animation.progress : 0);
+  for (const piece of pieces) {
+    gl.uniform1i(u.moving, Number(animation && piece.cell[animation.axis] === animation.layer));
+    const { triangles, lines } = geometry(piece);
+    gl.bufferData(gl.ARRAY_BUFFER, triangles, gl.DYNAMIC_DRAW);
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(1, 1);
+    gl.drawArrays(gl.TRIANGLES, 0, triangles.length / 6);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.bufferData(gl.ARRAY_BUFFER, lines, gl.DYNAMIC_DRAW);
+    gl.drawArrays(gl.LINES, 0, lines.length / 6);
+  }
+  if (animation && !paused) requestDraw();
+}
+
 const moves={R:[0,2,-1],L:[0,0,1],U:[1,2,-1],D:[1,0,1],F:[2,2,-1],B:[2,0,1]};
-function startMove(move){history.push(formatTurn(move,3));animation={...move,start:performance.now()};status.textContent=`Turning ${formatTurn(move,3)}`;requestAnimationFrame(draw)}
-function turn(name,inverse=false){if(animation||worker)return;const [axis,layer,turns]=moves[name];startMove({axis,layer,turns:inverse?-turns:turns})}
+function startMove(move) {
+  animation = { ...move, progress: 0, last: performance.now() };
+  status.textContent = solving ? `Solving ${completed + 1} / ${total} · ${formatTurn(move, 3)}` : `Turning ${formatTurn(move, 3)}`;
+  requestDraw();
+}
+function turn(name,inverse=false){if(animation||worker||solving)return;const [axis,layer,turns]=moves[name];startMove({axis,layer,turns:inverse?-turns:turns})}
 document.querySelectorAll('[data-move]').forEach(button=>button.addEventListener('click',event=>turn(button.dataset.move,event.shiftKey)));
-document.getElementById('scramble').onclick=()=>{if(animation||worker)return;const names=Object.keys(moves);for(let i=0;i<25;i++){const [axis,layer,turns]=moves[names[Math.floor(Math.random()*6)]];const move={axis,layer,turns:Math.random()<.5?turns:-turns};turnPieces(pieces,axis,layer,move.turns);history.push(formatTurn(move,3))}status.textContent='Scrambled';draw()};
-document.getElementById('solve').onclick=()=>{if(animation||worker)return;status.textContent='Planning solution';worker=new Worker('./worker.mjs?v=2',{type:'module'});worker.onmessage=({data})=>{worker.terminate();worker=null;if(data.error){status.textContent=data.error;return}queue=data.moves;if(queue.length){solving=true;startMove(queue.shift())}else status.textContent='Already solved'};worker.onerror=()=>{worker.terminate();worker=null;status.textContent='Could not solve this position'};worker.postMessage(history)};
-document.getElementById('reset').onclick=()=>{if(worker){worker.terminate();worker=null}queue=[];history=[];animation=null;solving=false;pieces=createPieces();status.textContent='Reset';draw()};document.getElementById('view').onclick=()=>{yaw=.7;pitch=.35;distance=5.2;draw()};
+document.getElementById('scramble').onclick=()=>{if(animation||worker||solving)return;const names=Object.keys(moves);for(let i=0;i<25;i++){const [axis,layer,turns]=moves[names[Math.floor(Math.random()*6)]];const move={axis,layer,turns:Math.random()<.5?turns:-turns};turnPieces(pieces,axis,layer,move.turns);history.push(formatTurn(move,3))}status.textContent='Scrambled';draw()};
+document.getElementById('solve').onclick=()=>{if(animation||worker||solving)return;status.textContent='Planning solution';worker=new Worker('./worker.mjs?v=3',{type:'module'});worker.onmessage=({data})=>{worker.terminate();worker=null;if(data.error){status.textContent=data.error;return}queue=data.moves;if(queue.length){solving=true;paused=false;completed=0;total=queue.length;progressBar.max=total;progressBar.value=0;progressBar.hidden=false;pause.hidden=false;pause.textContent='Pause';startMove(queue.shift())}else status.textContent='Already solved'};worker.onerror=()=>{worker.terminate();worker=null;status.textContent='Could not solve this position'};worker.postMessage(history)};
+document.getElementById('reset').onclick=()=>{if(worker){worker.terminate();worker=null}queue=[];history=[];animation=null;solving=false;paused=false;pause.hidden=true;progressBar.hidden=true;pieces=createPieces();status.textContent='Reset';draw()};document.getElementById('view').onclick=()=>{yaw=.7;pitch=.35;distance=5.2;draw()};
+speed.oninput = () => {
+  const next = speed.valueAsNumber;
+  if (!speed.validity.valid || next <= 0 || !Number.isFinite(next)) return;
+  advance(performance.now());
+  rate = next;
+  document.getElementById('speed-rate').textContent = `${next} ${next === 1 ? 'turn' : 'turns'}/sec`;
+};
+pause.onclick = () => {
+  if (!solving) return;
+  if (!paused) advance(performance.now());
+  if (!solving) return;
+  paused = !paused;
+  pause.textContent = paused ? 'Resume' : 'Pause';
+  status.textContent = paused ? 'Playback paused' : `Solving ${completed + 1} / ${total}`;
+  if (!paused) {
+    animation.last = performance.now();
+    requestDraw();
+  }
+};
 let pointer=null;canvas.onpointerdown=e=>{pointer=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)};canvas.onpointermove=e=>{if(!pointer)return;yaw-=(e.clientX-pointer[0])*.008;pitch+=(e.clientY-pointer[1])*.008;pointer=[e.clientX,e.clientY];draw()};canvas.onpointerup=canvas.onpointercancel=()=>{pointer=null};canvas.onwheel=e=>{e.preventDefault();distance=Math.max(2.5,Math.min(12,distance*Math.exp(e.deltaY*.002)));draw()};canvas.onkeydown=e=>{if(/^[RULDFB]$/i.test(e.key)){turn(e.key.toUpperCase(),e.shiftKey);e.preventDefault()}};new ResizeObserver(()=>draw()).observe(canvas);draw();

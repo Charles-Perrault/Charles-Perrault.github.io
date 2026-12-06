@@ -1,3 +1,4 @@
+import { action, stabilizer, solvePermutation } from './stabilizer.mjs';
 // The four gears in the middle slice turn through 60 degrees for each
 // outer half-turn. Positions and sticker normals are signed axis vectors.
 // References: https://www.jaapsch.net/puzzles/gearcube.htm
@@ -26,16 +27,18 @@ export class GearCube {
     }
   }
   get solved() {
+    const faces = new Map();
     return this.pieces.every(piece => piece.gear === 0 && piece.stickers.every(({ normal, color }) => {
-      const axis = normal.findIndex(Boolean);
-      return axis * 2 + Number(normal[axis] > 0) === color;
+      const face = normal.join(',');
+      if (!faces.has(face)) faces.set(face, color);
+      return faces.get(face) === color;
     }));
   }
   turn(axis, direction = 1, side = 1) {
     if (![0, 1, 2].includes(axis) || ![-1, 1].includes(direction) || ![-1, 1].includes(side)) throw new RangeError('Invalid Gear Cube turn.');
     for (const piece of this.pieces) {
       const middle = this.size === 3 && piece.position[axis] === 0;
-      const outer = this.size === 3 || piece.position[axis] === side * (this.size - 1) / 2;
+      const outer = piece.position[axis] === side * (this.size - 1) / 2;
       const quarters = middle ? direction * side : outer ? 2 : 0;
       if (middle && piece.spindle) piece.gear = ((piece.gear + direction * side * piece.spindle[axis]) % 6 + 6) % 6;
       piece.position = rotate(piece.position, axis, quarters);
@@ -45,7 +48,7 @@ export class GearCube {
   }
 }
 
-const moves = [0, 1, 2].flatMap(axis => [-1, 1].map(direction => ({ axis, direction, side: 1 })));
+const moves = [0, 1, 2].flatMap(axis => [-1, 1].flatMap(side => [-1, 1].map(direction => ({ axis, direction, side }))));
 const location = (position, normal) => position.join(',') + '/' + normal.join(',');
 let gearTables;
 
@@ -71,53 +74,78 @@ function prepareGear() {
   }
   const edgePieces = solved.pieces.filter(piece => piece.spindle);
   for (const piece of edgePieces) edges.set(piece.position.join(','), edges.size);
-  const transforms = moves.map(({ axis, direction }) => {
+  const transforms = moves.map(({ axis, direction, side }) => {
     const neighbor = new GearCube();
-    neighbor.turn(axis, direction);
+    neighbor.turn(axis, direction, side);
     const stickers = Array.from(gearState(neighbor, indices, edges).slice(0, 54), letter => letter.charCodeAt(0));
     const phases = [];
     neighbor.pieces.filter(piece => piece.spindle).forEach((piece, source) => {
       const destination = edges.get(piece.position.join(','));
-      phases[destination] = { source, middle: piece.position[axis] === 0 };
+      const sign = piece.spindle[piece.position.indexOf(0)];
+      phases[destination] = { source, sign, delta: piece.gear * sign };
     });
     return { stickers, phases };
   });
-  return { indices, edges, transforms, target: gearState(solved, indices, edges) };
+  const orientations = [solved], targets = new Set();
+  for (let i = 0; i < orientations.length; i++) {
+    const current = orientations[i], key = gearState(current, indices, edges);
+    if (targets.has(key)) continue;
+    targets.add(key);
+    for (let axis = 0; axis < 3; axis++) {
+      const next = new GearCube();
+      next.pieces = structuredClone(current.pieces);
+      for (const piece of next.pieces) {
+        piece.position = rotate(piece.position, axis, 1);
+        for (const sticker of piece.stickers) sticker.normal = rotate(sticker.normal, axis, 1);
+        if (piece.spindle) piece.spindle = rotate(piece.spindle, axis, 1);
+      }
+      if (!targets.has(gearState(next, indices, edges))) orientations.push(next);
+    }
+  }
+  return { indices, edges, transforms, targets };
 }
 
-export function solveGear(cube) {
-  if (cube.size !== 3) throw new RangeError('State search is for the 3 Ã— 3 Gear Cube.');
-  const { indices, edges, transforms, target } = gearTables ??= prepareGear();
-  const start = gearState(cube, indices, edges);
-  if (start === target) return [];
-  const root = left => new Map([[left, null]]);
-  const sides = [{ nodes: root(start), layer: [start] }, { nodes: root(target), layer: [target] }];
-  const trace = (nodes, key) => {
-    const result = [];
-    for (let link; (link = nodes.get(key)); key = link.parent) result.push(link.move);
-    return result;
-  };
-  while (sides.every(({ layer }) => layer.length)) {
-    const forward = Number(sides[0].layer.length > sides[1].layer.length);
-    const { nodes, layer } = sides[forward], other = sides[1 - forward].nodes;
-    const next = [];
-    for (const key of layer) for (const [move, { direction }] of moves.entries()) {
-      const { stickers, phases } = transforms[move];
-      const stickerKey = stickers.map(index => key[index]).join('');
-      const phaseKey = phases.map(({ source, middle }) => {
-        const phase = key.charCodeAt(54 + source);
-        return middle ? (phase + direction + 6) % 6 : (6 - phase) % 6;
-      });
-      const end = stickerKey + String.fromCharCode(...phaseKey);
-      if (nodes.has(end)) continue;
-      nodes.set(end, { parent: key, move });
-      if (other.has(end)) {
-        const a = trace(sides[0].nodes, end).reverse(), b = trace(sides[1].nodes, end);
-        return [...a, ...b.map(value => value ^ 1)].map(value => moves[value]);
-      }
-      next.push(end);
+function solveTwo(cube) {
+  const key = c => JSON.stringify(c.pieces.map(p => [p.position, p.stickers.map(s => s.normal)]));
+  const start = key(cube), target = key(new GearCube(2));
+  const nodes = new Map([[start, null]]), queue = [{ pieces: structuredClone(cube.pieces), key: start }];
+  for (let i = 0; i < queue.length; i++) {
+    const item = queue[i];
+    if (item.key === target) {
+      const result = [];
+      for (let k = item.key, link; (link = nodes.get(k)); k = link.parent) result.push(link.move);
+      return result.reverse();
     }
-    sides[forward].layer = next;
+    for (const move of moves.filter(m => m.direction === 1)) {
+      const next = new GearCube(2); next.pieces = structuredClone(item.pieces);
+      next.turn(move.axis, move.direction, move.side);
+      const k = key(next);
+      if (!nodes.has(k)) { nodes.set(k, { parent: item.key, move }); queue.push({ pieces: next.pieces, key: k }); }
+    }
   }
-  throw new Error('No legal Gear Cube solution found.');
+  throw new Error('No legal solution found.');
+}
+function permutation(cube, indices, edges) {
+  const backward = gearState(cube, indices, edges), map = new Uint8Array(126);
+  for (let destination=0;destination<54;destination++) map[backward.charCodeAt(destination)] = destination;
+  let source=0;
+  for(const piece of cube.pieces) if(piece.spindle){
+    const dest=edges.get(piece.position.join(',')),sign=piece.spindle[piece.position.indexOf(0)];
+    for(let phase=0;phase<6;phase++)map[54+6*source+phase]=54+6*dest+(sign*(phase+piece.gear)+12)%6;
+    source++;
+  }
+  return map;
+}
+let reduction;
+export function solveGear(cube) {
+  if(cube.size===2)return solveTwo(cube);
+  if(cube.size!==3)throw new RangeError('State reduction is for the 3 × 3 Gear Cube.');
+  if(cube.solved)return [];
+  const {indices,edges}=gearTables ??= prepareGear();
+  if(!reduction){
+    const generators=[];
+    for(let i=0;i<moves.length;i+=2){const next=new GearCube();const m=moves[i+1];next.turn(m.axis,m.direction,m.side);generators.push(...action(permutation(next,indices,edges),i/2));}
+    reduction=stabilizer(generators,Array.from({length:126},(_,i)=>i));
+  }
+  return solvePermutation(permutation(cube,indices,edges),reduction).map(index=>moves[(index>>1)*2+(index%2?0:1)]);
 }

@@ -1,8 +1,10 @@
-import { GearCube, solveGear } from './model.mjs?v=2';
+import { GearCube, solveGear } from './model.mjs?v=3';
 import { Cube, scrambleMoves } from '../cube.mjs';
+import { StickerIdentity, solveIdentities } from './identity-solver.mjs';
+import { solveHalfTurns } from './half-solver.mjs';
 import { CubeRenderer } from '../renderer.mjs?v=20';
 const $ = id => document.getElementById(id), canvas = $('puzzle'), ctx = canvas.getContext('2d');
-let cube = new GearCube(), renderer;
+let cube = new GearCube(), renderer, identities;
 const history = [];
 const colors = ['#f08e42','#e9574e','#f5d953','#f5f2e8','#5188e5','#43b76e'];
 let yaw = .65, pitch = .48, zoom = 1, drag, solveRunning = false;
@@ -40,14 +42,15 @@ function draw() {
   }
 }
 function update(){ $('moves').textContent=`${history.length} ${history.length===1?'move':'moves'}`; const solved=cube instanceof Cube ? cube.isSolved() : cube.solved; $('state').textContent=solved?'Solved':'Scrambled'; $('undo').disabled=solveRunning||!history.length; $('solve').disabled=solveRunning||solved; draw(); }
-function turn(axis,side,direction,record=true){if(cube instanceof Cube) cube.apply({axis,layer:side > 0 ? cube.size-1 : 0,turns:2}); else cube.turn(axis,direction,side);if(record)history.push({axis,side,direction});update();}
+function applyLarge(move){cube.apply(move);identities?.apply(move);}
+function turn(axis,side,direction,record=true){if(cube instanceof Cube) applyLarge({axis,layer:side > 0 ? cube.size-1 : 0,turns:2}); else cube.turn(axis,direction,side);if(record)history.push({axis,side,direction});update();}
 document.querySelectorAll('[data-axis]').forEach(button=>button.onclick=()=>turn(+button.dataset.axis,+button.dataset.side,$('reverse').checked?-1:1));
-$('undo').onclick=()=>{const move=history.pop();if(!move)return;if(move.move){cube.apply(move.move);update();}else turn(move.axis,move.side,-move.direction,false);};
+$('undo').onclick=()=>{const move=history.pop();if(!move)return;if(move.move){applyLarge(move.move);update();}else turn(move.axis,move.side,-move.direction,false);};
 $('scramble').onclick=()=>{
   for (const move of scrambleMoves(cube.size)) {
     if (cube instanceof Cube) {
       const half = { ...move, turns: 2 };
-      cube.apply(half);
+      applyLarge(half);
       history.push({ move: half });
     } else {
       const side = move.layer === 0 ? -1 : 1, direction = move.turns < 0 ? -1 : 1;
@@ -57,7 +60,7 @@ $('scramble').onclick=()=>{
   }
   update();
 };
-$('reset').onclick=()=>{cube.reset();history.length=0;update();};
+$('reset').onclick=()=>{cube.reset();if(identities)identities=new StickerIdentity(cube.size);history.length=0;update();};
 $('size').onchange=()=>{
   const size=Number($('size').value);
   if(!Number.isSafeInteger(size)||size<2){$('size').value=cube.size;return;}
@@ -68,44 +71,37 @@ $('size').onchange=()=>{
       if(size>renderer.maxSize) throw new RangeError(`This device supports up to ${renderer.maxSize} layers.`);
       const next=new Cube(size);
       renderer.canTurn=()=>!solveRunning;
-      renderer.onTurn=move=>{const half={...move,turns:2};cube.apply(half);history.push({move:half});update();};
-      cube=next;
-    } else cube=new GearCube(size);
+      renderer.onTurn=move=>{const half={...move,turns:2};applyLarge(half);history.push({move:half});update();};
+      cube=next;identities=size===4?new StickerIdentity(size):null;
+    } else {cube=new GearCube(size);identities=null;}
     $('puzzle').hidden=size>3;$('large-puzzle').hidden=size<=3;
     history.length=0;update();
   } catch(error) { $('size').value=cube.size; $('state').textContent=error.message; }
 };
 $('solve').onclick=async()=>{
   solveRunning=true;
-  const controls=[...document.querySelectorAll('.controls button, .controls input')];
+  const controls=[...document.querySelectorAll('.controls button, .controls input:not(#speed)')];
   controls.forEach(control=>control.disabled=true);
   const progress=$('progress');
   progress.hidden=false;
   let failure;
   try {
     await new Promise(resolve => setTimeout(resolve, 0));
-    if (cube instanceof GearCube && cube.size === 3) {
-      const plan = solveGear(cube);
-      for (const [i, { axis, direction, side }] of plan.entries()) {
-        cube.turn(axis, direction, side);
-        progress.value = (i + 1) / plan.length;
-        draw();
-        await new Promise(resolve => setTimeout(resolve, 65));
+    const plan = cube instanceof GearCube ? solveGear(cube) : identities ? solveIdentities(identities) : solveHalfTurns(cube);
+    let done=0, credit=0, last=performance.now();
+    while(done<plan.length){
+      await new Promise(requestAnimationFrame);
+      const now=performance.now();credit+=Math.min(now-last,100)*Math.max(1, Number($('speed').value) || 1)/1000;last=now;
+      const count=Math.min(Math.floor(credit),1000,plan.length-done);credit-=count;
+      for(let i=0;i<count;i++){
+        const move=plan[done++];
+        if(cube instanceof Cube)applyLarge(move);else cube.turn(move.axis,move.direction,move.side);
       }
-      history.length = 0;
-    } else {
-      const total = history.length;
-      while (history.length) {
-        for (let i = 0; i < 100 && history.length; i++) {
-          const move = history.pop();
-          if (cube instanceof Cube) cube.apply(move.move ?? {axis:move.axis,layer:move.side>0?cube.size-1:0,turns:2});
-          else cube.turn(move.axis,-move.direction,move.side);
-        }
-        progress.value = (total - history.length) / total;
-        update();
-        await new Promise(resolve => setTimeout(resolve, 0));
-      }
+      progress.value=done/plan.length;
+      $('state').textContent = `Move ${done}/${plan.length}`;
+      draw();
     }
+    history.length = 0;
   } catch (error) {
     failure = error.message;
   } finally {
@@ -113,6 +109,7 @@ $('solve').onclick=async()=>{
   }
   if (failure) $('state').textContent = failure;
 };
+$('speed').oninput=()=>{const speed=$('speed').valueAsNumber;if(Number.isFinite(speed)&&speed>0)$('gear-rate').textContent=`${speed.toLocaleString()} turns/sec`;};
 $('view').onclick=()=>{if(cube instanceof Cube)renderer.resetView();else{yaw=.65;pitch=.48;zoom=1;draw();}};
 canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);};
 canvas.onpointermove=e=>{if(!drag)return;yaw-=(e.clientX-drag[0])*.008;pitch=clamp(pitch+(e.clientY-drag[1])*.008,-1.55,1.55);drag=[e.clientX,e.clientY];draw();};

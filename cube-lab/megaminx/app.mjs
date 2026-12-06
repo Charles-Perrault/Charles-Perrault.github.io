@@ -45,7 +45,8 @@ function camera() {
   const right = [Math.cos(yaw), 0, -Math.sin(yaw)];
   const up = cross(forward, right);
   const distance = 5;
-  const top = 92;
+  const setupBottom = controls.querySelector('.lab-setup')?.getBoundingClientRect().bottom;
+  const top = (setupBottom ?? 92) + 8;
   const room = mobile ? Math.max(44, controls.offsetTop - top) : height;
   const lens = Math.min(width * (mobile ? 0.94 : 0.54), room * (mobile ? 1.05 : 0.76)) * zoom * 1.68;
   const center = [width * (mobile ? 0.5 : 0.43), mobile ? top + room / 2 : height / 2];
