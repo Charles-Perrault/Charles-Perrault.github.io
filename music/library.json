@@ -10,16 +10,6 @@
     "sampleRate": 48000
   },
   {
-    "title": "Have You Ever Seen The Rain",
-    "artist": "Creedence Clearwater Revival",
-    "src": "music/youtube-bO28lB1uwp4.mp3",
-    "source": "https://www.youtube.com/watch?v=bO28lB1uwp4",
-    "bytes": 3301484,
-    "duration": 165.05,
-    "bitrate": 160,
-    "sampleRate": 48000
-  },
-  {
     "title": "agenda",
     "artist": "Che",
     "src": "music/youtube-Ed4dr5y1AvU.mp3",
@@ -280,16 +270,6 @@
     "sampleRate": 48000
   },
   {
-    "title": "Proud Mary",
-    "artist": "Creedence Clearwater Revival",
-    "src": "music/soundcloud-78497942.mp3",
-    "source": "https://soundcloud.com/acoustica-cz/creedence-clearwater-revival",
-    "bytes": 3128626,
-    "duration": 130.32,
-    "bitrate": 192,
-    "sampleRate": 44100
-  },
-  {
     "title": "Poke and Destroy",
     "artist": "The Presidents Of The United States Of America",
     "src": "music/youtube-H7vJNKlMuzM.mp3",
@@ -518,16 +498,6 @@
     "duration": 192.43,
     "bitrate": 160,
     "sampleRate": 48000
-  },
-  {
-    "title": "Lookin' Out My Back Door",
-    "artist": "Creedence Clearwater Revival",
-    "src": "music/soundcloud-245716293.mp3",
-    "source": "https://soundcloud.com/user-159539295/creedence-clearwater-revival-lookin-out-my-back-door",
-    "bytes": 3482160,
-    "duration": 145.06,
-    "bitrate": 192,
-    "sampleRate": 44100
   },
   {
     "title": "girls pay for my dick",
