@@ -4,10 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0b1017" />
-    <title>Cube Lab</title>
+    <title>Cube Playground</title>
     <link rel="icon" type="image/png" href="cube-lab-icon.png?v=2" />
-    <link rel="stylesheet" href="styles.css?v=22" />
-    <link rel="stylesheet" href="puzzle-switcher.css?v=6" />
+    <link rel="stylesheet" href="styles.css?v=23" />
+    <link rel="stylesheet" href="puzzle-switcher.css?v=7" />
   </head>
   <body>
     <main class="workbench">
@@ -18,7 +18,7 @@
       ></canvas>
 
       <header class="identity">
-        <h1 class="brand"><span class="brand-mark" aria-hidden="true"></span>Cube Lab</h1>
+        <h1 class="brand"><span class="brand-mark" aria-hidden="true"></span>Cube Playground</h1>
         <strong id="cube-dimensions" aria-label="Cube dimensions">3 × 3 × 3</strong>
       </header>
 
@@ -51,7 +51,6 @@
         <button type="button" data-display="sphere" aria-pressed="false">Spherical</button>
         <button type="button" data-display="gurt" aria-pressed="false">gurt</button>
         <button type="button" data-display="picture" aria-pressed="false">Picture cube</button>
-        <a href="./horse/">Horse Cube</a>
       </nav>
       <section class="picture-panel" id="picture-panel" hidden aria-label="Picture cube images">
         <label for="picture-files">Choose 1, 2, 3, or 6 images</label>
@@ -133,11 +132,13 @@
             <button class="button button-primary" id="instant-scramble" type="button">
               Instant scramble
             </button>
-            <div class="button-row turn-controls">
+            <div class="button-row turn-controls primary-turn-controls">
               <button class="button" id="animate-scramble" type="button">Scramble</button>
+              <button class="button" id="reset-cube" type="button">Reset</button>
+            </div>
+            <div class="button-row turn-controls playback-controls">
               <button class="button" id="stop-turns" type="button" disabled>Stop</button>
               <button class="button" id="playback-toggle" type="button" hidden>Pause</button>
-              <button class="button" id="reset-cube" type="button">Reset cube</button>
             </div>
             <form id="light-scramble-form" class="button-row light-scramble-form">
               <label class="sr-only" for="light-scramble-count">Light scramble move count</label>
@@ -154,6 +155,12 @@
               <button class="button" id="solve-blind" type="button" title="Blind solving for cubes size 3 and up">Blind solving method</button>
               <button class="button" id="solve-efficient" type="button" title="Plan with direct center placement and start turns as they are ready">Efficient planning</button>
               <button class="button" id="end-search" type="button" hidden>End search</button>
+            </div>
+            <button class="button" id="undo-scramble" type="button" disabled>Undo scramble</button>
+            <div class="playground-rate">
+              <label class="playback-speed-label" for="playback-speed">Playback · reverse ← forward</label>
+              <input id="playback-speed" class="playback-speed" type="range" min="-5000" max="5000" step="1" value="0" aria-describedby="playback-speed-rate" />
+              <span id="playback-speed-rate" class="section-meta">Use turn speed</span>
             </div>
           </section>
 
@@ -179,12 +186,12 @@
             <summary class="button">Manual moves</summary>
             <div class="moves-panel">
               <div class="face-buttons" role="group" aria-label="Face turns">
-                <button type="button" data-move="U">U</button>
-                <button type="button" data-move="D">D</button>
-                <button type="button" data-move="R">R</button>
-                <button type="button" data-move="L">L</button>
-                <button type="button" data-move="F">F</button>
-                <button type="button" data-move="B">B</button>
+                <button type="button" data-move="U" title="Hold Shift to turn inverse">U</button>
+                <button type="button" data-move="D" title="Hold Shift to turn inverse">D</button>
+                <button type="button" data-move="R" title="Hold Shift to turn inverse">R</button>
+                <button type="button" data-move="L" title="Hold Shift to turn inverse">L</button>
+                <button type="button" data-move="F" title="Hold Shift to turn inverse">F</button>
+                <button type="button" data-move="B" title="Hold Shift to turn inverse">B</button>
               </div>
               <form id="move-form" class="sequence-form">
                 <label for="move-sequence">Move sequence</label>
@@ -227,6 +234,6 @@
         ><span class="touch-hint">Pinch to zoom</span>
       </p>
     </main>
-    <script type="module" src="app.mjs?v=29"></script>
-  <script type="module" src="./puzzle-switcher.mjs?v=1"></script></body>
+    <script type="module" src="app.mjs?v=30"></script>
+  <script type="module" src="./puzzle-switcher.mjs?v=2"></script></body>
 </html>

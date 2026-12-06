@@ -1,4 +1,4 @@
-import { recordedTurns } from '../reverse-scramble.mjs?v=1';
+import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=2';
 import { Square1, readRing, sideColors, step, validOrder } from './puzzle.mjs?v=5';
 import { depthRenderer } from './depth-renderer.mjs?v=2';
 import { maxSolvedOrder } from './square-solver.mjs?v=3';
@@ -32,7 +32,7 @@ const order = find('order');
 order.value = variant;
 find('order-note').textContent = variant >= 5 && variant <= maxSolvedOrder
   ? 'Solve uses your recent moves to restore shape, then solves the pieces from their positions.'
-  : `Solving is available for orders 1–${maxSolvedOrder}.`;
+  : `Solving is available for orders 1â€“${maxSolvedOrder}.`;
 const layers = find('layers'), selectedLayer = find('layer'), amount = find('amount');
 const progress = find('progress');
 const animationLimit = 100_000;
@@ -49,9 +49,9 @@ const edgeStart = -Math.PI / 2;
 const black = '#101720';
 const gap = 0.025;
 const fixedCorners = Array.from({ length: 4 }, (_, i) => polar(edgeStart + step + i * Math.PI / 2, Math.SQRT2));
-let yaw = 0.62, pitch = 0.49, zoom = 1, projected = [], gesture, playback, frame = 0;
+let yaw = 0.62, pitch = 0.49, zoom = 1, projected = [], gesture;
 let rate = speed.valueAsNumber, applied = 0, planning = false, worker;
-const busy = () => planning || Boolean(playback);
+const busy = () => planning || tape.playing;
 
 function syncLayerControls() {
   const useStack = model.ringCount > 2;
@@ -266,11 +266,35 @@ function draw(move, fraction = 0) {
   }
 }
 
-const reverseScramble = recordedTurns(find('instant'), move => move.slash ? move
-  : move.turns ? {turns:move.turns.map(turn => -turn)}
-  : {top:-move.top,bottom:-move.bottom}, sequence => play(sequence, 'Reversing scramble'));
+function invert(move) {
+  return {
+    ...move,
+    ...(move.turns ? { turns: move.turns.map(turn => -turn) }
+      : move.slash ? {} : { top: -move.top, bottom: -move.bottom }),
+    reversing: !move.reversing,
+  };
+}
+const reverseScramble = recordedTurns(find('instant'), invert, sequence => play(sequence, 'Reversing scramble', true));
+let previewMove = null, previewProgress = 0, playbackMessage;
+const tape = scramblePlayback({
+  apply,
+  invert,
+  render: () => draw(previewMove, previewProgress),
+  preview(move, fraction) {
+    previewMove = move;
+    previewProgress = rate > animationLimit ? 0 : fraction;
+  },
+  speed: () => rate,
+  update({ cursor, total, playing }) {
+    progress.hidden = !playing || total <= 1;
+    progress.max = Math.max(1, total);
+    progress.value = cursor;
+    update(playing ? playbackMessage : undefined);
+    if (playing) find('moves').textContent = `Move ${cursor}/${total}`;
+  },
+});
 function update(message) {
-  reverseScramble.sync(busy(), variant > maxSolvedOrder);
+  reverseScramble.sync(busy());
   find('state').textContent = message ?? (model.solved ? 'Solved' : 'Scrambled');
   find('moves').textContent = `${applied.toLocaleString()} ${applied === 1 ? 'move' : 'moves'}`;
   find('slice-status').textContent = model.canSlash ? 'Slice ready' : 'Turn the layers to line up the slice';
@@ -286,15 +310,14 @@ function apply(move) {
   const changed = move.slash ? model.slash() : move.turns ? model.turnLayers(move.turns) : model.turn(move.top, move.bottom);
   if (changed && (move.slash || move.turns?.some(Boolean) || move.top || move.bottom)) {
     applied++;
-    if (variant > maxSolvedOrder) reverseScramble.record(move);
+    reverseScramble.record(move);
     if (variant >= 5 && variant <= maxSolvedOrder) moveHistory.push(move);
     if (model.solved) moveHistory.length = 0;
   }
 }
 
 function stop(message) {
-  cancelAnimationFrame(frame);
-  playback = null;
+  tape.stop();
   if (planning) {
     worker.terminate();
     worker = undefined;
@@ -305,68 +328,26 @@ function stop(message) {
   draw();
 }
 
-function animate(now) {
-  const work = playback;
-  if (!work) return;
-  work.credit += clamp(now - work.last, 0, 100) * rate / 1000;
-  work.last = now;
-  const snap = rate > animationLimit;
-  const deadline = performance.now() + (snap ? 12 : 7);
-  while (work.credit >= 1 && work.index < work.moves.length) {
-    apply(work.moves[work.index++]);
-    work.credit--;
-    if (performance.now() >= deadline) {
-      work.credit = 0;
-      break;
-    }
-  }
-  if (work.index === work.moves.length) return stop();
-  progress.value = work.index;
-  showPlaybackPosition(work);
-  if (!snap) draw(work.moves[work.index], work.credit);
-  else if (now - work.lastDraw >= 32) {
-    draw();
-    work.lastDraw = now;
-  }
-  frame = requestAnimationFrame(animate);
-}
-
-function play(moves, message) {
+function play(moves, message, forward = false) {
   if (busy() || !moves.length) return;
-  playback = { moves, index: 0, credit: 0, last: performance.now(), lastDraw: -Infinity };
-  progress.max = moves.length;
-  progress.value = 0;
-  progress.hidden = moves.length === 1;
+  playbackMessage = message;
   progress.setAttribute('aria-label', 'Turn progress');
-  update(message);
-  showPlaybackPosition(playback);
-  frame = requestAnimationFrame(animate);
-}
-
-function showPlaybackPosition(work) {
-  const stage = work.moves[work.index].stage;
-  if (stage && stage !== work.stage) {
-    work.stage = stage;
-    find('state').textContent = stage;
-  }
-  if (work.shown !== work.index) {
-    work.shown = work.index;
-    find('moves').textContent = `Move ${work.index + 1}/${work.moves.length}`;
-  }
+  tape.start(moves, false, forward);
 }
 
 function solve() {
   if (busy() || model.solved) return;
+  tape.clear();
   const active = worker ??= new Worker(new URL('./worker.mjs?v=7', import.meta.url), { type: 'module' });
   planning = true;
   progress.removeAttribute('value');
   progress.hidden = false;
   progress.setAttribute('aria-label', 'Planning progress');
-  update('Planning solution…');
+  update('Planning solutionâ€¦');
   active.onmessage = ({ data }) => {
     if (worker !== active || !planning) return;
     if (data.status) {
-      find('state').textContent = `Planning · ${data.status}`;
+      find('state').textContent = `Planning Â· ${data.status}`;
       return;
     }
     if (data.error) return stop(data.error);
@@ -397,13 +378,9 @@ function slash() {
 
 function scramble(animated) {
   if (busy()) return;
-  const moves = model.planScramble(variant > 3 ? 300 : 12);
+  const moves = model.planScramble(Number(find('animate').dataset.length) || (variant > 3 ? 300 : 12));
   if (animated) play(moves, 'Scrambling');
-  else {
-    for (const move of moves) apply(move);
-    update();
-    draw();
-  }
+  else tape.start(moves, true);
 }
 
 find('turn-form').onsubmit = event => {
@@ -424,6 +401,7 @@ layers.onchange = () => {
     return;
   }
   model = new Square1(split, next, variant);
+  tape.clear();
   reverseScramble.clear();
   moveHistory = [];
   applied = 0;
@@ -437,12 +415,12 @@ find('stop').onclick = () => stop('Stopped');
 find('instant').onclick = () => scramble(false);
 find('animate').onclick = () => scramble(true);
 find('solve').onclick = solve;
-find('reset').onclick = () => { model.reset(); reverseScramble.clear(); moveHistory = []; applied = 0; stop(); };
-find('view').onclick = () => { yaw = 0.62; pitch = 0.49; zoom = 1; if (!playback) draw(); };
+find('reset').onclick = () => { tape.clear(); model.reset(); reverseScramble.clear(); moveHistory = []; applied = 0; stop(); };
+find('view').onclick = () => { yaw = 0.62; pitch = 0.49; zoom = 1; if (!tape.playing) draw(); };
 speed.oninput = () => {
   const next = speed.valueAsNumber;
   if (speed.validity.valid && next > 0 && Number.isFinite(next)) {
-    if (next > animationLimit && rate <= animationLimit && playback) draw();
+    if (next > animationLimit && rate <= animationLimit && tape.playing) draw();
     rate = next;
     const formatted = next < 0.01 || next >= 1e7 ? next.toExponential(2) : countFormat.format(next);
     find('speed-rate').textContent = `${formatted} ${next === 1 ? 'turn' : 'turns'}/sec`;
@@ -488,7 +466,7 @@ canvas.addEventListener('pointermove', event => {
     yaw -= (next[0] - prior[0]) * 0.008;
     pitch = clamp(pitch + (next[1] - prior[1]) * 0.008, -1.56, 1.56);
   }
-  if (!playback) draw();
+  if (!tape.playing) draw();
 });
 
 function release(event) {
@@ -498,7 +476,7 @@ function release(event) {
   gesture = null;
   if (event.type !== 'pointerup' || part?.layer == null || busy()) return;
   const drag = minus(position(event), start), distance = Math.hypot(...drag);
-  if (distance < 9) return;
+  if (distance < 9) { turnLayer(part.layer, event.shiftKey ? -1 : 1); return; }
   const { project } = camera();
   const tangent = minus(project(rotateLayer(part.center, 0.02)), project(rotateLayer(part.center, -0.02)));
   const aligned = dot(drag, tangent);
@@ -509,7 +487,7 @@ for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas
 canvas.addEventListener('wheel', event => {
   event.preventDefault();
   zoom = clamp(zoom * Math.exp(-event.deltaY * 0.0017), 0.45, 16);
-  if (!playback) draw();
+  if (!tape.playing) draw();
 }, { passive: false });
 canvas.addEventListener('keydown', event => {
   const amount = event.shiftKey ? -1 : 1;
@@ -524,10 +502,10 @@ canvas.addEventListener('keydown', event => {
     default: return;
   }
   event.preventDefault();
-  if (!playback) draw();
+  if (!tape.playing) draw();
 });
 
-const observer = new ResizeObserver(() => { if (!playback) draw(); });
+const observer = new ResizeObserver(() => { if (!tape.playing) draw(); });
 observer.observe(canvas);
 observer.observe(controls);
 syncLayerControls();

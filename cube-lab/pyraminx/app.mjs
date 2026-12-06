@@ -1,3 +1,4 @@
+import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=2';
 import { faces, layerAt, planeDistance, Pyraminx, scrambleMoves, sizeIsValid } from './puzzle.mjs?v=2';
 import { add, cross, dot, FaceRenderer, rotate, scale } from './renderer.mjs';
 
@@ -52,10 +53,32 @@ function draw(move, fraction) {
   renderer?.draw(camera(), move, fraction);
 }
 
+const reverseScramble = recordedTurns(get('instant-scramble'), move => ({ ...move, direction: -move.direction }), sequence => {
+  if (!sequence.length || working) return;
+  scrambleTape.clear();
+  solution = { moves: sequence, index: 0, credit: 0, last: performance.now(), finished: true, remaining: 0 };
+  lock(true); progress.max = sequence.length; progress.value = 0; progress.hidden = false;
+  solveFrame = requestAnimationFrame(playSolution);
+});
+
+let previewMove, previewFraction = 0;
+const scrambleTape = scramblePlayback({
+  apply(move) { puzzle.turn(move.axis, move.layer, move.direction); reverseScramble.record(move); moves++; },
+  invert: move => ({ ...move, direction: -move.direction, reversing: true }),
+  preview(move, fraction) { previewMove = move; previewFraction = fraction; },
+  render() { renderer.sync(puzzle); draw(previewMove, previewFraction); }, speed: () => rate,
+  update({ cursor, total, playing }) {
+    lock(playing);
+    get('stop').disabled = !playing;
+    if (playing) { progress.hidden = false; progress.max = total; progress.value = cursor; status.textContent = `Move ${cursor + 1}/${total}`; }
+    else if (puzzle) updateStatus();
+  },
+});
 function lock(active) {
   working = active;
   for (const element of selectors) element.disabled = active;
   get('stop').disabled = !solution;
+  reverseScramble.sync(active);
   sliceInput.disabled = active || puzzle?.depth === 1;
   if (!active) progress.hidden = true;
 }
@@ -66,6 +89,7 @@ function updateStatus() {
 }
 
 function resize(size, share = true) {
+  scrambleTape.clear();
   if (!renderer || working) return;
   if (!sizeIsValid(size)) {
     status.textContent = 'Enter a whole size of at least 2.';
@@ -80,6 +104,7 @@ function resize(size, share = true) {
       const next = new Pyraminx(size);
       renderer.setPuzzle(next);
       puzzle = next;
+      reverseScramble.clear();
       moves = 0;
     } catch (error) {
       status.textContent = error.message;
@@ -98,6 +123,7 @@ function resize(size, share = true) {
 }
 
 function play(move) {
+  scrambleTape.clear();
   if (!puzzle || working) return;
   lock(true);
   const name = faces[move.axis].name;
@@ -113,6 +139,7 @@ function play(move) {
       return;
     }
     puzzle.turn(move.axis, move.layer, move.direction);
+    reverseScramble.record(move);
     moves++;
     renderer.sync(puzzle);
     lock(false);
@@ -125,37 +152,8 @@ function play(move) {
 
 function scramble(instant = false) {
   if (!puzzle || working) return;
-  if (!instant) {
-    solution = { moves: [...scrambleMoves(puzzle.size)], index: 0, credit: 0,
-      last: performance.now(), finished: true, remaining: 0 };
-    lock(true);
-    progress.max = solution.moves.length;
-    progress.value = 0;
-    progress.hidden = false;
-    solveFrame = requestAnimationFrame(playSolution);
-    return;
-  }
-  lock(true);
-  status.textContent = 'Applying scramble…';
-  const sequence = scrambleMoves(puzzle.size);
-  function advance() {
-    const deadline = performance.now() + 9;
-    do {
-      const { value, done } = sequence.next();
-      if (done) {
-        renderer.sync(puzzle);
-        lock(false);
-        sliceInput.disabled = puzzle.depth === 1;
-        updateStatus();
-        draw();
-        return;
-      }
-      puzzle.turn(value.axis, value.layer, value.direction);
-      moves++;
-    } while (performance.now() < deadline);
-    requestAnimationFrame(advance);
-  }
-  requestAnimationFrame(advance);
+  const amount = instant ? 20 * puzzle.size : Number(get('scramble').dataset.length) || 20 * puzzle.size;
+  scrambleTape.start(scrambleMoves(puzzle.size, Math.random, amount), instant);
 }
 
 function stopSolution(message) {
@@ -179,8 +177,9 @@ function playSolution(now) {
   const deadline = performance.now() + 8;
   let applied = false;
   while (run.credit >= 1 && run.index < run.moves.length) {
-    const { axis, layer, direction } = run.moves[run.index++];
-    puzzle.turn(axis, layer, direction);
+    const move = run.moves[run.index++];
+    puzzle.turn(move.axis, move.layer, move.direction);
+    reverseScramble.record(move);
     moves++;
     run.credit--;
     applied = true;
@@ -210,6 +209,7 @@ function playSolution(now) {
 }
 
 function solvePuzzle() {
+  scrambleTape.clear();
   if (!puzzle || working || puzzle.solved) return;
   const worker = new Worker(new URL('./worker.mjs?v=3', import.meta.url), { type: 'module' });
   const run = { worker, moves: [], index: 0, credit: 0, last: performance.now(), finished: false };
@@ -320,6 +320,7 @@ for (const eventType of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     const to = position(event);
     if (distance(point, to) < 8) {
       faceInput.value = tile.axis;
+      play({ axis: tile.axis, layer: Number(sliceInput.value) || 1, direction: event.shiftKey ? -1 : 1 });
       return;
     }
     const move = interpretDrag(tile, point, to, view);
@@ -356,10 +357,13 @@ get('right').onclick = () => manual(1);
 get('scramble').onclick = () => scramble();
 get('instant-scramble').onclick = () => scramble(true);
 get('solve').onclick = solvePuzzle;
-get('stop').onclick = () => stopSolution('Stopped');
+get('stop').onclick = () => { if (scrambleTape.playing) scrambleTape.stop(); else stopSolution('Stopped'); };
 get('reset').onclick = () => {
+  scrambleTape.clear();
   if (!puzzle || working) return;
   puzzle.reset();
+  reverseScramble.clear();
+  reverseScramble.sync();
   moves = 0;
   renderer.sync(puzzle);
   updateStatus();

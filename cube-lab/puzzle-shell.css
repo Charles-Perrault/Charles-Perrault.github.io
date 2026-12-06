@@ -6,7 +6,7 @@ main.lab-puzzle {
   --right: max(var(--edge), env(safe-area-inset-right));
   --bottom: max(var(--edge), env(safe-area-inset-bottom));
   --dock-width: clamp(220px, 19vw, 266px);
-  --accent: #c9f36b;
+  --accent: #ffd85e;
   --line: #3b4a57;
   --muted: #aab8c6;
   --text: #edf2f3;
@@ -146,6 +146,25 @@ main.lab-puzzle:has(> .cube-display-bar:not([hidden])) {
   color: #101a0a;
 }
 
+.playground-controls {
+  display: grid;
+  gap: 7px;
+  grid-column: 1 / -1;
+}
+.playground-controls > button.lab-primary { min-height: 44px; }
+.playground-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.playground-rate {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 8px;
+  align-items: center;
+  font: 12px "Segoe UI", sans-serif;
+  color: var(--muted, #aab8c6);
+}
+.playground-rate output { justify-self: end; }
+.playground-rate input { grid-column: 1 / -1; width: 100%; accent-color: #ffd85e; }
+.lab-puzzle .playground-rate input { padding: 0; }
+
 .lab-puzzle .controls button[aria-pressed="true"] {
   border-color: #81965f;
   background: #30402c;
@@ -167,7 +186,7 @@ main.lab-puzzle:has(> .cube-display-bar:not([hidden])) {
   }
   .lab-puzzle .controls button.lab-primary:hover:not(:disabled) {
     border-color: transparent;
-    background: #ddff96;
+    background: #ffe58b;
   }
 }
 
@@ -203,8 +222,8 @@ main.lab-puzzle:has(> .cube-display-bar:not([hidden])) {
   main.lab-puzzle { --edge: 14px; --controls-top: calc(var(--top) + 80px); }
   main.lab-puzzle:has(> .cube-display-bar:not([hidden])) { --controls-top: calc(var(--top) + 117px); }
   .lab-puzzle > header { min-height: 34px; gap: 8px; }
-  .lab-puzzle > header .lab-brand { font-size: 18px; }
-  .lab-puzzle > header .lab-puzzle-name { max-width: calc(100vw - 225px); padding-left: 8px; font-size: 12px; }
+  .lab-puzzle > header .lab-brand { font-size: 16px; }
+  .lab-puzzle > header .lab-puzzle-name { max-width: max(0px, calc(100vw - 315px)); padding-left: 8px; font-size: 12px; }
   .lab-puzzle .controls {
     inset: auto var(--right) calc(var(--bottom) + 32px) var(--left);
     width: auto;

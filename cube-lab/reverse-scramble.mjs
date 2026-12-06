@@ -2,7 +2,7 @@ export function reverseButton(anchor, run) {
   const button = document.createElement('button');
   button.id = 'reverse-scramble';
   button.type = 'button';
-  button.textContent = 'Reverse scramble';
+  button.textContent = 'Undo scramble';
   button.disabled = true;
   button.onclick = run;
   anchor.after(button);
@@ -20,9 +20,98 @@ export function recordedTurns(anchor, invert, play) {
       else history.push(move);
     },
     clear() { history.length = 0; },
-    sync(busy = false, available = true) {
-      button.hidden = !available;
+    sync(busy = false) {
       button.disabled = busy || history.length === 0;
     },
+  };
+}
+
+export function scramblePlayback({apply, invert, render, update, speed, preview}) {
+  let moves = [], cursor = 0, frame = 0, previous = 0, credit = 0;
+  let signedRate = null, forcedDirection = 0, direction = 1;
+  const report = () => update?.({cursor, total: moves.length, playing: Boolean(frame)});
+  const stop = () => {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    credit = previous = 0;
+    preview?.(null, 0);
+    report();
+  };
+  const canMove = dir => Boolean(dir < 0 ? cursor > 0 : cursor < moves.length);
+  const next = dir => dir < 0 ? invert(moves[cursor - 1]) : moves[cursor];
+  function tick(now) {
+    const rate = signedRate ?? Math.max(0.001, Number(speed()) || 24);
+    const dir = forcedDirection || Math.sign(rate);
+    if (!dir) {
+      previous = now;
+      frame = requestAnimationFrame(tick);
+      return;
+    }
+    if (dir !== direction) {
+      direction = dir;
+      credit = 0;
+      preview?.(null, 0);
+    }
+    credit += Math.min(100, previous ? now - previous : 0) * Math.abs(rate || (forcedDirection ? speed() || 24 : 0)) / 1000;
+    previous = now;
+    const deadline = performance.now() + 7;
+    let changed = false;
+    while (credit >= 1 && canMove(dir)) {
+      if (apply(next(dir), dir) === false) { stop(); render(); return; }
+      cursor += dir;
+      credit--;
+      changed = true;
+      if (performance.now() >= deadline) break;
+    }
+    if (!canMove(dir)) stop();
+    else {
+      frame = requestAnimationFrame(tick);
+      preview?.(next(dir), Math.min(credit, 1));
+      report();
+    }
+    if (changed || preview) render();
+  }
+  const resume = () => {
+    if (!frame) frame = requestAnimationFrame(tick);
+    report();
+  };
+  window.addEventListener('playback-rate', event => {
+    signedRate = event.detail;
+    if (signedRate !== null) forcedDirection = 0;
+    const dir = forcedDirection || (signedRate === null ? 1 : Math.sign(signedRate));
+    if (dir && canMove(dir) && !frame) {
+      resume();
+    }
+  });
+  return {
+    start(sequence, instant = false, forward = false) {
+      stop();
+      forcedDirection = forward ? 1 : 0;
+      moves = Array.from(sequence);
+      cursor = 0;
+      if (!instant) {
+        resume();
+        return;
+      }
+      while (cursor < moves.length && apply(moves[cursor]) !== false) cursor++;
+      if (cursor < moves.length) moves.length = cursor;
+      render();
+      report();
+    },
+    undo() {
+      if (!canMove(-1)) return;
+      stop();
+      forcedDirection = -1;
+      resume();
+    },
+    stop,
+    clear() {
+      moves = [];
+      cursor = 0;
+      stop();
+    },
+    get cursor() { return cursor; },
+    get total() { return moves.length; },
+    get playing() { return Boolean(frame); },
   };
 }

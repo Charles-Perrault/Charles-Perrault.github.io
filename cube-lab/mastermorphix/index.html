@@ -3,16 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Mastermorphix · Cube Lab</title>
+  <title>Mastermorphix · Cube Playground</title>
   <link rel="icon" href="../cube-lab-icon.png">
-  <link rel="stylesheet" href="../styles.css?v=22">
-  <link rel="stylesheet" href="../puzzle-switcher.css?v=6">
+  <link rel="stylesheet" href="../styles.css?v=23">
+  <link rel="stylesheet" href="../puzzle-switcher.css?v=7">
+  <link rel="stylesheet" href="../puzzle-shell.css?v=2">
 </head>
 <body>
   <main class="workbench">
     <canvas id="cube-canvas" tabindex="0" aria-label="Mastermorphix. Drag to orbit, scroll to zoom, or use the face-turn buttons."></canvas>
     <header class="identity">
-      <h1 class="brand"><span class="brand-mark" aria-hidden="true"></span>Cube Lab</h1>
+      <h1 class="brand"><span class="brand-mark" aria-hidden="true"></span>Cube Playground</h1>
       <strong id="cube-dimensions">Mastermorphix</strong>
     </header>
     <nav class="puzzle-switcher" aria-label="Puzzles">
@@ -44,7 +45,6 @@
         <a href="../?display=sphere">Spherical</a>
         <a href="../?display=gurt">gurt</a>
         <a href="../?display=picture">Picture cube</a>
-        <a href="../horse/">Horse Cube</a>
       </nav>
     <button class="button reset-view" id="view">Reset view</button>
     <aside class="controls" aria-label="Mastermorphix controls">
@@ -115,7 +115,8 @@
       <progress id="turn-progress" max="100" value="0" hidden aria-label="Turn progress"></progress>
     </div>
   </main>
-  <script type="module" src="./app.mjs?v=5"></script>
-  <script type="module" src="../puzzle-switcher.mjs?v=1"></script>
+  <script type="module" src="../puzzle-shell.mjs?v=2"></script>
+  <script type="module" src="./app.mjs?v=20261206"></script>
+  <script type="module" src="../puzzle-switcher.mjs?v=2"></script>
 </body>
 </html>

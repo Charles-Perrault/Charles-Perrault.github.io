@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>5D Cube &middot; Cube Lab</title>
+  <title>5D Cube &middot; Cube Playground</title>
   <link rel="stylesheet" href="../fto/style.css?v=4">
-  <link rel="stylesheet" href="../puzzle-switcher.css?v=6">
-  <link rel="stylesheet" href="../puzzle-shell.css?v=1">
+  <link rel="stylesheet" href="../puzzle-switcher.css?v=7">
+  <link rel="stylesheet" href="../puzzle-shell.css?v=2">
   <link rel="stylesheet" href="high-cube.css?v=1">
 </head>
 <body>
@@ -55,15 +55,15 @@
       <div id="slices" class="slices" hidden></div>
       <label for="move">Move</label>
       <select id="move"></select>
-      <div class="row"><button id="reverse">Reverse</button><button id="turn">Turn</button></div>
-      <div class="row"><button id="scramble">Instant scramble</button><button id="reset">Reset puzzle</button></div>
-      <p class="help" id="view-help"></p>
+      <div class="row"><button id="turn" title="Shift-click to reverse">Turn</button></div>
+      <div class="row"><button id="scramble">Scramble</button><button id="instant-scramble">Instant scramble</button><button id="reset">Reset puzzle</button></div>
+      <label>Moves per second <input id="speed" type="number" min="1" max="1000" value="24"></label><p class="help" id="view-help"></p>
     </aside>
     <div class="status"><span id="status" role="status"></span></div>
     <p class="hint">Based on <a href="https://superliminal.com/andrey/mc7d/instr.html">Magic Cube 7D</a></p>
   </main>
-  <script type="module" src="../puzzle-shell.mjs?v=1"></script>
-  <script type="module" src="high-cube-app.mjs?v=5"></script>
-  <script type="module" src="../puzzle-switcher.mjs?v=1"></script>
+  <script type="module" src="../puzzle-shell.mjs?v=2"></script>
+  <script type="module" src="high-cube-app.mjs?v=20261206"></script>
+  <script type="module" src="../puzzle-switcher.mjs?v=2"></script>
 </body>
 </html>

@@ -486,6 +486,38 @@ canvas:focus-visible {
   padding: 0 6px;
 }
 
+.playback-speed-label {
+  display: block;
+  margin-top: 12px;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.playground-rate {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 8px;
+}
+.playground-rate > input { grid-column: 1 / -1; grid-row: 2; }
+
+.playback-speed {
+  display: block;
+  width: 100%;
+  min-height: 24px;
+  margin: 2px 0 0;
+  padding: 0;
+  accent-color: var(--lime);
+  cursor: ew-resize;
+}
+
+#playback-speed-rate {
+  display: block;
+  margin-top: 1px;
+  font-size: 11px;
+}
+
 #speed-rate {
   max-width: 74px;
   overflow-wrap: anywhere;
@@ -515,6 +547,14 @@ canvas:focus-visible {
 
 .turn-controls {
   flex-wrap: wrap;
+}
+
+.primary-turn-controls .button {
+  min-height: 42px;
+}
+
+.playback-controls {
+  margin-top: 4px;
 }
 
 .turn-controls .button {

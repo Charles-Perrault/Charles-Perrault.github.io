@@ -18,3 +18,12 @@ for (const row of document.querySelectorAll('.puzzle-switcher, .cube-display-bar
     }
   }, { passive: false });
 }
+const header = document.querySelector('main > header');
+if (header && !header.querySelector('.playground-home')) {
+  const home = document.createElement('a');
+  home.className = 'playground-home';
+  home.href = '/';
+  home.target = '_top';
+  home.textContent = 'Main site';
+  header.append(home);
+}

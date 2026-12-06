@@ -1,25 +1,22 @@
-import { reverseButton } from '../reverse-scramble.mjs?v=1';
+import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=2';
 import { highCube, stickerIndex } from './high-cube.mjs';
 import { drawVolume } from './high-cube-volume.mjs?v=2';
-import { drawProjection } from './high-cube-projection.mjs?v=2';
+import { drawProjection } from './high-cube-projection.mjs?v=20261206';
 const $ = id => document.getElementById(id), names = ['X', 'Y', 'Z', 'W', 'V', 'U'];
 const colors = ['#f3f1ea', '#e9c73e', '#d54b49', '#f08e39', '#3da363', '#4486ce', '#9058ce', '#ed85b7', '#72d5cb', '#a67650', '#d6a8f1', '#99a8b8'];
 const dimensions = new URLSearchParams(location.search).get('dimensions') === '6' ? 6 : 5;
 let cube, slices = [], faces = [], yaw = .7, pitch = .5, zoom = 1, tiltX = 0, tiltY = 0, frame = 0;
 $('title').textContent = `${dimensions}D Cube`;
-document.title = `${dimensions}D Cube · Cube Lab`;
+document.title = `${dimensions}D Cube · Cube Playground`;
 $(`nav${dimensions}`).setAttribute('aria-current', 'page');
-const turns = [];
-const reverseScramble = reverseButton($('scramble'), () => {
-  for (let entry; (entry = turns.pop());) cube.turn(entry[0], -entry[1]);
-  render();
+const reverseScramble = reverseButton($('scramble'), () => playback.undo());
+const playback = scramblePlayback({
+  apply: ({move, direction}) => cube.turn(move, direction),
+  invert: entry => ({...entry, direction: -entry.direction}), render,
+  speed: () => Number($('speed').value),
+  update: ({cursor, playing}) => { reverseScramble.disabled = playing || !cursor; $('turn').disabled = playing; },
 });
-function turn(move, direction) {
-  cube.turn(move, direction);
-  turns.push([move, direction]);
-}
 function render() {
-  reverseScramble.disabled = !turns.length;
   const projection = $('view-mode').value === 'projection';
   $('projection').hidden = !projection; $('faces').hidden = projection;
   if (projection) { drawProjection($('projection'), cube, yaw, pitch, zoom, colors, tiltX, tiltY); $('status').textContent = cube.state.every((value, id) => value === cube.home[id]) ? 'Solved' : 'Scrambled'; return; }
@@ -41,7 +38,7 @@ function render() {
 }
 function resize(n) {
   try { cube = highCube(n, dimensions); } catch (error) { $('status').textContent = error.message; return; }
-  turns.length = 0; $('size').value = n; $('depth').max = n; $('depth').value = n;
+  playback.clear(); $('size').value = n; $('depth').max = n; $('depth').value = n;
   slices = Array(dimensions).fill(Math.floor((n - 1) / 2));
   $('slices').replaceChildren(...names.slice(0, dimensions).map((name, axis) => {
     const label = document.createElement('label'); label.textContent = name;
@@ -97,10 +94,14 @@ $('view').onclick = () => { yaw = .7; pitch = .5; zoom = 1; tiltX = tiltY = 0; r
 window.addEventListener('resize', redraw);
 $('depth').oninput = () => { if ($('depth').validity.valid && $('depth').value) render(); };
 $('resize').onsubmit = event => { event.preventDefault(); $('faces').replaceChildren(); resize(Number($('size').value)); };
-$('turn').onclick = () => { turn(cube.moves[Number($('move').value)], 1); render(); };
-$('reverse').onclick = () => { turn(cube.moves[Number($('move').value)], -1); render(); };
-$('scramble').onclick = () => { for (let i = 0; i < 20 * cube.n; i++) turn(cube.moves[Math.floor(Math.random() * cube.moves.length)], Math.random() < .5 ? 1 : -1); render(); };
-$('reset').onclick = () => { cube.state.set(cube.home); turns.length = 0; render(); };
+$('turn').onclick = event => { playback.clear(); cube.turn(cube.moves[Number($('move').value)], event.shiftKey ? -1 : 1); render(); };
+function scramble(instant) {
+  const count = Number($('scramble').dataset.length) || 20 * cube.n;
+  playback.start(Array.from({length: count}, () => ({move: cube.moves[Math.floor(Math.random() * cube.moves.length)], direction: Math.random() < .5 ? 1 : -1})), instant);
+}
+$('scramble').onclick = () => scramble(false);
+$('instant-scramble').onclick = () => scramble(true);
+$('reset').onclick = () => { playback.clear(); cube.state.set(cube.home); render(); };
 const n = Number(new URLSearchParams(location.search).get('layers'));
 resize(Number.isInteger(n) && n >= 2 && n <= 5 ? n : 2);
 $('view-mode').onchange();

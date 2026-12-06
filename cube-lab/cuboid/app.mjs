@@ -1,4 +1,4 @@
-import { recordedTurns } from '../reverse-scramble.mjs?v=1';
+import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=2';
 import { Cuboid, ShapeCuboid, faces, faceColors, shapePieceLimit } from './model.mjs?v=2';
 import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 
@@ -11,7 +11,7 @@ const names = ['X', 'Y', 'Z'];
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const textures = faces.map(() => document.createElement('canvas'));
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-let model, colorsDirty, playback, drag, visible = [], rate = 24;
+let model, colorsDirty, drag, visible = [], rate = 24;
 let yaw = .6, pitch = .38, zoom = 1, layout;
 const rgb = faceColors.map(color => [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16)));
 
@@ -155,17 +155,40 @@ function hit(x, y) {
   }
 }
 
-const reverseScramble = recordedTurns(get('instant'), move => ({...move, direction:-move.direction}), play);
+const invert = move => ({ ...move, direction: -move.direction, reversing: !move.reversing });
+const reverseScramble = recordedTurns(get('instant'), invert, moves => tape.start(moves, false, true));
+let previewMove = null, previewProgress = 0;
+const tape = scramblePlayback({
+  apply(move) {
+    if (!model.turn(move)) return false;
+    reverseScramble.record(move);
+    colorsDirty = true;
+  },
+  invert,
+  render: () => redraw(previewMove, previewProgress),
+  preview(move, fraction) {
+    previewMove = move;
+    previewProgress = reducedMotion.matches || rate > 100_000 ? 0 : fraction;
+  },
+  speed: () => rate,
+  update({ cursor, total, playing }) {
+    progress.hidden = !playing || total <= 1;
+    progress.max = Math.max(1, total);
+    progress.value = cursor;
+    updateControls();
+    if (playing) get('status').textContent = `Move ${cursor}/${total}`;
+  },
+});
 function updateControls() {
   const axis = Number(get('axis').value), layer = get('layer');
   layer.max = model instanceof ShapeCuboid ? model.levels(axis).length : model.dimensions[axis];
   layer.value = clamp(layer.valueAsNumber || 1, 1, Number(layer.max));
   const degrees = 90 * model.factor(axis);
-  get('turn').textContent = `Turn +${degrees}°`;
-  get('reverse').textContent = `Turn −${degrees}°`;
-  const busy = Boolean(playback);
+  get('turn').textContent = `Turn +${degrees}Â°`;
+  get('reverse').textContent = `Turn âˆ’${degrees}Â°`;
+  const busy = tape.playing;
   document.querySelectorAll('.controls button, .controls input, .controls select').forEach(input => {
-    if (input.id !== 'speed') input.disabled = input.id === 'stop' ? !busy : busy;
+    if (input.id !== 'speed' && input.type !== 'range') input.disabled = input.id === 'stop' ? !busy : busy;
   });
   reverseScramble.sync(busy);
   if (!busy) get('status').textContent = model.solved ? 'Solved' : 'Scrambled';
@@ -174,9 +197,10 @@ function updateControls() {
 function resize(dimensions, share = true) {
   const replacement = get('mode').value === 'shape' ? new ShapeCuboid(dimensions) : new Cuboid(dimensions);
   model = replacement;
+  tape.clear();
   reverseScramble.clear();
   fields.forEach((field, i) => field.value = dimensions[i]);
-  get('title').textContent = `${dimensions.join(' × ')} Cuboid`;
+  get('title').textContent = `${dimensions.join(' Ã— ')} Cuboid`;
   if (share) history.replaceState(null, '', `?size=${dimensions.join('x')}&mode=${get('mode').value}`);
   colorsDirty = true;
   zoom = 1;
@@ -184,41 +208,9 @@ function resize(dimensions, share = true) {
   redraw();
 }
 
-function stop() {
-  playback = null;
-  progress.hidden = true;
-  updateControls();
-  redraw();
-}
-
+function stop() { tape.stop(); redraw(); }
 function play(moves) {
-  if (!moves.length || playback) return;
-  const run = { index: 0, previous: performance.now(), credit: 0 };
-  playback = run;
-  progress.hidden = moves.length === 1;
-  progress.max = moves.length;
-  progress.value = 0;
-  updateControls();
-  function frame(now) {
-    if (playback !== run) return;
-    run.credit += Math.min(100, now - run.previous) * rate / 1000;
-    run.previous = now;
-    const deadline = performance.now() + 7;
-    while (run.credit >= 1 && run.index < moves.length) {
-      const move = moves[run.index++];
-      if (!model.turn(move)) { stop(); get('status').textContent = 'That layer cannot turn: pieces would be misaligned.'; return; }
-      reverseScramble.record(move);
-      colorsDirty = true;
-      run.credit--;
-      if (performance.now() >= deadline) { run.credit = Math.min(1, run.credit); break; }
-    }
-    if (run.index === moves.length) { stop(); return; }
-    progress.value = run.index;
-    get('status').textContent = `Move ${run.index + 1}/${moves.length}`;
-    redraw(moves[run.index], reducedMotion.matches || rate > 100_000 ? 0 : Math.min(1, run.credit));
-    requestAnimationFrame(frame);
-  }
-  requestAnimationFrame(frame);
+  if (moves.length && !tape.playing) tape.start(moves);
 }
 
 const selected = direction => ({ axis: Number(get('axis').value), layer: get('layer').valueAsNumber - 1, direction });
@@ -231,16 +223,13 @@ get('mode').onchange = () => {
     get('status').textContent = error.message;
   }
 };
-get('turn').onclick = () => manual(1);
+get('turn').onclick = event => manual(event.shiftKey ? -1 : 1);
+get('reverse').hidden = true;
 get('reverse').onclick = () => manual(-1);
 get('reset').onclick = () => resize(model.dimensions, false);
 get('stop').onclick = stop;
-get('scramble').onclick = () => play(model.scramble());
-get('instant').onclick = () => {
-  for (const move of model.scramble()) if (model.turn(move)) reverseScramble.record(move);
-  colorsDirty = true;
-  stop();
-};
+get('scramble').onclick = () => play(model.scramble().slice(0, Number(get('scramble').dataset.length) || undefined));
+get('instant').onclick = () => tape.start(model.scramble(), true);
 get('dimensions').onsubmit = event => {
   event.preventDefault();
   try { resize(fields.map(field => field.valueAsNumber)); }
@@ -256,7 +245,7 @@ get('speed').oninput = event => {
 canvas.onpointerdown = event => {
   if (event.button !== 0 && event.button !== 2) return;
   const { offsetX: x, offsetY: y } = event;
-  drag = { id: event.pointerId, x, y, yaw, pitch, tile: !playback && event.button === 0 ? hit(x, y) : null };
+  drag = { id: event.pointerId, x, y, yaw, pitch, tile: !tape.playing && event.button === 0 ? hit(x, y) : null };
   canvas.setPointerCapture(event.pointerId);
 };
 canvas.onpointermove = event => {
@@ -270,7 +259,13 @@ canvas.onpointerup = event => {
   const { x, y, tile } = drag;
   drag = null;
   const shift = [event.offsetX - x, event.offsetY - y];
-  if (!tile || Math.hypot(...shift) < 8 || playback) return;
+  if (!tile || tape.playing) return;
+  if (Math.hypot(...shift) < 8) {
+    const axis = faces[tile.id].axis, dimensions = model.dimensions;
+    const layer = model instanceof ShapeCuboid ? model.levels(axis).indexOf(tile.piece.position[axis]) : (faces[tile.id].sign > 0 ? dimensions[axis] - 1 : 0);
+    play([{ axis, layer, direction: (event.shiftKey ? -1 : 1) * faces[tile.id].sign }]);
+    return;
+  }
   const { axis: normal, sign, u, v } = faces[tile.id], dims = model.dimensions;
   if (model instanceof ShapeCuboid) {
     const point = tile.piece.position.map(n => n / 2); point[normal] += sign * .5;

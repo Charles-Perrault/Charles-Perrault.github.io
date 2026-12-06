@@ -1,4 +1,4 @@
-import { recordedTurns } from '../reverse-scramble.mjs?v=1';
+import { reverseButton } from '../reverse-scramble.mjs?v=1';
 import { variants, skewbOrders, canPlanLargerHypercube, hypercube, inTurn, spatialPuzzle } from './model.mjs?v=10';
 import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 import { CellTextures } from './cell-textures.mjs';
@@ -179,12 +179,18 @@ function draw() {
   }
 }
 
-const reverseScramble = recordedTurns(get('instant'), entry => ({
-  direction:-entry.direction,
-  turn: entry.turn.angle === undefined ? entry.turn : {...entry.turn, angle:-entry.turn.angle},
-}), sequence => play(sequence, false, 'Scramble reversed'));
+const timeline = [];
+let cursor = 0, signedRate = null;
+const invert = entry => ({...entry, direction: -entry.direction,
+  turn: entry.turn.angle === undefined ? entry.turn : {...entry.turn, angle: -entry.turn.angle}});
+const undoButton = reverseButton(get('instant'), () => startTimeline(-1));
+const reverseScramble = {
+  clear() { timeline.length = 0; cursor = 0; },
+  record(entry) { timeline.splice(cursor); timeline.push(entry); cursor++; },
+  sync(busy) { undoButton.disabled = busy || cursor === 0; },
+};
 function renderState() {
-  reverseScramble.sync(Boolean(playback || solverWorker), solveButton.hidden || puzzle?.isJumbled?.());
+  reverseScramble.sync(Boolean(playback || solverWorker));
   revision++;
   const jumbled = puzzle.isJumbled?.();
   const solved = puzzle.state.every((value, i) => value === puzzle.home[i]);
@@ -279,7 +285,7 @@ function resize(id, layers) {
     const title = id === 'skewb' ? skewbOrders.get(layers)
       : id === 'tuttminx' && voidTutt ? 'Void Tuttminx' : variants[id][0];
     get('name').textContent = title;
-    document.title = `${title} · Cube Lab`;
+    document.title = `${title} · Cube Playground`;
     history.replaceState(null, '', `?puzzle=${id}&layers=${layers}`);
     renderState();
   } catch (error) {
@@ -321,49 +327,75 @@ speed.oninput = () => {
   } else output.textContent = 'Enter a positive speed';
 };
 
+function startTimeline(direction) {
+  if (playback || solverWorker || (direction < 0 ? !cursor : cursor >= timeline.length)) return;
+  runPlayback([], false, undefined, direction);
+}
+window.addEventListener('playback-rate', event => {
+  signedRate = event.detail;
+  if (playback) playback.undo = false;
+  if (!playback && signedRate) startTimeline(Math.sign(signedRate));
+});
 function play(sequence, randomize = false, completion) {
   if (playback || !sequence.length) return;
-  const current = resolve(sequence[0], randomize);
-  if (!current) {
-    get('status').textContent = 'This edge is blocked in the current shape.';
-    return;
-  }
-  const run = { current, fraction: 0, index: 0, previous: null, elapsed: 0 };
+  timeline.splice(cursor);
+  runPlayback(sequence, randomize, completion, 1);
+}
+function runPlayback(sequence, randomize, completion, initialDirection) {
+  const run = { current: null, fraction: 0, previous: null, elapsed: 0, pending: sequence.slice(), direction: initialDirection, undo: initialDirection < 0 };
   playback = run;
   for (const input of inputs) input.disabled = true;
   stop.disabled = false;
-  progress.max = sequence.length;
-  progress.value = 0;
-  progress.setAttribute('aria-label', 'Turn progress');
-  progress.hidden = sequence.length === 1;
+  progress.hidden = false;
+  function prepare(direction) {
+    if (direction < 0) return cursor ? invert(timeline[cursor - 1]) : null;
+    if (cursor < timeline.length) return timeline[cursor];
+    if (!run.pending.length) return null;
+    return resolve(run.pending[0], randomize);
+  }
   function frame(now) {
     if (playback !== run) return;
-    const duration = 1000 / rate;
+    const selectedRate = signedRate === null ? rate : signedRate;
+    const direction = run.undo ? -1 : Math.sign(selectedRate);
+    if (!direction) { run.previous = now; requestAnimationFrame(frame); return; }
+    if (direction !== run.direction) { run.direction = direction; run.current = null; run.elapsed = 0; }
+    if (direction < 0 && !cursor && run.pending.length) {
+      run.previous = now;
+      run.fraction = 0;
+      progress.value = 0;
+      get('status').textContent = 'At beginning';
+      draw();
+      requestAnimationFrame(frame);
+      return;
+    }
+    run.current ??= prepare(direction);
+    if (!run.current) { finish(completion); return; }
+    const magnitude = run.undo ? (Math.abs(selectedRate) || rate) : Math.abs(selectedRate);
+    const duration = 1000 / magnitude;
     run.elapsed += Math.min(100, now - (run.previous ?? now));
     run.previous = now;
     const deadline = performance.now() + 6;
-    while (run.elapsed >= duration) {
+    while (run.elapsed >= duration && run.current) {
       try {
         puzzle.turn(run.current.turn, run.current.direction);
-        reverseScramble.record(run.current);
+        if (direction < 0) cursor--;
+        else if (cursor < timeline.length) cursor++;
+        else { timeline.push(run.current); cursor++; run.pending.shift(); }
         revision++;
-      } catch (error) {
-        finish(error.message);
-        return;
-      }
-      if (++run.index === sequence.length) { finish(completion); return; }
-      run.current = resolve(sequence[run.index], randomize);
-      if (!run.current) { finish('No edge can turn in the current shape.'); return; }
+      } catch (error) { finish(error.message); return; }
       run.elapsed -= duration;
-      if (performance.now() >= deadline) {
-        run.elapsed = Math.min(run.elapsed, duration);
-        break;
+      run.current = prepare(direction);
+      if (!run.current) {
+        if (direction < 0 && run.pending.length) { requestAnimationFrame(frame); return; }
+        finish(completion); return;
       }
+      if (performance.now() >= deadline) { run.elapsed = Math.min(run.elapsed, duration); break; }
     }
-    const t = reducedMotion.matches || rate > animationLimit ? 0 : Math.min(1, run.elapsed / duration);
+    const t = reducedMotion.matches || magnitude > animationLimit ? 0 : Math.min(1, run.elapsed / duration);
     run.fraction = t * t * (3 - 2 * t);
-    get('status').textContent = `Move ${run.index + 1}/${sequence.length}`;
-    progress.value = run.index;
+    progress.max = timeline.length + run.pending.length;
+    progress.value = cursor;
+    get('status').textContent = `Move ${cursor}/${progress.max}`;
     draw();
     requestAnimationFrame(frame);
   }
@@ -380,7 +412,7 @@ hyperView.onchange = () => {
   get('section-control').hidden = projectedHyper();
   draw();
 };
-get('turn').onclick = () => apply(1);
+get('turn').onclick = event => apply(event.shiftKey ? -1 : 1);
 get('reverse').onclick = () => apply(-1);
 move.onchange = updateJumble;
 jumble.onclick = () => {
@@ -393,10 +425,10 @@ get('reset').onclick = () => {
   else puzzle.state.set(puzzle.home);
   renderState();
 };
-const scramble = () => Array.from({ length: 20 * order }, () => ({
+const scramble = (length = 20 * order) => Array.from({ length }, () => ({
   turn: puzzle.moves[Math.floor(Math.random() * puzzle.moves.length)], direction: Math.random() < 0.5 ? 1 : -1,
 }));
-get('scramble').onclick = () => play(scramble(), true);
+get('scramble').onclick = () => play(scramble(Number(get('scramble').dataset.length) || undefined), true);
 stop.onclick = () => finish();
 get('instant').onclick = () => {
   try {
@@ -490,7 +522,7 @@ canvas.onpointermove = event => {
 };
 canvas.onpointerup = event => {
   if (projectedHyper()) {
-    const clicked = drag?.travel < 0.04 && !event.shiftKey && !playback;
+    const clicked = drag?.travel < 0.04 && !playback;
     drag = null;
     if (!clicked) return;
     const sticker = hyperStickerAt(hyperSurfaces, ...eventPoint(event));
@@ -502,14 +534,19 @@ canvas.onpointerup = event => {
       a === rotationPlane[0] && b === rotationPlane[1] && axis === c && slice === layer);
     if (id >= 0) {
       move.value = id;
-      apply(event.button === 2 ? -1 : 1);
+      apply(event.shiftKey || event.button === 2 ? -1 : 1);
     }
     return;
   }
   if (!drag?.hit) return;
   const [x, y] = eventPoint(event), [a, b] = drag.point;
   const dx = x - a, dy = y - b, length = Math.hypot(dx, dy);
-  if (length < 8) return;
+  if (length < 8) {
+    const id = puzzle.moves.findIndex(turn => affected(drag.hit.tile, turn));
+    drag = null;
+    if (id >= 0) { move.value = id; apply(event.shiftKey ? -1 : 1); }
+    return;
+  }
   const { center, tile } = drag.hit, [cx, cy] = project(center);
   let score = 0.35;
   let best;

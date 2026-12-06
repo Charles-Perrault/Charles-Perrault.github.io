@@ -1,3 +1,4 @@
+import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=2';
 import { Megaminx, stickers, faces, colors, add, cross, dot, scale, rotate, step, scramble } from './puzzle.mjs';
 import { LayeredMinx, layeredScramble, stickerCount, tileInLayer } from './layered-minx.mjs?v=4';
 import { FaceRenderer } from './face-renderer.mjs?v=3';
@@ -19,14 +20,16 @@ const pointers = new Map();
 let yaw = 0.59, pitch = 0.53, zoom = 1, selected = 0;
 let painted = [], gesture, playback, solverWorker, planning = false, frame = 0, total = 0;
 let stateDirty = false, rate = speedInput.valueAsNumber;
-const busy = () => Boolean(playback || planning);
+const busy = () => Boolean(playback || planning || scrambleTape.playing);
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const minZoom = 0.48, maxZoom = 64;
 const zoomBy = factor => { zoom = clamp(zoom * factor, minZoom, maxZoom); };
 const names = ['Kilominx', 'Megaminx', 'Master Kilominx', 'Gigaminx', 'Elite Kilominx', 'Teraminx', 'Royal Kilominx', 'Petaminx'];
 const selectedLayer = () => Number(sliceSelect.value) || 1;
-const applyTurn = ({ face, direction, layer }) => {
+const applyTurn = move => {
+  const { face, direction, layer } = move;
   puzzle.turn(face, direction, layer);
+  reverseScramble.record(move);
   stateDirty = true;
 };
 const turnSelected = direction => play([{ face: selected, direction, layer: selectedLayer() }]);
@@ -162,7 +165,22 @@ function estimatedTime(seconds) {
   return `~${Math.floor(minutes / 60)}h ${minutes % 60}m left`;
 }
 
+const reverseScramble = recordedTurns(get('instant'), move => ({ ...move, direction: -move.direction }), play);
+
+let previewMove, previewFraction = 0;
+const scrambleTape = scramblePlayback({
+  apply: move => { applyTurn(move); total++; },
+  invert: move => ({ ...move, direction: -move.direction, reversing: true }),
+  preview(move, fraction) { previewMove = move; previewFraction = fraction; },
+  render() { draw(previewMove, previewFraction); }, speed: () => rate,
+  update({ cursor, total: count, playing }) {
+    lock(playing);
+    if (playing) { progress.hidden = false; progress.max = count; progress.value = cursor; updateStatus(`Move ${cursor + 1}/${count}`); }
+    else { progress.hidden = true; updateStatus(); }
+  },
+});
 function lock(active) {
+  reverseScramble.sync(active);
   for (const id of ['instant', 'animate', 'left', 'right', 'apply-size', 'layers', 'slice']) get(id).disabled = active;
   for (const button of sizeButtons) button.disabled = active;
   get('solve').disabled = active;
@@ -223,6 +241,7 @@ function animate(now) {
 }
 
 function play(moves) {
+  scrambleTape.clear();
   if (busy() || !moves.length) return;
   playback = { moves, index: 0, credit: 0, last: performance.now(), stage: moves[0].stage };
   progress.max = moves.length;
@@ -238,18 +257,13 @@ function play(moves) {
 
 function scramblePuzzle(animated) {
   if (busy()) return;
-  const count = 20 * size;
+  const count = Number(get('animate').dataset.length) || 20 * size;
   const moves = size === 3 ? scramble(count) : layeredScramble(count, puzzle.depth);
-  if (animated) play(moves);
-  else {
-    for (const move of moves) applyTurn(move);
-    total += moves.length;
-    updateStatus();
-    draw();
-  }
+  scrambleTape.start(moves, !animated);
 }
 
 function solve() {
+  scrambleTape.clear();
   if (busy() || puzzle.solved) return;
   const worker = solverWorker ??= new Worker(new URL('./solve-worker.mjs?v=8', import.meta.url), { type: 'module' });
   planning = true;
@@ -370,7 +384,7 @@ function release(event) {
   gesture = null;
   if (event.type !== 'pointerup' || !tile || busy()) return;
   const end = position(event);
-  if (distance(point, end) < 8) { select(tile.face); return; }
+  if (distance(point, end) < 8) { select(tile.face); turnSelected(event.shiftKey ? -1 : 1); return; }
   const move = dragTurn(tile, point, end);
   select(move.face);
   sliceSelect.value = move.layer;
@@ -396,13 +410,14 @@ get('view').onclick = () => { yaw = 0.59; pitch = 0.53; zoom = 1; refresh(); };
 get('instant').onclick = () => scramblePuzzle(false);
 get('animate').onclick = () => scramblePuzzle(true);
 get('solve').onclick = solve;
-get('stop').onclick = () => stop('Stopped');
-get('reset').onclick = () => { puzzle.reset(); stateDirty = true; total = 0; stop(); };
+get('stop').onclick = () => { if (scrambleTape.playing) scrambleTape.stop(); else stop('Stopped'); };
+get('reset').onclick = () => { scrambleTape.clear(); reverseScramble.clear(); puzzle.reset(); stateDirty = true; total = 0; stop(); };
 get('left').onclick = () => turnSelected(-1);
 get('right').onclick = () => turnSelected(1);
 faceSelect.onchange = () => select(Number(faceSelect.value));
 
 function resize(value, updateHash = true) {
+  scrambleTape.clear();
   if (busy()) return;
   if (!Number.isSafeInteger(value) || value < 2) {
     updateStatus('Enter a whole number of layers greater than one');
@@ -419,6 +434,7 @@ function resize(value, updateHash = true) {
     }
     if (next !== puzzle) {
       puzzle = next;
+      reverseScramble.clear();
       size = value;
       total = 0;
     }
@@ -436,7 +452,7 @@ function resize(value, updateHash = true) {
   }
   const name = names[size - 2] ?? `${size}-layer Minx`;
   get('puzzle-name').textContent = name;
-  document.title = `${name} · Cube Lab`;
+  document.title = `${name} · Cube Playground`;
   canvas.setAttribute('aria-label', `Interactive ${name}. Drag a sticker to turn or drag the background to orbit. Use brackets to turn the selected face and layer.`);
   sizeInput.value = size;
   get('size-link').href = `#layers=${size}`;

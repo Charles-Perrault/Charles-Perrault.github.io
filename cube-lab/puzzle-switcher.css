@@ -76,3 +76,9 @@
   .cube-display-bar { top: calc(var(--top, var(--edge, 14px)) + 75px); }
   :is(.puzzle-switcher, .cube-display-bar) > :is(a, button, span) { min-height: 31px; padding-inline: 7px; }
 }
+.playground-home {
+  color: var(--muted, #aab8c6);
+  pointer-events: auto;
+  font: 12px "Segoe UI", sans-serif;
+  white-space: nowrap;
+}

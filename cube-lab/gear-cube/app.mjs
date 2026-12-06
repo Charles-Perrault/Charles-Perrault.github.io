@@ -1,4 +1,4 @@
-import { reverseButton } from '../reverse-scramble.mjs?v=1';
+import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=2';
 import { GearCube, solveGear } from './model.mjs?v=3';
 import { Cube, scrambleMoves } from '../cube.mjs';
 import { StickerIdentity, solveIdentities } from './identity-solver.mjs';
@@ -42,37 +42,47 @@ function draw() {
     polygon(square(.43),`rgba(0,0,0,${.18*(1-light)})`,null);
   }
 }
-const reverseScramble = reverseButton($('scramble'), () => {
-  for (let entry; (entry = history.pop());) {
-    applyLarge(entry.move ?? {axis:entry.axis, layer:entry.side>0?cube.size-1:0, turns:2});
-  }
-  update();
+const instant = document.createElement('button');
+instant.type = 'button';
+instant.id = 'instant';
+instant.textContent = 'Instant scramble';
+$('scramble').before(instant);
+const reverseScramble = reverseButton($('scramble'), () => tape.undo());
+const tape = scramblePlayback({
+  apply(entry) {
+    if (entry.move) applyLarge(entry.move);
+    else cube.turn(entry.axis, entry.direction, entry.side);
+    if (entry.rewinding) history.pop();
+    else history.push(entry);
+  },
+  invert: entry => ({ ...entry, direction: -entry.direction, rewinding: true }),
+  render: update,
+  update() { update(); },
+  speed: () => Number($('speed').value),
 });
 function update(){
-  reverseScramble.hidden = cube.size <= 4;
-  reverseScramble.disabled = solveRunning || !history.length;
+  reverseScramble.disabled = solveRunning || !tape.cursor;
+  for (const button of [instant, $('scramble'), ...document.querySelectorAll('[data-axis]')]) {
+    button.disabled = solveRunning || tape.playing;
+  }
   $('solve').hidden = cube.size > 16;
- $('moves').textContent=`${history.length} ${history.length===1?'move':'moves'}`; const solved=cube instanceof Cube ? cube.isSolved() : cube.solved; $('state').textContent=solved?'Solved':'Scrambled'; $('undo').disabled=solveRunning||!history.length; $('solve').disabled=solveRunning||solved; draw(); }
+ $('moves').textContent=`${history.length} ${history.length===1?'move':'moves'}`; const solved=cube instanceof Cube ? cube.isSolved() : cube.solved; $('state').textContent=solved?'Solved':'Scrambled'; $('undo').disabled=solveRunning||tape.playing||!history.length; $('solve').disabled=solveRunning||tape.playing||solved; draw(); }
 function applyLarge(move){cube.apply(move);identities?.apply(move);}
 function turn(axis,side,direction,record=true){if(cube instanceof Cube) applyLarge({axis,layer:side > 0 ? cube.size-1 : 0,turns:2}); else cube.turn(axis,direction,side);if(record)history.push({axis,side,direction});update();}
-document.querySelectorAll('[data-axis]').forEach(button=>button.onclick=()=>turn(+button.dataset.axis,+button.dataset.side,$('reverse').checked?-1:1));
-$('undo').onclick=()=>{const move=history.pop();if(!move)return;if(move.move){applyLarge(move.move);update();}else turn(move.axis,move.side,-move.direction,false);};
-$('scramble').onclick=()=>{
-  for (const move of scrambleMoves(cube.size)) {
-    if (cube instanceof Cube) {
-      const half = { ...move, turns: 2 };
-      applyLarge(half);
-      history.push({ move: half });
-    } else {
-      const side = move.layer === 0 ? -1 : 1, direction = move.turns < 0 ? -1 : 1;
-      cube.turn(move.axis, direction, side);
-      history.push({ axis: move.axis, direction, side });
-    }
-  }
-  update();
-};
-$('reset').onclick=()=>{cube.reset();if(identities)identities=new StickerIdentity(cube.size);history.length=0;update();};
+document.querySelectorAll('[data-axis]').forEach(button=>button.onclick=event=>{tape.clear();turn(+button.dataset.axis,+button.dataset.side,event.shiftKey?-1:1)});
+$('reverse').closest('label').hidden=true;
+$('undo').onclick=()=>{tape.clear();const move=history.pop();if(!move)return;if(move.move){applyLarge(move.move);update();}else turn(move.axis,move.side,-move.direction,false);};
+function shuffle(immediate) {
+  const moves = Array.from(scrambleMoves(cube.size, Math.random, Number($('scramble').dataset.length) || undefined), move =>
+    cube instanceof Cube ? { move: { ...move, turns: 2 } }
+      : { axis: move.axis, side: move.layer === 0 ? -1 : 1, direction: Math.sign(move.turns) });
+  tape.start(moves, immediate);
+}
+$('scramble').onclick = () => shuffle(false);
+instant.onclick = () => shuffle(true);
+$('reset').onclick=()=>{tape.clear();cube.reset();if(identities)identities=new StickerIdentity(cube.size);history.length=0;update();};
 $('size').onchange=()=>{
+  tape.clear();
   const size=Number($('size').value);
   if(!Number.isSafeInteger(size)||size<2){$('size').value=cube.size;return;}
   try {
@@ -81,8 +91,8 @@ $('size').onchange=()=>{
       renderer.halfTurns = true;
       if(size>renderer.maxSize) throw new RangeError(`This device supports up to ${renderer.maxSize} layers.`);
       const next=new Cube(size);
-      renderer.canTurn=()=>!solveRunning;
-      renderer.onTurn=move=>{const half={...move,turns:2};applyLarge(half);history.push({move:half});update();};
+      renderer.canTurn=()=>!solveRunning&&!tape.playing;
+      renderer.onTurn=move=>{tape.clear();const half={...move,turns:2};applyLarge(half);history.push({move:half});update();};
       cube=next;identities=size===4?new StickerIdentity(size):null;
     } else {cube=new GearCube(size);identities=null;}
     $('puzzle').hidden=size>3;$('large-puzzle').hidden=size<=3;
@@ -90,6 +100,7 @@ $('size').onchange=()=>{
   } catch(error) { $('size').value=cube.size; $('state').textContent=error.message; }
 };
 $('solve').onclick=async()=>{
+  tape.clear();
   solveRunning=true;
   const controls=[...document.querySelectorAll('.controls button, .controls input:not(#speed)')];
   controls.forEach(control=>control.disabled=true);

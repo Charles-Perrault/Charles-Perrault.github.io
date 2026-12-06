@@ -30,7 +30,7 @@ export function projectionBlocks(cube, cutaway = 6) {
 export function projectionSurfaces(cube, yaw, pitch, zoom, width, height, tiltX = 0, tiltY = 0) {
   const n = cube.n, forward = [Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)];
   const right = [Math.cos(yaw),0,-Math.sin(yaw)], up = cross(forward,right), surfaces = [];
-  const span = Math.min(width, height) * .85;
+  const span = Math.min(width, height) * (cube.dimensions === 6 ? 1.05 : .85);
   const cx = Math.cos(tiltX), sx = Math.sin(tiltX), cy = Math.cos(tiltY), sy = Math.sin(tiltY);
   const depthWeights = [sx * cy, sy, 0, cx * cy];
   let cutaway = 0;
@@ -40,16 +40,18 @@ export function projectionSurfaces(cube, yaw, pitch, zoom, width, height, tiltX 
   }
   for (const block of projectionBlocks(cube, cutaway)) {
     const {cell, axis, axes, sign, indices, coords, v, u} = block;
-    // V and U subdivide the first two coordinates of the 3D sticker block.
+    // V and U arrange small blocks inside each main-dimensional cube.
     const subdivisions = [n, cube.dimensions === 6 ? n : 1, 1], subindices = [v,u,0];
-    const centers = indices.map((index,i) => -1 + (2/n)*(index+(subindices[i]+.5)/subdivisions[i]));
-    const radii = subdivisions.map(count => .82/(n*count));
+    const centers = indices.map((index,i) => cube.dimensions === 6
+      ? 2.2 * ((index + .5) / n - .5) + 1.2 * (subindices[i] + .5 - subdivisions[i]/2) / (n*subdivisions[i])
+      : -1 + (2/n)*(index+(subindices[i]+.5)/subdivisions[i]));
+    const radii = [0, 1, 2].map(() => (cube.dimensions === 6 ? .54 : .72)/(n*n));
     function project(corner) {
-      const point = []; point[axis] = 1.57*sign;
+      const point = []; point[axis] = (cube.dimensions === 6 ? 1.85 : 1.57)*sign;
       axes.forEach((a,i) => point[a] = centers[i] + radii[i]*corner[i]);
       const [x, y, z, w] = point;
       const wx = x * sx + w * cx, depth4 = y * sy + wx * cy;
-      const h = 2.7 / (2.7 - depth4);
+      const distance4 = cube.dimensions === 6 ? 3.2 : 2.7, h = distance4 / (distance4 - depth4);
       const xyz = [(x * cx - w * sx) * h, (y * cy - wx * sy) * h, z * h];
       const depth = dot(xyz,forward), k = span*zoom/(6.5-depth);
       return {x:width/2+dot(xyz,right)*k, y:height/2-dot(xyz,up)*k, depth};
@@ -86,7 +88,7 @@ export function drawProjection(canvas, cube, yaw, pitch, zoom, colors, tiltX, ti
   ctx.clearRect(0, 0, width, height);
   for (const {polygon,color,side} of projectionSurfaces(cube,yaw,pitch,zoom,width,height,tiltX,tiltY)) {
     ctx.beginPath(); polygon.forEach((p,i)=>i ? ctx.lineTo(p.x,p.y) : ctx.moveTo(p.x,p.y)); ctx.closePath();
-    ctx.fillStyle=colors[color]; ctx.fill(); ctx.fillStyle=`rgba(0,0,0,${[.12,.24,.36][side >> 1]})`; ctx.fill();
+    ctx.fillStyle=colors[color]; ctx.fill(); ctx.fillStyle=`rgba(0,0,0,${[.12,.29,.42][side >> 1]})`; ctx.fill();
     ctx.strokeStyle='rgba(16,23,31,.75)'; ctx.lineWidth=.7; ctx.stroke();
   }
 }

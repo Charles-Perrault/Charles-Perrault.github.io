@@ -23,7 +23,7 @@ function geometry(position) {
     const a=poly[i],b=poly[(i+1)%poly.length],mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
     const outer=Math.hypot(...mid)>radius-.015;
     const color=outer ? (Math.abs(mid[0])>Math.abs(mid[1])?sides[mid[0]>0?1:0]:sides[mid[1]>0?5:4]):null;
-    const cut = p => p.some(v => Math.abs(Math.abs(v) - .5) < 1e-8 || Math.abs(Math.abs(v) - 1.5) < 1e-8);
+    const cut = p => p.some(v => Math.abs(Math.abs(v) - .5) < 1e-8);
     surfaces.push({vertices:[[a[0],bottom,a[1]],[a[0],top,a[1]],[b[0],top,b[1]],[b[0],bottom,b[1]]],color,outer,startCut:cut(a),endCut:cut(b)});
   }
   return surfaces;

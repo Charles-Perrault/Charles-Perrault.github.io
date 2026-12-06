@@ -1,3 +1,4 @@
+import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=2';
 import { createPieces, turnPieces } from './model.mjs';
 import { formatTurn } from '../cube.mjs';
 import { SolutionList } from '../solution-list.mjs?v=18';
@@ -20,6 +21,28 @@ const get = id => document.getElementById(id);
 const list = new SolutionList(get('solution-panel'));
 let listWork = null, scrambling = false, appliedMoves = 0;
 const actions = ['instant', 'scramble', 'solve'].map(get);
+const undoScramble = reverseButton(get('scramble'), () => tape.undo());
+let scramblePreview = null;
+const tape = scramblePlayback({
+  apply(move, direction = 1) {
+    turnPieces(pieces, move.axis, move.layer, move.turns);
+    if (direction < 0) history.pop();
+    else history.push(formatTurn(move, 3));
+    appliedMoves++;
+  },
+  invert: move => ({ ...move, turns: -move.turns }),
+  render: draw,
+  preview(move, progress) { scramblePreview = move && { ...move, progress }; },
+  speed: () => rate,
+  update({ cursor, total, playing }) {
+    undoScramble.disabled = !cursor || Boolean(animation || worker || tape.playing);
+    progressBar.hidden = !playing;
+    progressBar.max = Math.max(1, total);
+    progressBar.value = cursor;
+    if (playing) status.textContent = `Move ${cursor}/${total}`;
+    updateControls();
+  },
+});
 function updateControls() {
   const busy = Boolean(animation || worker);
   for (const button of actions) button.disabled = busy;
@@ -95,10 +118,11 @@ function draw(now = performance.now()) {
   gl.uniform3fv(u.up, cross(norm(eye), right));
   gl.uniform1f(u.aspect, width / height);
   gl.uniform1f(u.zoom, width < 680 ? 1.8 : 2.4);
-  gl.uniform1i(u.axis, animation?.axis ?? 0);
-  gl.uniform1f(u.angle, animation && rate <= 100_000 ? animation.turns * Math.PI / 2 * animation.progress : 0);
+  const activeTurn = animation ?? scramblePreview;
+  gl.uniform1i(u.axis, activeTurn?.axis ?? 0);
+  gl.uniform1f(u.angle, activeTurn && rate <= 100_000 ? activeTurn.turns * Math.PI / 2 * activeTurn.progress : 0);
   for (const piece of pieces) {
-    gl.uniform1i(u.moving, Number(animation && piece.cell[animation.axis] === animation.layer));
+    gl.uniform1i(u.moving, Number(activeTurn && piece.cell[activeTurn.axis] === activeTurn.layer));
     const { triangles, lines } = geometry(piece);
     gl.bufferData(gl.ARRAY_BUFFER, triangles, gl.DYNAMIC_DRAW);
     gl.enable(gl.POLYGON_OFFSET_FILL);
@@ -118,7 +142,7 @@ function startMove(move) {
   updateControls();
   requestDraw();
 }
-function turn(name,inverse=false){if(animation||worker||solving)return;list.clear();listWork=null;const [axis,layer,turns]=moves[name];startMove({axis,layer,turns:inverse?-turns:turns})}
+function turn(name,inverse=false){if(animation||worker||solving||tape.playing)return;tape.clear();list.clear();listWork=null;const [axis,layer,turns]=moves[name];startMove({axis,layer,turns:inverse?-turns:turns})}
 document.querySelectorAll('[data-move]').forEach(button=>button.addEventListener('click',event=>turn(button.dataset.move,event.shiftKey)));
 function play(sequence, solve = false) {
   if (!sequence.length) return;
@@ -140,24 +164,18 @@ function play(sequence, solve = false) {
 function scramble(instant) {
   if (animation || worker) return;
   const faces = Object.values(moves);
-  const sequence = Array.from({length:25}, () => {
+  const sequence = Array.from({length:Number(get('scramble').dataset.length) || 25}, () => {
     const [axis, layer, turns] = faces[Math.floor(Math.random() * faces.length)];
     return {axis, layer, turns:Math.random() < .5 ? turns : -turns};
   });
-  if (!instant) { play(sequence); return; }
   list.clear(); listWork = null;
-  for (const move of sequence) {
-    turnPieces(pieces, move.axis, move.layer, move.turns);
-    history.push(formatTurn(move, 3));
-  }
-  appliedMoves += sequence.length;
-  status.textContent = 'Scramble complete';
-  updateControls(); draw();
+  tape.start(sequence, instant);
 }
 get('instant').onclick = () => scramble(true);
 get('scramble').onclick = () => scramble(false);
 get('solve').onclick = () => {
   if (animation || worker) return;
+  tape.clear();
   status.textContent = 'Planning solution';
   const job = new Worker('./worker.mjs?v=4', {type:'module'});
   worker = job;
@@ -187,9 +205,9 @@ function stop() {
   status.textContent = 'Stopped';
   updateControls(); draw();
 }
-get('stop').onclick = stop;
+get('stop').onclick = () => { if (tape.playing) { tape.stop(); draw(); } else stop(); };
 get('reset').onclick = () => {
-  history = []; appliedMoves = 0; pieces = createPieces();
+  tape.clear(); history = []; appliedMoves = 0; pieces = createPieces();
   stop(); status.textContent = 'Ready to turn';
 };
 get('view').onclick = () => { yaw = .7; pitch = .35; distance = 5.2; draw(); };

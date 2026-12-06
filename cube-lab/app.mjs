@@ -9,6 +9,7 @@ import { validatePaintedCube } from './painted-cube.mjs?v=17';
 const get = (id) => document.getElementById(id);
 const sizeInput = get('cube-size');
 const speedInput = get('turn-speed');
+const playbackSpeedInput = get('playback-speed');
 const sequenceInput = get('move-sequence');
 const status = get('cube-status');
 const message = get('status-message');
@@ -26,6 +27,7 @@ const animatedButton = get('animate-scramble');
 const instantButton = get('instant-scramble');
 const lightScrambleForm = get('light-scramble-form');
 const lightScrambleCount = get('light-scramble-count');
+const undoScrambleButton = get('undo-scramble');
 const solveWhiteButton = get('solve-white');
 const greedyWhiteButton = get('greedy-white');
 const solveBlocksButton = get('solve-white-blocks');
@@ -134,6 +136,24 @@ let worker = null;
 let frame = 0;
 let totalMoves = 0;
 let rate = speedInput.valueAsNumber;
+let playbackOverride = null;
+let lastScramble = null;
+let playbackSession = null;
+const invertMove = (move) => ({ ...move, turns: move.turns === 2 ? 2 : -move.turns });
+
+function nextPlaybackMove(work) {
+  if (work.direction < 0) return work.cursor ? invertMove(work.history.at(work.cursor - 1)) : undefined;
+  if (work.cursor < work.history.length) return work.history.at(work.cursor);
+  const move = work.sequence ? work.sequence.at(work.sourceIndex) : work.moves.next().value;
+  if (move) work.pendingNew = true;
+  return move;
+}
+
+function reverseTurns(turns) {
+  const reversed = new PackedTurns();
+  for (let i = turns.length - 1; i >= 0; i--) reversed.append(invertMove(turns.at(i)));
+  return reversed;
+}
 function showMessage(text) {
   message.textContent = text;
 }
@@ -154,6 +174,7 @@ function setBusy(busy, label) {
   animatedButton.disabled = locked;
   instantButton.disabled = locked;
   lightScrambleForm.querySelector('button').disabled = locked;
+  undoScrambleButton.disabled = locked || !lastScramble?.length;
   for (const button of [solveWhiteButton, greedyWhiteButton, solveBlocksButton, solveYellowButton, solveCubeButton, solveFastButton, ...faceButtons]) {
     button.disabled = locked;
   }
@@ -203,6 +224,8 @@ function showSize() {
 
 function resizeCube(size, updateUrl = true) {
   if (paintDraft) return;
+  playbackSession = null;
+  lastScramble = null;
   if (!Number.isSafeInteger(size) || size < 2) {
     showMessage('Enter a whole cube size of 2 or greater.');
     return;
@@ -298,13 +321,39 @@ function useHash() {
 function updateSpeed() {
   const next = speedInput.valueAsNumber;
   if (speedInput.validity.valid && next > 0 && Number.isFinite(next)) {
+    playbackOverride = null;
     if (next > animationLimit && rate <= animationLimit && task && renderer.move) renderer.draw(cube);
     rate = next;
     const formatted = next < 0.01 || next >= 1e7 ? next.toExponential(2) : countFormat.format(next);
     get('speed-rate').textContent = `${formatted} ${next === 1 ? 'turn' : 'turns'}/sec`;
+    get('playback-speed-rate').textContent = `Using turn speed · ${formatted} turns/sec`;
   } else {
     get('speed-rate').textContent = 'Enter a positive speed';
   }
+  if (task) updatePlaybackDirection(1, rate);
+}
+
+function updatePlaybackDirection(direction, nextRate = rate) {
+  rate = nextRate;
+  if (!task) return;
+  if (direction !== 0) task.direction = direction;
+  task.move = nextPlaybackMove(task);
+  task.progress = 0;
+  task.lastTime = performance.now();
+  if (direction === 0) {
+    task.paused = true;
+    cancelAnimationFrame(frame);
+    frame = 0;
+    playbackButton.textContent = 'Resume';
+    status.textContent = 'Paused';
+    showMessage('Playback paused');
+    return;
+  }
+  task.paused = false;
+  playbackButton.textContent = 'Pause';
+  status.textContent = task.label;
+  showMessage(task.move ? task.playingMessage : direction < 0 ? 'At beginning' : 'Waiting for more solution moves');
+  if (task.move) frame = requestAnimationFrame(animate);
 }
 
 function animate(now) {
@@ -319,14 +368,23 @@ function animate(now) {
   // Use the available frame time when the requested rate exceeds the refresh rate.
   while (turnCredit >= 1 && work.move) {
     const move = work.move;
+    const wasNew = work.pendingNew;
+    work.pendingNew = false;
+    const forwardMove = work.direction < 0 ? invertMove(move) : move;
+    if (wasNew) {
+      work.history.append(forwardMove);
+      work.sourceIndex++;
+    }
     renderer.recordTurn(cube, move);
     cube.apply(move);
     pictureState?.apply(move);
     rememberTurn(move);
-    work.done++;
+    work.cursor += work.direction;
+    work.done = work.cursor;
     applied++;
     turnCredit--;
-    work.move = work.sequence ? work.sequence.at(work.done) : work.done < work.count ? work.moves.next().value : undefined;
+    work.sourceIndex = Math.max(work.sourceIndex, work.cursor);
+    work.move = nextPlaybackMove(work);
     const checkBudget = (applied & 15) === 0 || cube.size >= 2048 || (move.endLayer ?? move.layer) - move.layer >= 16;
     if (checkBudget && performance.now() >= deadline) {
       turnCredit = 0;
@@ -338,6 +396,7 @@ function animate(now) {
     updateMoves();
     if (!work.live) progress.value = work.done;
   }
+  if (work.scramble && work.cursor && work.history.length) lastScramble = work.history;
   if (work.sequence) solutionList.update(work, cube.size, { snap });
   if (work.move) {
     work.progress = turnCredit;
@@ -347,6 +406,10 @@ function animate(now) {
       work.lastDraw = now;
     }
     frame = requestAnimationFrame(animate);
+  } else if (work.direction < 0) {
+    work.progress = 0;
+    renderer.draw(cube);
+    showMessage('At beginning');
   } else if (work.live) {
     work.progress = 0;
     renderer.draw(cube);
@@ -355,7 +418,25 @@ function animate(now) {
 }
 
 function finishPlayback(work) {
+  playbackSession = { history: work.history, cursor: work.cursor };
   settle(work.greedy ? greedyWhiteResult() : work.center && !solveGoalReached(work.center) ? incompleteSolve : work.complete);
+}
+
+function resumePlaybackSession(direction, nextRate) {
+  if (task || !playbackSession?.history.length) return;
+  const session = playbackSession;
+  playbackSession = null;
+  beginTurns(null, session.history.length, { sequence: session.history });
+  if (!task) return;
+  cancelAnimationFrame(frame);
+  frame = 0;
+  task.history = session.history;
+  task.cursor = session.cursor;
+  task.done = session.cursor;
+  task.sourceIndex = session.history.length;
+  task.pendingNew = false;
+  task.move = undefined;
+  updatePlaybackDirection(direction, nextRate);
 }
 
 function greedyWhiteResult() {
@@ -386,6 +467,7 @@ function togglePlayback() {
 
 function beginTurns(moves, count, { scramble = false, center = '', start = 0, greedy = false, backend = '', sequence, live = false } = {}) {
   if (paintDraft || task || (worker && !live) || !count) return;
+  if (!scramble) lastScramble = null;
   if (center !== 'blind') get('blind-memo').hidden = true;
   const move = sequence ? sequence.at(0) : moves.next().value;
   if (greedy && !move) {
@@ -417,6 +499,12 @@ function beginTurns(moves, count, { scramble = false, center = '', start = 0, gr
     started: true,
     progress: start,
     done: 0,
+    sourceIndex: 0,
+    cursor: 0,
+    history: new PackedTurns(),
+    direction: playbackOverride === null || playbackOverride === 0 ? 1 : Math.sign(playbackOverride),
+    pendingNew: true,
+    scramble,
     lastTime: performance.now(),
     lastDraw: -Infinity,
     complete: center
@@ -427,6 +515,8 @@ function beginTurns(moves, count, { scramble = false, center = '', start = 0, gr
           ? `${formatTurn(move, cube.size)} complete`
           : 'Sequence complete',
   };
+  task.paused = playbackOverride === 0;
+  if (playbackOverride) rate = Math.abs(playbackOverride);
   renderer.cancelDrag();
   setBusy(true, label);
   playbackButton.hidden = false;
@@ -445,7 +535,10 @@ function beginTurns(moves, count, { scramble = false, center = '', start = 0, gr
   if (sequence) solutionList.update(task, cube.size, { force: true });
   else solutionList.clear();
   renderer.draw(cube, start && rate <= animationLimit ? move : null, start);
-  if (!task.paused) frame = requestAnimationFrame(animate);
+  if (task.paused) {
+    playbackButton.textContent = 'Resume';
+    status.textContent = 'Paused';
+  } else frame = requestAnimationFrame(animate);
 }
 
 function acceptSolutionBatch(batch, center, packed = true, backend = '') {
@@ -488,6 +581,8 @@ function finishSolutionStream() {
 
 function instantScramble() {
   if (paintDraft || task || worker) return;
+  playbackSession = null;
+  lastScramble = null;
   solutionList.clear();
   renderer.cancelDrag();
   const { size, faces, orientations } = cube;
@@ -501,7 +596,9 @@ function instantScramble() {
         return;
       }
       cube = new Cube(size, data.faces, data.orientations);
-      for (const move of unpackTurns(data.history)) { pictureState?.apply(move); rememberTurn(move); }
+      lastScramble = new PackedTurns();
+      for (const move of unpackTurns(data.history)) { lastScramble.append(move); pictureState?.apply(move); rememberTurn(move); }
+      playbackSession = { history: lastScramble, cursor: lastScramble.length };
       totalMoves += scrambleLength(size);
       updateMoves();
       settle('Scramble complete');
@@ -747,10 +844,38 @@ function initialize() {
     }
   });
   speedInput.addEventListener('input', updateSpeed);
+  playbackSpeedInput.addEventListener('input', () => {
+    const value = playbackSpeedInput.valueAsNumber;
+    const magnitude = 10 ** (-2 + (Math.abs(value) / 5000) * (Math.log10(5000) + 2));
+    playbackOverride = value === 0 ? 0 : Math.sign(value) * magnitude;
+    const rateText = magnitude < 1 ? magnitude.toPrecision(2) : countFormat.format(magnitude);
+    get('playback-speed-rate').textContent = value === 0
+      ? 'Paused'
+      : `${rateText} turns/sec ${value < 0 ? 'backward' : 'forward'}`;
+    const direction = value === 0 ? 0 : Math.sign(value);
+    const selectedRate = Math.abs(playbackOverride) || rate;
+    playbackSpeedInput.setAttribute('aria-valuetext', value === 0
+      ? 'Paused'
+      : `${selectedRate < 1 ? selectedRate.toPrecision(2) : countFormat.format(selectedRate)} turns per second ${value < 0 ? 'backward' : 'forward'}`);
+    if (!task && direction) resumePlaybackSession(direction, selectedRate);
+    else updatePlaybackDirection(direction, selectedRate);
+  });
   animatedButton.addEventListener('click', () =>
     beginTurns(scrambleMoves(cube.size), scrambleLength(cube.size), { scramble: true }),
   );
   instantButton.addEventListener('click', instantScramble);
+  undoScrambleButton.addEventListener('click', () => {
+    if (!lastScramble?.length || task || worker) return;
+    const inverse = reverseTurns(lastScramble);
+    lastScramble = null;
+    playbackSession = null;
+    beginTurns(null, inverse.length, { sequence: inverse });
+    if (task) {
+      task.complete = 'Scramble undone';
+      task.playingMessage = `Undoing scramble in ${countFormat.format(inverse.length)} turns`;
+      showMessage(task.playingMessage);
+    }
+  });
   lightScrambleForm.addEventListener('submit', (event) => {
     event.preventDefault();
     const count = lightScrambleCount.valueAsNumber;
@@ -777,6 +902,8 @@ function initialize() {
   stopButton.addEventListener('click', () => settle('Stopped'));
   playbackButton.addEventListener('click', togglePlayback);
   get('reset-cube').addEventListener('click', () => {
+    playbackSession = null;
+    lastScramble = null;
     cube.reset();
     if (pictureState) { pictureState = new PictureState(cube.size); if (displayMode === 'picture' || displayMode === 'gurt') renderer.setDisplay(0, pictureState); }
     turnHistory = new PackedTurns();

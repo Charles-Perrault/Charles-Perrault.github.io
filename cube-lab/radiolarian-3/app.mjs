@@ -1,17 +1,18 @@
-import { reverseButton } from '../reverse-scramble.mjs?v=1';
+import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=2';
 import { radiolarian } from './model.mjs';
 import { add, cross, dot, scale } from '../pyraminx/renderer.mjs';
 const $=id=>document.getElementById(id), canvas=$('puzzle'),ctx=canvas.getContext('2d'), puzzle=radiolarian();
 const palette=['#f5f2e9','#f1d64e','#ea514d','#ed9346','#55ac73','#4e91d4','#9b67d5','#e88ebb','#80d5d0','#b98762','#d9b3ee','#abbcc8','#d0d974','#db6c8d','#9ccc8c','#8baae6','#e9ba80','#76bdd0','#c9a0a0','#9c9bda'];
 let yaw=.6,pitch=.45,zoom=1,drag,visible=[];
 $('move').replaceChildren(...puzzle.moves.map((m,i)=>new Option(m.name,i)));
-const turns = [];
-const reverseScramble = reverseButton($('scramble'), () => {
-  for (let entry; (entry = turns.pop());) puzzle.turn(entry[0], -entry[1]);
-  draw();
+const reverseScramble = reverseButton($('scramble'), () => playback.undo());
+const playback = scramblePlayback({
+  apply: ({move, direction}) => puzzle.turn(move, direction),
+  invert: entry => ({...entry, direction: -entry.direction}), render: draw,
+  speed: () => Number($('speed').value),
+  update: ({cursor, playing}) => { reverseScramble.disabled = playing || !cursor; $('turn').disabled = playing; },
 });
 function draw(){
- reverseScramble.disabled = !turns.length;
  const w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(devicePixelRatio||1,2);
  canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
  const controls=document.querySelector('.controls'),nav=document.querySelector('nav'),mobile=w<=700,top=nav.getBoundingClientRect().bottom+14;
@@ -29,18 +30,15 @@ function draw(){
  }
  $('status').textContent=puzzle.state.every((v,i)=>v===puzzle.home[i])?'Solved':'Scrambled';
 }
-function turn(move, direction) {
-  puzzle.turn(move, direction);
-  turns.push([move, direction]);
-}
-function apply(direction){turn(puzzle.moves[Number($('move').value)],direction);draw();}
-$('turn').onclick=()=>apply(1);$('reverse').onclick=()=>apply(-1);
-$('reset').onclick=()=>{puzzle.state.set(puzzle.home);turns.length=0;draw();};
-$('scramble').onclick=()=>{for(let i=0;i<60;i++)turn(puzzle.moves[Math.floor(Math.random()*puzzle.moves.length)],Math.random()<.5?1:-1);draw();};
+function apply(direction){playback.clear();puzzle.turn(puzzle.moves[Number($('move').value)],direction);draw();}
+$('turn').onclick=e=>apply(e.shiftKey?-1:1);
+$('reset').onclick=()=>{playback.clear();puzzle.state.set(puzzle.home);draw();};
+function scramble(instant){const count=Number($('scramble').dataset.length)||60;playback.start(Array.from({length:count},()=>({move:puzzle.moves[Math.floor(Math.random()*puzzle.moves.length)],direction:Math.random()<.5?1:-1})),instant);}
+$('scramble').onclick=()=>scramble(false);$('instant-scramble').onclick=()=>scramble(true);
 function point(e){const b=canvas.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top];}
 canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag={point:point(e),travel:0,button:e.button};};
 canvas.onpointermove=e=>{if(!drag)return;const p=point(e),dx=p[0]-drag.point[0],dy=p[1]-drag.point[1];drag.travel+=Math.hypot(dx,dy);yaw+=dx*.01;pitch=Math.max(-1.55,Math.min(1.55,pitch+dy*.01));drag.point=p;draw();};
-canvas.onpointerup=e=>{if(!drag)return;if(drag.travel<5){const [x,y]=point(e),hit=visible.findLast(({polygon})=>{let inside=false;for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){const [ax,ay]=polygon[i],[bx,by]=polygon[j];if((ay>y)!==(by>y)&&x<(bx-ax)*(y-ay)/(by-ay)+ax)inside=!inside;}return inside;});if(hit){$('move').value=hit.face;apply(drag.button===2?-1:1);}}drag=null;};
+canvas.onpointerup=e=>{if(!drag)return;if(drag.travel<5){const [x,y]=point(e),hit=visible.findLast(({polygon})=>{let inside=false;for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){const [ax,ay]=polygon[i],[bx,by]=polygon[j];if((ay>y)!==(by>y)&&x<(bx-ax)*(y-ay)/(by-ay)+ax)inside=!inside;}return inside;});if(hit&&!playback.playing){$('move').value=hit.face;apply(drag.button===2?-1:1);}}drag=null;};
 canvas.oncontextmenu=e=>e.preventDefault();canvas.onlostpointercapture=()=>{drag=null;};
 canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.45,Math.min(5,zoom*Math.exp(-e.deltaY*.001)));draw();},{passive:false});
 new ResizeObserver(draw).observe(canvas);draw();

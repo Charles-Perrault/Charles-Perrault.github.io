@@ -1,4 +1,4 @@
-import { recordedTurns } from '../reverse-scramble.mjs?v=1';
+import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=2';
 import { faces, layerAt, Octahedron, scrambleMoves, sizeIsValid } from './puzzle.mjs?v=2';
 import { add, cross, dot, FaceRenderer, rotate, scale } from './renderer.mjs';
 
@@ -57,13 +57,26 @@ function draw(move, fraction) {
 
 const reverseScramble = recordedTurns(get('instant-scramble'), move => ({...move, direction:-move.direction}),
   sequence => { if (sequence.length) playTurns(sequence, false, true); });
+let previewMove, previewFraction = 0;
+const scrambleTape = scramblePlayback({
+  apply(move) { puzzle.turn(move.axis, move.layer, move.direction); reverseScramble.record(move); moves++; },
+  invert: move => ({ ...move, direction: -move.direction, reversing: true }),
+  preview(move, fraction) { previewMove = move; previewFraction = fraction; },
+  render() { renderer.sync(puzzle); draw(previewMove, previewFraction); }, speed: () => rate,
+  update({ cursor, total, playing }) {
+    scrambling = playing;
+    lock(playing);
+    if (playing) { progress.hidden = false; progress.max = total; progress.value = cursor; status.textContent = `Move ${cursor + 1}/${total}`; }
+    else if (puzzle) updateStatus();
+  },
+});
 function lock(active) {
   working = active;
   for (const element of selectors) element.disabled = active;
   solveButton.disabled = active || !puzzle || puzzle.size < 3;
   sliceInput.disabled = active || puzzle?.depth === 1;
   stopButton.disabled = !solving && !scrambling;
-  reverseScramble.sync(active, puzzle?.size === 2);
+  reverseScramble.sync(active);
   if (!active) progress.hidden = true;
 }
 
@@ -73,6 +86,7 @@ function updateStatus() {
 }
 
 function resize(size, share = true) {
+  scrambleTape.clear();
   if (!renderer || working) return;
   if (!sizeIsValid(size)) {
     status.textContent = 'Enter a whole size of at least 2.';
@@ -98,7 +112,7 @@ function resize(size, share = true) {
   sliceInput.max = puzzle.depth;
   sliceInput.value = clamp(Number(sliceInput.value) || 1, 1, puzzle.depth);
   sliceInput.disabled = puzzle.depth === 1;
-  reverseScramble.sync(working, puzzle.size === 2);
+  reverseScramble.sync(working);
   solveButton.disabled = size < 3;
   outerScramble.hidden = size < 4;
   scrambleButton.textContent = size > 3 ? 'Scramble all slices' : 'Scramble';
@@ -111,6 +125,7 @@ function resize(size, share = true) {
 }
 
 function playTurns(sequence, solution = false, scramble = false) {
+  scrambleTape.clear();
   if (!puzzle || (working && !solution)) return;
   let index = 0;
   scrambling = scramble;
@@ -134,7 +149,7 @@ function playTurns(sequence, solution = false, scramble = false) {
     while (credit >= 1 && index < sequence.length) {
       const move = sequence[index++];
       puzzle.turn(move.axis, move.layer, move.direction);
-      if (puzzle.size === 2) reverseScramble.record(move);
+      reverseScramble.record(move);
       moves++;
       credit--;
       if (performance.now() >= deadline) break;
@@ -161,6 +176,7 @@ function playTurns(sequence, solution = false, scramble = false) {
 const play = move => playTurns([move]);
 
 function solve() {
+  scrambleTape.clear();
   if (!puzzle || puzzle.size < 3 || working || puzzle.solved) return;
   const worker = solverWorker ??= new Worker(new URL('./solve-worker.mjs?v=7', import.meta.url), { type: 'module' });
   solving = true;
@@ -219,22 +235,8 @@ function stopSolve() {
 
 function scramble(outerOnly = false, instant = false) {
   if (!puzzle || working) return;
-  if (!instant) {
-    playTurns([...scrambleMoves(puzzle.size, Math.random, outerOnly)], false, true);
-    return;
-  }
-  lock(true);
-  status.textContent = 'Scrambling…';
-  for (const move of scrambleMoves(puzzle.size, Math.random, outerOnly)) {
-    puzzle.turn(move.axis, move.layer, move.direction);
-    if (puzzle.size === 2) reverseScramble.record(move);
-    moves++;
-  }
-  renderer.sync(puzzle);
-  lock(false);
-  sliceInput.disabled = puzzle.depth === 1;
-  updateStatus();
-  draw();
+  const sequence = [...scrambleMoves(puzzle.size, Math.random, outerOnly)];
+  scrambleTape.start(instant ? sequence : sequence.slice(0, Number(scrambleButton.dataset.length) || undefined), instant);
 }
 
 function hit([x, y], view) {
@@ -318,6 +320,7 @@ for (const eventType of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     const to = position(event);
     if (distance(point, to) < 8) {
       faceInput.value = tile.axis;
+      play({ axis: tile.axis, layer: Number(sliceInput.value) || 1, direction: event.shiftKey ? -1 : 1 });
       return;
     }
     const move = interpretDrag(tile, point, to, view);
@@ -355,12 +358,13 @@ scrambleButton.onclick = () => scramble();
 get('instant-scramble').onclick = () => scramble(false, true);
 outerScramble.onclick = () => scramble(true);
 solveButton.onclick = solve;
-stopButton.onclick = stopSolve;
+stopButton.onclick = () => { if (scrambleTape.playing) scrambleTape.stop(); else stopSolve(); };
 get('reset').onclick = () => {
+  scrambleTape.clear();
   if (!puzzle || working) return;
   puzzle.reset();
   reverseScramble.clear();
-  reverseScramble.sync(false, puzzle.size === 2);
+  reverseScramble.sync(false);
   moves = 0;
   renderer.sync(puzzle);
   updateStatus();
