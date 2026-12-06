@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Horse puzzles · Cube Lab</title><link rel="stylesheet" href="../square-1/style.css"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="../puzzle-switcher.css?v=6"></head><body><main class="stage"><canvas id="puzzle" aria-label="Horse puzzle. Drag to orbit and scroll to zoom."></canvas><header><h1>Horse puzzles</h1><a href="../">← Cube Lab</a></header>
+<nav class="puzzle-switcher" aria-label="Puzzles">
+        <a href="../" aria-current="page">Cube</a>
+        <a href="../megaminx/">Minx family</a>
+        <a href="../curvy-copter-plus/">Curvy Copter Plus</a>
+        <a href="../fto/">FTO</a>
+        <a href="../pyraminx/">Pyraminx</a>
+        <a href="../square-1/">Square-1</a>
+        <a href="../square-1/?square2">Square-2</a>
+        <a href="../square-1/?square3">Square-3</a>
+        <a href="../square-1/?order=4">Square-N</a>
+        <a href="../more-puzzles/?puzzle=skewb">Skewb</a>
+        <a href="../more-puzzles/?puzzle=redi">Redi Cube</a>
+        <a href="../more-puzzles/?puzzle=dodecacopter">Dodecacopter</a>
+        <a href="../more-puzzles/?puzzle=tuttminx">Tuttminx</a>
+        <a href="../more-puzzles/?puzzle=hypercube">4D Cube</a>
+        <a href="../clock/">Clock</a>
+        <a href="../more-puzzles/high-cube.html?dimensions=5">5D Cube</a>
+        <a href="../more-puzzles/high-cube.html?dimensions=6">6D Cube</a>
+        <a href="../gear-cube/">Gear Cube</a>
+        <a href="../radiolarian-3/">Radiolarian III</a>
+      </nav>
+      <nav class="cube-display-bar" aria-label="Cube variations">
+        <a href="../">Cube</a>
+        <a href="../cuboid/">Cuboid</a>
+        <a href="../mastermorphix/">Mastermorphix</a>
+        <a href="../barrel/">Barrel</a>
+        <a href="../?display=sphere">Spherical</a>
+        <a href="../?display=gurt">gurt</a>
+        <a href="../?display=picture">Picture cube</a>
+        <a href="../horse/" aria-current="page">Horse Cube</a>
+      </nav><button class="reset-view" id="view">Reset view</button><aside class="controls"><section><h2>Puzzle</h2><select id="kind" aria-label="Puzzle"><option value="cube">Horse Cube</option><option value="minx">Horse Minx</option></select><p class="detail">Choose a face to turn. Drag to orbit; scroll to zoom.</p><div id="faces" class="faces"></div><label><input id="reverse" type="checkbox"> Reverse direction</label></section><section><div class="row"><button id="scramble">Scramble</button><button id="undo">Undo</button></div><div class="row"><button id="reset">Reset puzzle</button></div><p class="detail">The horse is sliced into rigid pieces. Gaps can appear after turns.</p><p class="detail">Horse model by <a href="https://poly.pizza/m/F8HAAcLeBL">Quaternius via Poly Pizza</a> · CC0</p></section></aside><div class="status"><span id="state">Solved</span><span id="moves">0 moves</span></div></main><script type="module" src="app.mjs"></script><script type="module" src="../puzzle-switcher.mjs?v=1"></script></body></html>

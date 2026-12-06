@@ -1,17 +1,23 @@
 import { highCube, stickerIndex } from './high-cube.mjs';
+import { drawVolume } from './high-cube-volume.mjs?v=2';
 const $ = id => document.getElementById(id), names = ['X', 'Y', 'Z', 'W', 'V', 'U'];
 const colors = ['#f3f1ea', '#e9c73e', '#d54b49', '#f08e39', '#3da363', '#4486ce', '#9058ce', '#ed85b7', '#72d5cb', '#a67650', '#d6a8f1', '#99a8b8'];
 const dimensions = new URLSearchParams(location.search).get('dimensions') === '6' ? 6 : 5;
-let cube, slices = [], faces = [];
+let cube, slices = [], faces = [], yaw = .7, pitch = .5, zoom = 1;
 $('title').textContent = `${dimensions}D Cube`;
 document.title = `${dimensions}D Cube · Cube Lab`;
 $(`nav${dimensions}`).setAttribute('aria-current', 'page');
 function render() {
-  for (const { cell, canvas, axes } of faces) {
+  for (const { cell, canvas, axes, hint, title } of faces) {
+    const mode = $('view-mode').value, volume = mode !== '2d', active = volume ? axes.slice(-3) : axes.slice(-2);
+    canvas.classList.toggle('volume', volume);
+    canvas.setAttribute('aria-label', `${title.textContent} face, ${active.map(a => names[a]).join(', ')} ${volume ? 'volume' : 'slice'}`);
+    hint.textContent = volume ? `${active.map(a => names[a]).join(' · ')} volume` : `${names[active[0]]} → · ${names[active[1]]} ↓`;
+    if (volume) { drawVolume(canvas, cube, cell, active, slices, Number($('depth').value), yaw, pitch, zoom, colors, mode === 'nested'); continue; }
     const ctx = canvas.getContext('2d'), size = canvas.width, step = size / cube.n, coords = slices.slice();
     ctx.fillStyle = '#111923'; ctx.fillRect(0, 0, size, size);
     for (let y = 0; y < cube.n; y++) for (let x = 0; x < cube.n; x++) {
-      coords[axes[0]] = x; coords[axes[1]] = y;
+      coords[active[0]] = x; coords[active[1]] = y;
       ctx.fillStyle = colors[cube.state[stickerIndex(cube.n, dimensions, cell, coords)]];
       ctx.fillRect(x * step + 1, y * step + 1, step - 2, step - 2);
     }
@@ -20,7 +26,7 @@ function render() {
 }
 function resize(n) {
   try { cube = highCube(n, dimensions); } catch (error) { $('status').textContent = error.message; return; }
-  $('size').value = n;
+  $('size').value = n; $('depth').max = n; $('depth').value = n;
   slices = Array(dimensions).fill(Math.floor((n - 1) / 2));
   $('slices').replaceChildren(...names.slice(0, dimensions).map((name, axis) => {
     const label = document.createElement('label'); label.textContent = name;
@@ -30,17 +36,32 @@ function resize(n) {
     label.append(input); return label;
   }));
   faces = Array.from({ length: 2 * dimensions }, (_, cell) => {
-    const axis = cell >> 1, axes = Array.from({ length: dimensions }, (_, i) => i).filter(i => i !== axis).slice(-2);
+    const axis = cell >> 1, axes = Array.from({ length: dimensions }, (_, i) => i).filter(i => i !== axis);
     const section = document.createElement('section'); section.className = 'face';
     const title = document.createElement('h2'); title.textContent = `${cell % 2 ? '−' : '+'}${names[axis]}`;
     const canvas = document.createElement('canvas'); canvas.width = canvas.height = 300;
-    canvas.setAttribute('aria-label', `${title.textContent} face, ${names[axes[0]]} by ${names[axes[1]]} slice`);
-    const hint = document.createElement('p'); hint.textContent = `${names[axes[0]]} → · ${names[axes[1]]} ↓`;
-    section.append(title, canvas, hint); $('faces').append(section); return { cell, canvas, axes };
+    const hint = document.createElement('p');
+    let pointer = null;
+    canvas.onpointerdown = e => { if ($('view-mode').value === '2d') return; pointer = [e.clientX,e.clientY]; canvas.setPointerCapture(e.pointerId); };
+    canvas.onpointermove = e => { if (!pointer) return; yaw += (e.clientX-pointer[0])*.01; pitch = Math.max(-1.5,Math.min(1.5,pitch+(e.clientY-pointer[1])*.01)); pointer=[e.clientX,e.clientY]; render(); };
+    canvas.onpointerup = canvas.onpointercancel = () => { pointer = null; };
+    canvas.onwheel = e => { if ($('view-mode').value === '2d') return; e.preventDefault(); zoom=Math.max(.5,Math.min(2,zoom*Math.exp(-e.deltaY*.001))); render(); };
+    section.append(title, canvas, hint); $('faces').append(section); return { cell, canvas, axes, hint, title };
   });
   $('move').replaceChildren(...cube.moves.map((move, i) => new Option(move.name, i)));
   history.replaceState(null, '', `?dimensions=${dimensions}&layers=${n}`); render();
 }
+$('view-mode').onchange = () => {
+  const mode = $('view-mode').value;
+  $('view-help').textContent = {
+    '2d': 'Each face shows a 2D slice. Change the coordinate values to inspect the other slices.',
+    '3d': 'Each face shows three axes. The other coordinates select a slice.',
+    nested: 'Tiles within each 3D block show the remaining coordinates of that face.',
+  }[mode];
+  $('slices').hidden = mode === 'nested';
+  render();
+};
+$('depth').oninput = () => { if ($('depth').validity.valid && $('depth').value) render(); };
 $('resize').onsubmit = event => { event.preventDefault(); $('faces').replaceChildren(); resize(Number($('size').value)); };
 $('turn').onclick = () => { cube.turn(cube.moves[Number($('move').value)], 1); render(); };
 $('reverse').onclick = () => { cube.turn(cube.moves[Number($('move').value)], -1); render(); };

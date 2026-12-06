@@ -1,5 +1,5 @@
 import { Cube, formatTurn, parseMoves, scrambleLength, scrambleMoves, solvedColors } from './cube.mjs?v=18';
-import { CubeRenderer } from './renderer.mjs?v=19';
+import { CubeRenderer } from './renderer.mjs?v=20';
 import { greedyWhiteMoves } from './greedy-white.mjs?v=11';
 import { PackedTurns, unpackTurns } from './packed-turns.mjs?v=16';
 import { SolutionList } from './solution-list.mjs?v=18';
@@ -114,7 +114,7 @@ async function chooseDisplay(mode) {
   displayMode = mode;
   for (const button of displayButtons) button.setAttribute('aria-pressed', String(button.dataset.display === mode));
   picturePanel.hidden = mode !== 'picture';
-  renderer.setDisplay(({ barrel: 1, sphere: 2 })[mode] || 0,
+  renderer.setDisplay(mode === 'sphere' ? 2 : 0,
     activePicture() || null, atlas);
   setBusy(false);
 }
@@ -813,6 +813,9 @@ function initialize() {
   if ([1,2,3,6].includes(sharedPictures.length)) {
     pictureImages = sharedPictures.map(data => 'data:image/jpeg;base64,' + data);
     chooseDisplay('picture').catch(() => showMessage('Could not load picture link'));
+  } else {
+    const display = new URLSearchParams(location.search).get('display');
+    if (['sphere', 'gurt', 'picture'].includes(display)) chooseDisplay(display).catch(error => showMessage(error.message));
   }
 }
 

@@ -1,6 +1,36 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mastermorphix — Cube Lab</title><link rel="icon" href="../cube-lab-icon.png"><link rel="stylesheet" href="./style.css"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mastermorphix — Cube Lab</title><link rel="icon" href="../cube-lab-icon.png"><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="../puzzle-switcher.css?v=6"></head>
 <body><main><canvas id="canvas" tabindex="0" aria-label="Interactive Mastermorphix. Drag to orbit; use the turn buttons to twist layers."></canvas>
 <header><a href="../">Cube Lab</a><span>Mastermorphix</span></header>
-<nav aria-label="Cube variations"><a href="../">Cube</a><a href="../cuboid/">Cuboid</a><a aria-current="page" href="./">Mastermorphix</a></nav>
-<section class="controls"><h1>Mastermorphix</h1><p>A tetrahedral 3 × 3 × 3 shape mod.</p><div class="buttons" aria-label="Face turns"><button data-move="R">R</button><button data-move="U">U</button><button data-move="F">F</button><button data-move="L">L</button><button data-move="D">D</button><button data-move="B">B</button></div><p>Hold Shift for the inverse turn.</p><div class="buttons"><button id="scramble">Scramble</button><button id="reset">Reset</button><button id="view">Reset view</button></div><p id="status" role="status">Ready to turn</p></section><div class="hint">Drag to orbit · Scroll to zoom</div></main><script type="module" src="./app.mjs"></script></body></html>
+<nav class="puzzle-switcher" aria-label="Puzzles">
+        <a href="../" aria-current="page">Cube</a>
+        <a href="../megaminx/">Minx family</a>
+        <a href="../curvy-copter-plus/">Curvy Copter Plus</a>
+        <a href="../fto/">FTO</a>
+        <a href="../pyraminx/">Pyraminx</a>
+        <a href="../square-1/">Square-1</a>
+        <a href="../square-1/?square2">Square-2</a>
+        <a href="../square-1/?square3">Square-3</a>
+        <a href="../square-1/?order=4">Square-N</a>
+        <a href="../more-puzzles/?puzzle=skewb">Skewb</a>
+        <a href="../more-puzzles/?puzzle=redi">Redi Cube</a>
+        <a href="../more-puzzles/?puzzle=dodecacopter">Dodecacopter</a>
+        <a href="../more-puzzles/?puzzle=tuttminx">Tuttminx</a>
+        <a href="../more-puzzles/?puzzle=hypercube">4D Cube</a>
+        <a href="../clock/">Clock</a>
+        <a href="../more-puzzles/high-cube.html?dimensions=5">5D Cube</a>
+        <a href="../more-puzzles/high-cube.html?dimensions=6">6D Cube</a>
+        <a href="../gear-cube/">Gear Cube</a>
+        <a href="../radiolarian-3/">Radiolarian III</a>
+      </nav>
+      <nav class="cube-display-bar" aria-label="Cube variations">
+        <a href="../">Cube</a>
+        <a href="../cuboid/">Cuboid</a>
+        <a href="../mastermorphix/" aria-current="page">Mastermorphix</a>
+        <a href="../barrel/">Barrel</a>
+        <a href="../?display=sphere">Spherical</a>
+        <a href="../?display=gurt">gurt</a>
+        <a href="../?display=picture">Picture cube</a>
+        <a href="../horse/">Horse Cube</a>
+      </nav>
+<section class="controls"><h1>Mastermorphix</h1><p>A tetrahedral 3 × 3 × 3 shape mod.</p><div class="buttons" aria-label="Face turns"><button data-move="R">R</button><button data-move="U">U</button><button data-move="F">F</button><button data-move="L">L</button><button data-move="D">D</button><button data-move="B">B</button></div><p>Hold Shift for the inverse turn.</p><div class="buttons"><button id="scramble">Scramble</button><button id="solve">Solve</button><button id="reset">Reset</button><button id="view">Reset view</button></div><p id="status" role="status">Ready to turn</p></section><div class="hint">Drag to orbit · Scroll to zoom</div></main><script type="module" src="./app.mjs?v=2"></script><script type="module" src="../puzzle-switcher.mjs?v=1"></script></body></html>

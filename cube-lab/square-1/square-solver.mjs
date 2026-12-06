@@ -1,8 +1,10 @@
 import { Square1, readRing } from './puzzle.mjs?v=4';
 
 // Each solver instance has its own shape graph and cycle tables.
+export const maxSolvedOrder = 7;
+
 export function makeSquareSolver(order) {
-  if (![3, 4].includes(order)) throw new RangeError('Unsupported Square cut order.');
+  if (!Number.isInteger(order) || order < 3 || order > maxSolvedOrder) throw new RangeError('Unsupported Square cut order.');
 
 const home = new Square1(false, 3, order);
 const slots = home.slots, half = slots / 2, mask = (1n << BigInt(slots)) - 1n;
@@ -105,7 +107,8 @@ function apply(puzzle, moves) {
 
 const makePuzzle = state => Object.assign(new Square1(false, 3, order), state);
 const occupancy = puzzle => puzzle.rings.flatMap(readRing).map(({ id }) => id);
-const bit = id => home.pieces[id].width === (order === 3 ? 1 : 3) ? 1 : 2;
+const narrowWidth = Math.min(...home.pieces.map(piece => piece.width));
+const bit = id => home.pieces[id].width === narrowWidth ? 1 : 2;
 
 function parity(state) {
   let result = 0;
@@ -149,7 +152,7 @@ function shapeGenerators(graph) {
         }
         record([...fromHome, ...prefix, edge.before, slash, edge.after,
           ...inverse(pathTo(nodes, edge.key)), graph.toHome]);
-        if ((pool.length >= 220 && phases.size === 8) || ++inspected >= (order === 4 ? 1_000_000 : 50_000)) return pool;
+        if ((pool.length >= 220 && phases.size === 8) || ++inspected >= (order >= 4 ? 1_000_000 : 50_000)) return pool;
       }
     }
     layer = next;

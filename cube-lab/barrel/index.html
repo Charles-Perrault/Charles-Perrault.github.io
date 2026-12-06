@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Barrel Cube · Cube Lab</title><link rel="stylesheet" href="../puzzle-switcher.css?v=6"><link rel="stylesheet" href="../square-1/style.css?v=2"><link rel="stylesheet" href="style.css"></head><body><main class="stage"><canvas id="puzzle" tabindex="0" aria-label="Barrel Cube. Drag to orbit, scroll to zoom."></canvas><header><h1>Barrel Cube</h1></header><nav class="puzzle-switcher" aria-label="Puzzles">
+        <a href="../" aria-current="page">Cube</a>
+        <a href="../megaminx/">Minx family</a>
+        <a href="../curvy-copter-plus/">Curvy Copter Plus</a>
+        <a href="../fto/">FTO</a>
+        <a href="../pyraminx/">Pyraminx</a>
+        <a href="../square-1/">Square-1</a>
+        <a href="../square-1/?square2">Square-2</a>
+        <a href="../square-1/?square3">Square-3</a>
+        <a href="../square-1/?order=4">Square-N</a>
+        <a href="../more-puzzles/?puzzle=skewb">Skewb</a>
+        <a href="../more-puzzles/?puzzle=redi">Redi Cube</a>
+        <a href="../more-puzzles/?puzzle=dodecacopter">Dodecacopter</a>
+        <a href="../more-puzzles/?puzzle=tuttminx">Tuttminx</a>
+        <a href="../more-puzzles/?puzzle=hypercube">4D Cube</a>
+        <a href="../clock/">Clock</a>
+        <a href="../more-puzzles/high-cube.html?dimensions=5">5D Cube</a>
+        <a href="../more-puzzles/high-cube.html?dimensions=6">6D Cube</a>
+        <a href="../gear-cube/">Gear Cube</a>
+        <a href="../radiolarian-3/">Radiolarian III</a>
+      </nav>
+      <nav class="cube-display-bar" aria-label="Cube variations">
+        <a href="../">Cube</a>
+        <a href="../cuboid/">Cuboid</a>
+        <a href="../mastermorphix/">Mastermorphix</a>
+        <a href="../barrel/" aria-current="page">Barrel</a>
+        <a href="../?display=sphere">Spherical</a>
+        <a href="../?display=gurt">gurt</a>
+        <a href="../?display=picture">Picture cube</a>
+        <a href="../horse/">Horse Cube</a>
+      </nav><button class="reset-view" id="view">Reset view</button><aside class="controls" aria-label="Barrel Cube controls"><section><h2>Turns</h2><label>Axis <select id="axis"><option value="0">X</option><option value="1">Y</option><option value="2">Z</option></select></label><label>Layer <select id="layer"></select></label><div class="row"><button id="turn">Turn +90°</button><button id="reverse">Turn −90°</button></div></section><section><h2>Puzzle</h2><div class="row"><button id="scramble">Scramble</button><button id="undo">Undo</button></div><div class="row"><button id="reset">Reset puzzle</button></div><p class="detail">A cylindrical shell cut into rigid pieces. Quarter turns can change its shape.</p></section></aside><p class="hint">Drag to orbit · Scroll to zoom</p><div class="status"><span id="state" role="status">Solved</span><span id="moves">0 moves</span></div></main><script type="module" src="app.mjs"></script><script type="module" src="../puzzle-switcher.mjs?v=1"></script></body></html>

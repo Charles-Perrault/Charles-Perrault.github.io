@@ -8,11 +8,11 @@ uniform vec3 uRight, uUp, uEye;
 uniform float uAspect, uZoom, uAngle;
 uniform int uAxis, uShape;
 vec3 shapePoint(vec3 p) {
-  if(uShape==1) { float m=max(abs(p.x),abs(p.z)); if(m>0.0001) { vec2 q=normalize(p.xz)*m; p.xz=mix(p.xz,q,0.72); } p.xz *= 0.82+0.18*(1.0-p.y*p.y); }
   if(uShape==2) p=normalize(p)*1.22;
   return p;
 }
 out vec2 vUV;
+out vec3 vShapeNormal;
 vec3 rotatePoint(vec3 p) {
   float c=cos(uAngle), s=sin(uAngle);
   if(uAxis==0) return vec3(p.x,c*p.y-s*p.z,s*p.y+c*p.z);
@@ -26,11 +26,15 @@ void main(){
   gl_Position=vec4(dot(d,uRight)*uZoom/uAspect,dot(d,uUp)*uZoom+${viewCenterY}*z,
     (far+near)/(far-near)*z-2.0*far*near/(far-near),z);
   vUV=aUV;
+  vShapeNormal=rotatePoint(normalize(shapePoint(aPosition)));
 }`;
 const FRAGMENT = `#version 300 es
 precision highp float;
+precision highp int;
 precision highp usampler2D;
 in vec2 vUV;
+in vec3 vShapeNormal;
+uniform int uShape;
 uniform highp usampler2D uTexture;
 uniform highp usampler2D uPictureState;
 uniform sampler2D uPictureAtlas;
@@ -41,6 +45,7 @@ uniform bool uCap;
 out vec4 color;
 void main(){
   if(uCap){ color=vec4(vec3(0.035,0.042,0.052)*uLight,1.0); return; }
+  float light=uShape==2 ? 0.68+0.32*max(dot(normalize(vShapeNormal),normalize(vec3(-0.3,0.8,0.55))),0.0) : uLight;
   vec2 cell=clamp(vUV,vec2(0.0),vec2(0.999999))*uSize;
   ivec2 texel=ivec2(cell);
   int last=int(uSize)-1;
@@ -65,10 +70,10 @@ void main(){
     vec2 pictureUV=(vec2(identity.xy)+local)/uSize;
     vec2 atlasUV=vec2((float(identity.z)+pictureUV.x)/6.0,pictureUV.y);
     vec3 picture=texture(uPictureAtlas,atlasUV).rgb;
-    color=vec4(mix(vec3(.035,.040,.048),picture*uLight,sticker),1.0); return;
+    color=vec4(mix(vec3(.035,.040,.048),picture*light,sticker),1.0); return;
   }
   vec3 ink=vec3(.035,.040,.048);
-  color=vec4(mix(ink,palette[min(id,5u)]*uLight,sticker),1.0);
+  color=vec4(mix(ink,palette[min(id,5u)]*light,sticker),1.0);
 }`;
 
 const FACES = [
@@ -347,7 +352,7 @@ export class CubeRenderer {
       Math.abs(travel) < 9
         ? null
         : {
-            move: { axis, layer, turns: direction * Math.sign(travel) },
+            move: { axis, layer, turns: this.halfTurns ? 2 : direction * Math.sign(travel) },
             progress: clamp(Math.abs(travel) / pixelsPerQuarter, 0, 0.96),
           };
   }

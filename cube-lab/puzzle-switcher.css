@@ -1,59 +1,78 @@
-.puzzle-switcher {
+:is(.puzzle-switcher, .cube-display-bar) {
+  --nav-inset: var(--left, var(--edge, 28px));
   position: absolute;
-  top: calc(var(--top, var(--edge)) + 29px);
-  left: var(--left, var(--edge));
-  max-width: calc(100% - 2 * var(--left, var(--edge)));
-  z-index: 2;
+  top: calc(var(--top, var(--edge, 24px)) + 30px);
+  left: var(--nav-inset);
+  max-width: calc(100% - 2 * var(--nav-inset));
+  z-index: 3;
   display: flex;
-  gap: 4px;
   align-items: center;
+  gap: 2px;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   scrollbar-width: thin;
-  padding: 2px;
+  scrollbar-color: #576675 transparent;
+  padding: 1px 2px;
 }
 
-.puzzle-switcher > :is(a, span) {
+.cube-display-bar {
+  top: calc(var(--top, var(--edge, 24px)) + 62px);
+}
+
+.cube-display-bar[hidden] { display: none; }
+
+.puzzle-switcher > a:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+
+:is(.puzzle-switcher, .cube-display-bar) > :is(a, button, span) {
   display: inline-flex;
   flex: none;
   align-items: center;
   min-height: 26px;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border: 1px solid transparent;
   border-radius: 4px;
-  color: var(--muted);
+  background: #111a23;
+  color: var(--muted, #aab8c6);
   font: 600 12px "Segoe UI", sans-serif;
   text-decoration: none;
   white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.puzzle-switcher a:hover {
+:is(.puzzle-switcher, .cube-display-bar) > button:not(:disabled) {
+  cursor: pointer;
+}
+
+:is(.puzzle-switcher, .cube-display-bar) > :is([aria-current], [aria-pressed="true"]) {
+  border-color: var(--line, #3b4a57);
   background: #202b37;
-  color: #edf2f3;
+  color: var(--accent, var(--lime, #c9f36b));
 }
 
-.puzzle-switcher [aria-current] {
-  border-color: var(--line);
-  background: #141e27;
-  color: var(--accent, var(--lime));
+@media (hover: hover) {
+  :is(.puzzle-switcher, .cube-display-bar) > :is(a, button:not(:disabled)):hover {
+    background: #293644;
+  }
 }
 
-.puzzle-switcher a:focus-visible {
-  outline: 2px solid var(--accent, var(--lime));
+:is(.puzzle-switcher, .cube-display-bar) > :focus-visible {
+  outline: 2px solid var(--accent, var(--lime, #c9f36b));
   outline-offset: -2px;
 }
 
+@media (min-width: 681px) {
+  main:has(> .cube-display-bar):not(.workbench) > .controls {
+    top: calc(var(--edge, 24px) + 98px);
+  }
+}
+
 @media (max-width: 680px) {
-  .puzzle-switcher { top: calc(var(--top, var(--edge)) + 39px); }
-  .puzzle-switcher > :is(a, span) { min-height: 32px; }
-  .workbench .setup-dock { top: calc(var(--top) + 87px); }
-}
-
-@media (max-width: 520px) {
-  .puzzle-switcher { gap: 2px; }
-  .puzzle-switcher > :is(a, span) { padding-inline: 3px; font-size: 11px; }
-}
-
-@media (max-width: 350px) {
-  .puzzle-switcher { gap: 0; }
-  .puzzle-switcher > :is(a, span) { padding-inline: 2px; font-size: 10px; }
+  :is(.puzzle-switcher, .cube-display-bar) { --nav-inset: var(--left, var(--edge, 14px)); }
+  .puzzle-switcher { top: calc(var(--top, var(--edge, 14px)) + 38px); }
+  .cube-display-bar { top: calc(var(--top, var(--edge, 14px)) + 75px); }
+  :is(.puzzle-switcher, .cube-display-bar) > :is(a, button, span) { min-height: 31px; padding-inline: 7px; }
 }

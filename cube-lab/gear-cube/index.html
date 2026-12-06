@@ -1,10 +1,31 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b1017"><title>Gear Cube · Cube Lab</title><link rel="stylesheet" href="../puzzle-switcher.css?v=5"><link rel="stylesheet" href="../square-1/style.css?v=2"><link rel="stylesheet" href="style.css"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b1017"><title>Gear Cube &middot; Cube Lab</title><link rel="stylesheet" href="../puzzle-switcher.css?v=6"><link rel="stylesheet" href="../square-1/style.css?v=2"><link rel="stylesheet" href="style.css"></head>
 <body><main class="stage">
+<canvas id="large-puzzle" hidden tabindex="0" aria-label="Cube. Drag to orbit or turn a layer and scroll to zoom."></canvas>
 <canvas id="puzzle" tabindex="0" aria-label="Gear Cube. Drag to orbit and scroll to zoom."></canvas>
 <header><h1>Gear Cube</h1></header>
-<nav class="puzzle-switcher" aria-label="Puzzles"><a href="../">Cube</a><a href="../megaminx/">Minx family</a><a href="../curvy-copter-plus/">Curvy Copter Plus</a><a href="../fto/">FTO</a><a href="../pyraminx/">Pyraminx</a><a href="../square-1/">Square family</a><a href="../cuboid/">Cuboid</a><a href="./" aria-current="page">Gear Cube</a><a href="../clock/">Clock</a></nav>
+<nav class="puzzle-switcher" aria-label="Puzzles">
+        <a href="../">Cube</a>
+        <a href="../megaminx/">Minx family</a>
+        <a href="../curvy-copter-plus/">Curvy Copter Plus</a>
+        <a href="../fto/">FTO</a>
+        <a href="../pyraminx/">Pyraminx</a>
+        <a href="../square-1/">Square-1</a>
+        <a href="../square-1/?square2">Square-2</a>
+        <a href="../square-1/?square3">Square-3</a>
+        <a href="../square-1/?order=4">Square-N</a>
+        <a href="../more-puzzles/?puzzle=skewb">Skewb</a>
+        <a href="../more-puzzles/?puzzle=redi">Redi Cube</a>
+        <a href="../more-puzzles/?puzzle=dodecacopter">Dodecacopter</a>
+        <a href="../more-puzzles/?puzzle=tuttminx">Tuttminx</a>
+        <a href="../more-puzzles/?puzzle=hypercube">4D Cube</a>
+        <a href="../clock/">Clock</a>
+        <a href="../more-puzzles/high-cube.html?dimensions=5">5D Cube</a>
+        <a href="../more-puzzles/high-cube.html?dimensions=6">6D Cube</a>
+        <a href="../gear-cube/" aria-current="page">Gear Cube</a>
+        <a href="../radiolarian-3/">Radiolarian III</a>
+      </nav>
 <button class="reset-view" id="view" type="button">Reset view</button>
-<aside class="controls" aria-label="Gear Cube controls"><section><h2>Turns</h2><p class="detail">Choose a face and direction. Each turn moves the face 180° and its middle slice 90°.</p><div class="faces" aria-label="Turn a face"><button data-axis="1" data-side="1">U ↻</button><button data-axis="1" data-side="-1">D ↻</button><button data-axis="0" data-side="1">R ↻</button><button data-axis="0" data-side="-1">L ↻</button><button data-axis="2" data-side="1">F ↻</button><button data-axis="2" data-side="-1">B ↻</button></div><label class="reverse"><input type="checkbox" id="reverse"> Reverse direction</label></section><section><h2>Puzzle</h2><div class="row"><button id="scramble">Scramble</button><button id="undo">Undo</button></div><div class="row"><button id="reset">Reset puzzle</button></div><p class="detail">Gear teeth and orientation marks are schematic. The colored stickers follow the gear bases.</p><p class="detail"><a href="https://oskarvandeventer.nl/recenttoys.html">About the Gear Cube’s inventor</a> · <a href="https://www.jaapsch.net/puzzles/gearcube.htm">How the turns work</a></p></section></aside>
-<p class="hint">Drag to orbit · Scroll to zoom</p><div class="status"><span id="state" role="status">Solved</span><span id="moves">0 moves</span></div>
-</main><script type="module" src="app.mjs"></script></body></html>
+<aside class="controls" aria-label="Gear Cube controls"><section><h2>Turns</h2><p class="detail">Each turn is 180&deg;. On the 3 &times; 3, the middle gears turn with both outer faces.</p><div class="faces" aria-label="Turn a face"><button data-axis="1" data-side="1">U </button><button data-axis="1" data-side="-1">D </button><button data-axis="0" data-side="1">R </button><button data-axis="0" data-side="-1">L </button><button data-axis="2" data-side="1">F </button><button data-axis="2" data-side="-1">B </button></div><label class="reverse"><input type="checkbox" id="reverse"> Reverse direction</label></section><section><h2>Puzzle</h2><label class="detail" for="size">Size (2 or greater)</label> <input id="size" type="number" min="2" value="3"><div class="row"><button id="scramble">Scramble</button><button id="undo">Undo</button></div><div class="row"><button id="solve">Solve</button><button id="reset">Reset puzzle</button></div><p class="detail">The 3 &times; 3 solver searches the current position. Other sizes solve by replaying the inverse of your moves.</p><p class="detail"><a href="https://oskarvandeventer.nl/recenttoys.html">About the Gear Cube&rsquo;s inventor</a> &middot; <a href="https://www.jaapsch.net/puzzles/gearcube.htm">How the turns work</a></p></section></aside>
+<progress id="progress" hidden max="1" value="0" aria-label="Solve progress"></progress><p class="hint">Drag to orbit &middot; Scroll to zoom</p><div class="status"><span id="state" role="status">Solved</span><span id="moves">0 moves</span></div>
+</main><script type="module" src="app.mjs?v=3"></script><script type="module" src="../puzzle-switcher.mjs?v=1"></script></body></html>
