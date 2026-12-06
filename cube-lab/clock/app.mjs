@@ -1,6 +1,6 @@
 import { currentPlaybackRate } from '../playback-controls.mjs';
 import { solutionPlayback } from '../solution-list.mjs?v=19';
-import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=3';
+import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=4';
 import {
   dialHours, isSolved, scramble, solve, turn, genericTurn, genericDialHours,
   solveLargeClock, largeClockPins, turnRectangles,
@@ -290,6 +290,7 @@ function draw(message) {
   get('wheel').value = selection;
   for (const id of ['wheel', 'turn', 'reverse', 'scramble', 'instant', 'reset', 'size']) get(id).disabled = Boolean(playback || tape.playing);
   get('solve').disabled = Boolean(playback || tape.playing) || isSolved(state);
+  undoScramble.disabled = Boolean(playback || tape.playing) || !tape.historyLength;
   get('stop').disabled = !(playback || tape.playing);
   get('status').textContent = message ?? (isSolved(state) ? 'Solved' : 'Scrambled');
 }
@@ -304,12 +305,13 @@ function setMoveControls(move) {
 
 const undoScramble = reverseButton(get('scramble'), () => tape.undo());
 const tape = scramblePlayback({
+  trackHistory: true,
   apply: execute,
   invert: move => ({ ...move, amount: -move.amount }),
   render: draw,
   speed: () => rate,
-  update({ cursor, total, playing }) {
-    undoScramble.disabled = !cursor;
+  update({ historyLength, cursor, total, playing }) {
+    undoScramble.disabled = !historyLength || playing || Boolean(playback);
     progress.hidden = !playing;
     progress.max = Math.max(1, total);
     progress.value = cursor;
@@ -319,6 +321,7 @@ const tape = scramblePlayback({
 function execute(move) {
   setMoveControls(move);
   if (size === 3) turn(state, pins, move.wheel, move.amount);
+  else if (move.rectangle) turnRectangles(state, size, [move]);
   else genericTurn(state, size, pins, move.wheel, move.amount);
 }
 
@@ -330,6 +333,7 @@ function manual(amount) {
   const delta = back ? -amount : amount;
   if (size === 3) turn(state, pins, wheel, delta);
   else genericTurn(state, size, pins, wheel, delta);
+  tape.record({ pins: size === 3 ? pins : pins.slice(), wheel, amount: delta, back });
   draw();
 }
 
@@ -368,6 +372,10 @@ function play(moves) {
         turnRectangles(state, size, batch);
         setMoveControls(batch.at(-1));
       } else batch.forEach(execute);
+      for (const move of batch) {
+        if (direction < 0) tape.forgetLast(false);
+        else tape.record(move, false);
+      }
       run.credit -= Math.abs(next - run.index);
       run.index = next;
       solutionList.show(moves, next, { ended: next === moves.length });
@@ -399,7 +407,7 @@ get('size').onchange = event => {
   let next;
   try { next = new Int32Array(n === 3 ? 14 : 2 * n * n - 4); }
   catch { event.target.value = size; get('status').textContent = 'This size exceeds available memory.'; return; }
-  tape.clear(); size = n; state = next;
+  tape.reset(); size = n; state = next;
   pins = size === 3 ? 0 : Array((size - 1) ** 2).fill(false); selection = 0; buildBoards(); zoomBy(0); draw();
 };
 get('wheel').onchange = event => {
@@ -411,7 +419,7 @@ get('wheel').onchange = event => {
 get('turn').onclick = event => manual(event.shiftKey ? -1 : 1);
 get('reverse').hidden = true;
 get('reverse').onclick = () => manual(-1);
-get('reset').onclick = () => { tape.clear(); state.fill(0); pins = size === 3 ? 0 : Array((size - 1) ** 2).fill(false); draw(); };
+get('reset').onclick = () => { tape.reset(); state.fill(0); pins = size === 3 ? 0 : Array((size - 1) ** 2).fill(false); draw(); };
 get('scramble').onclick = () => tape.start(randomMoves(Number(get('scramble').dataset.length)));
 get('instant').onclick = () => tape.start(randomMoves(), true);
 get('solve').onclick = () => { tape.clear(); play(size === 3 ? solve(state) : solveLargeClock(size, state)); };

@@ -1,4 +1,4 @@
-import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=3';
+import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=4';
 import { radiolarian } from './model.mjs';
 import { add, cross, dot, scale } from '../pyraminx/renderer.mjs';
 const $=id=>document.getElementById(id), canvas=$('puzzle'),ctx=canvas.getContext('2d'), puzzle=radiolarian();
@@ -7,10 +7,11 @@ let yaw=.6,pitch=.45,zoom=1,drag,visible=[];
 $('move').replaceChildren(...puzzle.moves.map((m,i)=>new Option(m.name,i)));
 const reverseScramble = reverseButton($('scramble'), () => playback.undo());
 const playback = scramblePlayback({
+  trackHistory: true,
   apply: ({move, direction}) => puzzle.turn(move, direction),
   invert: entry => ({...entry, direction: -entry.direction}), render: draw,
   speed: () => Number($('speed').value),
-  update: ({cursor, playing}) => { reverseScramble.disabled = playing || !cursor; $('turn').disabled = playing; },
+  update: ({historyLength, playing}) => { reverseScramble.disabled = playing || !historyLength; $('turn').disabled = playing; },
 });
 function draw(){
  const w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(devicePixelRatio||1,2);
@@ -30,9 +31,9 @@ function draw(){
  }
  $('status').textContent=puzzle.state.every((v,i)=>v===puzzle.home[i])?'Solved':'Scrambled';
 }
-function apply(direction){playback.clear();puzzle.turn(puzzle.moves[Number($('move').value)],direction);draw();}
+function apply(direction){playback.clear();const entry={move:puzzle.moves[Number($('move').value)],direction};puzzle.turn(entry.move,direction);playback.record(entry);draw();}
 $('turn').onclick=e=>apply(e.shiftKey?-1:1);
-$('reset').onclick=()=>{playback.clear();puzzle.state.set(puzzle.home);draw();};
+$('reset').onclick=()=>{playback.reset();puzzle.state.set(puzzle.home);draw();};
 function scramble(instant){const count=Number($('scramble').dataset.length)||60;playback.start(Array.from({length:count},()=>({move:puzzle.moves[Math.floor(Math.random()*puzzle.moves.length)],direction:Math.random()<.5?1:-1})),instant);}
 $('scramble').onclick=()=>scramble(false);$('instant-scramble').onclick=()=>scramble(true);
 function point(e){const b=canvas.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top];}

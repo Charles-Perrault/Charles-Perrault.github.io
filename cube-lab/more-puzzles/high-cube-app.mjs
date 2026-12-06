@@ -1,5 +1,5 @@
-import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=3';
-import { highCube, stickerIndex } from './high-cube.mjs';
+import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=4';
+import { highCube, stickerIndex } from './high-cube.mjs?v=2';
 import { drawVolume } from './high-cube-volume.mjs?v=2';
 import { drawProjection } from './high-cube-projection.mjs?v=20261206';
 const $ = id => document.getElementById(id), names = ['X', 'Y', 'Z', 'W', 'V', 'U'];
@@ -11,10 +11,11 @@ document.title = `${dimensions}D Cube · Cube Playground`;
 $(`nav${dimensions}`).setAttribute('aria-current', 'page');
 const reverseScramble = reverseButton($('scramble'), () => playback.undo());
 const playback = scramblePlayback({
+  trackHistory: true,
   apply: ({move, direction}) => cube.turn(move, direction),
   invert: entry => ({...entry, direction: -entry.direction}), render,
   speed: () => Number($('speed').value),
-  update: ({cursor, playing}) => { reverseScramble.disabled = playing || !cursor; $('turn').disabled = playing; },
+  update: ({historyLength, playing}) => { reverseScramble.disabled = playing || !historyLength; $('turn').disabled = playing; },
 });
 function render() {
   const projection = $('view-mode').value === 'projection';
@@ -37,8 +38,8 @@ function render() {
   $('status').textContent = cube.state.every((value, id) => value === cube.home[id]) ? 'Solved' : 'Scrambled';
 }
 function resize(n) {
-  try { cube = highCube(n, dimensions); } catch (error) { $('status').textContent = error.message; return; }
-  playback.clear(); $('size').value = n; $('depth').max = n; $('depth').value = n;
+  try { cube = highCube(n, dimensions); } catch (error) { $('status').textContent = error.message; return false; }
+  playback.reset(); $('faces').replaceChildren(); $('size').value = n; $('depth').max = n; $('depth').value = n;
   slices = Array(dimensions).fill(Math.floor((n - 1) / 2));
   $('slices').replaceChildren(...names.slice(0, dimensions).map((name, axis) => {
     const label = document.createElement('label'); label.textContent = name;
@@ -62,6 +63,7 @@ function resize(n) {
   });
   $('move').replaceChildren(...cube.moves.map((move, i) => new Option(move.name, i)));
   history.replaceState(null, '', `?dimensions=${dimensions}&layers=${n}`); render();
+  return true;
 }
 $('view-mode').onchange = () => {
   const mode = $('view-mode').value;
@@ -93,15 +95,16 @@ $('projection').onwheel = e => { e.preventDefault(); zoom=Math.max(.5,Math.min(3
 $('view').onclick = () => { yaw = .7; pitch = .5; zoom = 1; tiltX = tiltY = 0; render(); };
 window.addEventListener('resize', redraw);
 $('depth').oninput = () => { if ($('depth').validity.valid && $('depth').value) render(); };
-$('resize').onsubmit = event => { event.preventDefault(); $('faces').replaceChildren(); resize(Number($('size').value)); };
-$('turn').onclick = event => { playback.clear(); cube.turn(cube.moves[Number($('move').value)], event.shiftKey ? -1 : 1); render(); };
+$('resize').onsubmit = event => { event.preventDefault(); resize(Number($('size').value)); };
+$('turn').onclick = event => { playback.clear(); const entry = { move: cube.moves[Number($('move').value)], direction: event.shiftKey ? -1 : 1 }; cube.turn(entry.move, entry.direction); playback.record(entry); render(); };
 function scramble(instant) {
   const count = Number($('scramble').dataset.length) || 20 * cube.n;
   playback.start(Array.from({length: count}, () => ({move: cube.moves[Math.floor(Math.random() * cube.moves.length)], direction: Math.random() < .5 ? 1 : -1})), instant);
 }
 $('scramble').onclick = () => scramble(false);
 $('instant-scramble').onclick = () => scramble(true);
-$('reset').onclick = () => { playback.clear(); cube.state.set(cube.home); render(); };
+$('reset').onclick = () => { playback.reset(); cube.state.set(cube.home); render(); };
 const n = Number(new URLSearchParams(location.search).get('layers'));
-resize(Number.isInteger(n) && n >= 2 && n <= 5 ? n : 2);
-$('view-mode').onchange();
+const loaded = resize(Number.isSafeInteger(n) && n >= 2 ? n : 2);
+if (!loaded) { const message = $('status').textContent; resize(2); $('view-mode').onchange(); $('status').textContent = message; }
+else $('view-mode').onchange();

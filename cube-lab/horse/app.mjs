@@ -1,4 +1,4 @@
-import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=3';
+import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=4';
 import {minxAxes,partition,turn,dot} from './model.mjs';
 const $=id=>document.getElementById(id), canvas=$('puzzle'),ctx=canvas.getContext('2d');
 let mesh;
@@ -7,6 +7,7 @@ let pieces,history=[],yaw=.8,pitch=.25,zoom=1,drag;
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
 const reverseScramble = reverseButton($('scramble'), () => playback.undo());
 const playback = scramblePlayback({
+  trackHistory: true,
   apply(move) {
     turn(pieces, axes[move.face], angle * move.direction);
     if (move.rewinding) history.pop();
@@ -14,8 +15,8 @@ const playback = scramblePlayback({
   },
   invert: move => ({ ...move, direction: -move.direction, rewinding: true }),
   render: update,
-  update: ({ cursor, playing }) => {
-    reverseScramble.disabled = !cursor;
+  update: ({ historyLength, playing }) => {
+    reverseScramble.disabled = !historyLength;
     $('undo').disabled = playing || !history.length;
     for (const button of $('faces').children) button.disabled = playing;
   },
@@ -32,11 +33,11 @@ function update() {
   $('moves').textContent = `${history.length} ${history.length === 1 ? 'move' : 'moves'}`;
   $('state').textContent = history.length ? 'Mixed' : 'Solved';
   $('undo').disabled = playback.playing || !history.length;
-  reverseScramble.disabled = !playback.cursor;
+  reverseScramble.disabled = !playback.historyLength;
   draw();
 }
 function reset() {
-  playback.clear();
+  playback.reset();
   pieces = partition(mesh, axes);
   history = [];
   update();
@@ -50,6 +51,7 @@ $('faces').replaceChildren(...axes.map((axis, face) => {
     const direction = event.shiftKey ? -1 : 1;
     turn(pieces, axis, angle * direction);
     history.push({ face, direction });
+    playback.record({ face, direction }, false);
     update();
   };
   return button;
@@ -61,7 +63,7 @@ $('reset').onclick = reset;
 $('undo').onclick = () => {
   playback.clear();
   const move = history.pop();
-  if (move) turn(pieces, axes[move.face], -angle * move.direction);
+  if (move) { playback.forgetLast(); turn(pieces, axes[move.face], -angle * move.direction); }
   update();
 };
 function shuffle(instant) {

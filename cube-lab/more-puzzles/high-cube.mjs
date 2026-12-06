@@ -5,8 +5,9 @@ export function stickerIndex(n, dimensions, cell, coords) {
   return cell * n ** (dimensions - 1) + offset;
 }
 export function highCube(n, dimensions) {
-  if (![5, 6].includes(dimensions) || !Number.isInteger(n) || n < 2 || n > 5) throw new Error('Choose 2–5 layers.');
+  if (![5, 6].includes(dimensions) || !Number.isSafeInteger(n) || n < 2) throw new Error('Enter a whole size of at least 2.');
   const area = n ** (dimensions - 1), count = 2 * dimensions * area;
+  if (count > 2 ** 32) throw new RangeError('This size exceeds the sticker indexing capacity.');
   const home = Uint8Array.from({ length: count }, (_, id) => Math.floor(id / area));
   const state = home.slice(), next = home.slice(), moves = [], permutations = new WeakMap();
   for (let a = 0; a < dimensions; a++) for (let b = a + 1; b < dimensions; b++)

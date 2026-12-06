@@ -1,7 +1,7 @@
 import { solutionPlayback } from '../solution-list.mjs?v=19';
 import { currentPlaybackRate } from '../playback-controls.mjs';
-import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=3';
-import { add, cross, dot, scale, edges, sides, tiles, solved, turn, replay, isSolved } from './puzzle.mjs';
+import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=4';
+import { add, cross, dot, scale, edges, sides, tiles, solved, turn, isSolved } from './puzzle.mjs';
 import { scramble } from './solver.mjs';
 import { applyPose, cubePoses, cubeSlots, jumbleMoves, jumbleScramble, optionsAt, partOf, remapColors, transform } from './jumbling.mjs';
 import { colorJumble } from './mixed-petals.mjs';
@@ -251,6 +251,7 @@ function controls() {
   get('pause').disabled = !playback;
   get('pause').textContent = playback?.paused ? 'Resume' : 'Pause';
   get('stop').disabled = !busy();
+  undoScramble.disabled = busy() || !tape.historyLength;
   get('shape').textContent = poses ? 'Jumbled shape · blocked cuts are disabled' : 'Cube shape';
 }
 
@@ -304,12 +305,16 @@ function tick(now) {
   p.credit += clamp(now - p.last, 0, 100) * Math.abs(selected) / 1000;
   p.last = now;
   while (direction && p.credit >= 1 && (direction < 0 ? p.index > 0 : p.index < p.moves.length)) {
-    if (direction < 0) ({ state, poses } = p.positions[--p.index]);
+    if (direction < 0) {
+      ({ state, poses } = p.positions[--p.index]);
+      tape.forgetLast(false);
+    }
     else {
-      p.positions[p.index] = { state, poses };
+      const from = p.positions[p.index] = { state, poses };
       const move = p.moves[p.index++];
       if (move.regular || move.startAligned) settle();
       perform(move);
+      tape.record({ from, to: { state, poses } }, false);
     }
     p.credit--;
     if (performance.now() >= deadline) {
@@ -426,16 +431,19 @@ get('solve').onclick = () => {
   worker.postMessage({ state, poses });
 };
 
-const undoScramble = reverseButton(get('animate'), () => tape.undo());
+const undoScramble = reverseButton(get('animate'), () => { if (!busy()) tape.undo(); });
 let scramblePreview = null, scrambleFraction = 0;
 const tape = scramblePlayback({
-  apply: perform,
-  invert: move => move,
+  trackHistory: true,
+  apply(move) {
+    if (move.to) ({ state, poses } = move.to);
+    else perform(move);
+  },
+  invert: move => move.to ? { from: move.to, to: move.from } : move,
   render: () => draw(scramblePreview, scrambleFraction),
-  preview(move, fraction) { scramblePreview = move; scrambleFraction = fraction; },
+  preview(move, fraction) { scramblePreview = move?.to ? null : move; scrambleFraction = fraction; },
   speed: () => rate,
   update({ cursor, total, playing }) {
-    undoScramble.disabled = !cursor;
     progress.hidden = !playing;
     progress.max = Math.max(1, total);
     progress.value = cursor;
@@ -476,25 +484,37 @@ get('jumble-scramble').onclick = () => {
   let remaining = input.valueAsNumber;
   if (remaining >= 10) {
     const ordinary = scramble(Math.floor(remaining * 0.4));
-    state = replay(state, ordinary);
+    for (const edge of ordinary) {
+      const move = { ...flips[edge], edge, regular: true };
+      perform(move);
+      tape.record(move, false);
+    }
     remaining -= ordinary.length;
     while (remaining > 7) {
       const mixed = colorJumble();
-      for (const move of mixed) perform(move);
+      for (const move of mixed) {
+        const from = { state, poses };
+        perform(move);
+        tape.record({ from, to: { state, poses } }, false);
+      }
       settle();
       remaining -= mixed.length;
     }
   }
   const moves = jumbleScramble(livePoses(), remaining);
   if (!moves.length) { stop('No legal jumbling turn available'); return; }
-  for (const move of moves) perform(move);
+  for (const move of moves) {
+    const from = { state, poses };
+    perform(move);
+    tape.record({ from, to: { state, poses } }, false);
+  }
   settle();
   list.replaceChildren();
   stop(poses ? 'Jumbled' : 'Scrambled');
 };
 get('stop').onclick = () => { if (tape.playing) { tape.stop(); draw(); } else { settle(); stop('Stopped'); } };
 get('reset').onclick = () => {
-  tape.clear();
+  tape.reset();
   state = solved.slice();
   poses = null;
   setPaint(false);
@@ -543,7 +563,10 @@ canvas.addEventListener('pointerup', event => {
   if (!hit) return;
   if (painting) {
     tape.clear();
+    const from = { state, poses };
+    state = state.slice();
     state[hit.id] = color;
+    tape.record({ from, to: { state, poses } }, false);
     list.replaceChildren();
     stop('Sticker updated');
   } else if (tiles[hit.id].kind === 'edge') {

@@ -1,5 +1,5 @@
 import { solutionPlayback } from '../solution-list.mjs?v=19';
-import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=3';
+import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=4';
 import { GearCube, solveGear } from './model.mjs?v=3';
 import { Cube, formatTurn, scrambleMoves } from '../cube.mjs';
 import { StickerIdentity, solveIdentities } from './identity-solver.mjs';
@@ -48,9 +48,10 @@ instant.type = 'button';
 instant.id = 'instant';
 instant.textContent = 'Instant scramble';
 $('scramble').before(instant);
-const reverseScramble = reverseButton($('scramble'), () => tape.undo());
+const reverseScramble = reverseButton($('scramble'), () => { solutionMoves = null; tape.undo(); });
 let solutionMoves = null;
 const tape = scramblePlayback({
+  trackHistory: true,
   apply(entry) {
     if (entry.move) applyLarge(entry.move);
     else cube.turn(entry.axis, entry.direction, entry.side);
@@ -59,7 +60,7 @@ const tape = scramblePlayback({
   },
   invert: entry => ({ ...entry, direction: -entry.direction, rewinding: true }),
   render: update,
-  update({ cursor, total, playing }) {
+  update({ historyLength, cursor, total, playing }) {
     update();
     if (solutionMoves && total) {
       const progress = $('progress');
@@ -72,17 +73,17 @@ const tape = scramblePlayback({
   speed: () => Number($('speed').value),
 });
 function update(){
-  reverseScramble.disabled = solveRunning || Boolean(solutionMoves) || !tape.cursor;
+  reverseScramble.disabled = solveRunning || tape.playing || !tape.historyLength;
   for (const button of [instant, $('scramble'), ...document.querySelectorAll('[data-axis]')]) {
     button.disabled = solveRunning || tape.playing;
   }
   $('solve').hidden = cube.size > 16;
  $('moves').textContent=`${history.length} ${history.length===1?'move':'moves'}`; const solved=cube instanceof Cube ? cube.isSolved() : cube.solved; $('state').textContent=solved?'Solved':'Scrambled'; $('undo').disabled=solveRunning||tape.playing||!history.length; $('solve').disabled=solveRunning||tape.playing||solved; draw(); }
 function applyLarge(move){cube.apply(move);identities?.apply(move);}
-function turn(axis,side,direction,record=true){if(cube instanceof Cube) applyLarge({axis,layer:side > 0 ? cube.size-1 : 0,turns:2}); else cube.turn(axis,direction,side);if(record)history.push({axis,side,direction});update();}
+function turn(axis,side,direction,record=true){if(cube instanceof Cube) applyLarge({axis,layer:side > 0 ? cube.size-1 : 0,turns:2}); else cube.turn(axis,direction,side);if(record){const entry={axis,side,direction};history.push(entry);tape.record(entry,false);}update();}
 document.querySelectorAll('[data-axis]').forEach(button=>button.onclick=event=>{tape.clear();turn(+button.dataset.axis,+button.dataset.side,event.shiftKey?-1:1)});
 $('reverse').closest('label').hidden=true;
-$('undo').onclick=()=>{tape.clear();const move=history.pop();if(!move)return;if(move.move){applyLarge(move.move);update();}else turn(move.axis,move.side,-move.direction,false);};
+$('undo').onclick=()=>{tape.clear();const move=history.pop();if(!move)return;tape.forgetLast();if(move.move){applyLarge(move.move);update();}else turn(move.axis,move.side,-move.direction,false);};
 function shuffle(immediate) {
   const moves = Array.from(scrambleMoves(cube.size, Math.random, Number($('scramble').dataset.length) || undefined), move =>
     cube instanceof Cube ? { move: { ...move, turns: 2 } }
@@ -93,7 +94,7 @@ function shuffle(immediate) {
 }
 $('scramble').onclick = () => shuffle(false);
 instant.onclick = () => shuffle(true);
-$('reset').onclick=()=>{tape.clear();cube.reset();if(identities)identities=new StickerIdentity(cube.size);history.length=0;update();};
+$('reset').onclick=()=>{tape.reset();cube.reset();if(identities)identities=new StickerIdentity(cube.size);history.length=0;update();};
 $('size').onchange=()=>{
   tape.clear();
   const size=Number($('size').value);
@@ -105,11 +106,11 @@ $('size').onchange=()=>{
       if(size>renderer.maxSize) throw new RangeError(`This device supports up to ${renderer.maxSize} layers.`);
       const next=new Cube(size);
       renderer.canTurn=()=>!solveRunning&&!tape.playing;
-      renderer.onTurn=move=>{tape.clear();const half={...move,turns:2};applyLarge(half);history.push({move:half});update();};
+      renderer.onTurn=move=>{tape.clear();const half={...move,turns:2};applyLarge(half);history.push({move:half});tape.record({move:half},false);update();};
       cube=next;identities=size===4?new StickerIdentity(size):null;
     } else {cube=new GearCube(size);identities=null;}
     $('puzzle').hidden=size>3;$('large-puzzle').hidden=size<=3;
-    history.length=0;update();
+    tape.reset();history.length=0;update();
   } catch(error) { $('size').value=cube.size; $('state').textContent=error.message; }
 };
 const solutionList = solutionPlayback(move => move.layer === undefined

@@ -26,11 +26,13 @@ export function recordedTurns(anchor, invert, play) {
   };
 }
 
-export function scramblePlayback({apply, invert, render, update, speed, preview}) {
+export function scramblePlayback({apply, invert, render, update, speed, preview, trackHistory = false}) {
   let moves = [], cursor = 0, frame = 0, previous = 0, credit = 0;
+  const committed = trackHistory ? [] : null;
   let signedRate = null, forcedDirection = 0, direction = 1, paused = false;
   const report = () => update?.({
     cursor, total: moves.length, playing: Boolean(frame),
+    historyLength: committed?.length ?? cursor,
     paused: Boolean(frame) && (paused || (signedRate === 0 && !forcedDirection)),
   });
   const stop = () => {
@@ -61,7 +63,10 @@ export function scramblePlayback({apply, invert, render, update, speed, preview}
     const deadline = performance.now() + 7;
     let changed = false;
     while (credit >= 1 && canMove(dir)) {
-      if (apply(next(dir), dir) === false) { stop(); render(); return; }
+      const move = next(dir);
+      if (apply(move, dir) === false) { stop(); render(); return; }
+      if (dir > 0) committed?.push(move);
+      else committed?.pop();
       cursor += dir;
       credit--;
       changed = true;
@@ -98,14 +103,21 @@ export function scramblePlayback({apply, invert, render, update, speed, preview}
         resume();
         return;
       }
-      while (cursor < moves.length && apply(moves[cursor]) !== false) cursor++;
+      while (cursor < moves.length && apply(moves[cursor]) !== false) {
+        committed?.push(moves[cursor]);
+        cursor++;
+      }
       if (cursor < moves.length) moves.length = cursor;
       render();
       report();
     },
     undo() {
-      if (!canMove(-1)) return;
+      if (!(committed?.length ?? cursor)) return;
       stop();
+      if (committed) {
+        moves = committed.slice();
+        cursor = moves.length;
+      }
       forcedDirection = -1;
       resume();
     },
@@ -121,6 +133,19 @@ export function scramblePlayback({apply, invert, render, update, speed, preview}
       cursor = 0;
       stop();
     },
+    reset() {
+      if (committed) committed.length = 0;
+      this.clear();
+    },
+    record(move, notify = true) {
+      committed?.push(move);
+      if (notify) report();
+    },
+    forgetLast(notify = true) {
+      committed?.pop();
+      if (notify) report();
+    },
+    get historyLength() { return committed?.length ?? cursor; },
     get cursor() { return cursor; },
     get total() { return moves.length; },
     get playing() { return Boolean(frame); },

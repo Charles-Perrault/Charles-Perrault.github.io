@@ -1,5 +1,5 @@
 import { depthRenderer } from '../curvy-copter-plus/depth-renderer.mjs';
-import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=3';
+import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=4';
 import { Barrel } from './model.mjs?v=20261206';
 import { ShapeCuboid } from '../cuboid/model.mjs';
 const $=id=>document.getElementById(id),canvas=$('puzzle'),submit=depthRenderer(canvas),ctx=submit ? null : canvas.getContext('2d');
@@ -8,6 +8,7 @@ const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));let model=new Barrel(),history=[]
 const reverseScramble = reverseButton($('scramble'), () => playback.undo());
 let previewMove, previewFraction = 0;
 const playback = scramblePlayback({
+  trackHistory: true,
   apply: (move, direction = 1) => {
     if (!model.turn(move)) return false;
     if (direction < 0) history.pop();
@@ -16,7 +17,7 @@ const playback = scramblePlayback({
   invert: move => ({...move, direction: -move.direction}), render: sync,
   preview(move, fraction) { previewMove = move; previewFraction = fraction; },
   speed: () => Number($('speed').value),
-  update: ({cursor, playing}) => { reverseScramble.disabled = playing || !cursor; $('turn').disabled = $('undo').disabled = playing; },
+  update: ({historyLength, playing}) => { reverseScramble.disabled = playing || !historyLength; $('turn').disabled = $('undo').disabled = playing; },
 });
 function draw() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -94,8 +95,8 @@ function draw() {
     ctx.fill();
   }
 }
-function sync(){const axis=+$('axis').value,levels=model.levels(axis),old=+$('layer').value;$('layer').replaceChildren(...levels.map((_,i)=>new Option(String(i+1),String(i))));$('layer').value=String(clamp(old||0,0,levels.length-1));$('undo').disabled=playback.playing||!history.length;reverseScramble.disabled=playback.playing||!playback.cursor;$('state').textContent=model.solved?'Solved':'Scrambled';$('moves').textContent=`${history.length} ${history.length===1?'move':'moves'}`;draw()}
-function turn(axis,layer,direction,record=true){if(model.turn({axis,layer,direction})){if(record)history.push({axis,layer,direction});sync()}}
+function sync(){const axis=+$('axis').value,levels=model.levels(axis),old=+$('layer').value;$('layer').replaceChildren(...levels.map((_,i)=>new Option(String(i+1),String(i))));$('layer').value=String(clamp(old||0,0,levels.length-1));$('undo').disabled=playback.playing||!history.length;reverseScramble.disabled=playback.playing||!playback.historyLength;$('state').textContent=model.solved?'Solved':'Scrambled';$('moves').textContent=`${history.length} ${history.length===1?'move':'moves'}`;draw()}
+function turn(axis,layer,direction,record=true){if(model.turn({axis,layer,direction})){if(record){const move={axis,layer,direction};history.push(move);playback.record(move,false);}sync()}}
 $('axis').onchange=sync;$('turn').onclick=e=>{playback.clear();turn(+$('axis').value,+$('layer').value,e.shiftKey?-1:1)};
 function scramble(instant) {
  const count=Number($('scramble').dataset.length)||20;
@@ -104,5 +105,5 @@ function scramble(instant) {
  playback.start(sequence,instant);
 }
 $('scramble').onclick=()=>scramble(false);$('instant-scramble').onclick=()=>scramble(true);
-$('undo').onclick=()=>{playback.clear();const m=history.pop();if(m)turn(m.axis,m.layer,-m.direction,false)};$('reset').onclick=()=>{playback.clear();model=new Barrel();history=[];sync()};$('view').onclick=()=>{yaw=.65;pitch=.48;zoom=1;draw()};
+$('undo').onclick=()=>{playback.clear();const m=history.pop();if(m){playback.forgetLast();turn(m.axis,m.layer,-m.direction,false)}};$('reset').onclick=()=>{playback.reset();model=new Barrel();history=[];sync()};$('view').onclick=()=>{yaw=.65;pitch=.48;zoom=1;draw()};
 canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)};canvas.onpointermove=e=>{if(!drag)return;yaw-=(e.clientX-drag[0])*.008;pitch=clamp(pitch+(e.clientY-drag[1])*.008,-1.55,1.55);drag=[e.clientX,e.clientY];draw()};canvas.onpointerup=canvas.onpointercancel=()=>drag=null;canvas.onwheel=e=>{e.preventDefault();zoom=clamp(zoom*Math.exp(-e.deltaY*.001),.5,3);draw()};new ResizeObserver(draw).observe(canvas);sync();

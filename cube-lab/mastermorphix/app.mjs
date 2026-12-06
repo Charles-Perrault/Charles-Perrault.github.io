@@ -1,4 +1,4 @@
-import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=3';
+import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=4';
 import { createPieces, turnPieces } from './model.mjs';
 import { formatTurn } from '../cube.mjs';
 import { SolutionList } from '../solution-list.mjs?v=19';
@@ -21,9 +21,10 @@ const get = id => document.getElementById(id);
 const list = new SolutionList(get('solution-panel'));
 let listWork = null, mode = '', appliedMoves = 0;
 const actions = ['instant', 'scramble', 'solve'].map(get);
-const undoScramble = reverseButton(get('scramble'), () => tape.undo());
+const undoScramble = reverseButton(get('scramble'), () => { mode = 'undo'; listWork = null; list.clear(); tape.undo(); });
 let scramblePreview = null;
 const tape = scramblePlayback({
+  trackHistory: true,
   apply(move, direction = 1) {
     turnPieces(pieces, move.axis, move.layer, move.turns);
     if (direction < 0) history.pop();
@@ -34,8 +35,8 @@ const tape = scramblePlayback({
   render: draw,
   preview(move, progress) { scramblePreview = move && { ...move, progress }; },
   speed: () => rate,
-  update({ cursor, total, playing, paused }) {
-    undoScramble.disabled = mode !== 'scramble' || !cursor || Boolean(worker) || playing;
+  update({ historyLength, cursor, total, playing, paused }) {
+    undoScramble.disabled = !historyLength || Boolean(worker) || playing;
     progressBar.hidden = !playing || total < 2;
     progressBar.max = Math.max(1, total);
     progressBar.value = cursor;
@@ -140,7 +141,6 @@ get('solve').onclick = () => {
     progressBar.hidden = true;
     if (solution?.length) play(solution, 'solve');
     else {
-      if (!message) history = [];
       status.textContent = message || 'Already solved';
       tape.clear();
     }
@@ -166,7 +166,7 @@ get('reset').onclick = () => {
   history = [];
   appliedMoves = 0;
   pieces = createPieces();
-  tape.clear();
+  tape.reset();
   status.textContent = 'Ready to turn';
   draw();
 };

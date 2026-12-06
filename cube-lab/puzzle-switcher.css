@@ -1,8 +1,8 @@
 :root {
-  --playground-yellow: #ffd85e;
-  --playground-yellow-hover: #ffe58b;
-  --playground-yellow-soft: #3a3220;
-  --playground-yellow-line: #8f793b;
+  --playground-yellow: #c9f36b;
+  --playground-yellow-hover: #ddff96;
+  --playground-yellow-soft: #30402c;
+  --playground-yellow-line: #81965f;
 }
 :is(.puzzle-switcher, .cube-display-bar) {
   --nav-inset: var(--left, var(--edge, 28px));
