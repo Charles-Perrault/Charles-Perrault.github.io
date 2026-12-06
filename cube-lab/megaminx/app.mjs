@@ -1,4 +1,6 @@
-import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=2';
+import { currentPlaybackRate } from '../playback-controls.mjs';
+import { solutionPlayback } from '../solution-list.mjs?v=19';
+import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=3';
 import { Megaminx, stickers, faces, colors, add, cross, dot, scale, rotate, step, scramble } from './puzzle.mjs';
 import { LayeredMinx, layeredScramble, stickerCount, tileInLayer } from './layered-minx.mjs?v=4';
 import { FaceRenderer } from './face-renderer.mjs?v=3';
@@ -203,16 +205,23 @@ function stop(message) {
   draw();
 }
 
+const solutionList = solutionPlayback(({ face, layer, direction }) =>
+  `${layer > 1 ? layer + ':' : ''}Face ${Number(face) + 1}${direction < 0 ? "′" : ''}`);
 function animate(now) {
   frame = 0;
   const work = playback;
   if (!work) return;
   const { moves } = work;
-  work.credit = Math.min(moves.length - work.index, work.credit + clamp(now - work.last, 0, 100) * rate / 1000);
+  const selected = work.stream ? currentPlaybackRate(rate) : rate;
+  const direction = Math.sign(selected);
+  if (direction !== work.direction) { work.direction = direction; work.credit = 0; }
+  work.credit = Math.min(moves.length, work.credit + clamp(now - work.last, 0, 100) * Math.abs(selected) / 1000);
   work.last = now;
   const deadline = performance.now() + 7;
-  while (work.credit >= 1 && work.index < moves.length) {
-    const move = moves[work.index++];
+  while (direction && work.credit >= 1 && (direction < 0 ? work.index > 0 : work.index < moves.length)) {
+    const original = moves[direction < 0 ? work.index - 1 : work.index];
+    const move = direction < 0 ? { ...original, direction: -original.direction, reversing: true } : original;
+    work.index += direction;
     applyTurn(move);
     work.credit--;
     total++;
@@ -221,14 +230,18 @@ function animate(now) {
       break;
     }
   }
-  if (work.index === moves.length) {
+  if (work.stream) solutionList.show(moves, work.index, { live: planning, ended: !planning && work.index === moves.length });
+  if (direction > 0 && work.index === moves.length) {
     if (work.stream && planning) {
       work.waiting();
       draw();
     } else stop();
     return;
   }
-  const stage = moves[work.index].stage;
+  const original = moves[direction < 0 ? work.index - 1 : work.index];
+  if (!original) { draw(); frame = requestAnimationFrame(animate); return; }
+  const move = direction < 0 ? { ...original, direction: -original.direction } : original;
+  const stage = move.stage;
   if (stage && stage !== work.stage) {
     work.stage = stage;
     updateStatus(stage);
@@ -236,7 +249,7 @@ function animate(now) {
   progress.value = work.index + work.credit;
   showPlaybackCount(work);
   if (rate > 100_000) draw();
-  else draw(moves[work.index], work.credit);
+  else draw(move, Math.min(1, work.credit));
   frame = requestAnimationFrame(animate);
 }
 
@@ -264,6 +277,7 @@ function scramblePuzzle(animated) {
 
 function solve() {
   scrambleTape.clear();
+  solutionList.clear();
   if (busy() || puzzle.solved) return;
   const worker = solverWorker ??= new Worker(new URL('./solve-worker.mjs?v=8', import.meta.url), { type: 'module' });
   planning = true;

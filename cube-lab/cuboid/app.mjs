@@ -1,4 +1,4 @@
-import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=2';
+import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=3';
 import { Cuboid, ShapeCuboid, faces, faceColors, shapePieceLimit } from './model.mjs?v=3';
 import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 
@@ -184,8 +184,8 @@ function updateControls() {
   layer.max = model instanceof ShapeCuboid ? model.levels(axis).length : model.dimensions[axis];
   layer.value = clamp(layer.valueAsNumber || 1, 1, Number(layer.max));
   const degrees = 90 * model.factor(axis);
-  get('turn').textContent = `Turn +${degrees}Â°`;
-  get('reverse').textContent = `Turn âˆ’${degrees}Â°`;
+  get('turn').textContent = `Turn +${degrees}°`;
+  get('reverse').textContent = `Turn −${degrees}°`;
   const busy = tape.playing;
   document.querySelectorAll('.controls button, .controls input, .controls select').forEach(input => {
     if (input.id !== 'speed' && input.type !== 'range') input.disabled = input.id === 'stop' ? !busy : busy;
@@ -200,7 +200,7 @@ function resize(dimensions, share = true) {
   tape.clear();
   reverseScramble.clear();
   fields.forEach((field, i) => field.value = dimensions[i]);
-  get('title').textContent = `${dimensions.join(' Ã— ')} Cuboid`;
+  get('title').textContent = `${dimensions.join(' × ')} Cuboid`;
   if (share) history.replaceState(null, '', `?size=${dimensions.join('x')}&mode=${get('mode').value}`);
   colorsDirty = true;
   zoom = 1;

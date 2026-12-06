@@ -7,7 +7,7 @@
   --line: #3b4a57;
   --muted: #aab8c6;
   --text: #edf2f3;
-  --lime: #c9f36b;
+  --lime: var(--playground-yellow);
   --mono: Consolas, "Courier New", monospace;
   font-family: Segoe UI, Arial, sans-serif;
   color: var(--text);
@@ -247,91 +247,6 @@ body {
   gap: 12px;
 }
 
-.solution-panel {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--field);
-}
-
-.solution-panel[hidden] {
-  display: none;
-}
-
-.solution-panel .section-heading {
-  flex-wrap: wrap;
-  gap: 3px 8px;
-}
-
-.solution-current {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-  padding: 6px 8px;
-  background: var(--control);
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.solution-current code {
-  color: var(--lime);
-  font: 700 16px var(--mono);
-}
-
-.solution-list {
-  min-height: 2em;
-  margin: 6px 0;
-  padding: 0;
-  overflow: auto;
-  scrollbar-color: var(--line) var(--field);
-  list-style: none;
-}
-
-.solution-list li {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-  padding: 3px 8px;
-  color: var(--muted);
-  font: 12px/1.25 var(--mono);
-}
-
-.solution-list code {
-  color: var(--text);
-  font: inherit;
-}
-
-.solution-list [aria-current='step'] {
-  background: var(--control);
-}
-
-.solution-list [aria-current='step'] code {
-  color: var(--lime);
-  font-weight: 700;
-}
-
-.solution-nav {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 4px;
-}
-
-.solution-nav .button {
-  min-height: 30px;
-  padding: 0 6px;
-  font-size: 12px;
-}
-
-.solution-nav [aria-pressed='true'] {
-  border-color: var(--lime);
-  color: var(--lime);
-}
-
 .section-heading {
   display: flex;
   align-items: baseline;
@@ -466,8 +381,8 @@ canvas:focus-visible {
 }
 
 .presets button[aria-pressed='true'] {
-  background: #30402c;
-  border-color: #81965f;
+  background: var(--playground-yellow-soft);
+  border-color: var(--playground-yellow-line);
   color: var(--lime);
 }
 
@@ -532,7 +447,7 @@ canvas:focus-visible {
 
 .button-primary:hover:not(:disabled) {
   border-color: transparent;
-  background: #ddff96;
+  background: var(--playground-yellow-hover);
 }
 
 .button-row {
@@ -666,7 +581,7 @@ canvas:focus-visible {
 }
 
 .status-line:has([data-state='busy']) .status-dot {
-  background: #f3a45e;
+  background: var(--playground-yellow);
 }
 
 .status-line:has([data-state='scrambled']) .status-dot {

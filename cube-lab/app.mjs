@@ -2,14 +2,13 @@ import { Cube, formatTurn, parseMoves, scrambleLength, scrambleMoves, solvedColo
 import { CubeRenderer } from './renderer.mjs?v=20';
 import { greedyWhiteMoves } from './greedy-white.mjs?v=11';
 import { PackedTurns, unpackTurns } from './packed-turns.mjs?v=16';
-import { SolutionList } from './solution-list.mjs?v=18';
+import { SolutionList } from './solution-list.mjs?v=19';
 import { PictureState, pictureFaces } from './cube-display.mjs?v=2';
 import { validatePaintedCube } from './painted-cube.mjs?v=17';
 
 const get = (id) => document.getElementById(id);
 const sizeInput = get('cube-size');
 const speedInput = get('turn-speed');
-const playbackSpeedInput = get('playback-speed');
 const sequenceInput = get('move-sequence');
 const status = get('cube-status');
 const message = get('status-message');
@@ -326,7 +325,6 @@ function updateSpeed() {
     rate = next;
     const formatted = next < 0.01 || next >= 1e7 ? next.toExponential(2) : countFormat.format(next);
     get('speed-rate').textContent = `${formatted} ${next === 1 ? 'turn' : 'turns'}/sec`;
-    get('playback-speed-rate').textContent = `Using turn speed · ${formatted} turns/sec`;
   } else {
     get('speed-rate').textContent = 'Enter a positive speed';
   }
@@ -844,19 +842,11 @@ function initialize() {
     }
   });
   speedInput.addEventListener('input', updateSpeed);
-  playbackSpeedInput.addEventListener('input', () => {
-    const value = playbackSpeedInput.valueAsNumber;
-    const magnitude = 10 ** (-2 + (Math.abs(value) / 5000) * (Math.log10(5000) + 2));
-    playbackOverride = value === 0 ? 0 : Math.sign(value) * magnitude;
-    const rateText = magnitude < 1 ? magnitude.toPrecision(2) : countFormat.format(magnitude);
-    get('playback-speed-rate').textContent = value === 0
-      ? 'Paused'
-      : `${rateText} turns/sec ${value < 0 ? 'backward' : 'forward'}`;
-    const direction = value === 0 ? 0 : Math.sign(value);
-    const selectedRate = Math.abs(playbackOverride) || rate;
-    playbackSpeedInput.setAttribute('aria-valuetext', value === 0
-      ? 'Paused'
-      : `${selectedRate < 1 ? selectedRate.toPrecision(2) : countFormat.format(selectedRate)} turns per second ${value < 0 ? 'backward' : 'forward'}`);
+  window.addEventListener('playback-rate', ({ detail: signedRate }) => {
+    if (signedRate === null) return;
+    playbackOverride = signedRate;
+    const direction = Math.sign(signedRate);
+    const selectedRate = Math.abs(signedRate) || rate;
     if (!task && direction) resumePlaybackSession(direction, selectedRate);
     else updatePlaybackDirection(direction, selectedRate);
   });

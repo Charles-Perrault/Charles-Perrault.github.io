@@ -4,7 +4,7 @@
   color: #edf2f3;
   background: #0b1017;
   --muted: #aab8c6;
-  --accent: #c9f36b;
+  --accent: var(--playground-yellow);
   --line: #3b4a57;
 }
 * { box-sizing: border-box; }

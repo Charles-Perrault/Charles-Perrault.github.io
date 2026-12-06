@@ -1,4 +1,6 @@
-import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=2';
+import { currentPlaybackRate } from '../playback-controls.mjs';
+import { solutionPlayback } from '../solution-list.mjs?v=19';
+import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=3';
 import { faces, layerAt, planeDistance, Pyraminx, scrambleMoves, sizeIsValid } from './puzzle.mjs?v=2';
 import { add, cross, dot, FaceRenderer, rotate, scale } from './renderer.mjs';
 
@@ -156,6 +158,8 @@ function scramble(instant = false) {
   scrambleTape.start(scrambleMoves(puzzle.size, Math.random, amount), instant);
 }
 
+const solutionList = solutionPlayback(({ axis, layer, direction }) =>
+  `${layer > 1 ? layer : ''}${faces[axis].name}${direction < 0 ? "′" : ''}`);
 function stopSolution(message) {
   if (!solution) return;
   solution.worker?.terminate();
@@ -172,12 +176,17 @@ function playSolution(now) {
   solveFrame = 0;
   const run = solution;
   if (!run) return;
-  run.credit = Math.min(run.moves.length - run.index, run.credit + clamp(now - run.last, 0, 100) * rate / 1000);
+  const selected = run.worker ? currentPlaybackRate(rate) : rate;
+  const direction = Math.sign(selected);
+  if (direction !== run.direction) { run.direction = direction; run.credit = 0; }
+  run.credit = Math.min(run.moves.length, run.credit + clamp(now - run.last, 0, 100) * Math.abs(selected) / 1000);
   run.last = now;
   const deadline = performance.now() + 8;
   let applied = false;
-  while (run.credit >= 1 && run.index < run.moves.length) {
-    const move = run.moves[run.index++];
+  while (direction && run.credit >= 1 && (direction < 0 ? run.index > 0 : run.index < run.moves.length)) {
+    const original = run.moves[direction < 0 ? run.index - 1 : run.index];
+    const move = direction < 0 ? { ...original, direction: -original.direction, reversing: true } : original;
+    run.index += direction;
     puzzle.turn(move.axis, move.layer, move.direction);
     reverseScramble.record(move);
     moves++;
@@ -186,14 +195,17 @@ function playSolution(now) {
     if (performance.now() >= deadline) break;
   }
   if (applied) renderer.sync(puzzle);
-  if (run.index === run.moves.length && run.finished) {
+  if (run.worker) solutionList.show(run.moves, run.index, { live: !run.finished, ended: run.finished && run.index === run.moves.length });
+  if (direction > 0 && run.index === run.moves.length && run.finished) {
     const count = run.remaining.toLocaleString();
     stopSolution(run.remaining ? `Search stopped · ${count} stickers still out of place` : undefined);
     return;
   }
-  const move = run.moves[run.index];
+  const original = run.moves[direction < 0 ? run.index - 1 : run.index];
+  const move = original && direction < 0 ? { ...original, direction: -original.direction } : original;
   if (!move) {
-    status.textContent = 'Planning more turns…';
+    status.textContent = direction < 0 ? 'At beginning' : 'Planning more turns…';
+    if (direction <= 0) solveFrame = requestAnimationFrame(playSolution);
     progress.removeAttribute('value');
     draw();
     return;
@@ -210,6 +222,7 @@ function playSolution(now) {
 
 function solvePuzzle() {
   scrambleTape.clear();
+  solutionList.clear();
   if (!puzzle || working || puzzle.solved) return;
   const worker = new Worker(new URL('./worker.mjs?v=3', import.meta.url), { type: 'module' });
   const run = { worker, moves: [], index: 0, credit: 0, last: performance.now(), finished: false };

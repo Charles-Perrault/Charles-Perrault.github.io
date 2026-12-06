@@ -1,4 +1,4 @@
-import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=2';
+import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=3';
 import {minxAxes,partition,turn,dot} from './model.mjs';
 const $=id=>document.getElementById(id), canvas=$('puzzle'),ctx=canvas.getContext('2d');
 let mesh;

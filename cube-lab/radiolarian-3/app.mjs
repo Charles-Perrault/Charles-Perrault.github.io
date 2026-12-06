@@ -1,4 +1,4 @@
-import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=2';
+import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=3';
 import { radiolarian } from './model.mjs';
 import { add, cross, dot, scale } from '../pyraminx/renderer.mjs';
 const $=id=>document.getElementById(id), canvas=$('puzzle'),ctx=canvas.getContext('2d'), puzzle=radiolarian();

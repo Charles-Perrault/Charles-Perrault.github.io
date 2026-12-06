@@ -1,4 +1,5 @@
-import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=2';
+import { solutionPlayback } from '../solution-list.mjs?v=19';
+import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=3';
 import { Square1, readRing, sideColors, step, validOrder } from './puzzle.mjs?v=5';
 import { depthRenderer } from './depth-renderer.mjs?v=2';
 import { maxSolvedOrder } from './square-solver.mjs?v=3';
@@ -32,7 +33,7 @@ const order = find('order');
 order.value = variant;
 find('order-note').textContent = variant >= 5 && variant <= maxSolvedOrder
   ? 'Solve uses your recent moves to restore shape, then solves the pieces from their positions.'
-  : `Solving is available for orders 1â€“${maxSolvedOrder}.`;
+  : `Solving is available for orders 1–${maxSolvedOrder}.`;
 const layers = find('layers'), selectedLayer = find('layer'), amount = find('amount');
 const progress = find('progress');
 const animationLimit = 100_000;
@@ -274,6 +275,9 @@ function invert(move) {
     reversing: !move.reversing,
   };
 }
+const solutionList = solutionPlayback(move =>
+  move.slash ? '/' : move.turns ? `(${move.turns.join(', ')})` : `(${move.top}, ${move.bottom})`);
+let solutionMoves = null;
 const reverseScramble = recordedTurns(find('instant'), invert, sequence => play(sequence, 'Reversing scramble', true));
 let previewMove = null, previewProgress = 0, playbackMessage;
 const tape = scramblePlayback({
@@ -290,6 +294,7 @@ const tape = scramblePlayback({
     progress.max = Math.max(1, total);
     progress.value = cursor;
     update(playing ? playbackMessage : undefined);
+    if (solutionMoves) solutionList.show(solutionMoves, cursor, { ended: cursor === total });
     if (playing) find('moves').textContent = `Move ${cursor}/${total}`;
   },
 });
@@ -328,8 +333,11 @@ function stop(message) {
   draw();
 }
 
-function play(moves, message, forward = false) {
+function play(moves, message, forward = false, solution = false) {
   if (busy() || !moves.length) return;
+  tape.clear();
+  solutionMoves = solution ? moves : null;
+  solutionList.clear();
   playbackMessage = message;
   progress.setAttribute('aria-label', 'Turn progress');
   tape.start(moves, false, forward);
@@ -343,17 +351,17 @@ function solve() {
   progress.removeAttribute('value');
   progress.hidden = false;
   progress.setAttribute('aria-label', 'Planning progress');
-  update('Planning solutionâ€¦');
+  update('Planning solution…');
   active.onmessage = ({ data }) => {
     if (worker !== active || !planning) return;
     if (data.status) {
-      find('state').textContent = `Planning Â· ${data.status}`;
+      find('state').textContent = `Planning · ${data.status}`;
       return;
     }
     if (data.error) return stop(data.error);
     planning = false;
     const moves = data.stages.flatMap(({ name, moves }) => moves.map(move => ({ ...move, stage: name })));
-    if (moves.length) play(moves, moves[0].stage);
+    if (moves.length) play(moves, moves[0].stage, false, true);
     else stop();
   };
   active.onerror = () => { if (worker === active) stop('Could not load the solver'); };
@@ -380,7 +388,7 @@ function scramble(animated) {
   if (busy()) return;
   const moves = model.planScramble(Number(find('animate').dataset.length) || (variant > 3 ? 300 : 12));
   if (animated) play(moves, 'Scrambling');
-  else tape.start(moves, true);
+  else { solutionMoves = null; solutionList.clear(); tape.start(moves, true); }
 }
 
 find('turn-form').onsubmit = event => {

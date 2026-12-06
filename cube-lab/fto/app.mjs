@@ -1,4 +1,5 @@
-import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=2';
+import { solutionPlayback } from '../solution-list.mjs?v=19';
+import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=3';
 import { faces, layerAt, Octahedron, scrambleMoves, sizeIsValid } from './puzzle.mjs?v=3';
 import { add, cross, dot, FaceRenderer, rotate, scale } from './renderer.mjs';
 
@@ -55,16 +56,21 @@ function draw(move, fraction) {
   renderer?.draw(camera(), move, fraction);
 }
 
+const solutionList = solutionPlayback(({ axis, layer, direction }) =>
+  `${layer > 1 ? layer : ''}${faces[axis].name}${direction < 0 ? "′" : ''}`);
+let solutionMoves = null;
 const reverseScramble = recordedTurns(get('instant-scramble'), move => ({...move, direction:-move.direction}),
   sequence => { if (sequence.length) playTurns(sequence, false, true); });
 let previewMove, previewFraction = 0;
 const scrambleTape = scramblePlayback({
   apply(move) { puzzle.turn(move.axis, move.layer, move.direction); reverseScramble.record(move); moves++; },
-  invert: move => ({ ...move, direction: -move.direction, reversing: true }),
+  invert: move => ({ ...move, direction: -move.direction, reversing: !move.reversing }),
   preview(move, fraction) { previewMove = move; previewFraction = fraction; },
   render() { renderer.sync(puzzle); draw(previewMove, previewFraction); }, speed: () => rate,
   update({ cursor, total, playing }) {
-    scrambling = playing;
+    if (solutionMoves && total) solutionList.show(solutionMoves, cursor, { ended: cursor === total });
+    solving = Boolean(solutionMoves && playing);
+    scrambling = !solutionMoves && playing;
     lock(playing);
     if (playing) { progress.hidden = false; progress.max = total; progress.value = cursor; status.textContent = `Move ${cursor + 1}/${total}`; }
     else if (puzzle) updateStatus();
@@ -125,52 +131,11 @@ function resize(size, share = true) {
 }
 
 function playTurns(sequence, solution = false, scramble = false) {
+  if (!puzzle || (working && !solution) || !sequence.length) return;
   scrambleTape.clear();
-  if (!puzzle || (working && !solution)) return;
-  let index = 0;
-  scrambling = scramble;
-  lock(true);
-  let last = performance.now(), credit = 0;
-  progress.max = sequence.length;
-  progress.value = 0;
-  progress.hidden = sequence.length === 1 && !solution && !scramble;
-  const describe = () => {
-    const { axis, layer } = sequence[index];
-    const name = faces[axis].name;
-    status.textContent = solution || scramble ? `Move ${index + 1}/${sequence.length}` :
-      layer === 1 ? `Turning ${name}` : `Turning ${name} · Slice ${layer}`;
-  };
-  describe();
-  function animate(now) {
-    credit = Math.min(sequence.length - index, credit + clamp(now - last, 0, 100) * rate / 1000);
-    last = now;
-    const deadline = performance.now() + 8;
-    const previous = index;
-    while (credit >= 1 && index < sequence.length) {
-      const move = sequence[index++];
-      puzzle.turn(move.axis, move.layer, move.direction);
-      reverseScramble.record(move);
-      moves++;
-      credit--;
-      if (performance.now() >= deadline) break;
-    }
-    if (index !== previous) renderer.sync(puzzle);
-    if (index < sequence.length) {
-      describe();
-      const fraction = Math.min(1, credit);
-      progress.value = index + fraction;
-      if (rate > 100_000) draw();
-      else draw(sequence[index], fraction ** 2 * (3 - 2 * fraction));
-      solveFrame = requestAnimationFrame(animate);
-      return;
-    }
-    solving = false;
-    scrambling = false;
-    lock(false);
-    updateStatus();
-    draw();
-  }
-  solveFrame = requestAnimationFrame(animate);
+  solutionList.clear();
+  solutionMoves = solution ? sequence : null;
+  scrambleTape.start(sequence, false, sequence[0].reversing || (!solution && !scramble));
 }
 
 const play = move => playTurns([move]);
@@ -236,6 +201,8 @@ function stopSolve() {
 function scramble(outerOnly = false, instant = false) {
   if (!puzzle || working) return;
   const length = instant ? undefined : Number(scrambleButton.dataset.length) || undefined;
+  solutionMoves = null;
+  solutionList.clear();
   scrambleTape.start(scrambleMoves(puzzle.size, Math.random, outerOnly, length), instant);
 }
 

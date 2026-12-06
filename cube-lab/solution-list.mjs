@@ -4,8 +4,9 @@ const pageSize = 9;
 const number = new Intl.NumberFormat();
 
 export class SolutionList {
-  constructor(panel) {
+  constructor(panel, format = formatTurn) {
     this.panel = panel;
+    this.format = format;
     this.list = panel.querySelector('ol');
     this.current = panel.querySelector('#solution-current');
     this.label = panel.querySelector('#solution-current-label');
@@ -61,7 +62,7 @@ export class SolutionList {
         const position = document.createElement('span');
         const move = document.createElement('code');
         position.textContent = number.format(i + 1);
-        move.textContent = formatTurn(sequence.at(i), size);
+        move.textContent = this.format(sequence.at(i), size);
         row.append(position, move);
         rows.push(row);
       }
@@ -86,10 +87,39 @@ export class SolutionList {
       else if (rowBox.bottom > listBox.bottom) this.list.scrollTop += rowBox.bottom - listBox.bottom;
     }
     this.label.textContent = done && (ended || !work.move) ? 'Last move' : work.started ? 'Current move' : 'Next move';
-    this.current.textContent = formatTurn(sequence.at(index), size);
+    this.current.textContent = this.format(sequence.at(index), size);
     this.count.textContent = `${number.format(sequence.length)} ${live ? ended ? 'received' : 'available' : 'planned'}`;
     this.previous.disabled = this.page === 0;
     this.next.disabled = this.page >= lastPage;
     this.follow.setAttribute('aria-pressed', String(!this.browsing));
   }
+}
+
+export function solutionPlayback(format) {
+  let list, work;
+  return {
+    show(sequence, done, { live = false, ended = false, snap = false } = {}) {
+      if (!sequence.length) return;
+      if (!list) {
+        const panel = document.createElement('section');
+        panel.className = 'solution-panel';
+        panel.setAttribute('aria-label', 'Solution moves');
+        panel.innerHTML = `
+          <div class="section-heading"><h2>Solution moves</h2><span id="solution-count" class="section-meta"></span></div>
+          <div class="solution-current"><span id="solution-current-label">Next move</span><code id="solution-current"></code></div>
+          <ol class="solution-list" aria-label="Planned moves" tabindex="0"></ol>
+          <div class="solution-nav" aria-label="Browse solution moves" role="group">
+            <button type="button" class="button" id="solution-prev">Prev</button>
+            <button type="button" class="button" id="solution-follow" aria-pressed="true">Follow</button>
+            <button type="button" class="button" id="solution-next">Next</button>
+          </div>`;
+        (document.querySelector('.lab-actions, .action-dock') ?? document.querySelector('.controls')).append(panel);
+        list = new SolutionList(panel, format);
+      }
+      if (work?.sequence !== sequence) work = { sequence };
+      Object.assign(work, { done, live, started: true, move: sequence.at(done) });
+      list.update(work, undefined, { ended, snap, force: ended });
+    },
+    clear() { list?.clear(); work = null; },
+  };
 }

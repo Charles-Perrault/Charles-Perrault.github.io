@@ -6,7 +6,7 @@ main.lab-puzzle {
   --right: max(var(--edge), env(safe-area-inset-right));
   --bottom: max(var(--edge), env(safe-area-inset-bottom));
   --dock-width: clamp(220px, 19vw, 266px);
-  --accent: #ffd85e;
+  --accent: var(--playground-yellow);
   --line: #3b4a57;
   --muted: #aab8c6;
   --text: #edf2f3;
@@ -162,12 +162,12 @@ main.lab-puzzle:has(> .cube-display-bar:not([hidden])) {
   color: var(--muted, #aab8c6);
 }
 .playground-rate output { justify-self: end; }
-.playground-rate input { grid-column: 1 / -1; width: 100%; accent-color: #ffd85e; }
+.playground-rate input { grid-column: 1 / -1; width: 100%; accent-color: var(--playground-yellow); }
 .lab-puzzle .playground-rate input { padding: 0; }
 
 .lab-puzzle .controls button[aria-pressed="true"] {
-  border-color: #81965f;
-  background: #30402c;
+  border-color: var(--playground-yellow-line);
+  background: var(--playground-yellow-soft);
   color: var(--accent);
 }
 
@@ -186,7 +186,7 @@ main.lab-puzzle:has(> .cube-display-bar:not([hidden])) {
   }
   .lab-puzzle .controls button.lab-primary:hover:not(:disabled) {
     border-color: transparent;
-    background: #ffe58b;
+    background: var(--playground-yellow-hover);
   }
 }
 

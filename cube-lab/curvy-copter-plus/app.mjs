@@ -1,4 +1,6 @@
-import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=2';
+import { solutionPlayback } from '../solution-list.mjs?v=19';
+import { currentPlaybackRate } from '../playback-controls.mjs';
+import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=3';
 import { add, cross, dot, scale, edges, sides, tiles, solved, turn, replay, isSolved } from './puzzle.mjs';
 import { scramble } from './solver.mjs';
 import { applyPose, cubePoses, cubeSlots, jumbleMoves, jumbleScramble, optionsAt, partOf, remapColors, transform } from './jumbling.mjs';
@@ -284,25 +286,42 @@ function settle() {
   poses = null;
 }
 
+const solutionList = solutionPlayback(moveName);
+window.addEventListener('playback-rate', () => {
+  if (!playback?.waiting || playback.paused || currentPlaybackRate(rate) >= 0) return;
+  playback.waiting = false;
+  playback.last = performance.now();
+  frame = requestAnimationFrame(tick);
+});
+
 function tick(now) {
   const p = playback;
   if (!p || p.paused) return;
-  const snap = rate > animationLimit;
+  const selected = currentPlaybackRate(rate), direction = Math.sign(selected);
+  if (direction !== p.direction) { p.direction = direction; p.credit = 0; }
+  const snap = Math.abs(selected) > animationLimit;
   const deadline = performance.now() + (snap ? 12 : 7);
-  p.credit += clamp(now - p.last, 0, 100) * rate / 1000;
+  p.credit += clamp(now - p.last, 0, 100) * Math.abs(selected) / 1000;
   p.last = now;
-  while (p.index < p.moves.length && p.credit >= 1) {
-    const move = p.moves[p.index++];
-    if (move.regular || move.startAligned) settle();
-    perform(move);
+  while (direction && p.credit >= 1 && (direction < 0 ? p.index > 0 : p.index < p.moves.length)) {
+    if (direction < 0) ({ state, poses } = p.positions[--p.index]);
+    else {
+      p.positions[p.index] = { state, poses };
+      const move = p.moves[p.index++];
+      if (move.regular || move.startAligned) settle();
+      perform(move);
+    }
     p.credit--;
     if (performance.now() >= deadline) {
       p.credit = 0;
       break;
     }
   }
+  if (p.solution) solutionList.show(p.moves, p.index, {
+    live: planning, ended: !planning && p.index === p.moves.length,
+  });
   if (!planning) progress.value = p.index;
-  if (p.index === p.moves.length) {
+  if (direction > 0 && p.index === p.moves.length) {
     settle();
     if (planning) {
       p.waiting = true;
@@ -312,10 +331,17 @@ function tick(now) {
     } else stop(p.message);
     return;
   }
+  if (direction <= 0) {
+    status.textContent = direction === 0 ? 'Paused' : `Move ${p.index}/${p.moves.length}`;
+    draw();
+    frame = requestAnimationFrame(tick);
+    return;
+  }
   const move = p.moves[p.index];
+  if (p.solution) status.textContent = `${move.name} · Move ${p.index + 1}/${p.moves.length}${planning ? "+" : ""} · ${moveName(move)}`;
   if (move.regular || move.startAligned) settle();
   const active = p.nodes[p.index];
-  if (active !== p.active) {
+  if (active && active !== p.active) {
     p.active?.classList.remove('current');
     active.classList.add('current');
     list.scrollTop = Math.max(0, active.offsetTop - 28);
@@ -334,7 +360,7 @@ function play(stages, message, append = false) {
   const moves = stages.flatMap(({ name, moves }) => moves.map(move => Number.isInteger(move)
     ? { ...flips[move], name, regular: true } : { ...move, name }));
   if (!moves.length) { if (!append) stop(); return; }
-  const nodes = moves.map(move => {
+  const nodes = append ? [] : moves.map(move => {
     const span = document.createElement('span');
     span.textContent = moveName(move);
     return span;
@@ -342,8 +368,8 @@ function play(stages, message, append = false) {
   if (append && playback) {
     const p = playback;
     p.moves.push(...moves);
-    p.nodes.push(...nodes);
-    list.append(...nodes);
+    p.solution = true;
+
     if (p.waiting) {
       p.waiting = false;
       p.last = performance.now();
@@ -352,7 +378,7 @@ function play(stages, message, append = false) {
     return;
   }
   list.replaceChildren(...nodes);
-  playback = { moves, nodes, message, index: 0, credit: 0, last: performance.now(), lastDraw: -Infinity };
+  playback = { moves, nodes, message, solution: append, positions: [], index: 0, credit: 0, last: performance.now(), lastDraw: -Infinity };
   progress.max = moves.length;
   progress.setAttribute('aria-label', 'Turn progress');
   if (planning) progress.removeAttribute('value');
@@ -371,6 +397,7 @@ function setPaint(active) {
 }
 
 get('solve').onclick = () => {
+  solutionList.clear();
   if (!tape.playing) tape.clear();
   if (busy()) return;
   setPaint(false);

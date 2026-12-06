@@ -5,7 +5,7 @@
   background: #0b1017;
   --edge: clamp(14px, 2.2vw, 34px);
   --muted: #aab8c6;
-  --accent: #c9f36b;
+  --accent: var(--playground-yellow);
   --line: #3b4a57;
 }
 * { box-sizing: border-box; }
@@ -48,7 +48,7 @@ form .row button { flex: 0 0 auto; }
 .presets, .turn-settings { display: grid; gap: 6px; }
 .presets { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .presets button { min-height: 30px; padding-inline: 2px; font-family: Consolas, monospace; }
-.presets [aria-pressed="true"] { background: #30402c; color: var(--accent); border-color: #81965f; }
+.presets [aria-pressed="true"] { background: var(--playground-yellow-soft); color: var(--accent); border-color: var(--playground-yellow-line); }
 .turn-settings { grid-template-columns: 1fr 1fr; }
 .turn-settings label { display: flex; align-items: center; gap: 6px; }
 .turn-settings input, .turn-settings select { flex: 1; width: 100%; }

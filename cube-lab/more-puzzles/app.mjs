@@ -1,4 +1,5 @@
-import { reverseButton } from '../reverse-scramble.mjs?v=1';
+import { solutionPlayback } from '../solution-list.mjs?v=19';
+import { reverseButton } from '../reverse-scramble.mjs?v=3';
 import { variants, skewbOrders, canPlanLargerHypercube, hypercube, inTurn, spatialPuzzle } from './model.mjs?v=10';
 import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 import { CellTextures } from './cell-textures.mjs';
@@ -327,6 +328,9 @@ speed.oninput = () => {
   } else output.textContent = 'Enter a positive speed';
 };
 
+const solutionList = solutionPlayback(move =>
+  `${move.turn.name ?? 'Turn'}${move.direction < 0 ? "′" : ''}`);
+let solutionMoves = null, solutionStart = 0;
 function startTimeline(direction) {
   if (playback || solverWorker || (direction < 0 ? !cursor : cursor >= timeline.length)) return;
   runPlayback([], false, undefined, direction);
@@ -336,9 +340,13 @@ window.addEventListener('playback-rate', event => {
   if (playback) playback.undo = false;
   if (!playback && signedRate) startTimeline(Math.sign(signedRate));
 });
-function play(sequence, randomize = false, completion) {
+function play(sequence, randomize = false, completion, solution = false) {
   if (playback || !sequence.length) return;
   timeline.splice(cursor);
+  solutionList.clear();
+  solutionMoves = solution ? sequence : null;
+  solutionStart = cursor;
+  if (solutionMoves) solutionList.show(solutionMoves, 0);
   runPlayback(sequence, randomize, completion, 1);
 }
 function runPlayback(sequence, randomize, completion, initialDirection) {
@@ -382,6 +390,7 @@ function runPlayback(sequence, randomize, completion, initialDirection) {
         else if (cursor < timeline.length) cursor++;
         else { timeline.push(run.current); cursor++; run.pending.shift(); }
         revision++;
+        if (solutionMoves) solutionList.show(solutionMoves, Math.max(0, cursor - solutionStart), { ended: cursor - solutionStart === solutionMoves.length });
       } catch (error) { finish(error.message); return; }
       run.elapsed -= duration;
       run.current = prepare(direction);
@@ -475,7 +484,7 @@ function startSolve(button, method) {
     const completion = data.remaining > 0 ? `Search stopped · ${data.remaining} stickers remaining` : undefined;
     if (data.error || !data.moves?.length) { finish(data.error ?? completion); return; }
     if (worker === dayanWorker) solverWorker = null;
-    play(data.moves.map(({ index, direction, angle }) => ({ turn: angle === undefined ? puzzle.moves[index] : { ...puzzle.moves[index], angle }, direction })), false, completion);
+    play(data.moves.map(({ index, direction, angle }) => ({ turn: angle === undefined ? puzzle.moves[index] : { ...puzzle.moves[index], angle }, direction })), false, completion, true);
   };
   worker.onerror = () => { if (solverWorker === worker) finish('Could not start the solver.'); };
   worker.postMessage({ kind, layers: order, method, state: puzzle.state, shape: puzzle.isJumbled?.() ? puzzle.snapshot() : undefined });

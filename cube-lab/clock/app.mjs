@@ -1,4 +1,6 @@
-import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=2';
+import { currentPlaybackRate } from '../playback-controls.mjs';
+import { solutionPlayback } from '../solution-list.mjs?v=19';
+import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=3';
 import {
   dialHours, isSolved, scramble, solve, turn, genericTurn, genericDialHours,
   solveLargeClock, largeClockPins, turnRectangles,
@@ -337,8 +339,15 @@ function stop() {
   draw();
 }
 
+const solutionList = solutionPlayback(move => {
+  const wheel = move.back ? 'Back wheel' : 'Wheel';
+  const amount = move.amount;
+  return `${wheel} ${move.wheel + 1} ${amount > 0 ? '+' : ''}${amount}`;
+});
 function play(moves) {
+  solutionList.clear();
   if (!moves.length) return;
+  solutionList.show(moves, 0);
   const run = { index: 0, credit: 0, previous: performance.now(), rectangles: Boolean(moves[0].rectangle) };
   playback = run;
   progress.max = moves.length;
@@ -347,21 +356,24 @@ function play(moves) {
   draw(`Move 1/${moves.length}`);
   function frame(now) {
     if (playback !== run) return;
-    run.credit += Math.max(0, Math.min(100, now - run.previous)) * rate / 1000;
+    const selected = currentPlaybackRate(rate), direction = Math.sign(selected);
+    if (direction !== run.direction) { run.direction = direction; run.credit = 0; }
+    run.credit += Math.max(0, Math.min(100, now - run.previous)) * Math.abs(selected) / 1000;
     run.previous = now;
-    const next = Math.min(moves.length, run.index + Math.floor(run.credit));
+    const next = Math.max(0, Math.min(moves.length, run.index + direction * Math.floor(run.credit)));
     if (next !== run.index) {
+      const batch = direction > 0 ? moves.slice(run.index, next) :
+        moves.slice(next, run.index).reverse().map(move => ({ ...move, amount: -move.amount }));
       if (run.rectangles) {
-        turnRectangles(state, size, moves.slice(run.index, next));
-        setMoveControls(moves[next - 1]);
-      } else {
-        for (let i = run.index; i < next; i++) execute(moves[i]);
-      }
-      run.credit -= next - run.index;
+        turnRectangles(state, size, batch);
+        setMoveControls(batch.at(-1));
+      } else batch.forEach(execute);
+      run.credit -= Math.abs(next - run.index);
       run.index = next;
-      if (run.index === moves.length) { stop(); return; }
+      solutionList.show(moves, next, { ended: next === moves.length });
+      if (run.index === moves.length && direction > 0) { stop(); return; }
       progress.value = run.index;
-      draw(`Move ${run.index + 1}/${moves.length}`);
+      draw(`Move ${run.index}/${moves.length}`);
     }
     requestAnimationFrame(frame);
   }

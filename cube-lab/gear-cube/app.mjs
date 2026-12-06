@@ -1,6 +1,7 @@
-import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=2';
+import { solutionPlayback } from '../solution-list.mjs?v=19';
+import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=3';
 import { GearCube, solveGear } from './model.mjs?v=3';
-import { Cube, scrambleMoves } from '../cube.mjs';
+import { Cube, formatTurn, scrambleMoves } from '../cube.mjs';
 import { StickerIdentity, solveIdentities } from './identity-solver.mjs';
 import { solveHalfTurns } from './half-solver.mjs';
 import { CubeRenderer } from '../renderer.mjs?v=20';
@@ -48,6 +49,7 @@ instant.id = 'instant';
 instant.textContent = 'Instant scramble';
 $('scramble').before(instant);
 const reverseScramble = reverseButton($('scramble'), () => tape.undo());
+let solutionMoves = null;
 const tape = scramblePlayback({
   apply(entry) {
     if (entry.move) applyLarge(entry.move);
@@ -57,11 +59,20 @@ const tape = scramblePlayback({
   },
   invert: entry => ({ ...entry, direction: -entry.direction, rewinding: true }),
   render: update,
-  update() { update(); },
+  update({ cursor, total, playing }) {
+    update();
+    if (solutionMoves && total) {
+      const progress = $('progress');
+      progress.hidden = !playing;
+      progress.value = cursor / total;
+      if (playing) $('state').textContent = `Move ${cursor}/${total}`;
+      solutionList.show(solutionMoves, cursor, { ended: cursor === total });
+    }
+  },
   speed: () => Number($('speed').value),
 });
 function update(){
-  reverseScramble.disabled = solveRunning || !tape.cursor;
+  reverseScramble.disabled = solveRunning || Boolean(solutionMoves) || !tape.cursor;
   for (const button of [instant, $('scramble'), ...document.querySelectorAll('[data-axis]')]) {
     button.disabled = solveRunning || tape.playing;
   }
@@ -76,6 +87,8 @@ function shuffle(immediate) {
   const moves = Array.from(scrambleMoves(cube.size, Math.random, Number($('scramble').dataset.length) || undefined), move =>
     cube instanceof Cube ? { move: { ...move, turns: 2 } }
       : { axis: move.axis, side: move.layer === 0 ? -1 : 1, direction: Math.sign(move.turns) });
+  solutionMoves = null;
+  solutionList.clear();
   tape.start(moves, immediate);
 }
 $('scramble').onclick = () => shuffle(false);
@@ -99,10 +112,14 @@ $('size').onchange=()=>{
     history.length=0;update();
   } catch(error) { $('size').value=cube.size; $('state').textContent=error.message; }
 };
+const solutionList = solutionPlayback(move => move.layer === undefined
+  ? `${[['L', 'R'], ['D', 'U'], ['B', 'F']][move.axis][Number(move.side > 0)]}2`
+  : formatTurn(move, cube.size));
 $('solve').onclick=async()=>{
   tape.clear();
+  solutionList.clear();
   solveRunning=true;
-  const controls=[...document.querySelectorAll('.controls button, .controls input:not(#speed)')];
+  const controls=[...document.querySelectorAll('.controls button, .controls input:not(#speed):not([type=range])')];
   controls.forEach(control=>control.disabled=true);
   const progress=$('progress');
   progress.hidden=false;
@@ -110,24 +127,18 @@ $('solve').onclick=async()=>{
   try {
     await new Promise(resolve => setTimeout(resolve, 0));
     const plan = cube instanceof GearCube ? solveGear(cube) : identities ? solveIdentities(identities) : solveHalfTurns(cube);
-    let done=0, credit=0, last=performance.now();
-    while(done<plan.length){
-      await new Promise(requestAnimationFrame);
-      const now=performance.now();credit+=Math.min(now-last,100)*Math.max(1, Number($('speed').value) || 1)/1000;last=now;
-      const count=Math.min(Math.floor(credit),1000,plan.length-done);credit-=count;
-      for(let i=0;i<count;i++){
-        const move=plan[done++];
-        if(cube instanceof Cube)applyLarge(move);else cube.turn(move.axis,move.direction,move.side);
-      }
-      progress.value=done/plan.length;
-      $('state').textContent = `Move ${done}/${plan.length}`;
-      draw();
-    }
-    history.length = 0;
+    solutionMoves = plan;
+    solveRunning = false;
+    controls.forEach(control => control.disabled = false);
+    tape.start(plan.map(move => cube instanceof Cube ? { move } : move));
+    return;
   } catch (error) {
     failure = error.message;
   } finally {
-    solveRunning=false;progress.hidden=true;controls.forEach(control=>control.disabled=false);update();
+    solveRunning=false;
+    controls.forEach(control=>control.disabled=false);
+    progress.hidden=!tape.playing;
+    update();
   }
   if (failure) $('state').textContent = failure;
 };

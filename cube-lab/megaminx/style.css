@@ -4,7 +4,7 @@
   color: #edf2f3;
   background: #0b1017;
   --muted: #aab8c6;
-  --accent: #c9f36b;
+  --accent: var(--playground-yellow);
   --line: #3b4a57;
 }
 * { box-sizing: border-box; }
@@ -40,7 +40,7 @@ h2 { margin: 0 0 8px; font-size: 14px; }
 .setup-dock input { min-width: 0; background: #101821; font: 13px Consolas, monospace; caret-color: var(--accent); }
 .presets { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
 .presets button { min-width: 0; min-height: 30px; padding: 0 3px; font-family: Consolas, monospace; }
-.presets button[aria-pressed="true"] { color: var(--accent); background: #30402c; border-color: #81965f; }
+.presets button[aria-pressed="true"] { color: var(--accent); background: var(--playground-yellow-soft); border-color: var(--playground-yellow-line); }
 .speed-row { display: grid; grid-template-columns: auto minmax(56px, 1fr) minmax(0, auto); gap: 8px; align-items: center; margin-top: 16px; font-size: 13px; }
 .speed-row input { width: 100%; min-height: 33px; padding: 0 6px; }
 #speed-rate { max-width: 74px; overflow-wrap: anywhere; }

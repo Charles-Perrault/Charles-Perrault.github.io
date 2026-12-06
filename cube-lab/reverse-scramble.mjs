@@ -28,12 +28,16 @@ export function recordedTurns(anchor, invert, play) {
 
 export function scramblePlayback({apply, invert, render, update, speed, preview}) {
   let moves = [], cursor = 0, frame = 0, previous = 0, credit = 0;
-  let signedRate = null, forcedDirection = 0, direction = 1;
-  const report = () => update?.({cursor, total: moves.length, playing: Boolean(frame)});
+  let signedRate = null, forcedDirection = 0, direction = 1, paused = false;
+  const report = () => update?.({
+    cursor, total: moves.length, playing: Boolean(frame),
+    paused: Boolean(frame) && (paused || (signedRate === 0 && !forcedDirection)),
+  });
   const stop = () => {
     cancelAnimationFrame(frame);
     frame = 0;
     credit = previous = 0;
+    paused = false;
     preview?.(null, 0);
     report();
   };
@@ -42,7 +46,7 @@ export function scramblePlayback({apply, invert, render, update, speed, preview}
   function tick(now) {
     const rate = signedRate ?? Math.max(0.001, Number(speed()) || 24);
     const dir = forcedDirection || Math.sign(rate);
-    if (!dir) {
+    if (!dir || paused) {
       previous = now;
       frame = requestAnimationFrame(tick);
       return;
@@ -77,11 +81,12 @@ export function scramblePlayback({apply, invert, render, update, speed, preview}
   };
   window.addEventListener('playback-rate', event => {
     signedRate = event.detail;
+    paused = false;
     if (signedRate !== null) forcedDirection = 0;
     const dir = forcedDirection || (signedRate === null ? 1 : Math.sign(signedRate));
     if (dir && canMove(dir) && !frame) {
       resume();
-    }
+    } else if (frame) report();
   });
   return {
     start(sequence, instant = false, forward = false) {
@@ -105,6 +110,12 @@ export function scramblePlayback({apply, invert, render, update, speed, preview}
       resume();
     },
     stop,
+    togglePause() {
+      if (!frame) return;
+      if (signedRate === 0) signedRate = null;
+      else paused = !paused;
+      report();
+    },
     clear() {
       moves = [];
       cursor = 0;
