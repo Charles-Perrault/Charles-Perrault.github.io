@@ -154,8 +154,13 @@ export class Square1 {
       if (this.ringCount === 2) {
         const top = offsets.filter(step => atCut(draft.top, step));
         const bottom = offsets.filter(step => atCut(draft.bottom, -step));
-        const pairs = top.flatMap(x => bottom.filter(y => x || y).map(y => ({ top: x, bottom: y })));
-        move = pairs[Math.floor(random() * pairs.length)] ?? { top: 0, bottom: 0 };
+        const zeroTop = top.indexOf(0), zeroBottom = bottom.indexOf(0);
+        const skip = zeroTop < 0 || zeroBottom < 0 ? Infinity : zeroTop * bottom.length + zeroBottom;
+        const count = top.length * bottom.length - Number(Number.isFinite(skip));
+        let index = Math.floor(random() * count);
+        if (index >= skip) index++;
+        move = count ? { top: top[Math.floor(index / bottom.length)], bottom: bottom[index % bottom.length] }
+          : { top: 0, bottom: 0 };
         draft.turn(move.top, move.bottom);
       } else {
         const turns = draft.rings.map(ring => {

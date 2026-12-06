@@ -1,4 +1,4 @@
-import { Square1, readRing, sideColors, step, validOrder } from './puzzle.mjs?v=4';
+import { Square1, readRing, sideColors, step, validOrder } from './puzzle.mjs?v=5';
 import { depthRenderer } from './depth-renderer.mjs?v=2';
 import { maxSolvedOrder } from './square-solver.mjs?v=3';
 
@@ -391,7 +391,7 @@ function slash() {
 
 function scramble(animated) {
   if (busy()) return;
-  const moves = model.planScramble();
+  const moves = model.planScramble(variant > 3 ? 300 : 12);
   if (animated) play(moves, 'Scrambling');
   else {
     for (const move of moves) apply(move);
