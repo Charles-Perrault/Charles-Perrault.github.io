@@ -1,3 +1,4 @@
+import { reverseButton } from '../reverse-scramble.mjs?v=1';
 import { GearCube, solveGear } from './model.mjs?v=3';
 import { Cube, scrambleMoves } from '../cube.mjs';
 import { StickerIdentity, solveIdentities } from './identity-solver.mjs';
@@ -41,7 +42,17 @@ function draw() {
     polygon(square(.43),`rgba(0,0,0,${.18*(1-light)})`,null);
   }
 }
-function update(){ $('moves').textContent=`${history.length} ${history.length===1?'move':'moves'}`; const solved=cube instanceof Cube ? cube.isSolved() : cube.solved; $('state').textContent=solved?'Solved':'Scrambled'; $('undo').disabled=solveRunning||!history.length; $('solve').disabled=solveRunning||solved; draw(); }
+const reverseScramble = reverseButton($('scramble'), () => {
+  for (let entry; (entry = history.pop());) {
+    applyLarge(entry.move ?? {axis:entry.axis, layer:entry.side>0?cube.size-1:0, turns:2});
+  }
+  update();
+});
+function update(){
+  reverseScramble.hidden = cube.size <= 4;
+  reverseScramble.disabled = solveRunning || !history.length;
+  $('solve').hidden = cube.size > 16;
+ $('moves').textContent=`${history.length} ${history.length===1?'move':'moves'}`; const solved=cube instanceof Cube ? cube.isSolved() : cube.solved; $('state').textContent=solved?'Solved':'Scrambled'; $('undo').disabled=solveRunning||!history.length; $('solve').disabled=solveRunning||solved; draw(); }
 function applyLarge(move){cube.apply(move);identities?.apply(move);}
 function turn(axis,side,direction,record=true){if(cube instanceof Cube) applyLarge({axis,layer:side > 0 ? cube.size-1 : 0,turns:2}); else cube.turn(axis,direction,side);if(record)history.push({axis,side,direction});update();}
 document.querySelectorAll('[data-axis]').forEach(button=>button.onclick=()=>turn(+button.dataset.axis,+button.dataset.side,$('reverse').checked?-1:1));

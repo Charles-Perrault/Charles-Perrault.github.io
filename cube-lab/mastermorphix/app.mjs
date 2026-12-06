@@ -1,6 +1,7 @@
 import { createPieces, turnPieces } from './model.mjs';
 import { formatTurn } from '../cube.mjs';
-const canvas=document.getElementById('canvas'), status=document.getElementById('status');
+import { SolutionList } from '../solution-list.mjs?v=18';
+const canvas=document.getElementById('cube-canvas'), status=document.getElementById('status-message');
 const gl=canvas.getContext('webgl2',{antialias:true,alpha:true});
 if(!gl) throw new Error('WebGL 2 is required.');
 const vs=`#version 300 es
@@ -14,7 +15,20 @@ const program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER
 const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);for(const [name,offset] of [['position',0],['ink',12]]){const i=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,offset)}
 const u=Object.fromEntries(['eye','right','up','aspect','zoom','angle','axis','moving'].map(name=>[name,gl.getUniformLocation(program,name)]));
 let pieces=createPieces(),yaw=.7,pitch=.35,distance=5.2,animation=null,history=[],queue=[],worker=null,solving=false,paused=false,rate=24,total=0,completed=0;
-const speed=document.getElementById("turn-speed"),pause=document.getElementById("pause"),progressBar=document.getElementById("progress");
+const speed=document.getElementById("turn-speed"),pause=document.getElementById("pause"),progressBar=document.getElementById("turn-progress");
+const get = id => document.getElementById(id);
+const list = new SolutionList(get('solution-panel'));
+let listWork = null, scrambling = false, appliedMoves = 0;
+const actions = ['instant', 'scramble', 'solve'].map(get);
+function updateControls() {
+  const busy = Boolean(animation || worker);
+  for (const button of actions) button.disabled = busy;
+  get('stop').disabled = !busy;
+  pause.hidden = !animation || !(solving || scrambling);
+  get('cube-status').textContent = worker ? 'Planning' : paused ? 'Paused'
+    : solving ? 'Solving' : scrambling ? 'Scrambling' : history.length ? 'Scrambled' : 'Solved';
+  get('moves-applied').textContent = appliedMoves.toLocaleString();
+}
 const norm=v=>{const l=Math.hypot(...v);return v.map(x=>x/l)},cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 function geometry(piece){const triangles=[],lines=[];for(const face of piece.faces){const add=(array,p,color)=>array.push(...p,...color);for(let i=1;i<face.points.length-1;i++)for(const p of [face.points[0],face.points[i],face.points[i+1]])add(triangles,p,face.color);for(let i=0;i<face.points.length;i++)for(const p of [face.points[i],face.points[(i+1)%face.points.length]])add(lines,p,[.025,.03,.04]);}return {triangles:new Float32Array(triangles),lines:new Float32Array(lines)}}
 let frame = 0;
@@ -34,18 +48,26 @@ function advance(now) {
     credit--;
     applied++;
   }
-  if (solving) {
+  appliedMoves += applied;
+  if (solving || scrambling) {
     completed += applied;
     progressBar.value = completed;
   }
+  if (listWork) {
+    listWork.done = completed;
+    listWork.move = animation;
+    list.update(listWork, 3, {snap: rate > 100_000, ended: !animation, force: !animation});
+  }
+  if (applied) get('moves-applied').textContent = appliedMoves.toLocaleString();
   if (animation) {
     animation.progress = credit;
     animation.last = now;
-    if (solving && applied) status.textContent = `Solving ${completed + 1} / ${total} · ${formatTurn(animation, 3)}`;
+    if ((solving || scrambling) && applied) status.textContent = `Move ${completed + 1}/${total} · ${formatTurn(animation, 3)}`;
   } else {
-    status.textContent = solving ? 'Solved' : 'Ready to turn';
+    status.textContent = solving ? 'Solved' : scrambling ? 'Scramble complete' : 'Ready to turn';
     if (solving) history = [];
-    solving = false;
+    solving = scrambling = false;
+    updateControls();
     pause.hidden = true;
     progressBar.hidden = true;
   }
@@ -92,14 +114,85 @@ function draw(now = performance.now()) {
 const moves={R:[0,2,-1],L:[0,0,1],U:[1,2,-1],D:[1,0,1],F:[2,2,-1],B:[2,0,1]};
 function startMove(move) {
   animation = { ...move, progress: 0, last: performance.now() };
-  status.textContent = solving ? `Solving ${completed + 1} / ${total} · ${formatTurn(move, 3)}` : `Turning ${formatTurn(move, 3)}`;
+  status.textContent = solving || scrambling ? `Move 1/${total} · ${formatTurn(move, 3)}` : `Turning ${formatTurn(move, 3)}`;
+  updateControls();
   requestDraw();
 }
-function turn(name,inverse=false){if(animation||worker||solving)return;const [axis,layer,turns]=moves[name];startMove({axis,layer,turns:inverse?-turns:turns})}
+function turn(name,inverse=false){if(animation||worker||solving)return;list.clear();listWork=null;const [axis,layer,turns]=moves[name];startMove({axis,layer,turns:inverse?-turns:turns})}
 document.querySelectorAll('[data-move]').forEach(button=>button.addEventListener('click',event=>turn(button.dataset.move,event.shiftKey)));
-document.getElementById('scramble').onclick=()=>{if(animation||worker||solving)return;const names=Object.keys(moves);for(let i=0;i<25;i++){const [axis,layer,turns]=moves[names[Math.floor(Math.random()*6)]];const move={axis,layer,turns:Math.random()<.5?turns:-turns};turnPieces(pieces,axis,layer,move.turns);history.push(formatTurn(move,3))}status.textContent='Scrambled';draw()};
-document.getElementById('solve').onclick=()=>{if(animation||worker||solving)return;status.textContent='Planning solution';worker=new Worker('./worker.mjs?v=3',{type:'module'});worker.onmessage=({data})=>{worker.terminate();worker=null;if(data.error){status.textContent=data.error;return}queue=data.moves;if(queue.length){solving=true;paused=false;completed=0;total=queue.length;progressBar.max=total;progressBar.value=0;progressBar.hidden=false;pause.hidden=false;pause.textContent='Pause';startMove(queue.shift())}else status.textContent='Already solved'};worker.onerror=()=>{worker.terminate();worker=null;status.textContent='Could not solve this position'};worker.postMessage(history)};
-document.getElementById('reset').onclick=()=>{if(worker){worker.terminate();worker=null}queue=[];history=[];animation=null;solving=false;paused=false;pause.hidden=true;progressBar.hidden=true;pieces=createPieces();status.textContent='Reset';draw()};document.getElementById('view').onclick=()=>{yaw=.7;pitch=.35;distance=5.2;draw()};
+function play(sequence, solve = false) {
+  if (!sequence.length) return;
+  list.clear();
+  listWork = solve ? {sequence, done:0, started:true, move:sequence[0]} : null;
+  queue = sequence.slice(1);
+  solving = solve;
+  scrambling = !solve;
+  paused = false;
+  completed = 0;
+  total = sequence.length;
+  progressBar.max = total;
+  progressBar.value = 0;
+  progressBar.hidden = false;
+  pause.textContent = 'Pause';
+  if (listWork) list.update(listWork, 3, {force:true});
+  startMove(sequence[0]);
+}
+function scramble(instant) {
+  if (animation || worker) return;
+  const faces = Object.values(moves);
+  const sequence = Array.from({length:25}, () => {
+    const [axis, layer, turns] = faces[Math.floor(Math.random() * faces.length)];
+    return {axis, layer, turns:Math.random() < .5 ? turns : -turns};
+  });
+  if (!instant) { play(sequence); return; }
+  list.clear(); listWork = null;
+  for (const move of sequence) {
+    turnPieces(pieces, move.axis, move.layer, move.turns);
+    history.push(formatTurn(move, 3));
+  }
+  appliedMoves += sequence.length;
+  status.textContent = 'Scramble complete';
+  updateControls(); draw();
+}
+get('instant').onclick = () => scramble(true);
+get('scramble').onclick = () => scramble(false);
+get('solve').onclick = () => {
+  if (animation || worker) return;
+  status.textContent = 'Planning solution';
+  const job = new Worker('./worker.mjs?v=4', {type:'module'});
+  worker = job;
+  progressBar.hidden = false;
+  progressBar.removeAttribute('value');
+  updateControls();
+  const finish = (message, solution) => {
+    if (worker !== job) return;
+    job.terminate(); worker = null;
+    progressBar.hidden = true;
+    if (solution?.length) play(solution, true);
+    else {
+      if (!message) history = [];
+      status.textContent = message || 'Already solved';
+      updateControls();
+    }
+  };
+  job.onmessage = ({data}) => finish(data.error, data.moves);
+  job.onerror = () => finish('Could not solve this position');
+  job.postMessage(history);
+};
+function stop() {
+  worker?.terminate(); worker = null;
+  queue = []; animation = null; solving = scrambling = paused = false;
+  list.clear(); listWork = null;
+  progressBar.hidden = true;
+  status.textContent = 'Stopped';
+  updateControls(); draw();
+}
+get('stop').onclick = stop;
+get('reset').onclick = () => {
+  history = []; appliedMoves = 0; pieces = createPieces();
+  stop(); status.textContent = 'Ready to turn';
+};
+get('view').onclick = () => { yaw = .7; pitch = .35; distance = 5.2; draw(); };
 speed.oninput = () => {
   const next = speed.valueAsNumber;
   if (!speed.validity.valid || next <= 0 || !Number.isFinite(next)) return;
@@ -108,12 +201,13 @@ speed.oninput = () => {
   document.getElementById('speed-rate').textContent = `${next} ${next === 1 ? 'turn' : 'turns'}/sec`;
 };
 pause.onclick = () => {
-  if (!solving) return;
+  if (!solving && !scrambling) return;
   if (!paused) advance(performance.now());
-  if (!solving) return;
+  if (!animation) return;
   paused = !paused;
   pause.textContent = paused ? 'Resume' : 'Pause';
-  status.textContent = paused ? 'Playback paused' : `Solving ${completed + 1} / ${total}`;
+  status.textContent = paused ? 'Playback paused' : `Move ${completed + 1}/${total}`;
+  updateControls();
   if (!paused) {
     animation.last = performance.now();
     requestDraw();

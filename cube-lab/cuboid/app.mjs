@@ -1,3 +1,4 @@
+import { recordedTurns } from '../reverse-scramble.mjs?v=1';
 import { Cuboid, ShapeCuboid, faces, faceColors, shapePieceLimit } from './model.mjs?v=2';
 import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 
@@ -154,6 +155,7 @@ function hit(x, y) {
   }
 }
 
+const reverseScramble = recordedTurns(get('instant'), move => ({...move, direction:-move.direction}), play);
 function updateControls() {
   const axis = Number(get('axis').value), layer = get('layer');
   layer.max = model instanceof ShapeCuboid ? model.levels(axis).length : model.dimensions[axis];
@@ -165,12 +167,14 @@ function updateControls() {
   document.querySelectorAll('.controls button, .controls input, .controls select').forEach(input => {
     if (input.id !== 'speed') input.disabled = input.id === 'stop' ? !busy : busy;
   });
+  reverseScramble.sync(busy);
   if (!busy) get('status').textContent = model.solved ? 'Solved' : 'Scrambled';
 }
 
 function resize(dimensions, share = true) {
   const replacement = get('mode').value === 'shape' ? new ShapeCuboid(dimensions) : new Cuboid(dimensions);
   model = replacement;
+  reverseScramble.clear();
   fields.forEach((field, i) => field.value = dimensions[i]);
   get('title').textContent = `${dimensions.join(' × ')} Cuboid`;
   if (share) history.replaceState(null, '', `?size=${dimensions.join('x')}&mode=${get('mode').value}`);
@@ -201,7 +205,9 @@ function play(moves) {
     run.previous = now;
     const deadline = performance.now() + 7;
     while (run.credit >= 1 && run.index < moves.length) {
-      if (!model.turn(moves[run.index++])) { stop(); get('status').textContent = 'That layer cannot turn: pieces would be misaligned.'; return; }
+      const move = moves[run.index++];
+      if (!model.turn(move)) { stop(); get('status').textContent = 'That layer cannot turn: pieces would be misaligned.'; return; }
+      reverseScramble.record(move);
       colorsDirty = true;
       run.credit--;
       if (performance.now() >= deadline) { run.credit = Math.min(1, run.credit); break; }
@@ -231,7 +237,7 @@ get('reset').onclick = () => resize(model.dimensions, false);
 get('stop').onclick = stop;
 get('scramble').onclick = () => play(model.scramble());
 get('instant').onclick = () => {
-  model.scramble().forEach(move => model.turn(move));
+  for (const move of model.scramble()) if (model.turn(move)) reverseScramble.record(move);
   colorsDirty = true;
   stop();
 };

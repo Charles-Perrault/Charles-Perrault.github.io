@@ -1,3 +1,4 @@
+import { recordedTurns } from '../reverse-scramble.mjs?v=1';
 import { Square1, readRing, sideColors, step, validOrder } from './puzzle.mjs?v=5';
 import { depthRenderer } from './depth-renderer.mjs?v=2';
 import { maxSolvedOrder } from './square-solver.mjs?v=3';
@@ -265,7 +266,11 @@ function draw(move, fraction = 0) {
   }
 }
 
+const reverseScramble = recordedTurns(find('instant'), move => move.slash ? move
+  : move.turns ? {turns:move.turns.map(turn => -turn)}
+  : {top:-move.top,bottom:-move.bottom}, sequence => play(sequence, 'Reversing scramble'));
 function update(message) {
+  reverseScramble.sync(busy(), variant > maxSolvedOrder);
   find('state').textContent = message ?? (model.solved ? 'Solved' : 'Scrambled');
   find('moves').textContent = `${applied.toLocaleString()} ${applied === 1 ? 'move' : 'moves'}`;
   find('slice-status').textContent = model.canSlash ? 'Slice ready' : 'Turn the layers to line up the slice';
@@ -281,6 +286,7 @@ function apply(move) {
   const changed = move.slash ? model.slash() : move.turns ? model.turnLayers(move.turns) : model.turn(move.top, move.bottom);
   if (changed && (move.slash || move.turns?.some(Boolean) || move.top || move.bottom)) {
     applied++;
+    if (variant > maxSolvedOrder) reverseScramble.record(move);
     if (variant >= 5 && variant <= maxSolvedOrder) moveHistory.push(move);
     if (model.solved) moveHistory.length = 0;
   }
@@ -418,6 +424,7 @@ layers.onchange = () => {
     return;
   }
   model = new Square1(split, next, variant);
+  reverseScramble.clear();
   moveHistory = [];
   applied = 0;
   syncLayerControls();
@@ -430,7 +437,7 @@ find('stop').onclick = () => stop('Stopped');
 find('instant').onclick = () => scramble(false);
 find('animate').onclick = () => scramble(true);
 find('solve').onclick = solve;
-find('reset').onclick = () => { model.reset(); moveHistory = []; applied = 0; stop(); };
+find('reset').onclick = () => { model.reset(); reverseScramble.clear(); moveHistory = []; applied = 0; stop(); };
 find('view').onclick = () => { yaw = 0.62; pitch = 0.49; zoom = 1; if (!playback) draw(); };
 speed.oninput = () => {
   const next = speed.valueAsNumber;

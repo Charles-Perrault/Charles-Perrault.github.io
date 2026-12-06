@@ -1,8 +1,13 @@
+import { reverseButton } from '../reverse-scramble.mjs?v=1';
 import {cubeAxes,minxAxes,partition,turn,dot} from './model.mjs';
 const $=id=>document.getElementById(id), canvas=$('puzzle'),ctx=canvas.getContext('2d');
 const mesh=await (await fetch('mesh.json')).json();
 let pieces,axes,angle,history=[],yaw=.8,pitch=.25,zoom=1,drag;
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
+const reverseScramble = reverseButton($('scramble'), () => {
+  for (let move; (move = history.pop());) turn(pieces,axes[move[0]],-angle*move[1]);
+  update();
+});
 function draw(){
  const w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(devicePixelRatio||1,2);canvas.width=w*dpr;canvas.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
  const eye=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)],right=[Math.cos(yaw),0,-Math.sin(yaw)],up=[-Math.sin(yaw)*Math.sin(pitch),Math.cos(pitch),-Math.cos(yaw)*Math.sin(pitch)];
@@ -10,7 +15,7 @@ function draw(){
  const faces=pieces.map(piece=>{const [a,b,c]=piece.points,u=b.map((x,i)=>x-a[i]),v=c.map((x,i)=>x-a[i]),n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],len=Math.hypot(...n)||1;return {piece,light:.42+.58*Math.abs(dot(n.map(x=>x/len),[.35,.8,.49])),depth:piece.points.reduce((s,p)=>s+dot(p,eye),0)/piece.points.length}}).sort((a,b)=>a.depth-b.depth);
  for(const {piece,light} of faces){ctx.beginPath();piece.points.forEach((p,i)=>{const q=project(p);i?ctx.lineTo(...q):ctx.moveTo(...q)});ctx.closePath();const rgb=piece.color.map(x=>Math.round(255*Math.pow(x,.45)*light));ctx.fillStyle=`rgb(${rgb.join(',')})`;ctx.fill();ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=.5;ctx.stroke();}
 }
-function update(){ $('moves').textContent=`${history.length} ${history.length===1?'move':'moves'}`;$('state').textContent=history.length?'Mixed':'Solved';$('undo').disabled=!history.length;draw(); }
+function update(){ $('moves').textContent=`${history.length} ${history.length===1?'move':'moves'}`;$('state').textContent=history.length?'Mixed':'Solved';$('undo').disabled=reverseScramble.disabled=!history.length;draw(); }
 function move(i,d=1,record=true){turn(pieces,axes[i],angle*d);if(record)history.push([i,d]);update();}
 function reset(){axes=$('kind').value==='cube'?cubeAxes:minxAxes;angle=$('kind').value==='cube'?Math.PI/2:Math.PI*2/5;pieces=partition(mesh,axes);history=[];const names=$('kind').value==='cube'?['R','L','U','D','F','B']:axes.map((_,i)=>`Face ${i+1}`);$('faces').replaceChildren(...names.map((name,i)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>move(i,$('reverse').checked?-1:1);return b;}));update();}
 const kind = $('kind');

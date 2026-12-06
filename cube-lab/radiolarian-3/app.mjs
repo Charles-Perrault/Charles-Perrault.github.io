@@ -1,10 +1,17 @@
+import { reverseButton } from '../reverse-scramble.mjs?v=1';
 import { radiolarian } from './model.mjs';
 import { add, cross, dot, scale } from '../pyraminx/renderer.mjs';
 const $=id=>document.getElementById(id), canvas=$('puzzle'),ctx=canvas.getContext('2d'), puzzle=radiolarian();
 const palette=['#f5f2e9','#f1d64e','#ea514d','#ed9346','#55ac73','#4e91d4','#9b67d5','#e88ebb','#80d5d0','#b98762','#d9b3ee','#abbcc8','#d0d974','#db6c8d','#9ccc8c','#8baae6','#e9ba80','#76bdd0','#c9a0a0','#9c9bda'];
 let yaw=.6,pitch=.45,zoom=1,drag,visible=[];
 $('move').replaceChildren(...puzzle.moves.map((m,i)=>new Option(m.name,i)));
+const turns = [];
+const reverseScramble = reverseButton($('scramble'), () => {
+  for (let entry; (entry = turns.pop());) puzzle.turn(entry[0], -entry[1]);
+  draw();
+});
 function draw(){
+ reverseScramble.disabled = !turns.length;
  const w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(devicePixelRatio||1,2);
  canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
  const controls=document.querySelector('.controls'),nav=document.querySelector('nav'),mobile=w<=700,top=nav.getBoundingClientRect().bottom+14;
@@ -22,10 +29,14 @@ function draw(){
  }
  $('status').textContent=puzzle.state.every((v,i)=>v===puzzle.home[i])?'Solved':'Scrambled';
 }
-function apply(direction){puzzle.turn(puzzle.moves[Number($('move').value)],direction);draw();}
+function turn(move, direction) {
+  puzzle.turn(move, direction);
+  turns.push([move, direction]);
+}
+function apply(direction){turn(puzzle.moves[Number($('move').value)],direction);draw();}
 $('turn').onclick=()=>apply(1);$('reverse').onclick=()=>apply(-1);
-$('reset').onclick=()=>{puzzle.state.set(puzzle.home);draw();};
-$('scramble').onclick=()=>{for(let i=0;i<60;i++)puzzle.turn(puzzle.moves[Math.floor(Math.random()*20)],Math.random()<.5?1:-1);draw();};
+$('reset').onclick=()=>{puzzle.state.set(puzzle.home);turns.length=0;draw();};
+$('scramble').onclick=()=>{for(let i=0;i<60;i++)turn(puzzle.moves[Math.floor(Math.random()*puzzle.moves.length)],Math.random()<.5?1:-1);draw();};
 function point(e){const b=canvas.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top];}
 canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag={point:point(e),travel:0,button:e.button};};
 canvas.onpointermove=e=>{if(!drag)return;const p=point(e),dx=p[0]-drag.point[0],dy=p[1]-drag.point[1];drag.travel+=Math.hypot(dx,dy);yaw+=dx*.01;pitch=Math.max(-1.55,Math.min(1.55,pitch+dy*.01));drag.point=p;draw();};

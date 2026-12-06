@@ -1,3 +1,4 @@
+import { recordedTurns } from '../reverse-scramble.mjs?v=1';
 import { variants, skewbOrders, canPlanLargerHypercube, hypercube, inTurn, spatialPuzzle } from './model.mjs?v=10';
 import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 import { CellTextures } from './cell-textures.mjs';
@@ -178,7 +179,12 @@ function draw() {
   }
 }
 
+const reverseScramble = recordedTurns(get('instant'), entry => ({
+  direction:-entry.direction,
+  turn: entry.turn.angle === undefined ? entry.turn : {...entry.turn, angle:-entry.turn.angle},
+}), sequence => play(sequence, false, 'Scramble reversed'));
 function renderState() {
+  reverseScramble.sync(Boolean(playback || solverWorker), solveButton.hidden || puzzle?.isJumbled?.());
   revision++;
   const jumbled = puzzle.isJumbled?.();
   const solved = puzzle.state.every((value, i) => value === puzzle.home[i]);
@@ -240,6 +246,7 @@ function resize(id, layers) {
     if (id === 'tuttminx' && voidTutt) setTuttCenters(next);
     if (next.stickers) configureFaceTextures(next);
     puzzle = next;
+    reverseScramble.clear();
     cellTextures = null;
     kind = id;
     order = layers;
@@ -338,6 +345,7 @@ function play(sequence, randomize = false, completion) {
     while (run.elapsed >= duration) {
       try {
         puzzle.turn(run.current.turn, run.current.direction);
+        reverseScramble.record(run.current);
         revision++;
       } catch (error) {
         finish(error.message);
@@ -380,6 +388,7 @@ jumble.onclick = () => {
   if (turn) play([{ turn, direction: 1 }]);
 };
 get('reset').onclick = () => {
+  reverseScramble.clear();
   if (puzzle.reset) puzzle.reset();
   else puzzle.state.set(puzzle.home);
   renderState();
@@ -391,17 +400,19 @@ get('scramble').onclick = () => play(scramble(), true);
 stop.onclick = () => finish();
 get('instant').onclick = () => {
   try {
-    const previousState = puzzle.state.slice();
+    const previousState = puzzle.snapshot?.() ?? puzzle.state.slice(), applied = [];
     try {
       for (const entry of scramble()) {
         const next = resolve(entry, true);
         if (!next) break;
         puzzle.turn(next.turn, next.direction);
+        applied.push(next);
       }
     } catch (error) {
-      puzzle.state.set(previousState);
+      if (puzzle.restore) puzzle.restore(previousState); else puzzle.state.set(previousState);
       throw error;
     }
+    for (const entry of applied) reverseScramble.record(entry);
     renderState();
   } catch (error) {
     get('status').textContent = error.message;
