@@ -102,3 +102,19 @@ test('shape ray selects actual painted entry faces and respects silhouette',()=>
   assert.equal(paintedCorner?.id,0);
   assert.equal(paintedCorner?.piece.position[0],99);
 });
+
+test('batched turns rebuild the same exact exposed surface on demand',()=>{
+  const batch = new CompactShape([22,23,24]), incremental = new CompactShape([22,23,24]);
+  const tokens = batch.scramble(randomFor(42), 40);
+  for(const move of tokens) {
+    assert.ok(batch.turn(move,true));
+    assert.ok(incremental.turn(move));
+  }
+  assert.equal(batch.surfaceDirty,true);
+  let surfaces=0;
+  batch.forSurface(null,0,(_id,mask)=>{ assert.ok(mask); surfaces++; });
+  assert.equal(batch.surfaceDirty,false);
+  assert.equal(surfaces,incremental.skin.size);
+  assert.deepEqual(batch.exposed,incremental.exposed);
+  assert.deepEqual(batch.snapshot(),incremental.snapshot());
+});

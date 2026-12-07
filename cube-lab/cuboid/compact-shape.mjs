@@ -58,6 +58,7 @@ export class CompactShape {
     this.slice = new Int32Array(order * order);
     this.unsolved = 0;
     this.revision = 0;
+    this.surfaceDirty = false;
     let id = 0;
     const [nx, ny, nz] = this.dimensions;
     for (let x = 0; x < nx; x++) for (let y = 0; y < ny; y++) for (let z = 0; z < nz; z++, id++) {
@@ -138,7 +139,7 @@ export class CompactShape {
     this.exposed[id]=mask;
   }
 
-  turn(input) {
+  turn(input, deferSurface = false) {
     const { axis, layer, direction }=this.levelMoves(input);
     if (!AXES.includes(axis) || !Number.isInteger(layer) || ![1,-1].includes(direction)) return false;
     const levels=this.levels(axis), level=levels[layer];
@@ -161,7 +162,9 @@ export class CompactShape {
     }
     if(factor===1 && levels.length===1) [this.parity[a],this.parity[b]]=[this.parity[b],this.parity[a]];
     this.layers[a]=this.layers[b]=undefined;
-    for(const d of [level-2,level,level+2]) this.visitPlane(axis,d,id=>this.updateSkin(id));
+    if(deferSurface) this.surfaceDirty = true;
+    if(!this.surfaceDirty)
+      for(const d of [level-2,level,level+2]) this.visitPlane(axis,d,id=>this.updateSkin(id));
     this.revision++;
     return true;
   }
@@ -185,6 +188,12 @@ export class CompactShape {
   }
 
   forSurface(move, angle, visit) {
+    if(this.surfaceDirty) {
+      // An instant run can change every slice. Rebuild the skin once at its
+      // next visible frame rather than maintaining invisible intermediate meshes.
+      for(let id=0;id<this.pieceCount;id++) this.updateSkin(id);
+      this.surfaceDirty = false;
+    }
     const level=move && angle ? this.levels(move.axis)[move.layer] : undefined;
     // Slice seams become exposed while the turning cubies rotate away.
     const cuts=new Map();

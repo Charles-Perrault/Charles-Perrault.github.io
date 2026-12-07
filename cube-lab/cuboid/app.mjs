@@ -1,7 +1,7 @@
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { Cuboid, faces, faceColors, snapshotSolverPieceLimit } from './model.mjs?v=6';
-import { CompactShape } from './compact-shape.mjs?v=1';
+import { CompactShape } from './compact-shape.mjs?v=2';
 import { shapeRenderer, pickShape } from './shape-renderer.mjs?v=1';
 import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 import { perspectiveCamera } from '../perspective-camera.mjs';
@@ -238,13 +238,14 @@ function hit(x, y) {
 const invert = move => ({ ...move, direction: -move.direction, reversing: !move.reversing });
 const reverseScramble = recordedTurns(get('instant'), invert, moves => {
   fastPlayback = usingLargeShape();
+  if (fastPlayback) window.dispatchEvent(new CustomEvent('playback-rate', {detail:null}));
   tape.start(moves, false, true);
 });
 let previewMove = null, previewProgress = 0;
 const tape = scramblePlayback({
   apply(move) {
     if (model instanceof CompactShape) move = model.levelMoves(move);
-    if (!model.turn(move)) return false;
+    if (!model.turn(move, fastPlayback && model.pieceCount > 70_000)) return false;
     if (usingLargeShape()) {
       // The exact witness is independent of the UI undo log. Replay and
       // direct snapshot solutions may reach home without following that log.
@@ -340,6 +341,7 @@ function play(moves, solution = false, batch = false) {
   if (moves.length && !tape.playing && !planning) {
     solutionPlaybackActive = solution;
     fastPlayback = batch;
+    if (batch) window.dispatchEvent(new CustomEvent('playback-rate', {detail:null}));
     tape.start(moves, false, batch);
   }
 }
