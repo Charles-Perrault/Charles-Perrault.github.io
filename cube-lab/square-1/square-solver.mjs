@@ -1,10 +1,18 @@
 import { Square1, readRing } from './puzzle.mjs?v=4';
+import { action, stabilizer, solvePermutation, SolverLimitError, SolverUnreachableError } from '../gear-cube/stabilizer.mjs';
 
 // Each solver instance has its own shape graph and cycle tables.
 export const maxSolvedOrder = 7;
 
+export class SquarePlanError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
+}
+
 export function makeSquareSolver(order) {
-  if (!Number.isInteger(order) || order < 3 || order > maxSolvedOrder) throw new RangeError('Unsupported Square cut order.');
+  if (!Number.isInteger(order) || order < 3) throw new RangeError('Invalid Square cut order.');
 
 const home = new Square1(false, 3, order);
 const slots = home.slots, half = slots / 2, mask = (1n << BigInt(slots)) - 1n;
@@ -12,7 +20,6 @@ const halfMask = (1n << BigInt(half)) - 1n;
 const homeIds = home.rings.flatMap(readRing).map(({ id }) => id);
 const rotate = (bits, shift) => ((bits << BigInt(shift)) | (bits >> BigInt(slots - shift))) & mask;
 const size = homeIds.length;
-const identity = Uint8Array.from(homeIds);
 const join = (a, b) => `${a},${b}`;
 const split = key => key.split(',').map(BigInt);
 const turn = (a, b) => ({ top: a, bottom: -b });
@@ -77,7 +84,7 @@ function pathTo(nodes, key) {
   return edges.reverse().flatMap(edge => [edge.before, slash, edge.after]);
 }
 
-function bridge(graph, start) {
+function bridge(graph, start, check) {
   if (start === graph.goal) return [];
   const left = new Map([[start, null]]), right = new Map([[graph.goal, null]]);
   let a = [start], b = [graph.goal];
@@ -86,6 +93,7 @@ function bridge(graph, start) {
     const own = forward ? left : right, other = forward ? right : left;
     const next = [];
     for (const previous of forward ? a : b) for (const edge of graph.neighbors(previous)) {
+      check();
       if (own.has(edge.key)) continue;
       own.set(edge.key, { ...edge, previous });
       if (other.has(edge.key)) return [...pathTo(left, edge.key), ...inverse(pathTo(right, edge.key))];
@@ -94,7 +102,7 @@ function bridge(graph, start) {
     if (forward) a = next;
     else b = next;
   }
-  throw new Error('No legal path to Square solver cube shape.');
+  throw new SquarePlanError('UNREACHABLE', 'No legal path to the Square home shape.');
 }
 
 function apply(puzzle, moves) {
@@ -118,7 +126,7 @@ function parity(state) {
   return result;
 }
 
-function shapeGenerators(graph) {
+function shapeGenerators(graph, check) {
   const pool = [], seen = new Set(), phases = new Set([0]);
   function record(moves) {
     const puzzle = makePuzzle();
@@ -145,6 +153,7 @@ function shapeGenerators(graph) {
     for (const previous of layer) {
       const prefix = pathTo(nodes, previous);
       for (const edge of graph.neighbors(previous)) {
+        check();
         if (!nodes.has(edge.key)) {
           nodes.set(edge.key, { ...edge, previous });
           next.push(edge.key);
@@ -194,10 +203,11 @@ function findSeeds(pool) {
   throw new Error('Square solver could not generate both wedge three-cycles.');
 }
 
-function setupTable(seed, pool) {
+function setupTable(seed, pool, check) {
   const code = ([a, b, c]) => (a * size + b) * size + c;
   const nodes = new Map([[code(seed.triple), { triple: seed.triple }]]);
   for (const node of nodes.values()) for (const action of pool) {
+    check();
     const triple = node.triple.map(id => action.forward[id]);
     const key = code(triple);
     if (!nodes.has(key)) nodes.set(key, { triple, node, action });
@@ -212,27 +222,22 @@ function setupTable(seed, pool) {
   };
 }
 
-let tables;
-function prepare() {
-  const graph = shapeGraph(), pool = shapeGenerators(graph);
+const graph = shapeGraph();
+let tables, returnGroup;
+function prepare(check) {
+  const pool = shapeGenerators(graph, check);
   const seeds = findSeeds(pool);
-  const cycles = new Map(Array.from(seeds, ([kind, seed]) => [kind, setupTable(seed, pool)]));
+  const cycles = new Map(Array.from(seeds, ([kind, seed]) => [kind, setupTable(seed, pool, check)]));
   const phases = new Map([[0, []]]);
   for (const [phase, path] of phases) for (const action of pool) {
     const next = phase ^ action.phase;
     if (!phases.has(next)) phases.set(next, [...path, ...action.moves]);
   }
-  return { graph, cycles, phases };
+  return { cycles, phases };
 }
 
-return function solveSquare(state) {
-  const puzzle = makePuzzle({ top: state.top.slice(), bottom: state.bottom.slice(), flipped: state.flipped });
-  if (puzzle.solved) return [];
-  const { graph, cycles, phases } = tables ??= prepare();
-  const aligned = puzzle.rings.map(ring => graph.align(shape(ring)));
-  const moves = [turn(...aligned.map(entry => entry.shift)),
-    ...bridge(graph, join(...aligned.map(entry => entry.bits))), graph.toHome];
-  apply(puzzle, moves);
+function solveWithCycles(puzzle, moves, check) {
+  const { cycles, phases } = tables ??= prepare(check);
   const phase = parity(occupancy(puzzle)) | (puzzle.flipped ? 4 : 0);
   const correction = phases.get(phase);
   if (!correction) throw new Error(`Square solver could not match the wedge and slice parities.`);
@@ -240,6 +245,7 @@ return function solveSquare(state) {
   moves.push(...correction);
   let stateIds = occupancy(puzzle);
   for (let a = stateIds.findIndex((id, index) => id !== index); a >= 0; a = stateIds.findIndex((id, index) => id !== index)) {
+    check();
     const b = stateIds[a];
     const c = stateIds[b] === a ? stateIds.findIndex((id, index) => id !== index && index !== a && index !== b && bit(index) === bit(a)) : stateIds[b];
     const word = cycles.get(bit(a))(a, b, c);
@@ -248,8 +254,148 @@ return function solveSquare(state) {
     stateIds = occupancy(puzzle);
   }
   if (!puzzle.solved) throw new Error('Square solver solution did not solve the puzzle.');
-  return moves;
 }
 
+function permutation(puzzle) {
+  const map = new Uint16Array(size + 2);
+  occupancy(puzzle).forEach((id, position) => { map[id] = position; });
+  map[size] = size + Number(puzzle.flipped);
+  map[size + 1] = size + Number(!puzzle.flipped);
+  return map;
+}
+
+function prepareReturnGroup(check) {
+  const nodes = new Map([[graph.goal, null]]), words = [], generators = [], seen = new Set();
+  const fromHome = inverse([graph.toHome]);
+  let inspected = 0, closed = true;
+  function record(word) {
+    const puzzle = makePuzzle();
+    apply(puzzle, word);
+    if (puzzle.rings.some((ring, i) => shape(ring) !== shape(home.rings[i]))) {
+      throw new Error('Square return loop did not restore the home shape.');
+    }
+    const map = permutation(puzzle);
+    if (map.every((to, from) => to === from)) return;
+    const key = map.join(',');
+    if (seen.has(key)) return;
+    seen.add(key);
+    for (const generator of action(map, words.length)) generators.push(generator);
+    words.push(word);
+  }
+  search: for (const previous of nodes.keys()) {
+    const prefix = [...fromHome, ...pathTo(nodes, previous)];
+    // A symmetry can rotate wedges without changing the canonical key.
+    split(previous).forEach((bits, ring) => {
+      for (let shift = 1; shift < slots; shift++) {
+        if (rotate(bits, shift) !== bits) continue;
+        record([...prefix, ring === 0 ? turn(shift, 0) : turn(0, shift), ...inverse(prefix)]);
+        break;
+      }
+    });
+    for (const edge of graph.neighbors(previous)) {
+      check();
+      if (++inspected > 18_000 || words.length >= 128) {
+        closed = false;
+        break search;
+      }
+      if (!nodes.has(edge.key)) {
+        nodes.set(edge.key, { ...edge, previous });
+      } else {
+        record([...prefix, edge.before, slash, edge.after,
+          ...inverse(pathTo(nodes, edge.key)), graph.toHome]);
+      }
+    }
+  }
+  const base = Array.from({ length: size + 2 }, (_, i) => i);
+  return { words, closed, table: generators.length ? stabilizer(generators, base, {
+    check, maxMilliseconds: 4_000, maxEntries: 4_000_000,
+  }) : null };
+}
+
+function solveWithReturnLoops(puzzle, moves, check) {
+  let group, plan;
+  try {
+    group = returnGroup ??= prepareReturnGroup(check);
+    if (!group.table) throw new SolverUnreachableError();
+    plan = solvePermutation(permutation(puzzle), group.table, { check, maxMoves: 100_000 });
+  } catch (error) {
+    if (error instanceof SolverLimitError) throw new SquarePlanError('LIMIT', error.message);
+    if (!(error instanceof SolverUnreachableError)) throw error;
+    if (group.closed) throw new SquarePlanError('UNREACHABLE', 'The Square wedge permutation or slash parity is unreachable.');
+    throw new SquarePlanError('LIMIT', 'The Square solver reached its return-loop search limit.');
+  }
+  for (const id of plan) {
+    check();
+    const { words } = group;
+    const word = id % 2 ? inverse(words[id >> 1]) : words[id >> 1];
+    if (moves.length + word.length > 300_000) {
+      throw new SquarePlanError('LIMIT', 'The Square solver reached its move limit.');
+    }
+    apply(puzzle, word);
+    moves.push(...word);
+  }
+}
+
+function shortPlan(puzzle, check) {
+  // Unique wedge IDs let us test an exact ring alignment before exploring its shape graph.
+  const alignHome = rings => rings.map((ring, layer) => {
+    const goal = home.rings[layer];
+    const first = goal.findIndex((id, i) => id !== goal[(i + slots - 1) % slots]);
+    const start = ring.findIndex((id, i) => id === goal[first] && id !== ring[(i + slots - 1) % slots]);
+    const shift = (first - start + slots) % slots;
+    return start >= 0 && ring.every((id, i) => id === goal[(i + shift) % slots]) ? shift : null;
+  });
+  if (!puzzle.flipped) {
+    const shifts = alignHome(puzzle.rings);
+    return shifts.includes(null) ? null : [turn(...shifts)];
+  }
+  const cuts = bits => Array.from({ length: slots }, (_, shift) => shift).filter(shift =>
+    !(rotate(bits, shift) & ((1n << BigInt(half - 1)) | (1n << BigInt(slots - 1)))));
+  const [top, bottom] = puzzle.rings.map(ring => cuts(shape(ring)));
+  for (const a of top) for (const b of bottom) {
+    check();
+    const draft = makePuzzle({ top: puzzle.top, bottom: puzzle.bottom, flipped: puzzle.flipped });
+    const setup = turn(a, b);
+    apply(draft, [setup, slash]);
+    const shifts = alignHome(draft.rings);
+    if (!shifts.includes(null)) return [setup, slash, turn(...shifts)];
+  }
+  return null;
+}
+
+return function solveSquare(state, milliseconds = 4_000) {
+  const puzzle = makePuzzle({ top: state.top.slice(), bottom: state.bottom.slice(), flipped: state.flipped });
+  if (puzzle.solved) return [];
+  const deadline = performance.now() + milliseconds;
+  const check = () => {
+    if (performance.now() > deadline) {
+      throw new SquarePlanError('LIMIT', 'The Square solver reached its search time limit.');
+    }
+  };
+  const direct = shortPlan(puzzle, check);
+  if (direct) {
+    apply(puzzle, direct);
+    if (!puzzle.solved) throw new Error('Square short solution did not solve the puzzle.');
+    return direct;
+  }
+  const aligned = puzzle.rings.map(ring => graph.align(shape(ring)));
+  const moves = [turn(...aligned.map(entry => entry.shift)),
+    ...bridge(graph, join(...aligned.map(entry => entry.bits)), check), graph.toHome];
+  apply(puzzle, moves);
+  if (puzzle.solved) return moves;
+  if (order <= maxSolvedOrder) {
+    const trial = makePuzzle({ top: puzzle.top, bottom: puzzle.bottom, flipped: puzzle.flipped });
+    const fastMoves = moves.slice();
+    try {
+      solveWithCycles(trial, fastMoves, check);
+      return fastMoves;
+    } catch (error) {
+      if (error.code === 'LIMIT') throw error;
+    }
+  }
+  solveWithReturnLoops(puzzle, moves, check);
+  if (!puzzle.solved) throw new Error('Square solver solution did not solve the puzzle.');
+  return moves;
+};
 
 }

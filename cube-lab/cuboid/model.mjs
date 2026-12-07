@@ -7,6 +7,7 @@ export const faces = axes.flatMap(axis => [1, -1].map(sign => ({
 
 export const faceColors = ['#e44b51', '#f89842', '#f4d649', '#f4f4ed', '#54bd79', '#488eea'];
 export const shapePieceLimit = 1000;
+export const trackedStickerLimit = 4096;
 
 function validateDimensions(dimensions) {
   if (dimensions.length !== 3 || dimensions.some(value => !Number.isSafeInteger(value) || value < 1)
@@ -16,10 +17,15 @@ function validateDimensions(dimensions) {
 }
 
 export class Cuboid {
-  constructor(dimensions) {
+  constructor(dimensions, trackStickers = false) {
     validateDimensions(dimensions);
     this.dimensions = dimensions.slice();
     this.sides = faces.map(({ u, v }, id) => new Uint8Array(dimensions[u] * dimensions[v]).fill(id));
+    const count = this.sides.reduce((sum, side) => sum + side.length, 0);
+    if (trackStickers && count <= trackedStickerLimit) {
+      let nextId = 0;
+      this.identities = this.sides.map(side => Uint16Array.from(side, () => nextId++));
+    }
   }
 
   factor(axis) {
@@ -64,10 +70,14 @@ export class Cuboid {
         const target = 2 * nextNormal + Number(nextSign < 0);
         const targetFace = faces[target];
         const index = point[targetFace.v] * dims[targetFace.u] + point[targetFace.u];
-        changes.push([target, index, this.sides[side][row * dims[u] + col]]);
+        const source = row * dims[u] + col;
+        changes.push([target, index, this.sides[side][source], this.identities?.[side][source]]);
       }
     }
-    for (const [side, index, color] of changes) this.sides[side][index] = color;
+    for (const [side, index, color, id] of changes) {
+      this.sides[side][index] = color;
+      if (this.identities) this.identities[side][index] = id;
+    }
     return true;
   }
 

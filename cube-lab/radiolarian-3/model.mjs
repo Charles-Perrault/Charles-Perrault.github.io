@@ -15,6 +15,7 @@ for(let i=0;i<12;i++) for(let j=i+1;j<12;j++) for(let k=j+1;k<12;k++) {
 }
 // Twizzle's i f 0.7 convention uses the inradius as its unit.
 const cutDepth=0.7*dot(faces[0].normal,faces[0].polygon[0]);
+export const inTurningLayer = (sticker, move) => dot(sticker.center, move.normal) >= cutDepth + 1e-8;
 function cut(poly,normal,height) {
  const ds=poly.map(p=>dot(p,normal)-height);
  if(Math.min(...ds)>=-1e-9 || Math.max(...ds)<=1e-9)return [poly];
@@ -36,7 +37,7 @@ export function radiolarian() {
  function permutation(move) {
   if(perms.has(move))return perms.get(move);
   const from=[],to=[],used=new Set();
-  for(let i=0;i<stickers.length;i++) {const s=stickers[i];if(dot(s.center,move.normal)<cutDepth+1e-8)continue;
+  for(let i=0;i<stickers.length;i++) {const s=stickers[i];if(!inTurningLayer(s,move))continue;
    const target=rotate(s.center,move.normal,2*Math.PI/3);
    const id=stickers.findIndex(t=>Math.hypot(...sub(t.center,target))<1e-7);
    if(id<0||used.has(id))throw new Error('Invalid face-turn geometry.');

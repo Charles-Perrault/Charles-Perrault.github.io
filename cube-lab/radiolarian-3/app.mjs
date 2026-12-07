@@ -1,15 +1,25 @@
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
-import { radiolarian } from './model.mjs';
-import { add, cross, dot, scale } from '../pyraminx/renderer.mjs';
+import { inTurningLayer, radiolarian } from './model.mjs?v=2';
+import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 const $=id=>document.getElementById(id), canvas=$('puzzle'),ctx=canvas.getContext('2d'), puzzle=radiolarian();
 const palette=['#f5f2e9','#f1d64e','#ea514d','#ed9346','#55ac73','#4e91d4','#9b67d5','#e88ebb','#80d5d0','#b98762','#d9b3ee','#abbcc8','#d0d974','#db6c8d','#9ccc8c','#8baae6','#e9ba80','#76bdd0','#c9a0a0','#9c9bda'];
 let yaw=.6,pitch=.45,zoom=1,drag,visible=[];
+let previewMove, previewAngle = 0;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const viewDirection = () => [Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)];
 $('move').replaceChildren(...puzzle.moves.map((m,i)=>new Option(m.name,i)));
+const initialView = viewDirection();
+$('move').value = puzzle.moves.reduce((best, move, i) =>
+  dot(move.normal, initialView) > dot(puzzle.moves[best].normal, initialView) ? i : best, 0);
 const reverseScramble = reverseButton($('scramble'), () => playback.undo());
 const playback = scramblePlayback({
   trackHistory: true,
   apply: ({move, direction}) => puzzle.turn(move, direction),
   invert: entry => ({...entry, direction: -entry.direction}), render: draw,
+  preview(entry, fraction) {
+    previewMove = reducedMotion.matches || !fraction ? null : entry?.move;
+    previewAngle = entry ? entry.direction * 2 * Math.PI / entry.move.order * fraction : 0;
+  },
   speed: () => Number($('speed').value),
   update: ({historyLength, playing}) => { reverseScramble.disabled = playing || !historyLength; $('turn').disabled = playing; },
 });
@@ -18,20 +28,29 @@ function draw(){
  canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
  const controls=document.querySelector('.controls'),nav=document.querySelector('nav'),mobile=w<=700,top=nav.getBoundingClientRect().bottom+14;
  const roomWidth=mobile?w:controls.offsetLeft-12,roomHeight=Math.max(50,(mobile?controls.offsetTop:h-28)-top);
- const forward=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)],right=[Math.cos(yaw),0,-Math.sin(yaw)],up=cross(forward,right);
+ const forward=viewDirection(),right=[Math.cos(yaw),0,-Math.sin(yaw)],up=cross(forward,right);
  const lens=Math.min(roomWidth,roomHeight)*1.65*zoom,center=[roomWidth/2,top+roomHeight/2];
  const project=p=>{const k=lens/(4-dot(p,forward));return [center[0]+dot(p,right)*k,center[1]-dot(p,up)*k];};
  visible=[];
  for(const [id,s] of puzzle.stickers.entries()){
-  if(4*dot(s.normal,forward)<=dot(s.center,s.normal))continue;
-  const polygon=s.polygon.map(project),inner=s.polygon.map(p=>project(add(scale(p,.965),scale(s.center,.035))));
-  visible.push({id,polygon,face:s.face,depth:dot(s.center,forward)});
+  const moving = previewMove && inTurningLayer(s, previewMove);
+  const pose = point => moving ? rotate(point, previewMove.normal, previewAngle) : point;
+  const normal = pose(s.normal), center = pose(s.center);
+  if(4*dot(normal,forward)<=dot(center,normal))continue;
+  const polygon=s.polygon.map(p=>project(pose(p))),inner=s.polygon.map(p=>project(add(scale(pose(p),.965),scale(center,.035))));
+  visible.push({id,polygon,inner,face:s.face,depth:dot(center,forward)});
+ }
+ visible.sort((a,b)=>a.depth-b.depth);
+ for (const { id, polygon, inner } of visible) {
   ctx.beginPath();polygon.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fillStyle='#121922';ctx.fill();
   ctx.beginPath();inner.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fillStyle=palette[puzzle.state[id]];ctx.fill();
  }
  $('status').textContent=puzzle.state.every((v,i)=>v===puzzle.home[i])?'Solved':'Scrambled';
 }
-function apply(direction){playback.clear();const entry={move:puzzle.moves[Number($('move').value)],direction};puzzle.turn(entry.move,direction);playback.record(entry);draw();}
+function apply(direction){
+  if (playback.playing) return;
+  playback.start([{move:puzzle.moves[Number($('move').value)],direction}], false, true);
+}
 $('turn').onclick=e=>apply(e.shiftKey?-1:1);
 $('reset').onclick=()=>{playback.reset();puzzle.state.set(puzzle.home);draw();};
 function scramble(instant){const count=Number($('scramble').dataset.length)||60;playback.start(Array.from({length:count},()=>({move:puzzle.moves[Math.floor(Math.random()*puzzle.moves.length)],direction:Math.random()<.5?1:-1})),instant);}
