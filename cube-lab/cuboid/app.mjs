@@ -1,6 +1,8 @@
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=5';
-import { Cuboid, ShapeCuboid, faces, faceColors, shapePieceLimit } from './model.mjs?v=5';
+import { Cuboid, faces, faceColors, snapshotSolverPieceLimit } from './model.mjs?v=6';
+import { CompactShape } from './compact-shape.mjs?v=1';
+import { shapeRenderer, pickShape } from './shape-renderer.mjs?v=1';
 import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 import { perspectiveCamera } from '../perspective-camera.mjs';
 
@@ -16,8 +18,18 @@ const textures = faces.map(() => document.createElement('canvas'));
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 let model, colorsDirty, drag, visible = [], rate = 24;
 let solverWorker, planning = false;
+let sessionTurns = [], fastPlayback = false, lastDraw = -Infinity;
 let yaw = .72, pitch = .52, zoom = 1, layout;
 const rgb = faceColors.map(color => [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16)));
+const shapeCanvas = document.createElement('canvas');
+shapeCanvas.className = 'shape-graphics';
+shapeCanvas.setAttribute('aria-hidden', 'true');
+shapeCanvas.hidden = true;
+canvas.before(shapeCanvas);
+let shaped;
+try { shaped = shapeRenderer(shapeCanvas, rgb); }
+catch { shaped = null; }
+const usingLargeShape = () => model instanceof CompactShape && model.pieceCount > snapshotSolverPieceLimit;
 
 function updateTextures() {
   const dims = model.dimensions;
@@ -89,12 +101,13 @@ function paintTexture(patch) {
 function redraw(move, fraction = 0) {
   const { clientWidth: width, clientHeight: height } = canvas;
   if (!model || !width || !height) return;
-  const dpr = devicePixelRatio;
+  lastDraw = performance.now();
+  const dpr = Math.min(2, devicePixelRatio || 1);
   if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
   }
-  const dims = model instanceof ShapeCuboid ? model.bounds().map(([lo, hi]) => (hi - lo) / 2 + 1) : model.dimensions;
+  const dims = model instanceof CompactShape ? model.bounds().map(([lo, hi]) => (hi - lo) / 2 + 1) : model.dimensions;
   const offset = width > 700 ? 265 : 0;
   const availableWidth = width - offset;
   const availableHeight = height * (width > 700 ? .8 : .48);
@@ -104,6 +117,7 @@ function redraw(move, fraction = 0) {
   layout = perspectiveCamera(yaw,pitch,diameter/2,zoom,unit,cx,cy);
   const { eye, forward } = layout;
   const patches = [];
+  move = model instanceof CompactShape && move ? model.levelMoves(move) : move;
   const angle = fraction * (move ? model.factor(move.axis) * move.direction * Math.PI / 2 : 0);
   const vector = (axis, amount = 1) => [0, 1, 2].map(index => index === axis ? amount : 0);
   const twist = angle ? vector(move.axis) : null;
@@ -111,7 +125,13 @@ function redraw(move, fraction = 0) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
   ctx.imageSmoothingEnabled = false;
-  if (model instanceof ShapeCuboid) { drawPieces(move, angle); return; }
+  if (model instanceof CompactShape) {
+    if (!shaped?.draw(model,move,angle,{width,height,cx,cy,layout,unit,zoom,yaw,diameter})) {
+      if (!shaped || model.pieceCount <= 12000) drawPieces(move, angle);
+      else get('solver-note').textContent = 'Graphics were interrupted. Refresh to restore the large shape view.';
+    }
+    return;
+  }
   if (colorsDirty) updateTextures();
   visible = [];
   for (const [id, { axis, sign, u, v }] of faces.entries()) {
@@ -164,17 +184,16 @@ function redraw(move, fraction = 0) {
 function drawPieces(move, angle) {
   visible = [];
   const { eye, forward } = layout;
-  const patches = [], positions = new Set(model.pieces.map(p => p.position.join(',')));
+  const patches = [], coordinates = model.positions;
   const axisVector = [0, 1, 2].map(i => Number(i === move?.axis));
   const selectedLevel = move ? model.levels(move.axis)[move.layer] : null;
-  for (const piece of model.pieces) {
-    const center = piece.position.map(n => n / 2);
-    const turning = angle && piece.position[move.axis] === selectedLevel;
+  model.forSurface(move,angle,(piece,mask) => {
+    const center = coordinates.map(axis => axis[piece] / 2);
+    const turning = angle && coordinates[move.axis][piece] === selectedLevel;
     const transform = p => turning ? rotate(p, axisVector, angle) : p;
     for (const [id, face] of faces.entries()) {
       const {axis, sign, u, v} = face;
-      const neighbor = piece.position.slice(); neighbor[axis] += 2 * sign;
-      if (!turning && !angle && positions.has(neighbor.join(','))) continue;
+      if (!(mask & (1 << id))) continue;
       const normal = [0, 1, 2].map(i => i === axis ? sign : 0);
       const facing = turning ? rotate(normal,axisVector,angle) : normal;
       const corner = center.slice(); corner[axis] += sign * .5; corner[u] -= .5; corner[v] -= .5;
@@ -183,9 +202,9 @@ function drawPieces(move, angle) {
       const [origin,b,c] = corners;
       if (dot(facing,subtract(eye,origin)) <= .00001) continue;
       patches.push({ id, origin, across: subtract(b,origin), down: subtract(c,origin), facing,
-        columns: 1, rows: 1, light: dot(forward,facing), color: piece.stickers[id], depth: dot(forward,transform(center)), piece });
+        columns: 1, rows: 1, light: dot(forward,facing), color: ((model.paint[piece] >> (3 * id)) & 7) - 1, depth: dot(forward,transform(center)) });
     }
-  }
+  });
   patches.sort((a,b) => a.depth - b.depth);
   for (const patch of patches) {
     const {light,color} = patch;
@@ -199,6 +218,7 @@ function drawPieces(move, angle) {
 
 function hit(x, y) {
   if (!layout) return;
+  if (model instanceof CompactShape) return pickShape(model,layout,x,y);
   const {eye,ray} = layout, direction = ray(x,y);
   let closest = Infinity, target;
   for (const patch of visible) {
@@ -216,21 +236,40 @@ function hit(x, y) {
 }
 
 const invert = move => ({ ...move, direction: -move.direction, reversing: !move.reversing });
-const reverseScramble = recordedTurns(get('instant'), invert, moves => tape.start(moves, false, true));
+const reverseScramble = recordedTurns(get('instant'), invert, moves => {
+  fastPlayback = usingLargeShape();
+  tape.start(moves, false, true);
+});
 let previewMove = null, previewProgress = 0;
 const tape = scramblePlayback({
   apply(move) {
+    if (model instanceof CompactShape) move = model.levelMoves(move);
     if (!model.turn(move)) return false;
+    if (usingLargeShape()) {
+      // The exact witness is independent of the UI undo log. Replay and
+      // direct snapshot solutions may reach home without following that log.
+      const prev = sessionTurns.at(-1);
+      if (model.solved) sessionTurns = [];
+      else if (prev?.axis === move.axis && prev.layer === move.layer &&
+          (prev.direction === -move.direction || model.factor(move.axis) === 2)) sessionTurns.pop();
+      else sessionTurns.push({ axis:move.axis, layer:move.layer, direction:move.direction });
+    }
     reverseScramble.record(move);
     colorsDirty = true;
   },
   invert,
-  render: () => redraw(previewMove, previewProgress),
+  render() {
+    // Large instant/reconstruction runs update status and stay cancellable,
+    // but submit one completed surface instead of flooding the graphics queue.
+    if (tape.playing && fastPlayback && model.pieceCount > 70_000) return;
+    if (!tape.playing || !fastPlayback || performance.now() - lastDraw > 125)
+      redraw(previewMove, previewProgress);
+  },
   preview(move, fraction) {
     previewMove = move;
-    previewProgress = reducedMotion.matches || rate > 100_000 ? 0 : fraction;
+    previewProgress = reducedMotion.matches || fastPlayback || rate > 100_000 ? 0 : fraction;
   },
-  speed: () => rate,
+  speed: () => fastPlayback ? 1_000_000 : rate,
   update({ cursor, total, playing }) {
     progress.hidden = !playing || total <= 1;
     progress.max = Math.max(1, total);
@@ -245,7 +284,7 @@ const tape = scramblePlayback({
 });
 function updateControls() {
   const axis = Number(get('axis').value), layer = get('layer');
-  layer.max = model instanceof ShapeCuboid ? model.levels(axis).length : model.dimensions[axis];
+  layer.max = model instanceof CompactShape ? model.levels(axis).length : model.dimensions[axis];
   layer.value = clamp(layer.valueAsNumber || 1, 1, Number(layer.max));
   const degrees = 90 * model.factor(axis);
   get('turn').textContent = `Turn +${degrees}°`;
@@ -260,14 +299,25 @@ function updateControls() {
 }
 
 function resize(dimensions, share = true) {
-  const replacement = get('mode').value === 'shape' ? new ShapeCuboid(dimensions) : new Cuboid(dimensions, true);
+  const wantsShape = get('mode').value === 'shape';
+  if (wantsShape && !shaped && dimensions.reduce((a,b)=>a*b,1)>12000)
+    throw new RangeError('This browser needs WebGL 2 to display larger shape-shifting cuboids. Try smaller dimensions or Rectangular mode.');
+  const replacement = wantsShape ? new CompactShape(dimensions) : new Cuboid(dimensions, true);
   model = replacement;
+  shapeCanvas.hidden = !wantsShape || !shaped;
+  sessionTurns = [];
+  fastPlayback = false;
   tape.clear();
   reverseScramble.clear();
   fields.forEach((field, i) => field.value = dimensions[i]);
   get('title').textContent = `${dimensions.join(' × ')} Cuboid`;
   if (share) history.replaceState(null, '', `?size=${dimensions.join('x')}&mode=${get('mode').value}`);
   colorsDirty = true;
+  const note = get('solver-note');
+  note.hidden = !usingLargeShape();
+  note.textContent = usingLargeShape()
+    ? 'Large shapes: Solve checks one-turn positions directly and otherwise reverses this session’s moves.'
+    : '';
   zoom = 1;
   updateControls();
   redraw();
@@ -281,20 +331,29 @@ function stop() {
     planning = false;
   }
   tape.stop();
+  fastPlayback = false;
   updateControls();
   redraw();
 }
 let solutionPlaybackActive = false;
-function play(moves, solution = false) {
+function play(moves, solution = false, batch = false) {
   if (moves.length && !tape.playing && !planning) {
     solutionPlaybackActive = solution;
-    tape.start(moves);
+    fastPlayback = batch;
+    tape.start(moves, false, batch);
   }
 }
 
 function solve() {
   if (planning || tape.playing || model.solved) return;
   tape.clear();
+  if (usingLargeShape()) {
+    const direct = model.oneTurnSolution();
+    const exact = direct ?? sessionTurns.slice().reverse().map(({axis,layer,direction})=>({axis,layer,direction:-direction}));
+    if (exact.length) play(exact, true, exact.length > 12);
+    else get('status').textContent = 'This large shape needs a move record from its solved start. No long snapshot solve is available at this size.';
+    return;
+  }
   const active = solverWorker ??= new Worker(new URL('./solver-worker.mjs?v=3', import.meta.url), { type: 'module' });
   planning = true;
   updateControls();
@@ -320,7 +379,7 @@ function solve() {
     stop();
     get('status').textContent = 'Could not start the cuboid solver.';
   };
-  active.postMessage(model);
+  active.postMessage(model instanceof CompactShape ? model.snapshot() : model);
 }
 
 const selected = direction => ({ axis: Number(get('axis').value), layer: get('layer').valueAsNumber - 1, direction });
@@ -329,7 +388,7 @@ get('axis').onchange = updateControls;
 get('mode').onchange = () => {
   try { resize(model.dimensions); }
   catch (error) {
-    get('mode').value = model instanceof ShapeCuboid ? 'shape' : 'rectangular';
+    get('mode').value = model instanceof CompactShape ? 'shape' : 'rectangular';
     get('status').textContent = error.message;
   }
 };
@@ -340,7 +399,10 @@ get('reset').onclick = () => resize(model.dimensions, false);
 get('stop').onclick = stop;
 get('solve').onclick = solve;
 get('scramble').onclick = () => play(model.scramble(Math.random, Number(get('scramble').dataset.length) || undefined));
-get('instant').onclick = () => tape.start(model.scramble(), true);
+get('instant').onclick = () => {
+  if (usingLargeShape()) play(model.scramble(), false, true);
+  else { fastPlayback = false; tape.start(model.scramble(), true); }
+};
 get('dimensions').onsubmit = event => {
   event.preventDefault();
   try { resize(fields.map(field => field.valueAsNumber)); }
@@ -373,12 +435,12 @@ canvas.onpointerup = event => {
   if (!tile || tape.playing || planning) return;
   if (Math.hypot(...shift) < 8) {
     const axis = faces[tile.id].axis, dimensions = model.dimensions;
-    const layer = model instanceof ShapeCuboid ? model.levels(axis).indexOf(tile.piece.position[axis]) : (faces[tile.id].sign > 0 ? dimensions[axis] - 1 : 0);
+    const layer = model instanceof CompactShape ? model.levels(axis).indexOf(tile.piece.position[axis]) : (faces[tile.id].sign > 0 ? dimensions[axis] - 1 : 0);
     play([{ axis, layer, direction: (event.shiftKey ? -1 : 1) * faces[tile.id].sign }]);
     return;
   }
   const { axis: normal, sign, u, v } = faces[tile.id], dims = model.dimensions;
-  if (model instanceof ShapeCuboid) {
+  if (model instanceof CompactShape) {
     const point = tile.piece.position.map(n => n / 2); point[normal] += sign * .5;
     const choice = [u, v].map(axis => {
       const vector = [0,1,2].map(i => Number(i === axis));
@@ -415,6 +477,9 @@ new ResizeObserver(() => redraw()).observe(canvas);
 const params = new URLSearchParams(location.search);
 const dimensions = params.get('size')?.split('x').map(Number) ?? [3, 3, 5];
 const wantsShape = params.get('mode') !== 'rectangular';
-get('mode').value = wantsShape && dimensions.reduce((a, b) => a * b, 1) <= shapePieceLimit ? 'shape' : 'rectangular';
+get('mode').value = wantsShape ? 'shape' : 'rectangular';
 try { resize(dimensions, false); }
-catch { resize([3, 3, 5], false); }
+catch (error) {
+  resize([3, 3, 5], false);
+  get('status').textContent = error.message + ' Showing the default 3 × 3 × 5.';
+}

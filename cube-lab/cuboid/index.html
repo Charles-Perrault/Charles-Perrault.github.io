@@ -6,7 +6,7 @@
   <title>Cuboid · Cube Playground</title>
   <link rel="stylesheet" href="../fto/style.css?v=20261206.2">
   <link rel="stylesheet" href="../puzzle-switcher.css?v=10">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2">
 <link rel="stylesheet" href="../puzzle-shell.css?v=5">
 </head>
 <body>
@@ -57,6 +57,7 @@
       <div class="row"><button type="button" id="reverse">Turn −</button><button type="button" id="turn">Turn +</button></div>
       <div class="row"><button type="button" id="scramble">Scramble</button><button type="button" id="instant">Instant scramble</button></div>
       <button type="button" id="solve">Solve</button>
+      <p id="solver-note" class="solver-note" hidden></p>
       <div class="speed-row"><label for="speed">Turn speed</label><input id="speed" type="number" min="0.001" step="any" value="24"><span id="turn-rate">24 turns/sec</span></div>
       <div class="row"><button type="button" id="reset">Reset puzzle</button><button type="button" id="stop" disabled>Stop</button></div>
     </aside>
@@ -64,6 +65,6 @@
     <p class="hint">Drag a sticker to turn · Drag the background or right-drag to orbit · Scroll to zoom</p>
   </main>
   <script type="module" src="../puzzle-shell.mjs?v=4"></script>
-<script type="module" src="app.mjs?v=20261207-cuboid-shape"></script>
+<script type="module" src="app.mjs?v=20261207-large-cuboid"></script>
 <script type="module" src="../puzzle-switcher.mjs?v=9"></script></body>
 </html>

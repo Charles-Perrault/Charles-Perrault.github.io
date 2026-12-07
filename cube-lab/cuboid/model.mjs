@@ -6,7 +6,7 @@ export const faces = axes.flatMap(axis => [1, -1].map(sign => ({
 })));
 
 export const faceColors = ['#e44b51', '#f89842', '#f4d649', '#f4f4ed', '#54bd79', '#488eea'];
-export const shapePieceLimit = 1000;
+export const snapshotSolverPieceLimit = 1000;
 
 function validateDimensions(dimensions) {
   if (dimensions.length !== 3 || dimensions.some(value => !Number.isSafeInteger(value) || value < 1)
@@ -93,8 +93,8 @@ export class Cuboid {
 export class ShapeCuboid {
   constructor(dimensions) {
     validateDimensions(dimensions);
-    if (dimensions.reduce((a, b) => a * b, 1) > shapePieceLimit) {
-      throw new RangeError('Shape shifting supports up to 1,000 pieces. Use Rectangular mode for larger puzzles.');
+    if (dimensions.reduce((a, b) => a * b, 1) > snapshotSolverPieceLimit) {
+      throw new RangeError('This deep shape solver accepts up to 1,000 snapshot pieces.');
     }
     this.dimensions = dimensions.slice();
     this.pieces = [];

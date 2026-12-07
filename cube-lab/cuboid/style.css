@@ -22,3 +22,6 @@
 @media (max-width: 680px) {
   .cuboid-switcher { top: calc(var(--edge) + 73px); }
 }
+
+.shape-graphics { pointer-events: none; }
+.solver-note { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.35; }
