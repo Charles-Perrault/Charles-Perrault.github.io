@@ -30,7 +30,6 @@ const progress = $('progress');
 const solved = () => cube?.state.every((value, id) => value === cube.home[id]);
 $('title').textContent = `${dimensions}D Cube`;
 document.title = `${dimensions}D Cube · Cube Playground`;
-$(`nav${dimensions}`).setAttribute('aria-current', 'page');
 const reverseScramble = reverseButton($('scramble'), () => {
   clearSolution();
   playback.undo();

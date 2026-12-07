@@ -18,14 +18,12 @@
         <a href="../more-puzzles/?puzzle=redi">Redi Cube</a>
         <a href="../more-puzzles/?puzzle=dodecacopter">Dodecacopter</a>
         <a href="../more-puzzles/?puzzle=tuttminx">Tuttminx</a>
-        <a href="../more-puzzles/?puzzle=hypercube">4D Cube</a>
+        <a href="../more-puzzles/?puzzle=hypercube" data-hypercubes>Hypercubes</a>
         <a href="../clock/">Clock</a>
-        <a href="../more-puzzles/high-cube.html?dimensions=5">5D Cube</a>
-        <a href="../more-puzzles/high-cube.html?dimensions=6">6D Cube</a>
         <a href="../gear-cube/" aria-current="page">Gear Cube</a>
         <a href="../radiolarian-3/">Radiolarian III</a>
       </nav>
 <button class="reset-view" id="view" type="button">Reset view</button>
 <aside class="controls" aria-label="Gear Cube controls"><section><h2>Turns</h2><p class="detail">Each turn is 180&deg;. On the 3 &times; 3, the middle layer turns 90&deg; while the opposite face stays fixed.</p><div class="faces" aria-label="Turn a face"><button data-axis="1" data-side="1">U </button><button data-axis="1" data-side="-1">D </button><button data-axis="0" data-side="1">R </button><button data-axis="0" data-side="-1">L </button><button data-axis="2" data-side="1">F </button><button data-axis="2" data-side="-1">B </button></div><label class="reverse"><input type="checkbox" id="reverse"> Reverse direction</label></section><section><h2>Puzzle</h2><label class="detail" for="size">Size (2 or greater)</label> <input id="size" type="number" min="2" value="3"><div class="row"><button id="scramble">Scramble</button><button id="undo">Undo</button></div><div class="row"><button id="solve">Solve</button><button id="reset">Reset puzzle</button></div><div class="speed-row"><label for="speed">Turn speed</label><input id="speed" type="number" min="1" step="any" value="8"><span id="gear-rate">8 turns/sec</span></div><p class="detail">Solve uses the current position.</p><p class="detail"><a href="https://oskarvandeventer.nl/recenttoys.html">About the Gear Cube&rsquo;s inventor</a> &middot; <a href="https://www.jaapsch.net/puzzles/gearcube.htm">How the turns work</a></p></section></aside>
 <progress id="progress" hidden max="1" value="0" aria-label="Solve progress"></progress><p class="hint">Drag or press arrows to orbit &middot; Scroll or press +/− to zoom</p><div class="status"><span id="state" role="status">Solved</span><span id="moves">0 moves</span><span id="solve-percent" hidden></span></div>
-</main><script type="module" src="../puzzle-shell.mjs?v=4"></script><script type="module" src="app.mjs?v=solution-progress-1"></script><script type="module" src="../puzzle-switcher.mjs?v=3"></script></body></html>
+</main><script type="module" src="../puzzle-shell.mjs?v=4"></script><script type="module" src="app.mjs?v=solution-progress-1"></script><script type="module" src="../puzzle-switcher.mjs?v=4"></script></body></html>

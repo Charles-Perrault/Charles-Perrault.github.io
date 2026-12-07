@@ -66,7 +66,8 @@ function draw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
   const mobile = w <= 700;
-  const top = nav.getBoundingClientRect().bottom + 14;
+  const categoryNav = document.querySelector('.hypercube-dimensions') ?? nav;
+  const top = categoryNav.getBoundingClientRect().bottom + 14;
   const roomWidth = mobile ? w : controls.offsetLeft - 12;
   const roomHeight = Math.max(50, (mobile ? controls.offsetTop : h - 28) - top);
   textureView = null;

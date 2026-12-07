@@ -1,20 +1,27 @@
 for (const row of document.querySelectorAll('.puzzle-switcher')) {
-  const sixth = [...row.querySelectorAll('a')].find(link => new URL(link.href).searchParams.get('dimensions') === '6');
-  if (!sixth) continue;
-  let previous = sixth;
-  for (let dimension = 7; dimension <= 10; dimension++) {
-    let link = row.querySelector('#nav' + dimension);
-    if (!link) {
-      link = document.createElement('a');
-      const url = new URL(sixth.href);
-      url.searchParams.set('dimensions', dimension);
-      link.href = url.href;
-      link.id = 'nav' + dimension;
-      link.textContent = dimension + 'D Cube';
-      previous.after(link);
-    }
-    previous = link;
+  const hypercubes = row.querySelector('[data-hypercubes]');
+  if (!hypercubes) continue;
+  const current = new URL(location.href), first = new URL(hypercubes.href);
+  const higher = new URL('high-cube.html', first);
+  const highPage = current.pathname === higher.pathname;
+  const on4D = current.pathname.replace(/index\.html$/, '') === first.pathname.replace(/index\.html$/, '')
+    && current.searchParams.get('puzzle') === 'hypercube';
+  if (!highPage && !on4D) continue;
+  const requested = Number(current.searchParams.get('dimensions'));
+  const selected = highPage ? (Number.isInteger(requested) && requested >= 5 && requested <= 10 ? requested : 5) : 4;
+  hypercubes.setAttribute('aria-current', 'true');
+  const dimensions = document.createElement('nav');
+  dimensions.className = 'cube-display-bar hypercube-dimensions';
+  dimensions.setAttribute('aria-label', 'Hypercube dimensions');
+  for (let dimension = 4; dimension <= 10; dimension++) {
+    const link = document.createElement('a');
+    higher.searchParams.set('dimensions', dimension);
+    link.href = dimension === 4 ? first.href : higher.href;
+    link.textContent = dimension + 'D';
+    if (dimension === selected) link.setAttribute('aria-current', 'page');
+    dimensions.append(link);
   }
+  row.after(dimensions);
 }
 
 for (const row of document.querySelectorAll('.puzzle-switcher, .cube-display-bar')) {
