@@ -1,3 +1,22 @@
+for (const row of document.querySelectorAll('.puzzle-switcher')) {
+  const sixth = [...row.querySelectorAll('a')].find(link => new URL(link.href).searchParams.get('dimensions') === '6');
+  if (!sixth) continue;
+  let previous = sixth;
+  for (let dimension = 7; dimension <= 10; dimension++) {
+    let link = row.querySelector('#nav' + dimension);
+    if (!link) {
+      link = document.createElement('a');
+      const url = new URL(sixth.href);
+      url.searchParams.set('dimensions', dimension);
+      link.href = url.href;
+      link.id = 'nav' + dimension;
+      link.textContent = dimension + 'D Cube';
+      previous.after(link);
+    }
+    previous = link;
+  }
+}
+
 for (const row of document.querySelectorAll('.puzzle-switcher, .cube-display-bar')) {
   const revealSelection = () => {
     const selected = row.querySelector('[aria-current], [aria-pressed="true"]');

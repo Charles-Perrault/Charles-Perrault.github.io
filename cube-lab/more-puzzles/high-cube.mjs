@@ -1,11 +1,11 @@
-const names = ['X', 'Y', 'Z', 'W', 'V', 'U'];
+const names = ['X', 'Y', 'Z', 'W', 'V', 'U', 'T', 'S', 'R', 'Q'];
 export function stickerIndex(n, dimensions, cell, coords) {
   let offset = 0;
   for (let a = 0; a < dimensions; a++) if (a !== (cell >> 1)) offset = offset * n + coords[a];
   return cell * n ** (dimensions - 1) + offset;
 }
 export function highCube(n, dimensions) {
-  if (![5, 6].includes(dimensions) || !Number.isSafeInteger(n) || n < 2) throw new Error('Enter a whole size of at least 2.');
+  if (!Number.isInteger(dimensions) || dimensions < 5 || dimensions > 10 || !Number.isSafeInteger(n) || n < 2) throw new Error('Enter a whole size of at least 2.');
   const area = n ** (dimensions - 1), count = 2 * dimensions * area;
   if (count > 2 ** 32) throw new RangeError('This size exceeds the sticker indexing capacity.');
   const home = Uint8Array.from({ length: count }, (_, id) => Math.floor(id / area));

@@ -1,8 +1,8 @@
-import { highCube } from './high-cube.mjs?v=3';
+import { highCube } from './high-cube.mjs?v=4';
 import { solveMoves } from './ndsolve.mjs';
 import { searchHighCube } from './high-cube-search.mjs?v=2';
 
-const colors = 'aAbBcCdDeEfF';
+const colors = 'aAbBcCdDeEfFgGhHiIjJ';
 
 // NdSolve reads stickers in lexicographic order on the expanded lattice.
 function stickerOrder(n, dimensions) {

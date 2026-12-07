@@ -1,11 +1,12 @@
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
-import { highCube, stickerIndex } from './high-cube.mjs?v=3';
+import { highCube, stickerIndex } from './high-cube.mjs?v=4';
 import { drawVolume } from './high-cube-volume.mjs?v=2';
-import { drawProjection } from './high-cube-projection.mjs?v=20261206';
+import { drawProjection } from './high-cube-projection.mjs?v=20261207';
 import { solutionPlayback } from '../solution-list.mjs?v=19';
-const $ = id => document.getElementById(id), names = ['X', 'Y', 'Z', 'W', 'V', 'U'];
-const colors = ['#f3f1ea', '#e9c73e', '#d54b49', '#f08e39', '#3da363', '#4486ce', '#9058ce', '#ed85b7', '#72d5cb', '#a67650', '#d6a8f1', '#99a8b8'];
-const dimensions = new URLSearchParams(location.search).get('dimensions') === '6' ? 6 : 5;
+const $ = id => document.getElementById(id), names = ['X', 'Y', 'Z', 'W', 'V', 'U', 'T', 'S', 'R', 'Q'];
+const colors = ['#f3f1ea', '#e9c73e', '#d54b49', '#f08e39', '#3da363', '#4486ce', '#9058ce', '#ed85b7', '#72d5cb', '#a67650', '#d6a8f1', '#99a8b8', '#a7d573', '#e8b577', '#75a0ed', '#e8919c', '#bdb563', '#69b49e', '#b987dd', '#f1b9dd'];
+const requestedDimensions = Number(new URLSearchParams(location.search).get('dimensions'));
+const dimensions = Number.isInteger(requestedDimensions) && requestedDimensions >= 5 && requestedDimensions <= 10 ? requestedDimensions : 5;
 let cube, slices = [], faces = [], yaw = .7, pitch = .5, zoom = 1, tiltX = 0, tiltY = 0, frame = 0;
 let solver, solution, planningStatus;
 const solutionList = solutionPlayback(({ move, direction }) => move.name + (direction < 0 ? '′' : ''));
@@ -53,7 +54,7 @@ function render() {
   const projection = $('view-mode').value === 'projection';
   $('projection').hidden = !projection; $('faces').hidden = projection;
   $('status').textContent = solver ? planningStatus : solved() ? 'Solved' : 'Scrambled';
-  if (projection) { drawProjection($('projection'), cube, yaw, pitch, zoom, colors, tiltX, tiltY); return; }
+  if (projection) { drawProjection($('projection'), cube, yaw, pitch, zoom, colors, tiltX, tiltY, slices); return; }
   for (const { cell, canvas, axes, hint, title } of faces) {
     const mode = $('view-mode').value, volume = mode !== '2d', active = volume ? axes.slice(-3) : axes.slice(-2);
     canvas.classList.toggle('volume', volume);
@@ -108,7 +109,7 @@ $('view-mode').onchange = () => {
     '3d': 'Each face shows three axes. The other coordinates select a slice.',
     nested: 'Tiles within each 3D block show the remaining coordinates of that face.',
   }[mode];
-  $('slices').hidden = mode === 'nested' || mode === 'projection';
+  $('slices').hidden = dimensions < 7 && (mode === 'nested' || mode === 'projection');
   $('depth-control').hidden = mode === 'projection' || mode === '2d';
   render();
 };
@@ -170,7 +171,7 @@ $('solve').onclick = () => {
     $('status').textContent = message;
   };
   try {
-    const worker = new Worker(new URL('./high-cube-solver-worker.mjs?v=3', import.meta.url), { type: 'module' });
+    const worker = new Worker(new URL('./high-cube-solver-worker.mjs?v=4', import.meta.url), { type: 'module' });
     solver = worker;
     planningStatus = 'Planning solution…';
     worker.onmessage = ({ data }) => {
