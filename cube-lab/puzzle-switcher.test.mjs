@@ -84,3 +84,24 @@ test('separates main puzzle selection from existing cube-variation selections', 
   custom.normalize();
   assert.equal(active.getAttribute('aria-current'),'page');
 });
+
+
+test('wave four pages are mounted, unique, and selected in the shared strip', () => {
+  const pages = [
+    ['crazy-2x2/', 'Crazy 2×2 000'],
+    ['fused-2x2/', 'Fused 2×2×2'],
+    ['dogic/', 'Dogic'],
+  ];
+  for (const [route, label] of pages) {
+    const page = rowAt(route + 'index.html');
+    page.add('./', 'Older local label', true);
+    page.normalize();
+    for (const [href, text] of pages) {
+      const links = page.row.children.filter(link => link.href === resolve(href).href);
+      assert.equal(links.length, 1);
+      assert.equal(links[0].textContent, text);
+    }
+    assert.deepEqual(page.row.children.filter(link => link.hasAttribute('aria-current'))
+      .map(link => link.textContent), [label]);
+  }
+});

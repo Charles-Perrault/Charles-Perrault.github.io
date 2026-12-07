@@ -30,6 +30,9 @@ const puzzles = [
   ['BiCube','bicube/'],
   ['Void Cube','void-cube/'],
   ['Gear Cube','gear-cube/'],
+  ['Crazy 2×2 000','crazy-2x2/'],
+  ['Fused 2×2×2','fused-2x2/'],
+  ['Dogic','dogic/'],
   ['Radiolarian III','radiolarian-3/'],
 ];
 const base = new URL('./', import.meta.url);
