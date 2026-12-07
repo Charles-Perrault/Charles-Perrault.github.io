@@ -3,6 +3,7 @@ import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { highCube, stickerIndex } from './high-cube.mjs?v=4';
 import { drawVolume } from './high-cube-volume.mjs?v=2';
 import { createZonotopeView, drawZonotopeFallback } from './high-cube-zonotope.mjs';
+import { createHypercubeAtlas } from './hypercube-atlas.mjs';
 import { solutionPlayback } from '../solution-list.mjs?v=19';
 const solveProgress = createSolutionProgress();
 const $ = id => document.getElementById(id), names = ['X', 'Y', 'Z', 'W', 'V', 'U', 'T', 'S', 'R', 'Q'];
@@ -10,7 +11,7 @@ const colors = ['#f3f1ea', '#e9c73e', '#d54b49', '#f08e39', '#3da363', '#4486ce'
 const requestedDimensions = Number(new URLSearchParams(location.search).get('dimensions'));
 const dimensions = Number.isInteger(requestedDimensions) && requestedDimensions >= 5 && requestedDimensions <= 10 ? requestedDimensions : 5;
 let cube, slices = [], faces = [], yaw = .7, pitch = .5, zoom = 1, tilt = 0, frame = 0, revision = 0;
-let solver, solution, planningStatus;
+let solver, solution, planningStatus, atlas;
 let drawProjection;
 try { drawProjection = createZonotopeView($('projection'), colors); }
 catch (error) { console.warn(error); }
@@ -48,6 +49,7 @@ const playback = scramblePlayback({
 });
 function syncControls(historyLength = playback.historyLength, playing = playback.playing) {
   const busy = playing || Boolean(solver);
+  if (cube && $('view-mode').value === 'atlas') atlas?.update(cube,revision,!busy);
   reverseScramble.disabled = busy || !historyLength;
   for (const id of ['turn', 'scramble', 'instant-scramble']) $(id).disabled = busy;
   $('solve').hidden = !cube;
@@ -65,9 +67,21 @@ function cancelSolver() {
   solver = null;
 }
 function render() {
-  const projection = $('view-mode').value === 'projection';
-  $('projection-stage').hidden = !projection; $('faces').hidden = projection;
+  const projection = $('view-mode').value === 'projection', atlasMode = $('view-mode').value === 'atlas';
+  $('projection-stage').hidden = !projection; $('faces').hidden = projection || atlasMode;
   $('status').textContent = solver ? planningStatus : solved() ? 'Solved' : 'Scrambled';
+  if(atlasMode){
+    atlas ??= createHypercubeAtlas(document.querySelector('main'),dimensions,colors,{turn(wanted,direction){
+      if(playback.playing||solver)return false;
+      const index=cube.moves.findIndex(({a,b,c,layer})=>a===wanted.a&&b===wanted.b&&c===wanted.c&&layer===wanted.layer);
+      if(index<0)return false;
+      $('move').value=index;performTurn(direction);return true;
+    }});
+    atlas.toggle(true);
+    atlas.update(cube,revision,!playback.playing&&!solver);
+    return;
+  }
+  atlas?.toggle(false);
   if (projection) {
     const focus = Number($('projection-focus').value);
     const options = {
@@ -139,14 +153,15 @@ function resize(n) {
 $('view-mode').onchange = () => {
   const mode = $('view-mode').value;
   $('view-help').textContent = {
+    atlas: 'Select a facet to inspect a cubical slice. Drag its square sticker grid to turn its outer layer.',
     projection: 'Drag to orbit · Shift-drag to turn the projection plane · Scroll to zoom.',
     '2d': 'Each face shows a 2D slice. Change the coordinate values to inspect the other slices.',
     '3d': 'Each face shows three axes. The other coordinates select a slice.',
     nested: 'Tiles within each 3D block show the remaining coordinates of that face.',
   }[mode];
   $('projection-controls').hidden = mode !== 'projection';
-  $('slices').hidden = mode === 'projection' || (dimensions < 7 && mode === 'nested');
-  $('depth-control').hidden = mode === 'projection' || mode === '2d';
+  $('slices').hidden = mode === 'atlas' || mode === 'projection' || (dimensions < 7 && mode === 'nested');
+  $('depth-control').hidden = mode === 'atlas' || mode === 'projection' || mode === '2d';
   render();
 };
 for (const id of ['projection-spread', 'projection-cut', 'projection-wire']) $(id).oninput = redraw;
@@ -171,6 +186,7 @@ $('projection-stage').onpointermove = e => {
 $('projection-stage').onpointerup = $('projection-stage').onpointercancel = () => { projectionPointer = null; };
 $('projection-stage').onwheel = e => { e.preventDefault(); zoom=Math.max(.35,Math.min(12,zoom*Math.exp(-e.deltaY*.001))); redraw(); };
 $('view').onclick = () => {
+  atlas?.reset();
   yaw = .7; pitch = .5; zoom = 1; tilt = 0;
   $('projection-focus').value = -1; $('projection-cut').value = 0; $('projection-spread').value = 24;
   render();
@@ -178,15 +194,16 @@ $('view').onclick = () => {
 window.addEventListener('resize', redraw);
 $('depth').oninput = () => { if ($('depth').validity.valid && $('depth').value) render(); };
 $('resize').onsubmit = event => { event.preventDefault(); resize(Number($('size').value)); };
-$('turn').onclick = event => {
+function performTurn(direction) {
   clearSolution();
   playback.clear();
-  const entry = { move: cube.moves[Number($('move').value)], direction: event.shiftKey ? -1 : 1 };
+  const entry = { move: cube.moves[Number($('move').value)], direction };
   cube.turn(entry.move, entry.direction);
   revision++;
   playback.record(entry);
   render();
-};
+}
+$('turn').onclick = event => performTurn(event.shiftKey ? -1 : 1);
 function scramble(instant) {
   clearSolution();
   const count = Number($('scramble').dataset.length) || 20 * cube.n;

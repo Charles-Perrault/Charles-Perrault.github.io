@@ -17,6 +17,7 @@ const puzzles = [
   ['Skewb','more-puzzles/?puzzle=skewb'],
   ['Ivy Cube','ivy-cube/'],
   ['Rex Cube','rex-cube/'],
+  ['Master Skewb','master-skewb/'],
   ['Skewb Diamond','skewb-diamond/'],
   ['Redi Cube','more-puzzles/?puzzle=redi'],
   ['Dodecacopter','more-puzzles/?puzzle=dodecacopter'],

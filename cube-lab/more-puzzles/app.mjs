@@ -6,6 +6,7 @@ import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 import { CellTextures } from './cell-textures.mjs';
 import { FaceTextures } from './face-textures.mjs';
 import { drawHypercube, hyperStickerAt } from './hyper-view.mjs?v=2';
+import { createHypercubeAtlas } from './hypercube-atlas.mjs';
 
 const solveProgress = createSolutionProgress();
 const get = id => document.getElementById(id);
@@ -32,8 +33,9 @@ const cellLabels = ['+X', '−X', '+Y', '−Y', '+Z', '−Z', '+W', '−W'];
 let puzzle, kind, order, yaw = 0.69, pitch = 0.49, zoom = 1, drag, project, playback;
 let visible = [];
 let cellTextures, revision = 0;
-let hyperSurfaces = [], tiltX = 0, tiltY = 0;
+let hyperSurfaces = [], tiltX = 0, tiltY = 0, atlas;
 const projectedHyper = () => kind === 'hypercube' && hyperView.value === 'projection';
+const atlasHyper = () => kind === 'hypercube' && hyperView.value === 'atlas';
 let faceTextures, textureView, textureRevision;
 let voidTutt = false;
 let solverWorker, dayanWorker;
@@ -57,6 +59,16 @@ function path(polygons) {
 
 function draw() {
   if (!puzzle) return;
+  if (atlasHyper()) {
+    atlas ??= createHypercubeAtlas(document.querySelector('main'),4,colors,{turn(wanted,direction){
+      if(playback||solverWorker)return false;
+      const index=puzzle.moves.findIndex(({a,b,c,layer})=>a===wanted.a&&b===wanted.b&&c===wanted.c&&layer===wanted.layer);
+      if(index<0)return false;
+      move.value=index;apply(direction);return true;
+    }});
+    atlas.toggle(true);
+    atlas.update(puzzle,revision,!playback&&!solverWorker);
+  }else atlas?.toggle(false);
   const w = canvas.clientWidth, h = canvas.clientHeight;
   const dpr = Math.min(devicePixelRatio || 1, 2);
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
@@ -71,6 +83,7 @@ function draw() {
   const roomWidth = mobile ? w : controls.offsetLeft - 12;
   const roomHeight = Math.max(50, (mobile ? controls.offsetTop : h - 28) - top);
   textureView = null;
+  if (atlasHyper()) {faceCanvas.hidden=true;return;}
   if (kind === 'hypercube') {
     faceCanvas.hidden = true;
     if (projectedHyper()) {
@@ -273,7 +286,7 @@ function resize(id, layers) {
     section.value = Math.ceil(layers / 2);
     get('hyper-view-control').hidden = id !== 'hypercube';
     get('hyper-hint').hidden = id !== 'hypercube';
-    get('section-control').hidden = id !== 'hypercube' || projectedHyper();
+    get('section-control').hidden = id !== 'hypercube' || hyperView.value !== 'slices';
     get('jumble-controls').hidden = !puzzle.options;
     solveButton.hidden = !(
       id === 'skewb' ||
@@ -427,7 +440,7 @@ function apply(direction) {
 get('resize').onsubmit = event => { event.preventDefault(); resize(kind, size.valueAsNumber); };
 section.oninput = draw;
 hyperView.onchange = () => {
-  get('section-control').hidden = projectedHyper();
+  get('section-control').hidden = hyperView.value !== 'slices';
   draw();
 };
 get('turn').onclick = event => apply(event.shiftKey ? -1 : 1);
@@ -474,6 +487,7 @@ function startSolve(button, method) {
   const createWorker = () => new Worker(new URL('./solve-worker.mjs?v=13', import.meta.url), { type: 'module' });
   const worker = kind === 'skewb' && order > 2 ? (dayanWorker ??= createWorker()) : createWorker();
   solverWorker = worker;
+  if (atlasHyper()) atlas?.update(puzzle,revision,false);
   for (const input of inputs) input.disabled = true;
   stop.disabled = false;
   get('status').textContent = 'Planning solution…';

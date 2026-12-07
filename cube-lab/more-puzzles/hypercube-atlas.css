@@ -1,0 +1,66 @@
+.hypercube-atlas[hidden],.hypercube-atlas [hidden]{display:none!important}
+.hypercube-atlas {
+  position:absolute; top:130px; right:270px; bottom:42px; left:var(--left,16px);
+  display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1.25fr);
+  align-content:start; gap:12px; overflow:auto; overscroll-behavior:contain;
+  scrollbar-width:thin; color:#e8f0f7; z-index:1;
+}
+.hypercube-atlas h2 {font-size:15px;margin:0;color:#eef6ff;letter-spacing:.01em}
+.hypercube-atlas .atlas-description {color:#aabbd0;font-size:12px;line-height:1.4;margin:5px 0 8px}
+.atlas-visual,.atlas-list {min-width:0;min-height:0;padding:12px;border:1px solid #2b3d51;background:#101924;border-radius:7px;}
+.atlas-visual {position:sticky;top:0;align-self:start}
+.atlas-visual > canvas {position:static!important;display:block;width:100%;height:clamp(150px,32vh,340px);background:
+  radial-gradient(circle,#314258 1px,transparent 1px) 0 0/15px 15px,#121d2a;border-radius:5px;
+  touch-action:none;cursor:grab}
+.atlas-visual > canvas:active {cursor:grabbing}
+.atlas-camera-controls,.atlas-turns {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:7px;}
+.atlas-camera-controls select,.atlas-camera-controls button,.atlas-turns button {
+  font:600 11px "Segoe UI",sans-serif;color:#dce9f8;background:#1e2c3d;border:1px solid #324960;border-radius:4px;
+  padding:6px; min-height:28px;cursor:pointer;
+}
+.atlas-camera-controls .atlas-tilt {font-size:11px;color:#aabbd0}
+.atlas-turns button {padding:6px 9px}
+.atlas-turns button:disabled {opacity:.5;cursor:not-allowed}
+.atlas-list-heading {display:flex;gap:8px;align-items:baseline;justify-content:space-between;flex-wrap:wrap}
+.atlas-total {font:11px Consolas,monospace;color:#aabbd0}
+.atlas-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:6px;}
+.atlas-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;}
+.atlas-facet {
+  min-width:0;display:block;text-align:left;background:#172230;border:1px solid #30435b;border-radius:4px;padding:4px;
+  color:#eef6ff;cursor:pointer;
+}
+.atlas-facet[aria-pressed="true"] {background:#27405c;border-color:#93bbf5;}
+.atlas-facet:hover {border-color:#8da9c8}
+.atlas-facet:focus-visible,.atlas-visual canvas:focus-visible,.hypercube-atlas button:focus-visible {outline:2px solid #acc8ff;outline-offset:2px}
+.atlas-facet-label {display:flex;gap:5px;align-items:center;margin-bottom:3px;min-width:0;font:12px Consolas,monospace;}
+.atlas-facet small {color:#aabbd0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;margin-left:auto;}
+.atlas-swatch {width:8px;height:8px;border-radius:2px;flex:0 0 8px;}
+.atlas-facet > canvas {position:static!important;display:block;width:100%;height:auto;aspect-ratio:1;image-rendering:pixelated;touch-action:pan-y;margin:0}
+.atlas-coordinates {border:1px solid #283e54;border-radius:5px;margin:7px 0;padding:4px 7px;color:#acc6df;font-size:12px;}
+.atlas-coordinates summary {cursor:pointer}
+.atlas-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(56px,1fr));gap:4px;margin:5px 0}
+.atlas-fields label {display:grid;grid-template-columns:1em 1fr;gap:2px;align-items:center}
+.atlas-fields input {width:100%;min-width:0;background:#182638;border:1px solid #36536f;border-radius:3px;color:#edf4fa;padding:3px;font:11px Consolas,monospace}
+@media(max-width:1000px){
+  .hypercube-atlas {grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);gap:8px}
+  .atlas-visual,.atlas-list{padding:8px}
+  .atlas-grid{grid-template-columns:repeat(auto-fit,minmax(118px,1fr));}
+}
+@media(max-width:700px){
+  .atlas-active .lab-actions{max-height:min(32dvh,238px)}
+  .atlas-active.lab-puzzle .controls{bottom:calc(var(--bottom) + 46px)}
+  .hypercube-atlas{grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);gap:6px}
+  .atlas-visual,.atlas-list{padding:7px}
+  .hypercube-atlas h2{font-size:13px}
+  .hypercube-atlas .atlas-description{font-size:10px;line-height:1.3;margin:4px 0}
+  .atlas-total{font-size:10px}
+  .atlas-visual .atlas-description{display:none}
+  .atlas-visual > canvas{height:clamp(78px,15vh,110px)}
+  .atlas-grid{grid-template-columns:1fr;gap:4px}
+  .atlas-pair{gap:4px}
+  .atlas-facet{padding:3px}
+  .atlas-facet > canvas{max-height:54px;object-fit:contain}
+  .atlas-camera-controls .atlas-tilt{display:none}
+  .atlas-camera-controls,.atlas-turns{gap:4px;margin-top:4px}
+  .atlas-camera-controls button,.atlas-turns button{min-height:36px}
+}

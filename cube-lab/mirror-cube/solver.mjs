@@ -1,5 +1,5 @@
 import { Cube, parseMoves, solvedColors } from '../cube.mjs';
-import { isLegalTurn, isSolved, validSize } from './model.mjs?v=3';
+import { isLegalTurn, isSolved, validSize } from './model.mjs?v=4';
 
 // Solve the shape in its original frame. A rigid rotation does not alter the
 // shape, but returning the frame keeps the camera and exact geometry stable.
@@ -38,7 +38,7 @@ function faceletString(cube) {
 }
 
 export async function solveMirror({size = 3, faces, orientations}, report = () => {}) {
-  if (!validSize(size)) throw new RangeError('Unsupported Mirror Cube size.');
+  if (!validSize(size)) throw new RangeError('Mirror Cube size must be an exact whole number of 2 or greater.');
   if (!Array.isArray(faces) || faces.some(face => !face?.slice)) throw new Error('Missing Mirror Cube pieces.');
   const cube = new Cube(size, faces.map(face => face.slice()), orientations?.slice());
   const counts = new Uint32Array(6);

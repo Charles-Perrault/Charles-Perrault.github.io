@@ -1,4 +1,4 @@
-import { solveMirror } from './solver.mjs?v=3';
+import { solveMirror } from './solver.mjs?v=4';
 
 self.onmessage = async ({data}) => {
   try {

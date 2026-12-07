@@ -6,7 +6,8 @@
   <title>Skewb · Cube Playground</title>
   <link rel="stylesheet" href="../fto/style.css?v=20261206.2">
   <link rel="stylesheet" href="../puzzle-switcher.css?v=9">
-<link rel="stylesheet" href="../puzzle-shell.css?v=4">
+<link rel="stylesheet" href="../puzzle-shell.css?v=5">
+  <link rel="stylesheet" href="hypercube-atlas.css?v=1">
 </head>
 <body>
   <main>
@@ -37,9 +38,9 @@
         <label for="size">Layers</label>
         <div class="row"><input id="size" type="number" step="1" required><button>Resize</button></div>
       </form>
-      <label class="row" id="hyper-view-control" hidden>View <select id="hyper-view"><option value="projection">4D projection</option><option value="slices">Cell slices</option></select></label>
+      <label class="row" id="hyper-view-control" hidden>View <select id="hyper-view"><option value="atlas">Boundary atlas</option><option value="projection">Exploded stickers</option><option value="slices">Cell slices</option></select></label>
       <label class="row" id="section-control" hidden>Cell slice <input id="section" type="number" min="1" value="1" step="1"></label>
-      <p id="hyper-hint" hidden>Shift-drag to rotate in 4D.</p>
+      <p id="hyper-hint" hidden>Select a facet in the atlas or drag its sticker grid to turn.</p>
       <label class="row">Move <select id="move"></select></label>
       <div id="jumble-controls" hidden>
         <label class="row">Edge alignment <select id="jumble-angle"></select></label>
@@ -68,6 +69,6 @@
     .controls [hidden] { display: none; }
   </style>
   <script type="module" src="../puzzle-shell.mjs?v=4"></script>
-<script type="module" src="app.mjs?v=hypercube-nav-1"></script>
-<script type="module" src="../puzzle-switcher.mjs?v=6"></script></body>
+<script type="module" src="app.mjs?v=hypercube-atlas-1"></script>
+<script type="module" src="../puzzle-switcher.mjs?v=7"></script></body>
 </html>

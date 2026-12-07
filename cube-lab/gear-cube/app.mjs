@@ -118,6 +118,7 @@ function update(render = true){
   $('undo').disabled = solveRunning || tape.playing || !count;
   $('solve').disabled = !solveRunning && (tape.playing || solved);
   $('solve').textContent = solveRunning ? 'Stop search' : 'Solve';
+  $('solve').toggleAttribute('data-stop-search', solveRunning);
   if (render) draw();
 }
 function applyLarge(move){cube.apply(move);identities?.apply(move);}

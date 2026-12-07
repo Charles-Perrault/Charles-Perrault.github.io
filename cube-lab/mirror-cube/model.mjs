@@ -10,13 +10,13 @@ const offsets = [
   [-.59, 1.41],
   [-1.48, .52],
 ];
-export const minSize = 2, maxSize = 12;
+export const minSize = 2;
 export function validSize(size) {
-  return Number.isInteger(size) && size >= minSize && size <= maxSize;
+  return Number.isSafeInteger(size) && size >= minSize && Number.isSafeInteger(6 * size * size);
 }
 
 export function cutsFor(size) {
-  if (!validSize(size)) throw new RangeError(`Choose a Mirror Cube size from ${minSize} to ${maxSize}.`);
+  if (!validSize(size)) throw new RangeError("Enter an exact whole Mirror Cube size of 2 or greater.");
   const interiorRadius = (size - 2) / size;
   return offsets.map(([lo, hi]) => [
     -interiorRadius + (lo + 1/3) * (3/size),
@@ -36,11 +36,40 @@ export function rotatePoint(point, axis, turns) {
   return result;
 }
 
+export function surfaceCount(size) { return 2 * (size * size + (size - 2) * size + (size - 2)**2); }
+
+export function* surfaceCells(size) {
+  const last = size - 1;
+  for (const x of [0,last]) for (let y=0;y<size;y++) for (let z=0;z<size;z++) yield [x,y,z];
+  for (const y of [0,last]) for (let x=1;x<last;x++) for (let z=0;z<size;z++) yield [x,y,z];
+  for (const z of [0,last]) for (let x=1;x<last;x++) for (let y=1;y<last;y++) yield [x,y,z];
+}
+
+// Computed from the same six offsets as the reference geometric cubies.
+export const thicknessByColor = Object.freeze(Object.fromEntries(faceCoordinates.map(({normal},face) => {
+  const axis=axisOf(normal), side=normal[axis]>0;
+  return [solvedColors[face],side ? (offsets[axis][1] - 1/3)*3 : (-1/3-offsets[axis][0])*3];
+})));
+
+export function boundsFromState(cube,cell) {
+  const n=cube.size,last=n-1,mid=last/2,gap=.027/n;
+  const centered=cell.map(i=>i-mid);
+  return cell.map((slot,axis)=>{
+    let lo=(2*slot-n)/n,hi=(2*(slot+1)-n)/n;
+    if(slot===0||slot===last){
+      const face=faceCoordinates.findIndex(({normal})=>normal[axis]===(slot===0?-1:1));
+      const {row,col}=faceCoordinates[face];
+      const color=cube.stickerAt(face,mid+dot(row,centered),mid+dot(col,centered));
+      const width=thicknessByColor[color]/n;
+      if(slot===0)lo=hi-width;else hi=lo+width;
+    }
+    return [lo+gap,hi-gap];
+  });
+}
+
 export function createPieces(size = 3) {
   const pieces = [], cuts = cutsFor(size), last = size - 1, gap = .027 / size;
-  for (let x = 0; x < size; x++) for (let y = 0; y < size; y++) for (let z = 0; z < size; z++) {
-    const cell = [x, y, z];
-    if (cell.every(v => v > 0 && v < last)) continue;
+  for (const cell of surfaceCells(size)) {
     const bounds = cell.map((i, a) => [cuts[a][i] + gap, cuts[a][i+1] - gap]);
     const faces = faceCoordinates.map(({normal, col, row}, homeFace) => {
       const axis = axisOf(normal), column = axisOf(col), line = axisOf(row);

@@ -252,3 +252,64 @@ main.lab-puzzle:has(> .cube-display-bar:not([hidden])) {
   .lab-actions > :is(section, .actions) { grid-column: 1 / -1; }
   .lab-puzzle > .hint { display: none; }
 }
+
+/* The full Solve action has its own green treatment, distinct from scramble,
+   partial solvers, and the Gear Cube button when it becomes Stop search. */
+main .playground-controls > .center-buttons:has(button#solve) { grid-column: 1 / -1; }
+main .playground-controls button:is(#solve, #solve-fast) {
+  box-sizing: border-box;
+  grid-column: 1 / -1;
+  width: 100%;
+  min-inline-size: 0;
+  min-height: 44px;
+  padding: 5px 10px;
+  white-space: normal;
+}
+main .playground-controls button:is(#solve, #solve-fast):not([data-stop-search]) {
+  border-color: transparent;
+  background: #65d892;
+  color: #10251a;
+}
+main .playground-controls button:is(#solve, #solve-fast):not([data-stop-search]):disabled {
+  background: #294f3b;
+  color: #b3cbbb;
+  opacity: 1;
+  cursor: not-allowed;
+}
+main .playground-controls button:is(#solve, #solve-fast):focus-visible {
+  outline: 2px solid #10251a;
+  outline-offset: -4px;
+}
+main .playground-controls > button#solve[data-stop-search]:focus-visible {
+  outline-color: var(--accent);
+}
+main .playground-controls > .playground-row:has(> #light-scramble) { grid-column: 1 / -1; }
+main .playground-controls :is(#light-scramble, #light-scramble-form > button) {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--control);
+  color: var(--text);
+}
+main.lab-puzzle .playground-controls #light-scramble { background: var(--field); }
+main.workbench .playground-controls #light-scramble {
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+main.workbench .playground-controls #light-scramble:disabled {
+  opacity: .48;
+  cursor: not-allowed;
+}
+@media (hover: hover) {
+  main .playground-controls button:is(#solve, #solve-fast):not([data-stop-search], :disabled):hover {
+    background: #88e7aa;
+  }
+  main:is(.lab-puzzle, .workbench) .playground-controls :is(#light-scramble, #light-scramble-form > button):hover:not(:disabled) {
+    border-color: #708392;
+    background: var(--control-hover, #2b3948);
+  }
+}

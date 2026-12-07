@@ -1,0 +1,37 @@
+#master-skewb-workbench #view b { display: none; }
+#master-skewb-workbench #light-scramble,
+#master-skewb-workbench #reverse-scramble {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--control);
+  color: var(--text);
+  min-height: 38px;
+  font: 650 12px "Segoe UI", sans-serif;
+}
+#master-skewb-workbench :is(#light-scramble,#reverse-scramble):disabled { opacity: .5; }
+#master-skewb-workbench #corners { grid-template-columns: repeat(4,minmax(0,1fr)); }
+@media (max-width: 680px) {
+  #master-skewb-workbench .playground-controls {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 6px;
+  }
+  #master-skewb-workbench .playground-controls > :is(#instant,.playground-rate) { grid-column: 1 / -1; }
+  #master-skewb-workbench .playground-row:has(#scramble) { grid-column: 1 / -1; }
+  #master-skewb-workbench .playground-controls > :is(#solve,#reverse-scramble) { width: 100%; }
+  #master-skewb-workbench .playground-row:has(#stop) { grid-column: 2; }
+  #master-skewb-workbench .playground-row:has(#stop) button:only-child { grid-column: 1 / -1; }
+}
+@media (max-width: 360px) {
+  #master-skewb-workbench #view b { display: inline; }
+  #master-skewb-workbench .brand { font-size: 16px; }
+  #master-skewb-workbench .identity { gap: 6px; }
+}
+@media (max-width: 680px) {
+  #master-skewb-workbench .playground-controls > .center-buttons { display: grid; margin: 0; }
+  #master-skewb-workbench .playground-controls #solve { width: 100%; }
+  #master-skewb-workbench .playground-row:has(#pause[hidden]) #stop { grid-column: 1 / -1; }
+}
+@media (max-width: 430px) {
+  #master-skewb-workbench .playground-home { font-size: 0; }
+  #master-skewb-workbench .playground-home::after { content: "⌂"; font-size: 15px; }
+}

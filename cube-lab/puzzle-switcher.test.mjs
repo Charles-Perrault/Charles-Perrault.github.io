@@ -105,3 +105,14 @@ test('wave four pages are mounted, unique, and selected in the shared strip', ()
       .map(link => link.textContent), [label]);
   }
 });
+
+
+test('adds Master Skewb beside Rex and selects exactly one route', () => {
+  const page = rowAt('master-skewb/index.html');
+  page.add('./', 'Master Skewb', true);
+  page.normalize();
+  const links = page.row.children;
+  const i = links.findIndex(x => x.textContent === 'Rex Cube');
+  assert.equal(links[i + 1].href, resolve('master-skewb/').href);
+  assert.deepEqual(links.filter(x => x.hasAttribute('aria-current')).map(x => x.textContent), ['Master Skewb']);
+});
