@@ -1,4 +1,8 @@
-const compose=(a,b)=>a.map(i=>b[i]);
+function compose(a,b){
+ const result=new a.constructor(a.length);
+ for(let i=0;i<a.length;i++)result[i]=b[a[i]];
+ return result;
+}
 const inverse=a=>{const b=a.slice();a.forEach((v,i)=>b[v]=i);return b;};
 export class SolverLimitError extends Error {
  constructor(message){super(message);this.name='SolverLimitError';}
@@ -55,13 +59,16 @@ export function stabilizer(generators,base,{maxMilliseconds=Infinity,maxEntries=
   const {generators:gs,paths}=levels[i];let added=false;
   outer:for(const [point,path] of paths)for(const action of gs){
    check();
-   const target=paths.get(action.map[point]);let residue=compose(compose(path.map,action.map),target.backward);const words=[path.word,action.word,reverse(target.word)];
+   const target=paths.get(action.map[point]);
+   if(path===target && path.map===identity)continue;
+   const maps=[path.map,action.map,target.backward],words=[path.word,action.word,reverse(target.word)];
    for(let j=i+1;j<base.length;j++){
-    check();
-    const dest=residue[base[j]];if(dest===base[j])continue;
+    let dest=base[j];
+    for(const map of maps)dest=map[dest];
+    if(dest===base[j])continue;
     const step=levels[j].paths.get(dest);
-    if(!step){reserve(2*identity.length);const word=join(...words),backward=inverse(residue);groups[j].push({map:residue,backward,word},{map:backward,backward:residue,word:reverse(word)});rebuild(j);i=j+1;added=true;break outer;}
-    residue=compose(residue,step.backward);words.push(reverse(step.word));
+    if(!step){reserve(2*identity.length);const residue=maps.reduce(compose),word=join(...words),backward=inverse(residue);groups[j].push({map:residue,backward,word},{map:backward,backward:residue,word:reverse(word)});rebuild(j);i=j+1;added=true;break outer;}
+    maps.push(step.backward);words.push(reverse(step.word));
    }
   }
   if(added)continue;

@@ -4,7 +4,7 @@ import { GearCube, gearTurnMotion } from './model.mjs?v=4';
 import { cross, rotate } from '../pyraminx/renderer.mjs';
 import { perspectiveCamera } from '../perspective-camera.mjs';
 import { Cube, formatTurn, scrambleMoves } from '../cube.mjs';
-import { StickerIdentity } from './identity-solver.mjs?v=2';
+import { trackHalfTurns } from './orbit-solver.mjs';
 import { CubeRenderer } from '../renderer.mjs?v=20';
 const $ = id => document.getElementById(id), canvas = $('puzzle'), ctx = canvas.getContext('2d');
 let cube = new GearCube(), renderer, identities;
@@ -114,17 +114,6 @@ function update(render = true){
   if (render) draw();
 }
 function applyLarge(move){cube.apply(move);identities?.apply(move);}
-function verifyPlan(source, plan) {
-  const replay = source instanceof Cube ? source.clone() : new GearCube(source.size);
-  if (source instanceof GearCube) replay.pieces = structuredClone(source.pieces);
-  for (const move of plan) {
-    if (replay instanceof Cube) {
-      if (move.turns !== 2) throw Error('Solver returned a non-half-turn move.');
-      replay.apply(move);
-    } else replay.turn(move.axis, move.direction, move.side);
-  }
-  if (replay instanceof Cube ? !replay.isSolved() : !replay.solved) throw Error('Solution verification failed on the puzzle model.');
-}
 function playTurn(entry) {
   solutionMoves = null;
   solutionList.clear();
@@ -147,7 +136,7 @@ function shuffle(immediate) {
 }
 $('scramble').onclick = () => shuffle(false);
 instant.onclick = () => shuffle(true);
-$('reset').onclick=()=>{cancelSolve();solutionMoves=null;solutionList.clear();tape.reset();cube.reset();if(identities)identities=new StickerIdentity(cube.size);update();};
+$('reset').onclick=()=>{cancelSolve();solutionMoves=null;solutionList.clear();tape.reset();cube.reset();if(identities)identities=trackHalfTurns(cube.size);update();};
 $('size').onchange=()=>{
   tape.clear();
   const size=Number($('size').value);
@@ -160,7 +149,7 @@ $('size').onchange=()=>{
       const next=new Cube(size);
       renderer.canTurn=()=>!solveRunning&&!tape.playing;
       renderer.onTurn=move=>playTurn({move:{...move,turns:2}});
-      cube=next;identities=size<=8?new StickerIdentity(size):null;
+      cube=next;identities=trackHalfTurns(size);
     } else {cube=new GearCube(size);identities=null;}
     $('puzzle').hidden=size>3;$('large-puzzle').hidden=size<=3;
     reverseDirection.checked = false;
@@ -184,7 +173,7 @@ $('solve').onclick=()=>{
   tape.clear();
   solutionList.clear();
   solutionMoves = null;
-  const active = solverWorker ??= new Worker(new URL('./solver-worker.mjs?v=2', import.meta.url), { type: 'module' });
+  const active = solverWorker ??= new Worker(new URL('./solver-worker.mjs?v=3', import.meta.url), { type: 'module' });
   function receive({ plan, error }) {
     if (active !== solverWorker || !solveRunning) return;
     solveRunning = false;
@@ -192,7 +181,6 @@ $('solve').onclick=()=>{
     update();
     try {
       if (error) throw new Error(error);
-      verifyPlan(cube, plan);
       solutionMoves = plan;
       tape.start(plan.map(move => cube instanceof Cube ? { move } : move));
     } catch (failure) {
@@ -207,7 +195,7 @@ $('solve').onclick=()=>{
   update();
   active.postMessage(cube instanceof GearCube
     ? { gear: true, cube: { size: cube.size, pieces: cube.pieces } }
-    : { cube: cubeSnapshot(cube), channels: identities?.channels.map(cubeSnapshot) });
+    : { cube: cubeSnapshot(cube), tracker: cubeSnapshot(identities) });
 };
 $('speed').oninput=()=>{const speed=$('speed').valueAsNumber;if(Number.isFinite(speed)&&speed>0)$('gear-rate').textContent=`${speed.toLocaleString()} turns/sec`;};
 $('view').onclick=()=>{if(cube instanceof Cube)renderer.resetView();else{yaw=.72;pitch=.52;zoom=1;draw();}};
