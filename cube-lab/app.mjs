@@ -172,8 +172,6 @@ function setBusy(busy, label) {
   for (const button of displayButtons) button.disabled = locked;
   animatedButton.disabled = locked;
   instantButton.disabled = locked;
-  instantButton.classList.toggle('button-primary', solved);
-  solveCubeButton.classList.toggle('button-primary', !solved && !locked);
   lightScrambleForm.querySelector('button').disabled = locked;
   undoScrambleButton.disabled = locked || !turnHistory?.length;
   for (const button of [solveWhiteButton, greedyWhiteButton, solveBlocksButton, solveYellowButton]) {

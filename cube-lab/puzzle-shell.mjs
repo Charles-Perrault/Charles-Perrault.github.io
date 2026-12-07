@@ -111,7 +111,11 @@ document.addEventListener('DOMContentLoaded', () => {
     layout.append(light);
   } else if (reset) layout.append(reset);
   const group = scope.querySelector('.center-buttons');
-  layout.append(...(group ? [group, ...solve.filter(button => !group.contains(button))] : solve));
+  const advanced = group?.closest('details');
+  layout.append(...(advanced ? [...solve.filter(button => !group.contains(button)), advanced]
+    : group ? [group, ...solve.filter(button => !group.contains(button))] : solve));
+  const endSearch = scope.querySelector('#end-search');
+  if (endSearch) layout.append(endSearch);
   if (undo) layout.append(undo);
   const stop = scope.querySelector('#stop, #stop-turns');
   const pause = scope.querySelector('#pause, #playback-toggle');
