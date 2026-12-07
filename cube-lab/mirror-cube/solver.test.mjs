@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
-import { Cube, parseMoves } from '../cube.mjs';
-import { createPieces, cuts, isOuterTurn, isSolved, projectPieces, turnPieces } from './model.mjs';
+import { Cube, parseMoves, scrambleMoves } from '../cube.mjs';
+import { createPieces, cuts, cutsFor, isOuterTurn, isLegalTurn, isSolved, projectPieces, turnPieces } from './model.mjs';
 import { solveMirror } from './solver.mjs';
 
 const positioned = createPieces();
 const canonical = structuredClone(positioned);
-const apply = (pieces, move) => turnPieces(pieces, move.axis, move.layer, move.turns);
+const apply = (pieces, move, size = 3) => turnPieces(pieces, move.axis, move.layer, move.turns, size, move.endLayer);
 assert.ok(isSolved(projectPieces(positioned)));
-assert.throws(() => turnPieces(positioned, 1, 1, 1), /outer face turns/);
+assert.throws(() => turnPieces(positioned, 1, 3, 1), /Invalid Mirror Cube turn/);
 const EPS = 1e-10;
 const outerWidths = [];
 for (const [lo, innerLo, innerHi, hi] of cuts) {
@@ -20,11 +20,12 @@ assert.equal(new Set(outerWidths).size, 6, 'the outer widths distinguish the six
 assert.ok(Math.min(...outerWidths) > .17, 'keep the thinnest layer usable');
 assert.ok(Math.max(...outerWidths) / Math.min(...outerWidths) > 6, 'thick versus thin must stand out');
 
-function assertCutClearance(pieces) {
+function assertCutClearance(pieces, size = 3) {
+  const cuts = cutsFor(size);
   for (const {cell, faces} of pieces) for (const {points} of faces) for (const point of points) {
     for (const [axis, layer] of cell.entries()) {
       if (layer > 0) assert.ok(point[axis] > cuts[axis][layer]);
-      if (layer < 2) assert.ok(point[axis] < cuts[axis][layer + 1]);
+      if (layer < size - 1) assert.ok(point[axis] < cuts[axis][layer + 1]);
     }
   }
 }
@@ -50,16 +51,16 @@ async function testReplay(pieces) {
   const before = structuredClone(pieces);
   const solution = await solveMirror(snapshot);
   assert.deepEqual(pieces, before);
-  assert.ok(solution.every(isOuterTurn));
+  assert.ok(solution.every(move => isOuterTurn(move)));
   for (const move of solution) apply(pieces, move);
   assert.ok(isSolved(projectPieces(pieces)));
   // Check all physical vertex coordinates and orientations; do not just check sticker colors.
-  const normalize = value => value.map(({cell, faces}) => ({
-    cell: cell.join(','),
-    faces: faces.map(({points, homeFace}) => [homeFace, ...points.map(point => point.join(',')).sort()].join(':')).sort(),
-  }));
   assert.deepEqual(normalize(pieces), normalize(canonical));
 }
+const normalize = value => value.map(({cell, faces}) => ({
+    cell: cell.join(','),
+    faces: faces.map(({points, homeFace}) => [homeFace, ...points.map(point => point.join(',')).sort()].join(':')).sort(),
+  })).sort((a, b) => a.cell.localeCompare(b.cell));
 await testReplay(centerOnly);
 for (let seed = 1; seed <= 30; seed++) {
   let random = seed;
@@ -73,3 +74,30 @@ for (let seed = 1; seed <= 30; seed++) {
   await testReplay(pieces);
 }
 console.log('Mirror Cube projection matches Cube Lab moves; 31 exact geometric replays solved.');
+
+let tested = 0;
+for (const size of [2, 3, 4, 5, 7, 8, 10, 12]) {
+  for (const [seed, turns] of [[3, 24], [137, 33]]) {
+    let current = seed;
+    const next = () => ((current = (Math.imul(current, 1664525) + 1013904223) >>> 0) / 2 ** 32);
+    const pieces = createPieces(size), oracle = new Cube(size);
+    for (const move of scrambleMoves(size, next, turns)) {
+      apply(pieces, move, size);
+      oracle.apply(move);
+      assertCutClearance(pieces, size);
+      const projection = projectPieces(pieces, size);
+      for (let f=0; f<6; f++) for (let r=0;r<size;r++) for(let c=0;c<size;c++) {
+        assert.equal(projection.stickerAt(f,r,c), oracle.stickerAt(f,r,c));
+      }
+    }
+    const from = projectPieces(pieces, size), before = structuredClone(pieces);
+    const plan = await solveMirror(from);
+    assert.deepEqual(pieces, before);
+    assert.ok(plan.every(move => isLegalTurn(move, size)));
+    for (const move of plan) apply(pieces, move, size);
+    assert.ok(isSolved(projectPieces(pieces, size)));
+    assert.deepEqual(normalize(pieces), normalize(createPieces(size)));
+    tested++;
+  }
+}
+console.log(tested + ' exact geometric replays across 2×2 through 12×12, including inner slices.');

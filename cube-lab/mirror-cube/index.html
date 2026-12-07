@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="../styles.css?v=24">
   <link rel="stylesheet" href="../puzzle-switcher.css?v=9">
   <link rel="stylesheet" href="../puzzle-shell.css?v=4">
+  <link rel="stylesheet" href="./style.css">
 </head>
 <body>
   <main class="workbench">
@@ -48,6 +49,11 @@
     <button class="button reset-view" id="view">Reset view</button>
     <aside class="controls" aria-label="Mirror Cube controls">
       <div class="setup-dock">
+        <form id="mirror-size-form" class="speed-row" aria-label="Mirror cube size">
+          <label for="mirror-size">Cube size</label>
+          <input id="mirror-size" type="number" min="2" max="12" step="1" value="3" required>
+          <button class="button" id="resize" type="submit">Resize</button>
+        </form>
         <div class="speed-row">
           <label for="turn-speed">Turn speed</label>
           <input id="turn-speed" type="number" min="0" step="any" value="24" required aria-describedby="speed-rate">
@@ -58,7 +64,7 @@
         <section class="scramble-controls" aria-labelledby="scramble-heading">
           <div class="section-heading">
             <h2 id="scramble-heading">Scramble</h2>
-            <span class="section-meta">25 moves</span>
+            <span class="section-meta" id="scramble-count">25 moves</span>
           </div>
           <button class="button button-primary" id="instant" type="button">Instant scramble</button>
           <div class="button-row turn-controls">
@@ -91,6 +97,10 @@
         <details class="moves-dock">
           <summary class="button">Manual moves</summary>
           <div class="moves-panel">
+            <div class="speed-row">
+              <label for="mirror-layer">Layer depth</label>
+              <input id="mirror-layer" type="number" min="1" max="2" step="1" value="1" required>
+            </div>
             <div class="face-buttons" role="group" aria-label="Face turns">
               <button type="button" data-move="U">U</button>
               <button type="button" data-move="D">D</button>
@@ -99,7 +109,7 @@
               <button type="button" data-move="F">F</button>
               <button type="button" data-move="B">B</button>
             </div>
-            <p class="notation-hint">Hold Shift for the inverse turn.</p>
+            <p class="notation-hint">Depth 1 is the outer face. Hold Shift for the inverse turn.</p>
           </div>
         </details>
       </div>
@@ -115,7 +125,7 @@
     </div>
   </main>
   <script type="module" src="../puzzle-shell.mjs?v=4"></script>
-  <script type="module" src="./app.mjs?v=2"></script>
-  <script type="module" src="../puzzle-switcher.mjs?v=4"></script>
+  <script type="module" src="./app.mjs?v=3"></script>
+  <script type="module" src="../puzzle-switcher.mjs?v=5"></script>
 </body>
 </html>

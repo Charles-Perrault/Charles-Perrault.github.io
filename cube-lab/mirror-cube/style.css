@@ -1,0 +1,10 @@
+/* The mobile solution tray grows upward; keep size/turn controls reachable. */
+.workbench .setup-dock {
+  z-index: 2;
+}
+
+@media (max-width: 680px) {
+  .workbench .solution-panel {
+    max-height: clamp(88px, calc(100dvh - 710px), 218px);
+  }
+}

@@ -793,3 +793,35 @@ canvas:focus-visible {
     width: auto;
   }
 }
+
+/* Opening Cube controls must not grow behind the puzzle navigation on phones. */
+@media (max-width: 680px) {
+  .workbench:has(#cube-size):has(.action-dock details[open]):not(:has(.picture-panel:not([hidden]))) > .controls {
+    inset: calc(var(--top) + 117px) var(--right) calc(var(--bottom) + 49px) var(--left);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .workbench:has(#cube-size):has(.action-dock details[open]):not(:has(.picture-panel:not([hidden]))) :is(.setup-dock, .action-dock) {
+    position: relative;
+    inset: auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    pointer-events: auto;
+  }
+  .workbench:has(#cube-size):has(.action-dock details[open]):not(:has(.picture-panel:not([hidden]))) .reset-view {
+    top: -117px;
+    right: 0;
+  }
+  .workbench:has(#cube-size):has(.action-dock details[open]):not(:has(.picture-panel:not([hidden]))) .action-dock {
+    margin-top: auto;
+  }
+  .workbench:has(#cube-size):has(.action-dock details[open]):not(:has(.picture-panel:not([hidden]))) .action-dock > * {
+    flex-shrink: 0;
+  }
+  .workbench:has(#cube-size):has(.action-dock details[open]):not(:has(.picture-panel:not([hidden]))) .solution-panel {
+    position: static;
+    width: auto;
+  }
+}

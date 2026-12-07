@@ -106,24 +106,26 @@ async function displayAtlas(sources, nativeResolution = false) {
   }
   return atlas;
 }
-async function chooseDisplay(mode) {
-  if (task || worker || paintDraft) return;
-  const request = ++displayRequest;
+async function chooseDisplay(mode, { images = pictureImages, key = sharedPictureKey, request = ++displayRequest } = {}) {
+  if (task || worker || paintDraft) return false;
   if ((mode === 'picture' || mode === 'gurt') && !turnHistory && !pictureState) {
-    showMessage('Reset the cube before using pictures after editing colors'); return;
+    showMessage('Reset the cube before using pictures after editing colors'); return false;
   }
   let atlas = null;
   if (mode === 'gurt') atlas = await displayAtlas(['gurt.png'], true);
-  if (mode === 'picture' && pictureImages.length) atlas = await displayAtlas(pictureImages);
-  if (request !== displayRequest || task || worker || paintDraft) return;
+  if (mode === 'picture' && images.length) atlas = await displayAtlas(images);
+  if (request !== displayRequest || task || worker || paintDraft) return false;
   if ((mode === 'picture' || mode === 'gurt') && !pictureState) pictureState = makePictureState();
   pictureGroups = atlas ? pictureFaceGroups(atlas.getContext('2d').getImageData(0, 0, atlas.width, atlas.height)) : null;
+  pictureImages = images;
+  sharedPictureKey = key;
   displayMode = mode;
   for (const button of displayButtons) button.setAttribute('aria-pressed', String(button.dataset.display === mode));
   picturePanel.hidden = mode !== 'picture';
   renderer.setDisplay(mode === 'sphere' ? 2 : 0,
     activePicture() || null, atlas);
   setBusy(false);
+  return true;
 }
 async function resizePicture(file) {
   const objectUrl = URL.createObjectURL(file);
@@ -175,6 +177,8 @@ function setBusy(busy, label) {
   stopButton.disabled = !busy;
   paintToggle.disabled = busy || displayMode === 'gurt' || displayMode === 'picture';
   for (const button of displayButtons) button.disabled = locked;
+  get('picture-files').disabled = locked;
+  get('share-picture').disabled = locked;
   animatedButton.disabled = locked;
   instantButton.disabled = locked;
   lightScrambleForm.querySelector('button').disabled = locked;
@@ -327,18 +331,12 @@ function useHash() {
   if ([1, 2, 3, 6].includes(encoded.length)) {
     const key = JSON.stringify(encoded);
     if (sharedPictureKey !== key || displayMode !== 'picture') {
-      sharedPictureKey = key;
-      pictureImages = encoded.map(data => 'data:image/jpeg;base64,' + data);
-      chooseDisplay('picture').catch(() => showMessage('Could not load picture link'));
+      const images = encoded.map(data => 'data:image/jpeg;base64,' + data);
+      chooseDisplay('picture', { images, key }).catch(() => showMessage('Could not load picture link'));
     }
   } else if (sharedPictureKey !== null) {
-    sharedPictureKey = null;
-    pictureImages = [];
-    if (displayMode === 'picture') {
-      chooseDisplay('cube').catch(() => showMessage('Could not clear shared picture'));
-    } else {
-      ++displayRequest;
-    }
+    chooseDisplay(displayMode === 'picture' ? 'cube' : displayMode, { images: [], key: null })
+      .catch(() => showMessage('Could not clear shared picture'));
   }
 }
 
@@ -828,13 +826,18 @@ function initialize() {
   get('picture-files').addEventListener('change', async event => {
     const files = [...event.target.files];
     const message = get('picture-message');
+    if (task || worker || paintDraft) return;
+    const request = ++displayRequest;
     if (![1,2,3,6].includes(files.length)) { message.textContent = 'Choose 1, 2, 3, or 6 images.'; return; }
     try {
-      pictureImages = await Promise.all(files.map(resizePicture));
-      sharedPictureKey = null;
-      await chooseDisplay('picture');
-      message.textContent = 'Images are cropped to squares for the cube.';
-    } catch { message.textContent = 'Could not read those images.'; }
+      const images = await Promise.all(files.map(resizePicture));
+      if (request !== displayRequest) return;
+      const applied = await chooseDisplay('picture', { images, key: null, request });
+      if (request === displayRequest) message.textContent = applied ? 'Images are cropped to squares for the cube.' :
+        'Picture not changed. Try again after solving or scrambling.';
+    } catch {
+      if (request === displayRequest) message.textContent = 'Could not read those images.';
+    }
   });
   get('share-picture').addEventListener('click', async () => {
     if (!pictureImages.length) { get('picture-message').textContent = 'Choose images first.'; return; }

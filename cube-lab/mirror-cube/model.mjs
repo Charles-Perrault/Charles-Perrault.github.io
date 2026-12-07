@@ -5,11 +5,26 @@ import { Cube, faceCoordinates, solvedColors } from '../cube.mjs';
 // Thus a cubie can protrude when scrambled, but never invade a neighboring slot.
 // Keep each solved side at 2 units; shift only the outer hull so the
 // shallowest cut is under one sixth as deep as the thickest cut.
-export const cuts = [
-  [-1.36, -1/3, 1/3, .64],
-  [-.59, -1/3, 1/3, 1.41],
-  [-1.48, -1/3, 1/3, .52],
+const offsets = [
+  [-1.36, .64],
+  [-.59, 1.41],
+  [-1.48, .52],
 ];
+export const minSize = 2, maxSize = 12;
+export function validSize(size) {
+  return Number.isInteger(size) && size >= minSize && size <= maxSize;
+}
+
+export function cutsFor(size) {
+  if (!validSize(size)) throw new RangeError(`Choose a Mirror Cube size from ${minSize} to ${maxSize}.`);
+  const interiorRadius = (size - 2) / size;
+  return offsets.map(([lo, hi]) => [
+    -interiorRadius + (lo + 1/3) * (3/size),
+    ...Array.from({length:size-1}, (_, i) => (2*(i+1)-size)/size),
+    interiorRadius + (hi - 1/3) * (3/size),
+  ]);
+}
+export const cuts = cutsFor(3);
 const dot = (a, b) => a.reduce((sum, x, i) => sum + x * b[i], 0);
 const axisOf = vector => vector.findIndex(value => value !== 0);
 const normals = faceCoordinates.map(face => face.normal);
@@ -21,15 +36,15 @@ export function rotatePoint(point, axis, turns) {
   return result;
 }
 
-export function createPieces() {
-  const pieces = [];
-  for (let x = 0; x < 3; x++) for (let y = 0; y < 3; y++) for (let z = 0; z < 3; z++) {
+export function createPieces(size = 3) {
+  const pieces = [], cuts = cutsFor(size), last = size - 1, gap = .027 / size;
+  for (let x = 0; x < size; x++) for (let y = 0; y < size; y++) for (let z = 0; z < size; z++) {
     const cell = [x, y, z];
-    if (cell.every(v => v === 1)) continue;
+    if (cell.every(v => v > 0 && v < last)) continue;
+    const bounds = cell.map((i, a) => [cuts[a][i] + gap, cuts[a][i+1] - gap]);
     const faces = faceCoordinates.map(({normal, col, row}, homeFace) => {
       const axis = axisOf(normal), column = axisOf(col), line = axisOf(row);
-      const bounds = cell.map((i, a) => [cuts[a][i] + .009, cuts[a][i + 1] - .009]);
-      const outer = cell[axis] === (normal[axis] > 0 ? 2 : 0);
+      const outer = cell[axis] === (normal[axis] > 0 ? last : 0);
       const points = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => {
         const point = [0, 0, 0];
         point[axis] = bounds[axis][Number(normal[axis] > 0)];
@@ -44,15 +59,22 @@ export function createPieces() {
   return pieces;
 }
 
-export function isOuterTurn({axis, layer, endLayer = layer, turns}) {
-  return Number.isInteger(axis) && axis >= 0 && axis < 3 &&
-    (layer === 0 || layer === 2) && endLayer === layer && [-2, -1, 1, 2].includes(turns);
+export function isLegalTurn({axis, layer, endLayer = layer, turns}, size = 3) {
+  return validSize(size) && Number.isInteger(axis) && axis >= 0 && axis < 3 &&
+    Number.isInteger(layer) && Number.isInteger(endLayer) && layer >= 0 && endLayer < size &&
+    layer <= endLayer && [-2, -1, 1, 2].includes(turns);
 }
 
-export function turnPieces(pieces, axis, layer, turns) {
-  if (!isOuterTurn({axis, layer, turns})) throw new Error('Mirror Cube permits outer face turns only.');
-  for (const piece of pieces) if (piece.cell[axis] === layer) {
-    piece.cell = rotatePoint(piece.cell.map(x => x - 1), axis, turns).map(x => x + 1);
+export function isOuterTurn(turn, size = 3) {
+  return isLegalTurn(turn, size) && (turn.layer === 0 || turn.layer === size - 1) &&
+    (turn.endLayer === undefined || turn.endLayer === turn.layer);
+}
+
+export function turnPieces(pieces, axis, layer, turns, size = 3, endLayer = layer) {
+  if (!isLegalTurn({axis, layer, endLayer, turns}, size)) throw new Error('Invalid Mirror Cube turn.');
+  const mid = (size - 1) / 2;
+  for (const piece of pieces) if (piece.cell[axis] >= layer && piece.cell[axis] <= endLayer) {
+    piece.cell = rotatePoint(piece.cell.map(x => x - mid), axis, turns).map(x => x + mid);
     for (const face of piece.faces) {
       face.points = face.points.map(point => rotatePoint(point, axis, turns));
       face.normal = rotatePoint(face.normal, axis, turns);
@@ -61,22 +83,20 @@ export function turnPieces(pieces, axis, layer, turns) {
   }
 }
 
-export function projectPieces(pieces) {
-  const orientations = new Uint8Array(6);
-  const stickers = [];
+export function projectPieces(pieces, size = 3) {
+  const cube = new Cube(size), mid = (size-1)/2, stickers = [];
   for (const {cell, faces} of pieces) for (const {homeFace, normal, col: poseColumn} of faces) {
     if (homeFace === null) continue;
     const face = faceIndex(normal), info = faceCoordinates[face];
-    const displacement = cell.map(x => x - 1);
-    const row = 1 + dot(displacement, info.row), col = 1 + dot(displacement, info.col);
-    if (row === 1 && col === 1) {
+    const displacement = cell.map(x => x - mid);
+    const row = mid + dot(displacement, info.row), col = mid + dot(displacement, info.col);
+    if (row === mid && col === mid) {
       const x = dot(poseColumn, info.col), y = dot(poseColumn, info.row);
-      orientations[face] = x === 1 ? 0 : y === 1 ? 1 : x === -1 ? 2 : 3;
+      cube.orientations[face] = x === 1 ? 0 : y === 1 ? 1 : x === -1 ? 2 : 3;
     }
-    stickers.push({face, row, col, color: solvedColors[homeFace]});
+    stickers.push({face, row, col, color:solvedColors[homeFace]});
   }
-  const cube = new Cube(3, undefined, orientations);
-  for (const {face, row, col, color} of stickers) cube.setSticker(face, row, col, color);
+  for (const {face,row,col,color} of stickers) cube.setSticker(face,row,col,color);
   return cube;
 }
 
