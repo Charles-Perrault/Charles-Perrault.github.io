@@ -371,7 +371,7 @@ function play(moves, solution = false, batch = false) {
 function solve() {
   if (planning || importing || tape.playing || model.solved) return;
   tape.clear();
-  const active=solverWorker ??= new Worker(new URL('./solver-worker.mjs?v=4',import.meta.url),{type:'module'});
+  const active=solverWorker ??= new Worker(new URL('./solver-worker.mjs?v=5',import.meta.url),{type:'module'});
   planning=true;
   updateControls();
   get('status').textContent='Finding a solution from the current state…';

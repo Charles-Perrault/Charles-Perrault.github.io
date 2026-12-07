@@ -5,6 +5,7 @@
 // commutators, then one synchronized linear system resolves all quotients.
 import { CompactShape } from './compact-shape.mjs?v=2';
 import { action, stabilizer, solvePermutation } from '../gear-cube/stabilizer.mjs';
+import { verifyStableShapeTurns } from './verify-virtual-shape.mjs?v=1';
 
 const axes=[0,1,2], coordKey=p=>p.join(',');
 const ident=n=>Uint16Array.from({length:n},(_,i)=>i);
@@ -550,19 +551,8 @@ export function solveMixedShapeModel(model,report=()=>{},{packed=false}={}) {
       if(!(index%Math.max(1,Math.round(blocks.length/40))))report('Solving the independent cuboid coordinate orbits…',.2+.25*index/blocks.length);
     });
     report('Verifying every move against the imported cuboid…',.45);
-    const compact=all.finish();
-    for(let i=0;i<compact.length;i++){
-      const token=compact[i], virtual=(token>>1)&3, coordinate=(token<<13)>>16, direction=token&1?-1:1;
-      const axis=setup.frame[virtual], levels=model.levels(axis), layer=levels.indexOf(coordinate);
-      // A virtual slice with no occupied cells is an identity on the real puzzle.
-      if(layer<0)continue;
-      const expected=virtual===1?1:2;
-      const move={axis,layer,direction};
-      if(model.factor(axis,levels)!==expected||!model.turn(move,true))throw new Error('Cuboid virtual move did not lift to a legal real slice.');
-      collect(move);
-      if(!(i%Math.max(1,Math.round(compact.length/40))))report('Verifying every move against the imported cuboid…',.45+.54*i/compact.length);
-    }
-    if(!model.solved)throw new Error('Imported cuboid did not pass exact sticker and labeled cubie replay.');
+    verifyStableShapeTurns(model,all.finish(),setup.frame,collect,fraction=>
+      report('Verifying every move against the imported cuboid…',.45+.54*fraction));
     report('Exact imported cuboid solution verified.',1);
     return solved();
   }catch(error){

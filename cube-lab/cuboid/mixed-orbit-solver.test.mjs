@@ -80,7 +80,7 @@ test('worker adapter supports a new large shape import without changing rectangu
   for(const code of legacy.packedMoves)assert.ok(small.turn(decodeCuboidTurn(code),true));
   assert.ok(small.solved);
 
-  const even=new CompactShape([12,12,14]);
+  const even=new CompactShape([1,32,34]);
   assert.ok(even.turn({axis:0,layer:0,direction:1},true));
   const short=await planCuboidSnapshot(even.snapshot());
   assert.equal(short.status,'solved');assert.equal(short.moves.length,1);
