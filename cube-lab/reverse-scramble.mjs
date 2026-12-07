@@ -44,6 +44,7 @@ export function recordedTurns(anchor, invert, play) {
 
 export function scramblePlayback({apply, invert, render, update, speed, preview, trackHistory = false}) {
   let moves = [], cursor = 0, frame = 0, previous = 0, credit = 0;
+  let lowerBound = 0;
   const committed = trackHistory ? [] : null;
   let signedRate = null, forcedDirection = 0, direction = 1, paused = false;
   const report = () => update?.({
@@ -59,7 +60,7 @@ export function scramblePlayback({apply, invert, render, update, speed, preview,
     preview?.(null, 0);
     report();
   };
-  const canMove = dir => Boolean(dir < 0 ? cursor > 0 : cursor < moves.length);
+  const canMove = dir => Boolean(dir < 0 ? cursor > lowerBound : cursor < moves.length);
   const next = dir => dir < 0 ? invert(moves[cursor - 1]) : moves[cursor];
   function tick(now) {
     const rate = signedRate ?? Math.max(0.001, Number(speed()) || 24);
@@ -116,6 +117,7 @@ export function scramblePlayback({apply, invert, render, update, speed, preview,
       forcedDirection = forward ? 1 : 0;
       moves = Array.from(sequence);
       cursor = 0;
+      lowerBound = 0;
       if (!instant) {
         resume();
         return;
@@ -129,13 +131,14 @@ export function scramblePlayback({apply, invert, render, update, speed, preview,
       render();
       report();
     },
-    undo() {
+    undo(count = Infinity) {
       if (!(committed?.length ?? cursor)) return;
       stop();
       if (committed) {
         moves = committed.slice();
         cursor = moves.length;
       }
+      lowerBound = Math.max(0, cursor - count);
       forcedDirection = -1;
       resume();
     },
@@ -149,6 +152,7 @@ export function scramblePlayback({apply, invert, render, update, speed, preview,
     clear() {
       moves = [];
       cursor = 0;
+      lowerBound = 0;
       stop();
     },
     reset() {

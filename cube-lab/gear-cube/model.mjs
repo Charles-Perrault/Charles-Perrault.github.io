@@ -11,6 +11,14 @@ const rotate = (v, axis, quarters) => {
   }
   return out;
 };
+export function gearTurnMotion(piece, size, { axis, direction, side }) {
+  const middle = size === 3 && piece.position[axis] === 0;
+  const outer = piece.position[axis] === side * (size - 1) / 2;
+  return {
+    quarters: middle ? direction * side : outer ? 2 * direction * side : 0,
+    gearSteps: middle ? direction * side * (piece.spindle?.[axis] ?? 0) : 0,
+  };
+}
 export class GearCube {
   constructor(size = 3) { this.reset(size); }
   reset(size = this.size ?? 3) {
@@ -37,10 +45,8 @@ export class GearCube {
   turn(axis, direction = 1, side = 1) {
     if (![0, 1, 2].includes(axis) || ![-1, 1].includes(direction) || ![-1, 1].includes(side)) throw new RangeError('Invalid Gear Cube turn.');
     for (const piece of this.pieces) {
-      const middle = this.size === 3 && piece.position[axis] === 0;
-      const outer = piece.position[axis] === side * (this.size - 1) / 2;
-      const quarters = middle ? direction * side : outer ? 2 : 0;
-      if (middle && piece.spindle) piece.gear = ((piece.gear + direction * side * piece.spindle[axis]) % 6 + 6) % 6;
+      const { quarters, gearSteps } = gearTurnMotion(piece, this.size, { axis, direction, side });
+      if (gearSteps) piece.gear = (piece.gear + gearSteps + 6) % 6;
       piece.position = rotate(piece.position, axis, quarters);
       for (const sticker of piece.stickers) sticker.normal = rotate(sticker.normal, axis, quarters);
       if (piece.spindle) piece.spindle = rotate(piece.spindle, axis, quarters);
