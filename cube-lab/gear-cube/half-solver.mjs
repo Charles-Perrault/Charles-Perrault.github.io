@@ -3,7 +3,6 @@ import { Cube } from '../cube.mjs';
 export function solveHalfTurns(cube) {
   const n=cube.size;
   const deadline=performance.now()+2500;
-  const stateLimit=Math.max(2,Math.min(15000,Math.floor(24_000_000/(12*n*n))));
   const key=c=>{let s='';for(let f=0;f<6;f++)for(let r=0;r<n;r++)for(let col=0;col<n;col++)s+=String.fromCharCode(65+c.stickerAt(f,r,col));return s;};
   const start=key(cube),goal=new Cube(n),end=key(goal);
   if(start===end||cube.isSolved())return [];
@@ -20,10 +19,6 @@ export function solveHalfTurns(cube) {
       if (other.has(k)) {
         nodes.set(k,{parent:item.key,move});
         return [...trace(sides[0].nodes,k).reverse(),...trace(sides[1].nodes,k)];
-      }
-      if(nodes.size>=stateLimit){
-        if(depth===0)continue;
-        throw new Error('Half-turn search reached its state budget.');
       }
       nodes.set(k,{parent:item.key,move});
       next.push({cube:nextCube,key:k});

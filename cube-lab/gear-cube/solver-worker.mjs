@@ -1,7 +1,7 @@
 import { Cube } from '../cube.mjs';
 import { GearCube, solveGear } from './model.mjs?v=4';
 import { StickerIdentity, solveIdentities } from './identity-solver.mjs?v=2';
-import { solveHalfTurns } from './half-solver.mjs?v=2';
+import { solveHalfTurns } from './half-solver.mjs?v=3';
 
 const restoreCube = ({ size, faces, orientations }) => new Cube(size, faces, orientations);
 

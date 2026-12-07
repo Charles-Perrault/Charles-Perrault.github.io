@@ -184,7 +184,7 @@ $('solve').onclick=()=>{
   tape.clear();
   solutionList.clear();
   solutionMoves = null;
-  const active = solverWorker ??= new Worker(new URL('./solver-worker.mjs', import.meta.url), { type: 'module' });
+  const active = solverWorker ??= new Worker(new URL('./solver-worker.mjs?v=2', import.meta.url), { type: 'module' });
   function receive({ plan, error }) {
     if (active !== solverWorker || !solveRunning) return;
     solveRunning = false;
