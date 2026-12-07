@@ -9,7 +9,7 @@
 }
 
 .high-cube #projection:active, .high-cube .face canvas.volume:active { cursor: grabbing; }
-.high-cube :is(#projection, .faces, #depth-control, #slices)[hidden] { display: none; }
+.high-cube :is(#projection, .faces, #depth-control, #slices, #bloom-controls)[hidden] { display: none; }
 .high-cube .faces {
   position: absolute;
   inset: var(--controls-top) calc(var(--right) + var(--dock-width) + 12px) var(--bottom)
@@ -22,6 +22,7 @@
 }
 .high-cube .face h2 { margin: 0 0 5px; font-size: 14px; }
 .high-cube .face canvas { position: static; display: block; width: 100%; height: auto; aspect-ratio: 1; cursor: default; }
+.high-cube #bloom-spread { width: 100%; }
 .high-cube .face canvas.volume { cursor: grab; touch-action: none; }
 .high-cube :is(.face p, .help) { margin: 5px 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
 .high-cube .slices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }

@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="../fto/style.css?v=20261206.2">
   <link rel="stylesheet" href="../puzzle-switcher.css?v=9">
   <link rel="stylesheet" href="../puzzle-shell.css?v=4">
-  <link rel="stylesheet" href="high-cube.css?v=1">
+  <link rel="stylesheet" href="high-cube.css?v=facet-bloom-1">
 </head>
 <body>
   <main class="high-cube">
@@ -47,11 +47,20 @@
       </form>
       <label for="view-mode">View</label>
       <select id="view-mode">
+        <option value="bloom">3D facet bloom (preview)</option>
         <option value="projection">Exploded projection</option>
         <option value="2d">2D slices</option>
         <option value="3d">3D volumes</option>
         <option value="nested">3D nested blocks</option>
       </select>
+      <div id="bloom-controls" hidden>
+        <label for="bloom-spread">Explode <output id="bloom-value" for="bloom-spread">82%</output></label>
+        <input id="bloom-spread" type="range" min="0" max="100" value="82">
+        <label for="bloom-focus">Focus a facet</label>
+        <select id="bloom-focus"><option value="-1">All facets</option></select>
+        <label for="bloom-axis">Shift-drag rotation axis</label>
+        <select id="bloom-axis"></select>
+      </div>
       <div id="depth-control" hidden>
         <label for="depth">3D depth layers</label>
         <input id="depth" type="number" min="1" max="5" value="2">
@@ -69,7 +78,7 @@
     <p class="hint">Based on <a href="https://superliminal.com/andrey/mc7d/instr.html">Magic Cube 7D</a> · <a href="https://plunk.org/~hatch/MagicCubeNdSolve/">NdSolve</a></p>
   </main>
   <script type="module" src="../puzzle-shell.mjs?v=4"></script>
-  <script type="module" src="high-cube-app.mjs?v=20261207"></script>
+  <script type="module" src="high-cube-app.mjs?v=facet-bloom-1"></script>
   <script type="module" src="../puzzle-switcher.mjs?v=3"></script>
 </body>
 </html>
