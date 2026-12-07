@@ -156,6 +156,39 @@ self.onmessage = async ({ data: { size, faces, orientations, center, cuda, brobd
   const picturedGoalReached = Symbol();
   try {
     const cube = new Cube(size, faces, orientations);
+    if (center === 'weighted') {
+      if (picture || size < 4 || size > maxPackedSize) throw new RangeError('Weighted centers needs a color cube with at least four layers and packed-move support.');
+      const { solveCubeWeighted, solveCubeFast } = await import('./full-solver.mjs?v=weighted-1');
+      const { compactWeightedPlan } = await import('./weighted-turns.mjs');
+      let lastPhase, lastTime = -Infinity;
+      const report = (phase, fraction) => {
+        const now = performance.now();
+        if (phase === lastPhase && now - lastTime < 250) return;
+        lastPhase = phase; lastTime = now;
+        self.postMessage({ progress: { phase, fraction } });
+      };
+      const verify = moves => {
+        const sequence = compactWeightedPlan(moves, size, new PackedTurns());
+        const replay = cube.clone();
+        for (const move of sequence) replay.apply(move);
+        if (!replay.isSolved() || new Set(replay.faces.map(face => face[0])).size !== 6)
+          throw new Error('Weighted center replay did not solve the cube.');
+        return sequence;
+      };
+      let sequence, backend = 'Weighted centers';
+      try {
+        const moves = solveCubeWeighted(cube, report);
+        report('weighted-verify', null);
+        sequence = verify(moves);
+      } catch {
+        backend = 'standard browser solver (weighted fallback)';
+        report('weighted-fallback', null);
+        sequence = verify(solveCubeFast(cube));
+      }
+      const packed = sequence.view();
+      self.postMessage({ packed, backend }, [packed.buffer]);
+      return;
+    }
     let imageState, pictureSolved;
     if (picture) {
       const { PictureState } = await import('./cube-display.mjs?v=2');

@@ -657,6 +657,37 @@ function insertionPaths(target, last, protectedFaces, alignDonors) {
   return queue;
 }
 
+// Same protected-orbit graph as the default BFS, but a donor alignment
+// costs one real turn and a three-cycle costs eight. Stable tie ordering
+// makes the shortest nominal layer-turn path deterministic.
+function weightedInsertionPaths(target, last, protectedFaces, alignDonors) {
+  const incoming=incomingCycles(target,last,protectedFaces);
+  const queue=[{point:target,steps:[],cost:0,age:0}], result=[];
+  const best=new Map([[key(target),queue[0]]]);
+  let age=1;
+  while(queue.length){
+    queue.sort((a,b)=>b.cost-a.cost||b.age-a.age);
+    const current=queue.pop(),{point,steps,cost}=current;
+    if(best.get(key(point))!==current)continue;
+    result.push(current);
+    const edges=[...(incoming.get(key(point))??[])],face=faceAt(point,last);
+    if(alignDonors&&!protectedFaces.includes(face)){
+      for(const turns of [-1,1,2]){
+        const move=faceMove(face,turns,last);
+        edges.push({from:rotate(point,move.axis,-move.turns,last),moves:[move]});
+      }
+    }
+    for(const edge of edges){
+      const id=key(edge.from);
+      const weight=edge.moves.reduce((sum,m)=>sum+1+(m.endLayer??m.layer)-m.layer,0);
+      if((best.get(id)?.cost??Infinity)<=cost+weight)continue;
+      const next={point:edge.from,steps:[edge,...steps],cost:cost+weight,age:age++};
+      best.set(id,next);queue.push(next);
+    }
+  }
+  return result;
+}
+
 function blindCenterSetups(point, last) {
   const points = orbit(point, last), ids = new Map(points.map((p, id) => [key(p), id]));
   const seed = [...incomingCycles(point, last, []).values()][0]?.[0];
@@ -805,16 +836,16 @@ export function solveBlindCentersInPlace(cube, onStage = () => {}, exactCenterAt
 
 const insertionTemplates = new Map();
 
-function fillSpot(cube, target, color, protectedFaces, emit, alignDonors, simulateCycles) {
+function fillSpot(cube, target, color, protectedFaces, emit, alignDonors, simulateCycles, weighted = false) {
   const last = cube.size - 1;
   // Center commutators depend only on coordinate equality and reflection.
   // Reuse the same insertion paths at every depth with the same geometry.
   const layers = [...new Set([0, last, ...target, ...target.map((value) => last - value)])].sort((a, b) => a - b);
   const canonical = target.map((value) => layers.indexOf(value));
-  const id = JSON.stringify([layers.length, canonical, protectedFaces, alignDonors]);
+  const id = (weighted ? 'weighted:' : '') + JSON.stringify([layers.length, canonical, protectedFaces, alignDonors]);
   let paths = insertionTemplates.get(id);
   if (!paths) {
-    paths = insertionPaths(canonical, layers.length - 1, protectedFaces, alignDonors);
+    paths = (weighted ? weightedInsertionPaths : insertionPaths)(canonical, layers.length - 1, protectedFaces, alignDonors);
     insertionTemplates.set(id, paths);
   }
   const expand = (point) => point.map((value) => layers[value]);
@@ -852,7 +883,7 @@ function whiteCenter(cube, emit, report, candidates) {
   }
 }
 
-function sweepWhiteRuns(cube, emit, report) {
+function sweepWhiteRuns(cube, emit, report, weighted = false) {
   const last = cube.size - 1;
   let totalGain = 0;
   for (const axis of [0, 2]) {
@@ -871,10 +902,10 @@ function sweepWhiteRuns(cube, emit, report) {
           const fixed = layer === last / 2 && index === last / 2;
           const white = index < last && colorAt(cube, point) === WHITE;
           const incoming = index < last && !fixed && colorAt(cube, rotate(point, axis, -turns, last)) === WHITE;
-          if (index === last || fixed || (white && !incoming)) {
-            if (gain >= 2) {
+          if (index === last || fixed || (weighted ? !incoming || white : white && !incoming)) {
+            if (gain >= (weighted ? 1 : 2)) {
               ranges.push({ axis: across, layer: start, endLayer: end, turns: 1 });
-              totalGain += gain;
+              if (!weighted) totalGain += gain;
             }
             gain = 0;
           } else if (incoming && !white) {
@@ -883,7 +914,13 @@ function sweepWhiteRuns(cube, emit, report) {
             gain++;
           }
         }
-        if (ranges.length) emit([donor, ...ranges, inverse(donor), ...undo(ranges)]);
+        if (weighted) {
+          const improved = ranges.reduce((sum, slice) => sum + slice.endLayer - slice.layer + 1, 0);
+          if (improved >= 2) {
+            emit([donor, ...ranges, inverse(donor), ...undo(ranges)]);
+            totalGain += improved;
+          }
+        } else if (ranges.length) emit([donor, ...ranges, inverse(donor), ...undo(ranges)]);
       }
       report((axis / 2 + layer / (last - 1)) / 2);
     }
@@ -891,7 +928,7 @@ function sweepWhiteRuns(cube, emit, report) {
   return totalGain;
 }
 
-function fastWhiteCenter(cube, emit, report) {
+function fastWhiteCenter(cube, emit, report, weighted = false) {
   orientCenters(cube, emit);
   if (finishWhiteInOneTurn(cube, emit)) return;
   const short = findShortCenterPlan(cube, false);
@@ -902,13 +939,13 @@ function fastWhiteCenter(cube, emit, report) {
   if (repairWhiteStrips(cube, emit, 2)) return;
   for (const move of greedyWhiteMoves(cube, { keepFixedCenters: true })) emit([move]);
   if (cube.hasSolvedCenters([D])) return;
-  const firstSweepGain = sweepWhiteRuns(cube, emit, (fraction) => report(fraction * 0.1));
+  const firstSweepGain = sweepWhiteRuns(cube, emit, (fraction) => report(fraction * 0.1), weighted);
   if (firstSweepGain >= (cube.size - 2) ** 2 / 160) {
-    sweepWhiteRuns(cube, emit, (fraction) => report(0.1 + fraction * 0.1));
+    sweepWhiteRuns(cube, emit, (fraction) => report(0.1 + fraction * 0.1), weighted);
   }
   const last = cube.size - 1;
   for (let col = 1; col < last; col++) {
-    fillColumn(cube, D, col, WHITE, [D], emit, true, true);
+    fillColumn(cube, D, col, WHITE, [D], emit, true, true, weighted);
     report(0.2 + (0.79 * col) / (last - 1));
   }
 }
@@ -935,7 +972,7 @@ function centerRunRecipes(face, axis, protectedFaces, last) {
   return recipes;
 }
 
-function sweepCenterRuns(cube, face, protectedFaces, emit) {
+function sweepCenterRuns(cube, face, protectedFaces, emit, weighted = false) {
   const last = cube.size - 1;
   if (last < 3) return 0;
   const color = solvedColors[face];
@@ -970,7 +1007,7 @@ function sweepCenterRuns(cube, face, protectedFaces, emit) {
           const previous = !excluded && cube.stickerAt(targetFace, row + offset * rowStep, col + offset * colStep) === color;
           const incoming = !excluded && cube.stickerAt(sourceFace,
             sourceRow + offset * sourceRowStep, sourceCol + offset * sourceColStep) === color;
-          if (excluded || (previous && !incoming)) {
+          if (excluded || (weighted ? !incoming || previous : previous && !incoming)) {
             if (runGain) {
               ranges.push([start, end]);
               gain += runGain;
@@ -982,7 +1019,7 @@ function sweepCenterRuns(cube, face, protectedFaces, emit) {
             runGain++;
           }
         }
-        const cost = 6 + ranges.length * 2;
+        const cost = 6 + 2 * (weighted ? ranges.reduce((sum, [lo, hi]) => sum + hi - lo + 1, 0) : ranges.length);
         if (gain * 6 >= cost && (!best || gain * best.cost > best.gain * cost)) {
           best = { recipe, ranges, mirrored, gain, cost };
         }
@@ -1013,11 +1050,11 @@ function sweepCenterRuns(cube, face, protectedFaces, emit) {
   return totalGain;
 }
 
-function fillCenterRuns(cube, face, protectedFaces, emit, report) {
+function fillCenterRuns(cube, face, protectedFaces, emit, report, weighted = false) {
   const maxPasses = 6;
   const minimumGain = Math.max(1, Math.floor((cube.size - 2) ** 2 / 160));
   for (let pass = 0; pass < maxPasses; pass++) {
-    const gain = sweepCenterRuns(cube, face, protectedFaces, emit);
+    const gain = sweepCenterRuns(cube, face, protectedFaces, emit, weighted);
     report((pass + 1) / maxPasses);
     if (gain < minimumGain) break;
   }
@@ -1030,11 +1067,11 @@ function columnSolved(cube, face, col, color) {
   return true;
 }
 
-function fillColumn(cube, face, col, color, protectedFaces, emit, alignDonors = false, simulateCycles = false) {
+function fillColumn(cube, face, col, color, protectedFaces, emit, alignDonors = false, simulateCycles = false, weighted = false) {
   const last = cube.size - 1;
   for (let row = 1; row < last; row++) {
     if (cube.stickerAt(face, row, col) === color) continue;
-    fillSpot(cube, pointAt(face, row, col, last), color, protectedFaces, emit, alignDonors, simulateCycles);
+    fillSpot(cube, pointAt(face, row, col, last), color, protectedFaces, emit, alignDonors, simulateCycles, weighted);
     if (cube.stickerAt(face, row, col) !== color) throw new Error('Center placement did not land.');
   }
 }
@@ -1060,7 +1097,7 @@ function tryYellowBar(cube, col, emit, stage = true) {
   emit([inner(0, stagedCol, -1), faceMove(U, col === last / 2 ? 1 : 2, last), inner(0, stagedCol, 1)]);
 }
 
-function yellowCenter(cube, emit, report, stageBars = true) {
+function yellowCenter(cube, emit, report, stageBars = true, weighted = false) {
   const short = findShortCenterPlan(cube, true);
   if (short?.complete) {
     emit(short.moves);
@@ -1068,13 +1105,13 @@ function yellowCenter(cube, emit, report, stageBars = true) {
   }
   const last = cube.size - 1;
   const runShare = stageBars ? 0 : 0.25;
-  if (!stageBars) fillCenterRuns(cube, U, [D, U], emit, (fraction) => report(fraction * runShare));
+  if (!stageBars) fillCenterRuns(cube, U, [D, U], emit, (fraction) => report(fraction * runShare), weighted);
   let checked = 0;
   for (let col = 1; col < last / 2; col++) {
     for (const target of [col, last - col]) {
       if (!columnSolved(cube, U, target, YELLOW)) {
         tryYellowBar(cube, target, emit, stageBars);
-        fillColumn(cube, U, target, YELLOW, [D, U], emit, !stageBars, !stageBars);
+        fillColumn(cube, U, target, YELLOW, [D, U], emit, !stageBars, !stageBars, weighted);
       }
       checked++;
       report(runShare + ((0.99 - runShare) * checked) / (last - 1));
@@ -1082,7 +1119,7 @@ function yellowCenter(cube, emit, report, stageBars = true) {
   }
   if (cube.size % 2 && !columnSolved(cube, U, last / 2, YELLOW)) {
     tryYellowBar(cube, last / 2, emit, stageBars);
-    fillColumn(cube, U, last / 2, YELLOW, [D, U], emit, !stageBars, !stageBars);
+    fillColumn(cube, U, last / 2, YELLOW, [D, U], emit, !stageBars, !stageBars, weighted);
   }
 }
 
@@ -1111,10 +1148,20 @@ export function planAllCentersInPlace(cube, onProgress, candidates, onMove) {
   return solveCentersInPlace(cube, 'all', onProgress, candidates, undefined, onMove);
 }
 
-const fastCenterStrategy = { white: fastWhiteCenter, stageYellowBars: false };
+const fastCenterStrategy = { white: (cube, emit, report) => fastWhiteCenter(cube, emit, report), stageYellowBars: false };
 
 export function planFastCentersInPlace(cube, onProgress, candidates, onMove) {
   return solveCentersInPlace(cube, 'all', onProgress, undefined, fastCenterStrategy, onMove);
+}
+
+const weightedCenterStrategy = {
+  white: (cube, emit, report) => fastWhiteCenter(cube, emit, report, true),
+  stageYellowBars: false,
+  weighted: true,
+};
+
+export function planWeightedCentersInPlace(cube, onProgress, candidates, onMove) {
+  return solveCentersInPlace(cube, 'all', onProgress, undefined, weightedCenterStrategy, onMove);
 }
 
 export function solveWhiteCenterFast(source, onProgress) {
@@ -1255,7 +1302,7 @@ function solveCentersInPlace(cube, mode, onProgress = () => {}, candidates, stra
   if (includeYellow) {
     if (!packed) whiteMoves = moves.splice(0);
     onProgress('yellow', 0);
-    yellowCenter(cube, emit, (fraction) => onProgress('yellow', fraction), strategy?.stageYellowBars);
+    yellowCenter(cube, emit, (fraction) => onProgress('yellow', fraction), strategy?.stageYellowBars, strategy?.weighted);
   }
   const completed = includeYellow ? [D, U] : [D];
   if (mode === 'all') {
@@ -1264,9 +1311,9 @@ function solveCentersInPlace(cube, mode, onProgress = () => {}, candidates, stra
       completed.push(face);
       onProgress(phase, 0);
       const runShare = strategy ? 0.25 : 0;
-      if (strategy) fillCenterRuns(cube, face, completed, emit, (fraction) => onProgress(phase, fraction * runShare));
+      if (strategy) fillCenterRuns(cube, face, completed, emit, (fraction) => onProgress(phase, fraction * runShare), strategy.weighted);
       for (let col = 1; col < size - 1; col++) {
-        fillColumn(cube, face, col, solvedColors[face], completed, emit, true, Boolean(strategy));
+        fillColumn(cube, face, col, solvedColors[face], completed, emit, true, Boolean(strategy), strategy?.weighted);
         onProgress(phase, runShare + ((1 - runShare) * col) / (size - 2));
       }
     }

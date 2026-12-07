@@ -2,7 +2,7 @@ import { createSolutionProgress } from './solution-progress.mjs';
 import { Cube, formatTurn, parseMoves, scrambleLength, scrambleMoves, solvedColors } from './cube.mjs?v=18';
 import { CubeRenderer } from './renderer.mjs?v=21';
 import { greedyWhiteMoves } from './greedy-white.mjs?v=11';
-import { PackedTurns, unpackTurns } from './packed-turns.mjs?v=16';
+import { maxPackedSize, PackedTurns, unpackTurns } from './packed-turns.mjs?v=16';
 import { SolutionList } from './solution-list.mjs?v=19';
 import { PictureState, pictureFaces } from './cube-display.mjs?v=2';
 import { pictureFaceGroups, isPictureSolved } from './picture-equivalence.mjs';
@@ -38,11 +38,13 @@ const solveCubeButton = get('solve-cube');
 const solveFastButton = get('solve-fast');
 const solveBlindButton = get('solve-blind');
 const solveEfficientButton = get('solve-efficient');
+const solveWeightedButton = get('solve-weighted');
 const solveMessages = {
   full: { solved: 'Cube solved', alreadySolved: 'Cube already solved' },
   fast: { solved: 'Cube solved', alreadySolved: 'Cube already solved' },
   blind: { solved: 'Cube solved with Old Pochmann', alreadySolved: 'Cube already solved' },
   efficient: { solved: 'Cube solved', alreadySolved: 'Cube already solved' },
+  weighted: { solved: 'Cube solved', alreadySolved: 'Cube already solved' },
   yellow: { solved: 'White and yellow centers solved', alreadySolved: 'White and yellow centers already solved' },
   blocks: { solved: 'White center solved with blocks', alreadySolved: 'White center already solved' },
   white: { solved: 'White center solved', alreadySolved: 'White center already solved' },
@@ -50,7 +52,7 @@ const solveMessages = {
 const incompleteSolve = 'Solve incomplete. Try again.';
 
 function isFullSolve(stage) {
-  return ['full', 'fast', 'blind', 'efficient'].includes(stage);
+  return ['full', 'fast', 'blind', 'efficient', 'weighted'].includes(stage);
 }
 
 function solveGoalReached(stage) {
@@ -168,6 +170,10 @@ function updateMoves() {
   get('moves-applied').textContent = countFormat.format(totalMoves);
 }
 
+function supportsWeightedCenters() {
+  return cube.size >= 4 && cube.size <= maxPackedSize && !['picture', 'gurt'].includes(displayMode);
+}
+
 function setBusy(busy, label) {
   const editing = Boolean(paintDraft);
   const locked = busy || editing;
@@ -191,6 +197,7 @@ function setBusy(busy, label) {
   }
   solveBlindButton.disabled = locked || cube.size < 3;
   solveEfficientButton.disabled = locked || cube.size < 3;
+  solveWeightedButton.disabled = locked || !supportsWeightedCenters();
   get('move-form').querySelector('button').disabled = locked;
   get('reset-cube').disabled = editing;
   get('size-form').querySelector('button').disabled = editing;
@@ -642,6 +649,7 @@ function instantScramble() {
 function startSolve(center) {
   if (paintDraft || task || worker) return;
   const efficient = center === 'efficient';
+  if (center === 'weighted' && !supportsWeightedCenters()) return;
   const pictureSolve = isFullSolve(center) && activePicture();
   if ((center === 'blind' || efficient) && cube.size < 3) return;
   if (pictureSolve && isPictureSolved(pictureState, pictureGroups)) {
@@ -663,7 +671,7 @@ function startSolve(center) {
   blindMemo.hidden = true;
   renderer.cancelDrag();
   try {
-    const job = new Worker(new URL('./solver-worker.mjs?v=29', import.meta.url), { type: 'module' });
+    const job = new Worker(new URL(center === 'weighted' ? './solver-worker.mjs?v=weighted-1' : './solver-worker.mjs?v=29', import.meta.url), { type: 'module' });
     worker = job;
     solveProgress.plan();
     let bestSearch;
@@ -676,6 +684,8 @@ function startSolve(center) {
         const subject = { brobdicube: 'with Brobdicube', fallback: 'with the browser solver', cuda: 'white blocks on the GPU', edges: 'edge pairing', finish: 'the 3 × 3 finish' }[phase] ?? `the ${phase} center`;
         const stages = {
           verify: 'Checking Brobdicube solution',
+          'weighted-verify': 'Verifying weighted center solve',
+          'weighted-fallback': 'Weighted centers unavailable; planning standard solve',
           'direct-search': 'Checking for a short solution',
           'three-search': 'Searching for a short 3×3 solution',
           'optimal-search': 'Finding the shortest 2×2 solution',
@@ -767,7 +777,7 @@ function startSolve(center) {
       };
     }
     const planningLabel = efficient ? 'Planning with direct center placement' : 'Planning blind solve';
-    showMessage(center === 'blind' || efficient ? planningLabel : center === 'blocks' ? 'Planning the white center with blocks' : 'Planning the white center');
+    showMessage(center === 'weighted' ? 'Planning weighted centers' : center === 'blind' || efficient ? planningLabel : center === 'blocks' ? 'Planning the white center with blocks' : 'Planning the white center');
     progress.max = 100;
     progress.setAttribute('aria-label', 'Planning progress for the white center');
     progress.hidden = false;
@@ -936,6 +946,7 @@ function initialize() {
   solveYellowButton.addEventListener('click', () => startSolve('yellow'));
   solveCubeButton.addEventListener('click', () => startSolve('full'));
   solveFastButton.addEventListener('click', () => startSolve('fast'));
+  solveWeightedButton.addEventListener('click', () => startSolve('weighted'));
   solveBlindButton.addEventListener('click', () => startSolve('blind'));
   solveEfficientButton.addEventListener('click', () => startSolve('efficient'));
   stopButton.addEventListener('click', () => settle('Stopped'));
