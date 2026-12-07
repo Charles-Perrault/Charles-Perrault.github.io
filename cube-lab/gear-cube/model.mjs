@@ -139,7 +139,7 @@ function permutation(cube, indices, edges) {
 let reduction;
 export function solveGear(cube) {
   if(cube.size===2)return solveTwo(cube);
-  if(cube.size!==3)throw new RangeError('State reduction is for the 3 × 3 Gear Cube.');
+  if(cube.size!==3)throw new RangeError('State reduction is for the 3 Ã— 3 Gear Cube.');
   if(cube.solved)return [];
   const {indices,edges}=gearTables ??= prepareGear();
   if(!reduction){

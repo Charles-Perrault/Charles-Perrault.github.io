@@ -37,6 +37,21 @@ $('reset').onclick=()=>{playback.reset();puzzle.state.set(puzzle.home);draw();};
 function scramble(instant){const count=Number($('scramble').dataset.length)||60;playback.start(Array.from({length:count},()=>({move:puzzle.moves[Math.floor(Math.random()*puzzle.moves.length)],direction:Math.random()<.5?1:-1})),instant);}
 $('scramble').onclick=()=>scramble(false);$('instant-scramble').onclick=()=>scramble(true);
 function point(e){const b=canvas.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top];}
+canvas.addEventListener('keydown', event => {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  switch (event.key) {
+    case 'ArrowLeft': yaw += .12; break;
+    case 'ArrowRight': yaw -= .12; break;
+    case 'ArrowUp': pitch = Math.max(-1.55, Math.min(1.55, pitch + .12)); break;
+    case 'ArrowDown': pitch = Math.max(-1.55, Math.min(1.55, pitch - .12)); break;
+    case '+':
+    case '=': zoom = Math.max(.45, Math.min(5, zoom * 1.25)); break;
+    case '-': zoom = Math.max(.45, Math.min(5, zoom / 1.25)); break;
+    default: return;
+  }
+  event.preventDefault();
+  draw();
+});
 canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag={point:point(e),travel:0,button:e.button};};
 canvas.onpointermove=e=>{if(!drag)return;const p=point(e),dx=p[0]-drag.point[0],dy=p[1]-drag.point[1];drag.travel+=Math.hypot(dx,dy);yaw+=dx*.01;pitch=Math.max(-1.55,Math.min(1.55,pitch+dy*.01));drag.point=p;draw();};
 canvas.onpointerup=e=>{if(!drag)return;if(drag.travel<5){const [x,y]=point(e),hit=visible.findLast(({polygon})=>{let inside=false;for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){const [ax,ay]=polygon[i],[bx,by]=polygon[j];if((ay>y)!==(by>y)&&x<(bx-ax)*(y-ay)/(by-ay)+ax)inside=!inside;}return inside;});if(hit&&!playback.playing){$('move').value=hit.face;apply(drag.button===2?-1:1);}}drag=null;};

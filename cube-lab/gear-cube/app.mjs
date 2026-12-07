@@ -8,6 +8,7 @@ import { CubeRenderer } from '../renderer.mjs?v=20';
 const $ = id => document.getElementById(id), canvas = $('puzzle'), ctx = canvas.getContext('2d');
 let cube = new GearCube(), renderer, identities;
 const history = [];
+const reverseDirection = $('reverse');
 const colors = ['#f08e42','#e9574e','#f5d953','#f5f2e8','#5188e5','#43b76e'];
 let yaw = .65, pitch = .48, zoom = 1, drag, solveRunning = false;
 const dot = (a,b) => a.reduce((sum,v,i) => sum + v*b[i], 0);
@@ -77,12 +78,17 @@ function update(){
   for (const button of [instant, $('scramble'), ...document.querySelectorAll('[data-axis]')]) {
     button.disabled = solveRunning || tape.playing;
   }
+  reverseDirection.closest('label').hidden = cube.size !== 3;
+  reverseDirection.disabled = solveRunning || tape.playing || cube.size !== 3;
   $('solve').hidden = cube.size > 16;
  $('moves').textContent=`${history.length} ${history.length===1?'move':'moves'}`; const solved=cube instanceof Cube ? cube.isSolved() : cube.solved; $('state').textContent=solved?'Solved':'Scrambled'; $('undo').disabled=solveRunning||tape.playing||!history.length; $('solve').disabled=solveRunning||tape.playing||solved; draw(); }
 function applyLarge(move){cube.apply(move);identities?.apply(move);}
 function turn(axis,side,direction,record=true){if(cube instanceof Cube) applyLarge({axis,layer:side > 0 ? cube.size-1 : 0,turns:2}); else cube.turn(axis,direction,side);if(record){const entry={axis,side,direction};history.push(entry);tape.record(entry,false);}update();}
-document.querySelectorAll('[data-axis]').forEach(button=>button.onclick=event=>{tape.clear();turn(+button.dataset.axis,+button.dataset.side,event.shiftKey?-1:1)});
-$('reverse').closest('label').hidden=true;
+document.querySelectorAll('[data-axis]').forEach(button => button.onclick = event => {
+  tape.clear();
+  const reverse = cube.size === 3 && (reverseDirection.checked || event.shiftKey);
+  turn(+button.dataset.axis, +button.dataset.side, reverse ? -1 : 1);
+});
 $('undo').onclick=()=>{tape.clear();const move=history.pop();if(!move)return;tape.forgetLast();if(move.move){applyLarge(move.move);update();}else turn(move.axis,move.side,-move.direction,false);};
 function shuffle(immediate) {
   const moves = Array.from(scrambleMoves(cube.size, Math.random, Number($('scramble').dataset.length) || undefined), move =>
@@ -110,11 +116,12 @@ $('size').onchange=()=>{
       cube=next;identities=size===4?new StickerIdentity(size):null;
     } else {cube=new GearCube(size);identities=null;}
     $('puzzle').hidden=size>3;$('large-puzzle').hidden=size<=3;
+    reverseDirection.checked = false;
     tape.reset();history.length=0;update();
   } catch(error) { $('size').value=cube.size; $('state').textContent=error.message; }
 };
 const solutionList = solutionPlayback(move => move.layer === undefined
-  ? `${[['L', 'R'], ['D', 'U'], ['B', 'F']][move.axis][Number(move.side > 0)]}2`
+  ? `${[['L', 'R'], ['D', 'U'], ['B', 'F']][move.axis][Number(move.side > 0)]}2${cube.size === 3 && move.direction < 0 ? ' (reverse)' : ''}`
   : formatTurn(move, cube.size));
 $('solve').onclick=async()=>{
   tape.clear();
@@ -145,6 +152,21 @@ $('solve').onclick=async()=>{
 };
 $('speed').oninput=()=>{const speed=$('speed').valueAsNumber;if(Number.isFinite(speed)&&speed>0)$('gear-rate').textContent=`${speed.toLocaleString()} turns/sec`;};
 $('view').onclick=()=>{if(cube instanceof Cube)renderer.resetView();else{yaw=.65;pitch=.48;zoom=1;draw();}};
+canvas.addEventListener('keydown', event => {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  switch (event.key) {
+    case 'ArrowLeft': yaw += .12; break;
+    case 'ArrowRight': yaw -= .12; break;
+    case 'ArrowUp': pitch = clamp(pitch + .12, -1.55, 1.55); break;
+    case 'ArrowDown': pitch = clamp(pitch - .12, -1.55, 1.55); break;
+    case '+':
+    case '=': zoom = clamp(zoom * 1.25, .5, 3); break;
+    case '-': zoom = clamp(zoom / 1.25, .5, 3); break;
+    default: return;
+  }
+  event.preventDefault();
+  draw();
+});
 canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);};
 canvas.onpointermove=e=>{if(!drag)return;yaw-=(e.clientX-drag[0])*.008;pitch=clamp(pitch+(e.clientY-drag[1])*.008,-1.55,1.55);drag=[e.clientX,e.clientY];draw();};
 canvas.onpointerup=canvas.onpointercancel=()=>{drag=null;};

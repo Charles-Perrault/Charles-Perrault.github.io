@@ -106,4 +106,19 @@ function scramble(instant) {
 }
 $('scramble').onclick=()=>scramble(false);$('instant-scramble').onclick=()=>scramble(true);
 $('undo').onclick=()=>{playback.clear();const m=history.pop();if(m){playback.forgetLast();turn(m.axis,m.layer,-m.direction,false)}};$('reset').onclick=()=>{playback.reset();model=new Barrel();history=[];sync()};$('view').onclick=()=>{yaw=.65;pitch=.48;zoom=1;draw()};
+canvas.addEventListener('keydown', event => {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  switch (event.key) {
+    case 'ArrowLeft': yaw += .12; break;
+    case 'ArrowRight': yaw -= .12; break;
+    case 'ArrowUp': pitch = clamp(pitch + .12, -1.55, 1.55); break;
+    case 'ArrowDown': pitch = clamp(pitch - .12, -1.55, 1.55); break;
+    case '+':
+    case '=': zoom = clamp(zoom * 1.25, .5, 3); break;
+    case '-': zoom = clamp(zoom / 1.25, .5, 3); break;
+    default: return;
+  }
+  event.preventDefault();
+  draw();
+});
 canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)};canvas.onpointermove=e=>{if(!drag)return;yaw-=(e.clientX-drag[0])*.008;pitch=clamp(pitch+(e.clientY-drag[1])*.008,-1.55,1.55);drag=[e.clientX,e.clientY];draw()};canvas.onpointerup=canvas.onpointercancel=()=>drag=null;canvas.onwheel=e=>{e.preventDefault();zoom=clamp(zoom*Math.exp(-e.deltaY*.001),.5,3);draw()};new ResizeObserver(draw).observe(canvas);sync();
