@@ -1,0 +1,32 @@
+.solution-progress:not([hidden]) {
+  position: fixed;
+  z-index: 5;
+  inset: auto var(--right, 12px) 3px var(--left, 12px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  color: var(--text, white);
+  font: 11px/1 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+main .solution-progress > progress {
+  position: static;
+  inset: auto;
+  flex: 1 1 0;
+  width: auto;
+  min-width: 20px;
+  height: 4px;
+  accent-color: var(--accent, var(--lime, #a6e46f));
+}
+.solution-progress__label {
+  flex: 0 1 auto;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.solution-progress__percent { flex: 0 0 auto; }
+main:has(> .solution-progress:not([hidden])) progress:not(.solution-progress > progress) {
+  visibility: hidden;
+}

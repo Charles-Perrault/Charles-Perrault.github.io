@@ -1,8 +1,10 @@
+import { createSolutionProgress } from '../solution-progress.mjs';
 import { solutionPlayback } from '../solution-list.mjs?v=19';
 import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { faces, layerAt, Octahedron, scrambleMoves, sizeIsValid } from './puzzle.mjs?v=3';
 import { add, cross, dot, FaceRenderer, rotate, scale } from './renderer.mjs';
 
+const solveProgress = createSolutionProgress();
 const get = id => document.getElementById(id);
 const canvas = get('puzzle'), controls = document.querySelector('.controls');
 const selectors = [...controls.querySelectorAll('button, input, select')]
@@ -70,6 +72,10 @@ const scrambleTape = scramblePlayback({
   update({ cursor, total, playing }) {
     if (solutionMoves && total) solutionList.show(solutionMoves, cursor, { ended: cursor === total });
     solving = Boolean(solutionMoves && playing);
+    if (!planningSolve) {
+      if (solving) solveProgress.play(cursor, total);
+      else solveProgress.hide();
+    }
     scrambling = !solutionMoves && playing;
     lock(playing);
     if (playing) { progress.hidden = false; progress.max = total; progress.value = cursor; status.textContent = `Move ${cursor + 1}/${total}`; }
@@ -122,7 +128,7 @@ function resize(size, share = true) {
   solveButton.disabled = size < 3;
   outerScramble.hidden = size < 4;
   scrambleButton.textContent = size > 3 ? 'Scramble all slices' : 'Scramble';
-  get('solver-credit').firstChild.textContent = size > 3 ? 'Inner-slice solver · ' : '3-layer solver · ';
+  get('solver-credit').firstChild.textContent = size > 3 ? 'Inner-slice solver · Optional fallback: ' : '3-layer solver · Optional fallback: ';
   get('name').textContent = size === 2 ? 'Skewb Diamond' : size === 3 ? 'Face-Turning Octahedron' : `${size} × ${size} FTO`;
   for (const preset of presets) preset.setAttribute('aria-pressed', String(Number(preset.dataset.size) === size));
   if (share) history.replaceState(null, '', `#layers=${size}`);
@@ -143,11 +149,12 @@ const play = move => playTurns([move]);
 function solve() {
   scrambleTape.clear();
   if (!puzzle || puzzle.size < 3 || working || puzzle.solved) return;
-  const worker = solverWorker ??= new Worker(new URL('./solve-worker.mjs?v=7', import.meta.url), { type: 'module' });
+  const worker = solverWorker ??= new Worker(new URL('./solve-worker.mjs?v=8', import.meta.url), { type: 'module' });
   solving = true;
   planningSolve = true;
   lock(true);
   status.textContent = 'Preparing solve…';
+  solveProgress.plan();
   progress.removeAttribute('value');
   progress.hidden = false;
   const fail = message => {
@@ -155,11 +162,12 @@ function solve() {
     planningSolve = false;
     solving = false;
     lock(false);
+    solveProgress.hide();
     status.textContent = message;
   };
   worker.onmessage = ({ data }) => {
     if (solverWorker !== worker || !solving) return;
-    if (data.status) status.textContent = data.status;
+    if (data.status) { status.textContent = data.status; solveProgress.plan(data.fraction, data.status); }
     else if (data.error) fail(data.error);
     else if (data.moves?.length) {
       planningSolve = false;
@@ -169,6 +177,7 @@ function solve() {
       planningSolve = false;
       solving = false;
       lock(false);
+      solveProgress.hide();
       updateStatus();
     }
   };
@@ -182,6 +191,7 @@ function solve() {
 }
 
 function stopSolve() {
+  solveProgress.hide();
   if (!solving && !scrambling) return;
   cancelAnimationFrame(solveFrame);
   if (planningSolve) {

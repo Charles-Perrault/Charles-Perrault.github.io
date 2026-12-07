@@ -1,7 +1,9 @@
+import { createSolutionProgress } from '../solution-progress.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { createPieces, turnPieces } from './model.mjs';
 import { formatTurn } from '../cube.mjs';
 import { SolutionList } from '../solution-list.mjs?v=19';
+const solveProgress = createSolutionProgress();
 const canvas=document.getElementById('cube-canvas'), status=document.getElementById('status-message');
 const gl=canvas.getContext('webgl2',{antialias:true,alpha:true});
 if(!gl) throw new Error('WebGL 2 is required.');
@@ -40,6 +42,10 @@ const tape = scramblePlayback({
     progressBar.hidden = !playing || total < 2;
     progressBar.max = Math.max(1, total);
     progressBar.value = cursor;
+    if (!worker) {
+      if (playing && mode === 'solve') solveProgress.play(cursor, total);
+      else solveProgress.hide();
+    }
     for (const button of actions) button.disabled = playing || Boolean(worker);
     get('stop').disabled = !playing && !worker;
     pause.hidden = !playing;
@@ -128,6 +134,7 @@ get('solve').onclick = () => {
   if (tape.playing || worker) return;
   tape.clear();
   status.textContent = 'Planning solution';
+  solveProgress.plan();
   const job = new Worker('./worker.mjs?v=4', {type:'module'});
   worker = job;
   progressBar.hidden = false;
@@ -141,6 +148,7 @@ get('solve').onclick = () => {
     progressBar.hidden = true;
     if (solution?.length) play(solution, 'solve');
     else {
+      solveProgress.hide();
       status.textContent = message || 'Already solved';
       tape.clear();
     }
@@ -150,6 +158,7 @@ get('solve').onclick = () => {
   job.postMessage(history);
 };
 function stop() {
+  solveProgress.hide();
   worker?.terminate();
   worker = null;
   tape.stop();

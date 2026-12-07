@@ -1,8 +1,10 @@
+import { createSolutionProgress } from '../solution-progress.mjs';
 import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=5';
-import { Cuboid, ShapeCuboid, faces, faceColors, shapePieceLimit } from './model.mjs?v=4';
+import { Cuboid, ShapeCuboid, faces, faceColors, shapePieceLimit } from './model.mjs?v=5';
 import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 import { perspectiveCamera } from '../perspective-camera.mjs';
 
+const solveProgress = createSolutionProgress();
 const get = id => document.getElementById(id);
 const canvas = document.querySelector('canvas');
 const ctx = canvas.getContext('2d');
@@ -233,6 +235,10 @@ const tape = scramblePlayback({
     progress.hidden = !playing || total <= 1;
     progress.max = Math.max(1, total);
     progress.value = cursor;
+    if (!planning) {
+      if (playing && solutionPlaybackActive) solveProgress.play(cursor, total);
+      else solveProgress.hide();
+    }
     updateControls();
     if (playing) get('status').textContent = `Move ${cursor}/${total}`;
   },
@@ -268,6 +274,7 @@ function resize(dimensions, share = true) {
 }
 
 function stop() {
+  solveProgress.hide();
   if (planning) {
     solverWorker.terminate();
     solverWorker = null;
@@ -277,23 +284,36 @@ function stop() {
   updateControls();
   redraw();
 }
-function play(moves) {
-  if (moves.length && !tape.playing && !planning) tape.start(moves);
+let solutionPlaybackActive = false;
+function play(moves, solution = false) {
+  if (moves.length && !tape.playing && !planning) {
+    solutionPlaybackActive = solution;
+    tape.start(moves);
+  }
 }
 
 function solve() {
   if (planning || tape.playing || model.solved) return;
   tape.clear();
-  const active = solverWorker ??= new Worker(new URL('./solver-worker.mjs', import.meta.url), { type: 'module' });
+  const active = solverWorker ??= new Worker(new URL('./solver-worker.mjs?v=3', import.meta.url), { type: 'module' });
   planning = true;
   updateControls();
   get('status').textContent = 'Finding a solution…';
+  solveProgress.plan();
   active.onmessage = ({ data }) => {
     if (active !== solverWorker) return;
+    if (data.status === 'progress') {
+      get('status').textContent = data.message;
+      solveProgress.plan(data.fraction, data.message);
+      return;
+    }
     planning = false;
     updateControls();
-    if (data.status === 'solved') play(data.moves);
-    else get('status').textContent = data.message;
+    if (data.status === 'solved' && data.moves.length) play(data.moves, true);
+    else {
+      solveProgress.hide();
+      if (data.message) get('status').textContent = data.message;
+    }
   };
   active.onerror = () => {
     if (active !== solverWorker) return;

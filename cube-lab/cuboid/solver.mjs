@@ -1,4 +1,7 @@
-import { Cuboid, ShapeCuboid } from './model.mjs?v=4';
+import { Cuboid, ShapeCuboid, faces } from './model.mjs?v=5';
+import { solveHalfTurnCuboid } from './half-turn-solver.mjs';
+import { completeCuboid } from './complete-solver.mjs';
+import { solvePaddedShape } from './padded-shape-solver.mjs?v=2';
 import { action, stabilizer, solvePermutation, SolverLimitError, SolverUnreachableError } from '../gear-cube/stabilizer.mjs';
 
 const axes = [0, 1, 2];
@@ -13,17 +16,21 @@ const coordinateSlots = state => new Map(state.pieces.map((piece, i) => [cell(pi
 
 let rectangularCache;
 
-function rectangularPermutation(state) {
-  const count = state.identities.reduce((sum, side) => sum + side.length, 0);
-  const map = identity(count), seen = new Uint8Array(count), homeColors = state.sides.flatMap((side, color) => Array(side.length).fill(color));
+function rectangularPermutation(state, materialize = true) {
+  const ends = [];
+  let count = 0;
+  for (const side of state.identities) { count += side.length; ends.push(count); }
+  const map = materialize ? identity(count) : null, seen = new Uint8Array(count);
   let slot = 0;
   for (const [face, side] of state.identities.entries()) {
     for (const [index, id] of side.entries()) {
-      if (id >= count || seen[id] || state.sides[face][index] !== homeColors[id]) {
+      const color = state.sides[face][index];
+      if (!Number.isInteger(id) || id < 0 || id >= count || seen[id] ||
+          id >= ends[color] || (color > 0 && id < ends[color - 1])) {
         throw new InvalidSnapshot('Invalid cuboid sticker identities.');
       }
       seen[id] = 1;
-      map[id] = slot++;
+      if (map) map[id] = slot++;
     }
   }
   return map;
@@ -55,6 +62,21 @@ function fixedGenerators(root, moves, check) {
       seeds.push({ map, backward, word: { parts: Array.from({ length: power }, () => [a.word, b.word]).flat(), length: power * 2 } });
     }
   }
+  // Cross-axis quarter-turn commutators shorten the stabilizer’s words.
+  for (const [i, a] of original.entries()) for (const b of original.slice(i+1)) {
+    check();
+    const ma = moves[a.word.move >> 1], mb = moves[b.word.move >> 1];
+    if (ma.axis === mb.axis || (root.factor(ma.axis) === 2 && root.factor(mb.axis) === 2)) continue;
+    const word = [a.word, b.word, {...a.word, move:a.word.move^1}, {...b.word, move:b.word.move^1}];
+    const map = a.map.map(p => b.backward[a.backward[b.map[p]]]);
+    if (isIdentity(map)) continue;
+    const key = map.join(',');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const backward = map.slice();
+    map.forEach((slot,id)=>{backward[slot]=id;});
+    seeds.push({map, backward, word:{parts:word, length:4}});
+  }
   return [...original, ...seeds];
 }
 
@@ -75,14 +97,32 @@ function compactFixed(moves, root) {
 }
 
 function solveFixed(start, options) {
-  if (!start.identities) throw new BudgetExceeded('This rectangular cuboid exceeds the tracked sticker budget.');
+  if (!start.identities) throw new InvalidSnapshot('Missing cuboid sticker identities.');
+  if (start.dimensions.every(n => n >= 2) && new Set(start.dimensions).size === 3) {
+    rectangularPermutation(start, false);
+    return solveHalfTurnCuboid(start, options.report);
+  }
   const permutation = rectangularPermutation(start);
   const key = start.dimensions.join('x');
   if (rectangularCache?.key !== key) {
     const moves = start.dimensions.flatMap((size, axis) => Array.from({ length: size }, (_, layer) => ({ axis, layer, direction: 1 })));
     const generators = fixedGenerators(start, moves, options.check);
     if (!generators.length) throw new Unreachable('Cuboid has no legal sticker placement moves.');
-    const base = [...permutation.keys()].filter(id => generators.some(generator => generator.map[id] !== id));
+    const dims = start.dimensions, padded = Math.max(...dims);
+    const ranking = [], q=dims.findIndex((n,k)=>n!==dims[(k+1)%3]&&dims[(k+1)%3]===dims[(k+2)%3]);
+    // Stabilize corners, edges and shallow bands before the remaining
+    // face interiors; a quarter turn identifies equivalent AB magnitudes.
+    for (const {axis,u,v} of faces) for (let j=0;j<dims[v];j++)for(let i=0;i<dims[u];i++){
+      const point=[]; point[axis]=dims[axis]-1; point[u]=Math.abs(2*i-dims[u]+1);point[v]=Math.abs(2*j-dims[v]+1);
+      const requiredInner=point.filter((p,d)=>p && p!==dims[d]-1).length;
+      const faceletsScore=point.map((p,d)=>p===dims[d]-1?0:p===0?1:2+p);
+      if(q>=0){
+        const a1=(q+1)%3, b1=(q+2)%3;
+        if(faceletsScore[a1]>faceletsScore[b1]) [faceletsScore[a1],faceletsScore[b1]]=[faceletsScore[b1],faceletsScore[a1]];
+      }
+      ranking.push(((requiredInner*(padded+3)+faceletsScore[0])*(padded+3)+faceletsScore[1])*(padded+3)+faceletsScore[2]);
+    }
+    const base = [...permutation.keys()].filter(id => generators.some(generator => generator.map[id] !== id)).sort((a,b)=>ranking[a]-ranking[b]);
     const table = stabilizer(generators, base, options);
     rectangularCache = { key, moves, table };
   }
@@ -262,7 +302,7 @@ class InvalidSnapshot extends Error {}
 class Unreachable extends Error {}
 class BudgetExceeded extends Error {}
 
-export function solveCuboid(snapshot, { milliseconds = 12000, maxPoses = 8500, maxLoops = 1300, maxMoves = 250000 } = {}) {
+export async function solveCuboid(snapshot, { milliseconds = Infinity, maxPoses = 8500, maxLoops = 1300, maxMoves = 250000, report = () => {}, exactFallback = true } = {}) {
   const startTime = performance.now();
   const check = () => {
     if (performance.now() - startTime >= milliseconds) throw new BudgetExceeded('The cuboid solver reached its time budget.');
@@ -283,21 +323,61 @@ export function solveCuboid(snapshot, { milliseconds = 12000, maxPoses = 8500, m
       ) || coordinateSlots(snapshot).size !== root.pieces.length) {
         throw new InvalidSnapshot('Invalid shape-shifting cuboid snapshot.');
       }
+      // A turn only permutes signed coordinate components and transports
+      // a piece's own stickers. Reject impossible snapshots before search.
+      const signature = ({position,stickers}) =>
+        position.map(Math.abs).sort((a,b)=>a-b).join(',')+';'+stickers.slice().sort((a,b)=>a-b).join(',');
+      const lattice = snapshot.pieces[0].position.map(v=>Math.abs(v%2));
+      if(snapshot.pieces.some((piece,id)=>signature(piece)!==signature(root.pieces[id])||
+        piece.position.some((v,axis)=>Math.abs(v%2)!==lattice[axis]))){
+        throw new InvalidSnapshot('Shape-shifting cuboid pieces left their coordinate or sticker orbit.');
+      }
       start.pieces = snapshot.pieces;
     } else {
       if (!snapshot.sides?.every || snapshot.sides.length !== 6 ||
-        snapshot.sides.some((side, face) => side.length !== root.sides[face].length || side.some(color => color > 5)) ||
+        snapshot.sides.some((side, face) => side.length !== root.sides[face].length || side.some(color => !Number.isInteger(color) || color < 0 || color > 5)) ||
         snapshot.identities && (snapshot.identities.length !== 6 ||
           snapshot.identities.some((side, face) => side.length !== root.sides[face].length))) {
         throw new InvalidSnapshot('Invalid rectangular cuboid snapshot.');
+      }
+      const colors = new Array(6).fill(0);
+      for(const side of snapshot.sides)for(const color of side) colors[color]++;
+      if(colors.some((count,face)=>count!==root.sides[face].length)){
+        throw new InvalidSnapshot('The rectangular cuboid sticker colors are unbalanced.');
       }
       start.sides = snapshot.sides;
       start.identities = snapshot.identities;
     }
     if (start.solved) return { status: 'solved', moves: [] };
     check();
-    const options = { check, maxPoses, maxLoops, maxMoves, maxEntries: 8000000 };
-    const moves = shape ? solveShape(start, root, options) : solveFixed(start, options);
+    const options = { check, maxPoses, maxLoops, maxMoves, maxEntries: 8000000, report };
+    let moves;
+    try {
+      if (!shape && start.dimensions.every(n => n === start.dimensions[0])) {
+        report('Solving with the N×N cube solver…');
+        const { solveCubicCuboid } = await import('./cube-solver.mjs');
+        moves = await solveCubicCuboid(start, report);
+      } else {
+        report(shape ? 'Finding a path back to the cuboid shape…' : 'Placing rectangular slices…');
+        if (shape) {
+          try {
+            moves = solveShape(start, root, options);
+          } catch (error) {
+            if (!(error instanceof BudgetExceeded || error instanceof SolverLimitError)) throw error;
+            try {
+              moves = solvePaddedShape(start, root, options);
+            } catch (fallbackError) {
+              if (!(fallbackError instanceof SolverLimitError || fallbackError instanceof SolverUnreachableError)) throw fallbackError;
+            }
+            if (!moves) throw error;
+          }
+        } else moves = solveFixed(start, options);
+      }
+    } catch (error) {
+      if (!(error instanceof BudgetExceeded || error instanceof SolverLimitError) || !exactFallback || Number.isFinite(milliseconds)) throw error;
+      moves = completeCuboid(start, report);
+    }
+    report('Verifying the cuboid solution...');
     if (!replay(start, moves, check).solved) throw Error('Cuboid solution verification failed.');
     return { status: 'solved', moves };
   } catch (error) {

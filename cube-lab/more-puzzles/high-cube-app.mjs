@@ -1,9 +1,11 @@
+import { createSolutionProgress } from '../solution-progress.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { highCube, stickerIndex } from './high-cube.mjs?v=4';
 import { drawVolume } from './high-cube-volume.mjs?v=2';
 import { drawProjection } from './high-cube-projection.mjs?v=20261207';
 import { drawBloom, pickFacet } from './high-cube-bloom.mjs?v=1';
 import { solutionPlayback } from '../solution-list.mjs?v=19';
+const solveProgress = createSolutionProgress();
 const $ = id => document.getElementById(id), names = ['X', 'Y', 'Z', 'W', 'V', 'U', 'T', 'S', 'R', 'Q'];
 const colors = ['#f3f1ea', '#e9c73e', '#d54b49', '#f08e39', '#3da363', '#4486ce', '#9058ce', '#ed85b7', '#72d5cb', '#a67650', '#d6a8f1', '#99a8b8', '#a7d573', '#e8b577', '#75a0ed', '#e8919c', '#bdb563', '#69b49e', '#b987dd', '#f1b9dd'];
 const requestedDimensions = Number(new URLSearchParams(location.search).get('dimensions'));
@@ -44,6 +46,10 @@ const playback = scramblePlayback({
     progress.max = Math.max(1, total);
     progress.value = cursor;
     $('solve-progress').textContent = solution && total ? `Move ${cursor}/${total}` : '';
+    if (!solver) {
+      if (solution && playing) solveProgress.play(cursor, total);
+      else solveProgress.hide();
+    }
     if (solution && total) solutionList.show(solution, cursor, { ended: cursor === total });
   },
 });
@@ -61,6 +67,7 @@ function clearSolution() {
   $('solve-progress').textContent = '';
 }
 function cancelSolver() {
+  solveProgress.hide();
   solver?.terminate();
   solver = null;
 }
@@ -216,9 +223,11 @@ $('solve').onclick = () => {
     const worker = new Worker(new URL('./high-cube-solver-worker.mjs?v=4', import.meta.url), { type: 'module' });
     solver = worker;
     planningStatus = 'Planning solution…';
+    solveProgress.plan();
     worker.onmessage = ({ data }) => {
       if (worker !== solver) return;
       if (data.status) {
+        solveProgress.plan(data.fraction, data.status);
         planningStatus = data.status;
         $('status').textContent = planningStatus;
         return;

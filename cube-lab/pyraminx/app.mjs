@@ -1,9 +1,11 @@
+import { createSolutionProgress } from '../solution-progress.mjs';
 import { currentPlaybackRate } from '../playback-controls.mjs';
 import { solutionPlayback } from '../solution-list.mjs?v=19';
 import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { faces, layerAt, planeDistance, Pyraminx, scrambleMoves, sizeIsValid } from './puzzle.mjs?v=2';
 import { add, cross, dot, FaceRenderer, rotate, scale } from './renderer.mjs';
 
+const solveProgress = createSolutionProgress();
 const get = id => document.getElementById(id);
 const canvas = get('puzzle'), controls = document.querySelector('.controls');
 const selectors = [...controls.querySelectorAll('button, input, select')]
@@ -161,6 +163,7 @@ function scramble(instant = false) {
 const solutionList = solutionPlayback(({ axis, layer, direction }) =>
   `${layer > 1 ? layer : ''}${faces[axis].name}${direction < 0 ? "′" : ''}`);
 function stopSolution(message) {
+  solveProgress.hide();
   if (!solution) return;
   solution.worker?.terminate();
   solution = undefined;
@@ -195,6 +198,7 @@ function playSolution(now) {
     if (performance.now() >= deadline) break;
   }
   if (applied) renderer.sync(puzzle);
+  if (run.worker && run.finished) solveProgress.play(run.index, run.moves.length);
   if (run.worker) solutionList.show(run.moves, run.index, { live: !run.finished, ended: run.finished && run.index === run.moves.length });
   if (direction > 0 && run.index === run.moves.length && run.finished) {
     const count = run.remaining.toLocaleString();
@@ -231,10 +235,12 @@ function solvePuzzle() {
   progress.removeAttribute('value');
   progress.hidden = false;
   status.textContent = 'Planning solution…';
+  solveProgress.plan();
   moveCount.textContent = '0 moves generated';
   worker.onmessage = ({ data }) => {
     if (solution !== run) return;
     if (data.error) { stopSolution(data.error); return; }
+    if (data.status) { solveProgress.plan(data.fraction, data.status); return; }
     if (data.moves) run.moves.push(...data.moves);
     else {
       run.remaining = data.remaining;

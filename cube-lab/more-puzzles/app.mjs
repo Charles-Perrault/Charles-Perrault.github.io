@@ -1,3 +1,4 @@
+import { createSolutionProgress } from '../solution-progress.mjs';
 import { solutionPlayback } from '../solution-list.mjs?v=19';
 import { countMove, reverseButton } from '../reverse-scramble.mjs?v=5';
 import { variants, skewbOrders, canPlanLargerHypercube, hypercube, inTurn, spatialPuzzle } from './model.mjs?v=10';
@@ -6,6 +7,7 @@ import { CellTextures } from './cell-textures.mjs';
 import { FaceTextures } from './face-textures.mjs';
 import { drawHypercube, hyperStickerAt } from './hyper-view.mjs?v=2';
 
+const solveProgress = createSolutionProgress();
 const get = id => document.getElementById(id);
 const canvas = get('puzzle'), ctx = canvas.getContext('2d');
 const faceCanvas = document.createElement('canvas');
@@ -296,6 +298,7 @@ function resize(id, layers) {
 
 const inputs = [...controls.querySelectorAll('button, input, select')].filter(element => element !== stop && element !== speed);
 function finish(message) {
+  solveProgress.hide();
   if (solverWorker && solverWorker === dayanWorker) dayanWorker = null;
   solverWorker?.terminate();
   solverWorker = null;
@@ -346,7 +349,10 @@ function play(sequence, randomize = false, completion, solution = false) {
   solutionList.clear();
   solutionMoves = solution ? sequence : null;
   solutionStart = cursor;
-  if (solutionMoves) solutionList.show(solutionMoves, 0);
+  if (solutionMoves) {
+    solveProgress.play(0, sequence.length);
+    solutionList.show(solutionMoves, 0);
+  }
   runPlayback(sequence, randomize, completion, 1);
 }
 function runPlayback(sequence, randomize, completion, initialDirection) {
@@ -405,6 +411,7 @@ function runPlayback(sequence, randomize, completion, initialDirection) {
     run.fraction = t * t * (3 - 2 * t);
     progress.max = timeline.length + run.pending.length;
     progress.value = cursor;
+    if (solutionMoves) solveProgress.play(cursor - solutionStart, solutionMoves.length);
     get('status').textContent = `Move ${cursor}/${progress.max}`;
     draw();
     requestAnimationFrame(frame);
@@ -469,12 +476,14 @@ function startSolve(button, method) {
   for (const input of inputs) input.disabled = true;
   stop.disabled = false;
   get('status').textContent = 'Planning solution…';
+  solveProgress.plan();
   progress.setAttribute('aria-label', 'Planning progress');
   progress.removeAttribute('value');
   progress.hidden = false;
   worker.onmessage = ({ data }) => {
     if (solverWorker !== worker) return;
     if (data.status) {
+      solveProgress.plan(data.fraction, data.status);
       get('status').textContent = `Planning · ${data.status}`;
       if (Number.isFinite(data.fraction)) {
         progress.max = 1;

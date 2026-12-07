@@ -1,3 +1,4 @@
+import { createSolutionProgress } from '../solution-progress.mjs';
 import { currentPlaybackRate } from '../playback-controls.mjs';
 import { solutionPlayback } from '../solution-list.mjs?v=19';
 import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=5';
@@ -5,6 +6,7 @@ import { Megaminx, stickers, faces, colors, add, cross, dot, scale, rotate, step
 import { LayeredMinx, layeredScramble, stickerCount, tileInLayer } from './layered-minx.mjs?v=4';
 import { FaceRenderer } from './face-renderer.mjs?v=3';
 
+const solveProgress = createSolutionProgress();
 const get = id => document.getElementById(id);
 const canvas = get('puzzle');
 const controls = document.querySelector('.controls');
@@ -190,6 +192,7 @@ function lock(active) {
 }
 
 function stop(message) {
+  solveProgress.hide();
   cancelAnimationFrame(frame);
   frame = 0;
   playback = null;
@@ -230,6 +233,7 @@ function animate(now) {
       break;
     }
   }
+  if (work.stream && !planning) solveProgress.play(work.index, moves.length);
   if (work.stream) solutionList.show(moves, work.index, { live: planning, ended: !planning && work.index === moves.length });
   if (direction > 0 && work.index === moves.length) {
     if (work.stream && planning) {
@@ -285,6 +289,7 @@ function solve() {
   progress.removeAttribute('value');
   progress.hidden = false;
   updateStatus('Planning solution…');
+  solveProgress.plan();
   let phase = 'Planning solution…', orbitProgress;
   let generated = 0;
   const generatedText = () => `${generated.toLocaleString()} moves generated`;
@@ -311,6 +316,7 @@ function solve() {
       orbitProgress = data.total ? data : null;
       phase = `Planning · ${data.stage} · ${estimatedTime(data.remainingSeconds)}`;
       generated = data.generated ?? generated;
+      solveProgress.plan(orbitProgress ? orbitProgress.completed / orbitProgress.total : undefined, data.stage);
       if (frame) showConcurrentPlanning();
       else showPlanningCount();
       return;
@@ -339,7 +345,10 @@ function solve() {
       planning = false;
       solvePlanning.hidden = true;
       if (!frame) stop();
-      else showPlaybackCount(playback);
+      else {
+        solveProgress.play(playback.index, playback.moves.length);
+        showPlaybackCount(playback);
+      }
     }
   };
   worker.onerror = () => {

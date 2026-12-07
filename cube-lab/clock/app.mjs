@@ -1,12 +1,14 @@
+import { createSolutionProgress } from '../solution-progress.mjs';
 import { currentPlaybackRate } from '../playback-controls.mjs';
 import { solutionPlayback } from '../solution-list.mjs?v=19';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import {
-  dialHours, isSolved, scramble, solve, turn, genericTurn, genericDialHours,
-  solveLargeClock, largeClockPins, turnRectangles,
+  dialHours, isSolved, scramble, turn, genericTurn, genericDialHours,
+  largeClockPins, turnRectangles,
 } from './puzzle.mjs?v=4';
 import { createDialView, dialViewPoint, paintDialView } from './dial-view.mjs';
 
+const solveProgress = createSolutionProgress();
 const get = id => document.getElementById(id);
 const progress = document.querySelector('progress');
 let size = 3, state = new Int32Array(14);
@@ -19,7 +21,7 @@ const viewport = get('clock-viewport'), scene = get('clock-scene'), object = get
 let yaw = -22, pitch = 12, drag, ignoreClick = false;
 let zoom = 1, panX = 0, panY = 0;
 let layout;
-let dialFrame;
+let dialFrame, solverWorker;
 
 function paintLargeFaces() {
   if (size <= 20) return;
@@ -280,19 +282,19 @@ function draw(message) {
       const index = side ? mirrorPin(corner) : corner;
       const frontUp = size === 3 ? Boolean(pins & (1 << index)) : pins[index];
       pin.setAttribute('aria-pressed', frontUp !== Boolean(side));
-      pin.disabled = Boolean(playback || tape.playing);
+      pin.disabled = Boolean(playback || tape.playing || solverWorker);
     }
     for (const [corner, wheel] of wheels.entries()) {
       wheel.setAttribute('aria-pressed', selection === side * 4 + corner);
-      wheel.disabled = Boolean(playback || tape.playing);
+      wheel.disabled = Boolean(playback || tape.playing || solverWorker);
     }
   }
   get('wheel').value = selection;
-  for (const id of ['wheel', 'turn', 'reverse', 'scramble', 'instant', 'reset', 'size']) get(id).disabled = Boolean(playback || tape.playing);
-  get('solve').disabled = Boolean(playback || tape.playing) || isSolved(state);
-  undoScramble.disabled = Boolean(playback || tape.playing) || !tape.historyLength;
-  get('stop').disabled = !(playback || tape.playing);
-  get('status').textContent = message ?? (isSolved(state) ? 'Solved' : 'Scrambled');
+  for (const id of ['wheel', 'turn', 'reverse', 'scramble', 'instant', 'reset', 'size']) get(id).disabled = Boolean(playback || tape.playing || solverWorker);
+  get('solve').disabled = Boolean(playback || tape.playing || solverWorker) || isSolved(state);
+  undoScramble.disabled = Boolean(playback || tape.playing || solverWorker) || !tape.historyLength;
+  get('stop').disabled = !(playback || tape.playing || solverWorker);
+  get('status').textContent = message ?? (solverWorker ? 'Planning solution…' : isSolved(state) ? 'Solved' : 'Scrambled');
 }
 
 function setMoveControls(move) {
@@ -338,6 +340,9 @@ function manual(amount) {
 }
 
 function stop() {
+  solveProgress.hide();
+  solverWorker?.terminate();
+  solverWorker = null;
   playback = null;
   progress.hidden = true;
   draw();
@@ -350,7 +355,8 @@ const solutionList = solutionPlayback(move => {
 });
 function play(moves) {
   solutionList.clear();
-  if (!moves.length) return;
+  if (!moves.length) { solveProgress.hide(); return; }
+  solveProgress.play(0, moves.length);
   solutionList.show(moves, 0);
   const run = { index: 0, credit: 0, previous: performance.now(), rectangles: Boolean(moves[0].rectangle) };
   playback = run;
@@ -381,6 +387,7 @@ function play(moves) {
       solutionList.show(moves, next, { ended: next === moves.length });
       if (run.index === moves.length && direction > 0) { stop(); return; }
       progress.value = run.index;
+      solveProgress.play(run.index, moves.length);
       draw(`Move ${run.index}/${moves.length}`);
     }
     requestAnimationFrame(frame);
@@ -422,7 +429,29 @@ get('reverse').onclick = () => manual(-1);
 get('reset').onclick = () => { tape.reset(); state.fill(0); pins = size === 3 ? 0 : Array((size - 1) ** 2).fill(false); draw(); };
 get('scramble').onclick = () => tape.start(randomMoves(Number(get('scramble').dataset.length)));
 get('instant').onclick = () => tape.start(randomMoves(), true);
-get('solve').onclick = () => { tape.clear(); play(size === 3 ? solve(state) : solveLargeClock(size, state)); };
+get('solve').onclick = () => {
+  if (solverWorker || playback || tape.playing || isSolved(state)) return;
+  tape.clear();
+  const job = new Worker(new URL('./solve-worker.mjs', import.meta.url), { type: 'module' });
+  solverWorker = job;
+  solveProgress.plan();
+  draw();
+  function finish({ moves, error }) {
+    if (solverWorker !== job) return;
+    job.terminate();
+    solverWorker = null;
+    if (moves?.length) play(moves);
+    else { solveProgress.hide(); draw(error); }
+  }
+  job.onmessage = ({ data }) => {
+    if (solverWorker !== job) return;
+    if (data.fraction !== undefined) solveProgress.plan(data.fraction);
+    else finish(data);
+  };
+  job.onerror = () => finish({ error: 'Could not load the Clock solver.' });
+  const snapshot = state.slice();
+  job.postMessage({ size, state: snapshot }, [snapshot.buffer]);
+};
 get('stop').onclick = () => { if (tape.playing) tape.stop(); else stop(); };
 get('speed').oninput = event => {
   const next = event.target.valueAsNumber;

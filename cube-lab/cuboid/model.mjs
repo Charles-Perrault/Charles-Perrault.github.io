@@ -7,7 +7,6 @@ export const faces = axes.flatMap(axis => [1, -1].map(sign => ({
 
 export const faceColors = ['#e44b51', '#f89842', '#f4d649', '#f4f4ed', '#54bd79', '#488eea'];
 export const shapePieceLimit = 1000;
-export const trackedStickerLimit = 4096;
 
 function validateDimensions(dimensions) {
   if (dimensions.length !== 3 || dimensions.some(value => !Number.isSafeInteger(value) || value < 1)
@@ -22,9 +21,10 @@ export class Cuboid {
     this.dimensions = dimensions.slice();
     this.sides = faces.map(({ u, v }, id) => new Uint8Array(dimensions[u] * dimensions[v]).fill(id));
     const count = this.sides.reduce((sum, side) => sum + side.length, 0);
-    if (trackStickers && count <= trackedStickerLimit) {
+    if (trackStickers) {
       let nextId = 0;
-      this.identities = this.sides.map(side => Uint16Array.from(side, () => nextId++));
+      const Ids = count <= 65536 ? Uint16Array : Uint32Array;
+      this.identities = this.sides.map(side => Ids.from(side, () => nextId++));
     }
   }
 

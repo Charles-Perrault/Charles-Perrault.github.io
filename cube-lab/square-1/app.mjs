@@ -1,9 +1,11 @@
+import { createSolutionProgress } from '../solution-progress.mjs';
 import { solutionPlayback } from '../solution-list.mjs?v=19';
 import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { Square1, readRing, sideColors, step, validOrder } from './puzzle.mjs?v=5';
 import { depthRenderer } from './depth-renderer.mjs?v=2';
 import { maxSolvedOrder } from './square-solver.mjs?v=4';
 
+const solveProgress = createSolutionProgress();
 const find = id => document.getElementById(id);
 const canvas = find('puzzle');
 const controls = document.querySelector('.controls');
@@ -293,6 +295,10 @@ const tape = scramblePlayback({
     progress.value = cursor;
     update(playing ? playbackMessage : undefined);
     if (solutionMoves) solutionList.show(solutionMoves, cursor, { ended: cursor === total });
+    if (!planning) {
+      if (solutionMoves && playing) solveProgress.play(cursor, total);
+      else solveProgress.hide();
+    }
     if (playing) find('moves').textContent = `Move ${cursor}/${total}`;
   },
 });
@@ -320,6 +326,7 @@ function apply(move) {
 }
 
 function stop(message) {
+  solveProgress.hide();
   tape.stop();
   if (planning) {
     worker.terminate();
@@ -350,9 +357,11 @@ function solve() {
   progress.hidden = false;
   progress.setAttribute('aria-label', 'Planning progress');
   update('Planning solution…');
+  solveProgress.plan();
   active.onmessage = ({ data }) => {
     if (worker !== active || !planning) return;
     if (data.status) {
+      solveProgress.plan(data.fraction, data.status);
       find('state').textContent = `Planning · ${data.status}`;
       return;
     }

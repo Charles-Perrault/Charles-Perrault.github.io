@@ -1,3 +1,4 @@
+import { createSolutionProgress } from './solution-progress.mjs';
 import { Cube, formatTurn, parseMoves, scrambleLength, scrambleMoves, solvedColors } from './cube.mjs?v=18';
 import { CubeRenderer } from './renderer.mjs?v=20';
 import { greedyWhiteMoves } from './greedy-white.mjs?v=11';
@@ -6,6 +7,7 @@ import { SolutionList } from './solution-list.mjs?v=19';
 import { PictureState, pictureFaces } from './cube-display.mjs?v=2';
 import { validatePaintedCube } from './painted-cube.mjs?v=17';
 
+const solveProgress = createSolutionProgress();
 const get = (id) => document.getElementById(id);
 const sizeInput = get('cube-size');
 const speedInput = get('turn-speed');
@@ -189,6 +191,7 @@ function setBusy(busy, label) {
 }
 
 function stopWork() {
+  solveProgress.hide();
   endSearchButton.hidden = true;
   endSearchButton.onclick = null;
   cancelAnimationFrame(frame);
@@ -411,7 +414,10 @@ function animate(now) {
   if (applied) {
     totalMoves += applied;
     updateMoves();
-    if (!work.live) progress.value = work.done;
+    if (!work.live) {
+      progress.value = work.done;
+      if (work.center) solveProgress.play(work.done, work.count);
+    }
   }
   if (work.sequence) solutionList.update(work, cube.size, { snap });
   if (work.move) {
@@ -544,6 +550,7 @@ function beginTurns(moves, count, { scramble = false, center = '', start = 0, gr
   progress.max = count;
   progress.value = 0;
   if (live) progress.removeAttribute('value');
+  if (center && !live) solveProgress.play(0, count);
   planningEstimate.hidden = true;
   progress.setAttribute('aria-label', 'Turn progress');
   progress.hidden = greedy || (!live && count === 1);
@@ -590,6 +597,7 @@ function finishSolutionStream() {
   work.playingMessage = `Solving in ${total} turns`;
   progress.max = work.count;
   progress.value = work.done;
+  solveProgress.play(work.done, work.count);
   if (!work.paused) showMessage(work.playingMessage);
   solutionList.update(work, cube.size, { snap: rate > animationLimit, force: true });
 }
@@ -652,6 +660,7 @@ function startSolve(center) {
   try {
     const job = new Worker(new URL('./solver-worker.mjs?v=27', import.meta.url), { type: 'module' });
     worker = job;
+    solveProgress.plan();
     let bestSearch;
     let phase = 'white';
     let phaseStarted = performance.now();
@@ -678,6 +687,7 @@ function startSolve(center) {
           : stageMessage);
         progress.setAttribute('aria-label', stageMessage);
       }
+      solveProgress.plan(fraction, progress.getAttribute('aria-label'));
       if (fraction === null) {
         progress.removeAttribute('value');
         planningEstimate.textContent = '';
@@ -701,7 +711,7 @@ function startSolve(center) {
         return;
       }
       if (data.progress) {
-        if (!task) showPlanningProgress(data.progress.phase, data.progress.fraction);
+        if (!task || task.live) showPlanningProgress(data.progress.phase, data.progress.fraction);
         return;
       }
       if (data.batch) {

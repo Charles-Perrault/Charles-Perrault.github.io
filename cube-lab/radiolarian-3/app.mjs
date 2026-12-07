@@ -1,5 +1,6 @@
+import { createSolutionProgress } from '../solution-progress.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
-import { inTurningLayer, radiolarian } from './model.mjs?v=2';
+import { inTurningLayer, radiolarian } from './model.mjs?v=20261207-radio';
 import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 const $=id=>document.getElementById(id), canvas=$('puzzle'),ctx=canvas.getContext('2d'), puzzle=radiolarian();
 const palette=['#f5f2e9','#f1d64e','#ea514d','#ed9346','#55ac73','#4e91d4','#9b67d5','#e88ebb','#80d5d0','#b98762','#d9b3ee','#abbcc8','#d0d974','#db6c8d','#9ccc8c','#8baae6','#e9ba80','#76bdd0','#c9a0a0','#9c9bda'];
@@ -11,7 +12,17 @@ $('move').replaceChildren(...puzzle.moves.map((m,i)=>new Option(m.name,i)));
 const initialView = viewDirection();
 $('move').value = puzzle.moves.reduce((best, move, i) =>
   dot(move.normal, initialView) > dot(puzzle.moves[best].normal, initialView) ? i : best, 0);
-const reverseScramble = reverseButton($('scramble'), () => playback.undo());
+const progress = createSolutionProgress();
+let solver, solutionPlayback = false, solveStatus;
+const solved = () => puzzle.state.every((value, index) => value === puzzle.home[index]);
+const reverseScramble = reverseButton($('scramble'), () => { if (!solver) playback.undo(); });
+function syncControls(playing, historyLength) {
+  const busy = playing || Boolean(solver);
+  reverseScramble.disabled = busy || !historyLength;
+  $('turn').disabled = $('scramble').disabled = $('instant-scramble').disabled = busy;
+  $('solve').disabled = busy || solved();
+  $('stop-solve').disabled = !solver && !solutionPlayback;
+}
 const playback = scramblePlayback({
   trackHistory: true,
   apply: ({move, direction}) => puzzle.turn(move, direction),
@@ -21,7 +32,13 @@ const playback = scramblePlayback({
     previewAngle = entry ? entry.direction * 2 * Math.PI / entry.move.order * fraction : 0;
   },
   speed: () => Number($('speed').value),
-  update: ({historyLength, playing}) => { reverseScramble.disabled = playing || !historyLength; $('turn').disabled = playing; },
+  update: ({cursor, total, historyLength, playing}) => {
+    if (solutionPlayback) {
+      if (playing) progress.play(cursor, total);
+      else { solutionPlayback = false; progress.hide(); }
+    }
+    syncControls(playing, historyLength);
+  },
 });
 function draw(){
  const w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(devicePixelRatio||1,2);
@@ -45,15 +62,59 @@ function draw(){
   ctx.beginPath();polygon.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fillStyle='#121922';ctx.fill();
   ctx.beginPath();inner.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fillStyle=palette[puzzle.state[id]];ctx.fill();
  }
- $('status').textContent=puzzle.state.every((v,i)=>v===puzzle.home[i])?'Solved':'Scrambled';
+ $('status').textContent = solveStatus ?? (solved() ? 'Solved' : 'Scrambled');
+ syncControls(playback.playing, playback.historyLength);
 }
 function apply(direction){
-  if (playback.playing) return;
+  if (playback.playing || solver) return;
+  solveStatus = undefined;
   playback.start([{move:puzzle.moves[Number($('move').value)],direction}], false, true);
 }
 $('turn').onclick=e=>apply(e.shiftKey?-1:1);
-$('reset').onclick=()=>{playback.reset();puzzle.state.set(puzzle.home);draw();};
-function scramble(instant){const count=Number($('scramble').dataset.length)||60;playback.start(Array.from({length:count},()=>({move:puzzle.moves[Math.floor(Math.random()*puzzle.moves.length)],direction:Math.random()<.5?1:-1})),instant);}
+function stopSolve() {
+  solver?.terminate();
+  solver = undefined;
+  solutionPlayback = false;
+  playback.stop();
+  progress.hide();
+}
+$('reset').onclick = () => { stopSolve(); solveStatus = undefined; playback.reset(); puzzle.reset(); draw(); };
+$('stop-solve').onclick = () => { stopSolve(); solveStatus = undefined; draw(); };
+$('solve').onclick = () => {
+  if (solver || playback.playing || solved()) return;
+  playback.clear();
+  solveStatus = 'Planning solution…';
+  progress.plan(0);
+  const task = solver = new Worker(new URL('./solver-worker.mjs', import.meta.url), { type: 'module' });
+  function fail(message) {
+    if (solver !== task) return;
+    stopSolve();
+    solveStatus = message;
+    draw();
+  }
+  task.onmessage = ({data}) => {
+    if (solver !== task) return;
+    if (data.error) return fail(data.error);
+    if (!data.moves) {
+      progress.plan(data.fraction, data.label);
+      return;
+    }
+    task.terminate();
+    solver = undefined;
+    solveStatus = undefined;
+    const moves = data.moves.map(({face, direction}) => ({move: puzzle.moves[face], direction}));
+    if (moves.length) {
+      playback.start(moves, false, true);
+      solutionPlayback = true;
+      progress.play(0, moves.length);
+    } else progress.hide();
+    draw();
+  };
+  task.onerror = () => fail('The Radiolarian solver could not start.');
+  task.postMessage(puzzle.identities);
+  draw();
+};
+function scramble(instant){if (solver || playback.playing) return; solveStatus = undefined; const count=Number($('scramble').dataset.length)||60;playback.start(Array.from({length:count},()=>({move:puzzle.moves[Math.floor(Math.random()*puzzle.moves.length)],direction:Math.random()<.5?1:-1})),instant);}
 $('scramble').onclick=()=>scramble(false);$('instant-scramble').onclick=()=>scramble(true);
 function point(e){const b=canvas.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top];}
 canvas.addEventListener('keydown', event => {

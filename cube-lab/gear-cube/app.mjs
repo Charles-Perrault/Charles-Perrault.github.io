@@ -1,3 +1,4 @@
+import { createSolutionProgress } from '../solution-progress.mjs';
 import { solutionPlayback } from '../solution-list.mjs?v=19';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=6';
 import { GearCube, gearTurnMotion } from './model.mjs?v=4';
@@ -6,6 +7,7 @@ import { perspectiveCamera } from '../perspective-camera.mjs';
 import { Cube, formatTurn, scrambleMoves } from '../cube.mjs';
 import { trackHalfTurns } from './orbit-solver.mjs';
 import { CubeRenderer } from '../renderer.mjs?v=20';
+const solveProgress = createSolutionProgress();
 const $ = id => document.getElementById(id), canvas = $('puzzle'), ctx = canvas.getContext('2d');
 let cube = new GearCube(), renderer, identities;
 const reverseDirection = $('reverse');
@@ -85,8 +87,13 @@ const tape = scramblePlayback({
     update(false);
     const percent = $('solve-percent');
     const progress = $('progress');
-    percent.hidden = !solutionMoves || !total;
-    if (!solveRunning) progress.hidden = percent.hidden || !playing;
+    percent.hidden = true;
+    const hasSolution = Boolean(solutionMoves && total);
+    if (!solveRunning) {
+      progress.hidden = !hasSolution || !playing;
+      if (solutionMoves && playing) solveProgress.play(cursor, total);
+      else solveProgress.hide();
+    }
     if (solutionMoves && total) {
       percent.textContent = `${Math.floor(100 * cursor / total)}% of solution`;
       progress.value = cursor / total;
@@ -161,6 +168,7 @@ const solutionList = solutionPlayback(move => move.layer === undefined
   : formatTurn(move, cube.size));
 function cancelSolve() {
   if (!solveRunning) return;
+  solveProgress.hide();
   solverWorker?.terminate();
   solverWorker = null;
   solveRunning = false;
@@ -184,12 +192,14 @@ $('solve').onclick=()=>{
       solutionMoves = plan;
       tape.start(plan.map(move => cube instanceof Cube ? { move } : move));
     } catch (failure) {
+      solveProgress.hide();
       $('state').textContent = failure.message;
     }
   }
   active.onmessage = ({ data }) => receive(data);
   active.onerror = () => { receive({ error: 'Could not start the Gear Cube solver.' }); active.terminate(); if (solverWorker === active) solverWorker = null; };
   solveRunning = true;
+  solveProgress.plan();
   $('progress').removeAttribute('value');
   $('progress').hidden = false;
   update();

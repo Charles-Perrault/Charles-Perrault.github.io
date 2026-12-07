@@ -365,7 +365,7 @@ function planGeometry(size) {
   return cachedPlanGeometry;
 }
 
-export function constructiveSolution(size, input) {
+export function constructiveSolution(size, input, report = () => {}) {
   const prepared = planGeometry(size);
   if (!prepared) return null;
   const { model, remaining, coreGroups } = prepared;
@@ -384,16 +384,20 @@ export function constructiveSolution(size, input) {
       plan.push(model.moves[id]);
     }
   }
+  const total = coreGroups.length + remaining.length;
+  let completed = 0;
+  if (total) report(completed, total);
   for (const group of coreGroups) {
-    if (!group.length) continue;
     const word = coreWord(model, state, group);
     if (!word) return null;
     perform(word);
+    report(++completed, total);
   }
   for (const orbit of remaining) {
     const word = cycleWords(orbit, model, state);
     if (!word) return null;
     perform(word);
+    report(++completed, total);
   }
   return state.every((color, sticker) => color === model.home[sticker]) ? plan : null;
 }

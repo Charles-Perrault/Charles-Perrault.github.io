@@ -43,7 +43,7 @@ export function scramble(random = Math.random) {
 
 export const isSolved = state => state.every(hour => mod(hour) === 0);
 
-export function solve(state) {
+export function solve(state, progress) {
   const columns = basis.map(({ pins, wheel }) => gearVector(pins, wheel));
   // 12 is composite. Solve separately modulo 3 and 4, then combine
   // the residues so every returned wheel rotation is legal.
@@ -61,6 +61,7 @@ export function solve(state) {
         const coefficient = row[col];
         rows[i] = row.map((value, j) => mod(value - coefficient * rows[col][j], base));
       });
+      progress?.(((base === 3 ? 0 : rows.length) + col + 1) / (2 * rows.length));
     }
     return rows.map(row => row.at(-1));
   }
@@ -107,7 +108,7 @@ function backDialSlot(n, count, dial) {
   return count + dial - Number(dial > 0) - Number(dial > n - 1) - Number(dial > count - n);
 }
 
-export function solveLargeClock(n, state) {
+export function solveLargeClock(n, state, progress) {
   if (n === 2) {
     const amount = mod(5 - state[0]) - 5;
     return amount ? [{ pins: [true], wheel: 0, amount }] : [];
@@ -134,20 +135,26 @@ export function solveLargeClock(n, state) {
     addDial(index, -state[dial]);
     // The front pass handles the shared gears.
     if (backSlot !== dial) addDial(index + 4 * count, state[backSlot]);
+    if (col === n - 1 && (row + 1) % Math.max(1, Math.floor(n / 20)) === 0) progress?.((row + 1) / (9 * n - 8));
   }
   const moves = [];
   for (let group = 0; group < 8; group++) {
     const back = group >= 4, bottom = Boolean(group & 2), right = Boolean(group & 1);
     const wheel = (bottom ? (n - 1) * (n - 2) : 0) + (right ? n - 2 : 0);
-    for (let row = 1; row < n; row++) for (let col = 1; col < n; col++) {
-      const amount = mod(coefficients[group * count + row * n + col] + 5) - 5;
-      if (!amount) continue;
-      moves.push({ back, wheel, amount, rectangle: {
-        top: bottom ? n - 1 - row : 0,
-        bottom: bottom ? n - 1 : row,
-        left: right ? n - 1 - col : 0,
-        right: right ? n - 1 : col,
-      } });
+    for (let row = 1; row < n; row++) {
+      for (let col = 1; col < n; col++) {
+        const amount = mod(coefficients[group * count + row * n + col] + 5) - 5;
+        if (!amount) continue;
+        moves.push({ back, wheel, amount, rectangle: {
+          top: bottom ? n - 1 - row : 0,
+          bottom: bottom ? n - 1 : row,
+          left: right ? n - 1 - col : 0,
+          right: right ? n - 1 : col,
+        } });
+      }
+      if ((row % Math.max(1, Math.floor(n / 20))) === 0 || row === n - 1) {
+        progress?.((n + group * (n - 1) + row) / (9 * n - 8));
+      }
     }
   }
   return moves;

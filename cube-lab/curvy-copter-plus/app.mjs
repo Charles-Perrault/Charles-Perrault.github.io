@@ -1,3 +1,4 @@
+import { createSolutionProgress } from '../solution-progress.mjs';
 import { solutionPlayback } from '../solution-list.mjs?v=19';
 import { currentPlaybackRate } from '../playback-controls.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
@@ -7,6 +8,7 @@ import { applyPose, cubePoses, cubeSlots, jumbleMoves, jumbleScramble, optionsAt
 import { colorJumble } from './mixed-petals.mjs';
 import { depthRenderer, triangulate } from './depth-renderer.mjs';
 
+const solveProgress = createSolutionProgress();
 const get = id => document.getElementById(id);
 const canvas = get('puzzle'), drawDepth = depthRenderer(canvas);
 const ctx = drawDepth ? null : canvas.getContext('2d');
@@ -256,6 +258,7 @@ function controls() {
 }
 
 function stop(message = poses ? 'Jumbled' : isSolved(state) ? 'Solved' : 'Ready') {
+  solveProgress.hide();
   cancelAnimationFrame(frame);
   playback?.active?.classList.remove('current');
   playback = undefined;
@@ -325,7 +328,10 @@ function tick(now) {
   if (p.solution) solutionList.show(p.moves, p.index, {
     live: planning, ended: !planning && p.index === p.moves.length,
   });
-  if (!planning) progress.value = p.index;
+  if (!planning) {
+    progress.value = p.index;
+    if (p.solution) solveProgress.play(p.index, p.moves.length);
+  }
   if (direction > 0 && p.index === p.moves.length) {
     settle();
     if (planning) {
@@ -409,7 +415,11 @@ get('solve').onclick = () => {
   if (!poses && isSolved(state)) { stop(); return; }
   worker ??= new Worker(new URL('./worker.mjs?v=2', import.meta.url), { type: 'module' });
   worker.onmessage = ({ data }) => {
-    if (data.stage) { if (!playback || playback.waiting) status.textContent = data.stage; return; }
+    if (data.stage) {
+      solveProgress.plan(data.fraction, data.stage);
+      if (!playback || playback.waiting) status.textContent = data.stage;
+      return;
+    }
     if (data.batch) { play([data.batch], undefined, true); return; }
     if (data.error) { stop(data.error); return; }
     planning = false;
@@ -428,6 +438,7 @@ get('solve').onclick = () => {
   controls();
   list.replaceChildren();
   status.textContent = 'Planning…';
+  solveProgress.plan();
   worker.postMessage({ state, poses });
 };
 

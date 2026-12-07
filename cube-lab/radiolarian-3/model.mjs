@@ -46,5 +46,13 @@ export function radiolarian() {
   if(from.length!==used.size || from.some(id=>!used.has(id)))throw new Error('Face turn is not a closed permutation.');
   const pair=[from,to];perms.set(move,pair);return pair;
  }
- return {stickers,moves,home,state,turn(move,direction){const p=permutation(move),src=direction>0?p[0]:p[1],dst=direction>0?p[1]:p[0];for(let i=0;i<src.length;i++)buffer[i]=state[src[i]];for(let i=0;i<src.length;i++)state[dst[i]]=buffer[i];}};
+ const identities=Uint16Array.from(stickers,(_,id)=>id), identityBuffer=identities.slice();
+ return {stickers,moves,home,state,identities,permutation,
+  reset(){state.set(home);identities.forEach((_,id)=>{identities[id]=id;});},
+  turn(move,direction){
+   const p=permutation(move),src=direction>0?p[0]:p[1],dst=direction>0?p[1]:p[0];
+   for(let i=0;i<src.length;i++){buffer[i]=state[src[i]];identityBuffer[i]=identities[src[i]];}
+   for(let i=0;i<src.length;i++){state[dst[i]]=buffer[i];identities[dst[i]]=identityBuffer[i];}
+  },
+ };
 }

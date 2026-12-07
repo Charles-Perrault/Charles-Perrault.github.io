@@ -1,4 +1,5 @@
-import { constructiveSolution } from './constructive-solver.mjs?v=5';
+import { constructiveSolution } from './constructive-solver.mjs?v=6';
+import { completeSolution } from './complete-solver.mjs';
 import { reduceInnerSlices, isOuterReduced } from './reduction.mjs';
 import { standardHold, toPattern, verifiedSolution } from './omelettehedron-adapter.mjs';
 import { Octahedron } from './puzzle.mjs?v=2';
@@ -8,7 +9,6 @@ import { shortSolution } from './short-solve.mjs';
 
 const origin = 'https://omelettehedron.arhan.sh';
 let instance;
-let preparedTier;
 
 function openDatabase() {
   return new Promise((resolve, reject) => {
@@ -52,7 +52,6 @@ async function prepareTables(solver, tier, cached) {
     postMessage({ status: 'Loading saved solve tables…' });
     try {
       await solver.loadTables(...cached);
-      preparedTier = tier;
       return;
     } catch {
       // Rebuild if the hosted engine no longer accepts the old table format.
@@ -60,7 +59,6 @@ async function prepareTables(solver, tier, cached) {
   }
   postMessage({ status: tier === 'tiny' ? 'Building solve tables for the first time…' : 'Building larger solve tables for this position…' });
   solver.generate({ tier });
-  preparedTier = tier;
   void cacheTables(tier, solver.exportTables().map(({ blob }) => blob));
 }
 
@@ -86,15 +84,11 @@ async function solveOuter(size, state) {
   const pattern = toPattern(projected);
   const solver = await getSolver();
   postMessage({ status: 'Searching for a solution…' });
-  const search = seconds => solver.solvePattern(pattern, { usual: standardHold, seconds, maxLength: 32 });
-  let result = search(preparedTier === 'tiny' ? 12 : 55);
-  if (!result.solution && !result.error && preparedTier === 'tiny') {
-    await prepareTables(solver, 'small', await cachedTables('small'));
-    postMessage({ status: 'Searching with larger tables…' });
-    result = search(55);
-  }
+  // With seconds=0 the engine runs without a deadline. maxLength is an
+  // early-success target, not a bound on how deep the engine can search.
+  const result = solver.solvePattern(pattern, { usual: standardHold, seconds: 0, maxLength: 32 });
   if (result.error) throw new Error(result.error.message ?? String(result.error));
-  if (!result.solution) throw new Error('Omelettehedron did not find a solution before the search limit.');
+  if (result.solution === null || result.solution === undefined) throw new Error('Omelettehedron returned no solution.');
   const moves = verifiedSolution(projected, result.solution);
   if (size === 3) return moves;
 
@@ -108,38 +102,56 @@ async function solveOuter(size, state) {
   return [...moves, ...correction];
 }
 
-self.onmessage = async ({ data: { size, state } }) => {
+export async function solvePosition(size, state, report = () => {}) {
+  const replay = new Octahedron(size), count = Array(8).fill(0);
+  if (state?.length !== replay.state.length) throw new RangeError('FTO sticker count does not match the size.');
+  for (const color of state) {
+    if (!Number.isInteger(color) || color < 0 || color >= count.length) throw new RangeError('Invalid FTO sticker color.');
+    count[color]++;
+  }
+  if (count.some(n => n !== replay.faceArea)) throw new RangeError('The FTO sticker colors are unbalanced.');
+  function verified(plan) {
+    if (!plan) return null;
+    replay.state.set(state);
+    for (const { axis, layer, direction } of plan) replay.turn(axis, layer, direction);
+    return replay.solved ? plan : null;
+  }
+
+  const short = shortSolution(size, state);
+  if (short) return short;
+
+  // Use the local piece-orbit solver for 3-layer positions too. It doesn't
+  // spend a cold start downloading tables or finding an optimal solution.
+  report('Preparing the FTO piece orbits…');
+  const direct = verified(constructiveSolution(size, state, (completed, total) =>
+    report('Planning the FTO solution…', completed / total)));
+  if (direct) return direct;
+
+  // Reduction and the hosted outer solver are optional accelerators, not
+  // terminal failure paths. Never convert a heuristic limit into a timeout.
   try {
-    if (size > 3) {
-      const short = shortSolution(size, state);
-      if (short) {
-        postMessage({ moves: short });
-        return;
-      }
-    }
-    const original = state;
-    let prefix = [], triedConstructive = false;
+    let prefix = [], draft = new Octahedron(size);
+    draft.state.set(state);
     if (size > 3 && !isOuterReduced(size, state)) {
-      postMessage({ status: 'Reducing inner slices…' });
-      triedConstructive = true;
-      const direct = constructiveSolution(size, state);
-      if (direct) { postMessage({ moves: direct }); return; }
+      report('Reducing inner slices…');
       prefix = reduceInnerSlices(size, state);
-      if (!prefix) throw new Error('Could not reduce the inner slices within the search limit.');
-      const draft = new Octahedron(size);
-      draft.state.set(state);
-      for (const move of prefix) draft.turn(move.axis, move.layer, move.direction);
-      state = draft.state;
+      if (prefix) for (const { axis, layer, direction } of prefix) draft.turn(axis, layer, direction);
     }
-    try {
-      postMessage({ moves: [...prefix, ...await solveOuter(size, state)] });
-    } catch (error) {
-      if (size <= 3 || triedConstructive) throw error;
-      postMessage({ status: 'Solving from the full sticker state…' });
-      const direct = constructiveSolution(size, original);
-      if (!direct) throw error;
-      postMessage({ moves: direct });
+    if (prefix) {
+      const plan = verified([...prefix, ...await solveOuter(size, draft.state)]);
+      if (plan) return plan;
     }
+  } catch {
+    // The fallback also works when the external engine cannot load.
+  }
+  const plan = verified(completeSolution(size, state, report));
+  if (!plan) throw new Error('FTO solution failed replay verification.');
+  return plan;
+}
+
+if (typeof self !== 'undefined') self.onmessage = async ({ data: { size, state } }) => {
+  try {
+    postMessage({ moves: await solvePosition(size, state, (status, fraction) => postMessage({ status, fraction })) });
   } catch (error) {
     postMessage({ error: error.message });
   }
