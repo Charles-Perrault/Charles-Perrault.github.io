@@ -3,7 +3,13 @@ import { Cube, faceCoordinates, solvedColors } from '../cube.mjs';
 // The external cube is offset from the intersecting face-turn axes, while the
 // internal cut planes are symmetric about those axes in every direction.
 // Thus a cubie can protrude when scrambled, but never invade a neighboring slot.
-export const cuts = [[-1.18, -1/3, 1/3, .82], [-.89, -1/3, 1/3, 1.11], [-1.27, -1/3, 1/3, .73]];
+// Keep each solved side at 2 units; shift only the outer hull so the
+// shallowest cut is under one sixth as deep as the thickest cut.
+export const cuts = [
+  [-1.36, -1/3, 1/3, .64],
+  [-.59, -1/3, 1/3, 1.41],
+  [-1.48, -1/3, 1/3, .52],
+];
 const dot = (a, b) => a.reduce((sum, x, i) => sum + x * b[i], 0);
 const axisOf = vector => vector.findIndex(value => value !== 0);
 const normals = faceCoordinates.map(face => face.normal);

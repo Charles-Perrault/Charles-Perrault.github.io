@@ -1,20 +1,20 @@
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
-import { createPieces, isSolved, projectPieces, turnPieces } from './model.mjs';
+import { createPieces, isSolved, projectPieces, turnPieces } from './model.mjs?v=2';
 import { SolutionList } from '../solution-list.mjs?v=19';
 const canvas=document.getElementById('cube-canvas'), status=document.getElementById('status-message');
 const gl=canvas.getContext('webgl2',{antialias:true,alpha:true});
 if(!gl) throw new Error('WebGL 2 is required.');
 const vs=`#version 300 es
 in vec3 position;in vec3 ink;out vec3 color;
-uniform vec3 eye,right,up;uniform float aspect,zoom,angle;uniform int axis;uniform bool moving;
-void main(){vec3 p=position;if(moving){float c=cos(angle),s=sin(angle);if(axis==0)p=vec3(p.x,c*p.y-s*p.z,s*p.y+c*p.z);else if(axis==1)p=vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);else p=vec3(c*p.x-s*p.y,s*p.x+c*p.y,p.z);}vec3 d=p-eye;float z=-dot(d,normalize(eye));gl_Position=vec4(dot(d,right)*zoom/aspect,dot(d,up)*zoom,(100.1/99.9)*z-20./99.9,z);color=ink;}`;
+uniform vec3 eye,right,up;uniform float aspect,zoom,centerY,angle;uniform int axis;uniform bool moving;
+void main(){vec3 p=position;if(moving){float c=cos(angle),s=sin(angle);if(axis==0)p=vec3(p.x,c*p.y-s*p.z,s*p.y+c*p.z);else if(axis==1)p=vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);else p=vec3(c*p.x-s*p.y,s*p.x+c*p.y,p.z);}vec3 d=p-eye;float z=-dot(d,normalize(eye));gl_Position=vec4(dot(d,right)*zoom/aspect,dot(d,up)*zoom+centerY*z,(100.1/99.9)*z-20./99.9,z);color=ink;}`;
 const fs=`#version 300 es
 precision highp float;in vec3 color;out vec4 outColor;void main(){outColor=vec4(color,1.);}`;
 function shader(type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
 const program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);
 const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);for(const [name,offset] of [['position',0],['ink',12]]){const i=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,offset)}
-const u=Object.fromEntries(['eye','right','up','aspect','zoom','angle','axis','moving'].map(name=>[name,gl.getUniformLocation(program,name)]));
+const u=Object.fromEntries(['eye','right','up','aspect','zoom','centerY','angle','axis','moving'].map(name=>[name,gl.getUniformLocation(program,name)]));
 let pieces=createPieces(),yaw=.7,pitch=.35,distance=5.6,worker=null,rate=24;
 const speed=document.getElementById("turn-speed"),pause=document.getElementById("pause"),progressBar=document.getElementById("turn-progress");
 const get = id => document.getElementById(id);
@@ -109,8 +109,12 @@ function draw() {
   gl.uniform3fv(u.eye, eye);
   gl.uniform3fv(u.right, right);
   gl.uniform3fv(u.up, cross(norm(eye), right));
-  gl.uniform1f(u.aspect, width / height);
-  gl.uniform1f(u.zoom, width < 680 ? 1.8 : 2.4);
+  const aspect = width / height;
+  const compact = canvas.clientWidth < 680;
+  gl.uniform1f(u.aspect, aspect);
+  // Leave enough room for the offsets on tall screens and for controls below.
+  gl.uniform1f(u.zoom, compact ? Math.min(1.8, aspect * 2.25) : 2.4);
+  gl.uniform1f(u.centerY, compact ? .32 : 0);
   const activeTurn = scramblePreview;
   gl.uniform1i(u.axis, activeTurn?.axis ?? 0);
   gl.uniform1f(u.angle, activeTurn && rate <= 100_000 ? activeTurn.turns * Math.PI / 2 * activeTurn.progress : 0);

@@ -28,8 +28,40 @@ function geometry(position) {
   }
   return surfaces;
 }
-export class Barrel extends ShapeCuboid {
-  constructor() { super([3,3,3]); this.surfaces=this.pieces.map(piece=>geometry(piece.position)); }
+// A signed normal is 2 * axis + (sign < 0). A tangent normal tracks the roll
+// of each one-sticker center, which plain 3×3 facelets cannot distinguish.
+export function rotateNormal(normal, axis, direction) {
+  const source = normal >> 1, a = (axis + 1) % 3, b = (axis + 2) % 3;
+  if (source === axis) return normal;
+  const sign = (normal & 1 ? -1 : 1) * (source === a ? direction : -direction);
+  return 2 * (source === a ? b : a) + Number(sign < 0);
+}
+
+export class BarrelState extends ShapeCuboid {
+  constructor() {
+    super([3,3,3]);
+    this.centerIds = Array.from({length:6}, (_, normal) => this.pieces.findIndex(piece =>
+      piece.position.filter(Boolean).length === 1 && piece.stickers[normal] === normal));
+    this.centerDirections = this.centerIds.map((_, normal) => 2 * (((normal >> 1) + 1) % 3));
+  }
+  get solved() {
+    return super.solved && this.centerDirections.every((dir, normal) => dir === 2 * (((normal >> 1) + 1) % 3));
+  }
+  snapshot() {
+    return {pieces: this.pieces, centerDirections: this.centerDirections};
+  }
+  turn(move) {
+    const level = this.levels(move.axis)[move.layer];
+    const selected = this.centerIds.map(id => this.pieces[id].position[move.axis] === level);
+    if (!super.turn(move)) return false;
+    this.centerDirections = this.centerDirections.map((normal, i) => selected[i] ?
+      rotateNormal(normal, move.axis, move.direction) : normal);
+    return true;
+  }
+}
+
+export class Barrel extends BarrelState {
+  constructor() { super(); this.surfaces=this.pieces.map(piece=>geometry(piece.position)); }
   turn(move) {
     const level=this.levels(move.axis)[move.layer], selected=this.pieces.map(p=>p.position[move.axis]===level);
     const factor=this.factor(move.axis);
