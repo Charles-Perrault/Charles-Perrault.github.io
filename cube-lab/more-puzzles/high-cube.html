@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="../fto/style.css?v=20261206.2">
   <link rel="stylesheet" href="../puzzle-switcher.css?v=9">
   <link rel="stylesheet" href="../puzzle-shell.css?v=4">
-  <link rel="stylesheet" href="high-cube.css?v=facet-bloom-1">
+  <link rel="stylesheet" href="high-cube.css?v=zonotope-1">
 </head>
 <body>
   <main class="high-cube">
@@ -31,7 +31,14 @@
         <a href="../gear-cube/">Gear Cube</a>
         <a href="../radiolarian-3/">Radiolarian III</a>
       </nav>
-    <canvas id="projection" aria-label="Exploded higher-dimensional cube projection. Drag to orbit, Shift-drag to rotate in 4D, and scroll to zoom."></canvas>
+    <section id="projection-stage" aria-label="3D hypercube projection">
+      <canvas id="projection" aria-label="Drag to orbit, Shift-drag to rotate in a higher-dimensional plane, and scroll to zoom."></canvas>
+      <canvas id="projection-fallback" aria-hidden="true" hidden></canvas>
+      <div class="projection-summary">
+        <strong id="projection-stickers"></strong>
+        <span id="projection-details"></span>
+      </div>
+    </section>
     <section id="faces" class="faces" aria-label="Face slices" hidden></section>
     <button type="button" id="view" class="reset-view">Reset view</button>
     <aside class="controls" aria-label="Puzzle controls">
@@ -41,19 +48,21 @@
       </form>
       <label for="view-mode">View</label>
       <select id="view-mode">
-        <option value="bloom">3D facet bloom (preview)</option>
-        <option value="projection">Exploded projection</option>
+        <option value="projection">3D projection</option>
         <option value="2d">2D slices</option>
         <option value="3d">3D volumes</option>
         <option value="nested">3D nested blocks</option>
       </select>
-      <div id="bloom-controls" hidden>
-        <label for="bloom-spread">Explode <output id="bloom-value" for="bloom-spread">82%</output></label>
-        <input id="bloom-spread" type="range" min="0" max="100" value="82">
-        <label for="bloom-focus">Focus a facet</label>
-        <select id="bloom-focus"><option value="-1">All facets</option></select>
-        <label for="bloom-axis">Shift-drag rotation axis</label>
-        <select id="bloom-axis"></select>
+      <div id="projection-controls">
+        <label for="projection-spread">Explode</label>
+        <input id="projection-spread" type="range" min="0" max="100" value="24">
+        <label for="projection-cut">Cutaway</label>
+        <input id="projection-cut" type="range" min="0" max="85" value="0">
+        <label for="projection-focus">Facet</label>
+        <select id="projection-focus"><option value="-1">All facets</option></select>
+        <label for="projection-axis">Shift-drag plane</label>
+        <select id="projection-axis"></select>
+        <label class="projection-wire"><input id="projection-wire" type="checkbox"> Interior edges</label>
       </div>
       <div id="depth-control" hidden>
         <label for="depth">3D depth layers</label>
@@ -69,10 +78,10 @@
     </aside>
     <div class="status"><span id="status" role="status"></span><span id="solve-progress"></span></div>
     <progress id="progress" max="1" value="0" hidden aria-label="Turn progress"></progress>
-    <p class="hint">Based on <a href="https://superliminal.com/andrey/mc7d/instr.html">Magic Cube 7D</a> · <a href="https://plunk.org/~hatch/MagicCubeNdSolve/">NdSolve</a></p>
+    <p class="hint">Based on <a href="https://people.inf.ethz.ch/fukudak/old/polymovie/polycube.html">ETH Zürich’s hypercube projections</a> · <a href="https://plunk.org/~hatch/MagicCubeNdSolve/">NdSolve</a></p>
   </main>
   <script type="module" src="../puzzle-shell.mjs?v=4"></script>
-  <script type="module" src="high-cube-app.mjs?v=hypercube-nav-1"></script>
+  <script type="module" src="high-cube-app.mjs?v=zonotope-1"></script>
   <script type="module" src="../puzzle-switcher.mjs?v=4"></script>
 </body>
 </html>

@@ -1,4 +1,11 @@
-.high-cube #projection {
+.high-cube #projection-stage {
+  position: absolute;
+  inset: var(--controls-top) calc(var(--right) + var(--dock-width) + 8px) calc(var(--bottom) + 26px)
+    calc(var(--left) + var(--dock-width) + 8px);
+  cursor: grab;
+  touch-action: none;
+}
+.high-cube #projection-stage canvas {
   position: absolute;
   inset: 0;
   display: block;
@@ -8,8 +15,26 @@
   touch-action: none;
 }
 
-.high-cube #projection:active, .high-cube .face canvas.volume:active { cursor: grabbing; }
-.high-cube :is(#projection, .faces, #depth-control, #slices, #bloom-controls)[hidden] { display: none; }
+.high-cube #projection-stage:active, .high-cube .face canvas.volume:active { cursor: grabbing; }
+.high-cube :is(#projection-stage, #projection-controls, #projection-stage canvas, .faces, #depth-control, #slices)[hidden] { display: none; }
+.high-cube .projection-summary {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  color: var(--muted);
+  font: 12px Consolas, monospace;
+  pointer-events: none;
+}
+.high-cube .projection-summary strong {
+  color: var(--text);
+  font: 600 clamp(15px, 2vw, 25px) "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.high-cube #projection-controls input[type="range"] { width: 100%; }
+.high-cube .projection-wire { display: flex; gap: 6px; align-items: center; }
+.high-cube .projection-wire input { min-height: 0; width: auto; }
 .high-cube .faces {
   position: absolute;
   inset: var(--controls-top) calc(var(--right) + var(--dock-width) + 12px) var(--bottom)
@@ -22,7 +47,6 @@
 }
 .high-cube .face h2 { margin: 0 0 5px; font-size: 14px; }
 .high-cube .face canvas { position: static; display: block; width: 100%; height: auto; aspect-ratio: 1; cursor: default; }
-.high-cube #bloom-spread { width: 100%; }
 .high-cube .face canvas.volume { cursor: grab; touch-action: none; }
 .high-cube :is(.face p, .help) { margin: 5px 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
 .high-cube .slices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
@@ -32,5 +56,9 @@
 .high-cube > .hint a { color: inherit; pointer-events: auto; }
 
 @media (max-width: 700px) {
+  .high-cube #projection-stage {
+    inset: calc(var(--controls-top) + 153px) var(--right)
+      calc(var(--bottom) + min(38dvh, 290px) + 36px) var(--left);
+  }
   .high-cube .faces { inset: calc(var(--controls-top) + 130px) var(--right) calc(var(--bottom) + 175px) var(--left); }
 }

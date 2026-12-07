@@ -2,29 +2,23 @@ import { createSolutionProgress } from '../solution-progress.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { highCube, stickerIndex } from './high-cube.mjs?v=4';
 import { drawVolume } from './high-cube-volume.mjs?v=2';
-import { drawProjection } from './high-cube-projection.mjs?v=20261207';
-import { drawBloom, pickFacet } from './high-cube-bloom.mjs?v=1';
+import { createZonotopeView, drawZonotopeFallback } from './high-cube-zonotope.mjs';
 import { solutionPlayback } from '../solution-list.mjs?v=19';
 const solveProgress = createSolutionProgress();
 const $ = id => document.getElementById(id), names = ['X', 'Y', 'Z', 'W', 'V', 'U', 'T', 'S', 'R', 'Q'];
 const colors = ['#f3f1ea', '#e9c73e', '#d54b49', '#f08e39', '#3da363', '#4486ce', '#9058ce', '#ed85b7', '#72d5cb', '#a67650', '#d6a8f1', '#99a8b8', '#a7d573', '#e8b577', '#75a0ed', '#e8919c', '#bdb563', '#69b49e', '#b987dd', '#f1b9dd'];
 const requestedDimensions = Number(new URLSearchParams(location.search).get('dimensions'));
 const dimensions = Number.isInteger(requestedDimensions) && requestedDimensions >= 5 && requestedDimensions <= 10 ? requestedDimensions : 5;
-let cube, slices = [], faces = [], yaw = .7, pitch = .5, zoom = 1, tiltX = 0, tiltY = 0, frame = 0;
+let cube, slices = [], faces = [], yaw = .7, pitch = .5, zoom = 1, tilt = 0, frame = 0, revision = 0;
 let solver, solution, planningStatus;
-let bloomHits = [], bloomTilt = 0;
-const bloomAvailable = dimensions >= 7;
-const bloomMode = () => $('view-mode').value === 'bloom';
-if (bloomAvailable) {
-  $('view-mode').value = 'bloom';
-  for (let axis = 0; axis < dimensions; axis++) {
-    for (const [i,sign] of ['+', '−'].entries()) $('bloom-focus').add(new Option(sign + names[axis], 2*axis+i));
-    if (axis >= 3) $('bloom-axis').add(new Option('X ↔ ' + names[axis], axis));
-  }
-  $('bloom-axis').value = dimensions-1;
-} else {
-  $('view-mode').querySelector('[value="bloom"]').remove();
+let drawProjection;
+try { drawProjection = createZonotopeView($('projection'), colors); }
+catch (error) { console.warn(error); }
+for (let axis = 0; axis < dimensions; axis++) {
+  for (const [i,sign] of ['+', '−'].entries()) $('projection-focus').add(new Option(sign + names[axis], 2*axis+i));
+  if (axis >= 3) $('projection-axis').add(new Option('X ↔ ' + names[axis], axis));
 }
+$('projection-axis').value = dimensions-1;
 const solutionList = solutionPlayback(({ move, direction }) => move.name + (direction < 0 ? '′' : ''));
 const progress = $('progress');
 const solved = () => cube?.state.every((value, id) => value === cube.home[id]);
@@ -36,7 +30,7 @@ const reverseScramble = reverseButton($('scramble'), () => {
 });
 const playback = scramblePlayback({
   trackHistory: true,
-  apply: ({move, direction}) => cube.turn(move, direction),
+  apply: ({move, direction}) => { cube.turn(move, direction); revision++; },
   invert: entry => ({...entry, direction: -entry.direction}), render,
   speed: () => Number($('speed').value),
   update({ historyLength, playing, cursor, total }) {
@@ -71,17 +65,31 @@ function cancelSolver() {
   solver = null;
 }
 function render() {
-  const projection = $('view-mode').value === 'projection' || bloomMode();
-  $('projection').hidden = !projection; $('faces').hidden = projection;
+  const projection = $('view-mode').value === 'projection';
+  $('projection-stage').hidden = !projection; $('faces').hidden = projection;
   $('status').textContent = solver ? planningStatus : solved() ? 'Solved' : 'Scrambled';
-  if (bloomMode()) {
-    bloomHits = drawBloom($('projection'), cube, names, colors, {
-      yaw, pitch, zoom, spread: Number($('bloom-spread').value)/100, focus: Number($('bloom-focus').value),
-      plane: Number($('bloom-axis').value), tilt: bloomTilt,
-    });
+  if (projection) {
+    const focus = Number($('projection-focus').value);
+    const options = {
+      yaw, pitch, zoom, tilt, focus,
+      axis: Number($('projection-axis').value), explode: Number($('projection-spread').value)/70,
+      cut: Number($('projection-cut').value)/100, interior: $('projection-wire').checked,
+    };
+    $('projection').hidden = !drawProjection;
+    $('projection-fallback').hidden = !!drawProjection;
+    let count = drawProjection?.(cube, revision, options);
+    if (count == null) {
+      $('projection').hidden = true;
+      $('projection-fallback').hidden = false;
+      count = drawZonotopeFallback($('projection-fallback'), cube, colors, options);
+    }
+    const total = focus < 0 ? cube.state.length : cube.state.length / (2*dimensions);
+    const note = focus < 0 ? `${2*dimensions} facets · ${cube.moves.length.toLocaleString()} turn options`
+      : `Facet ${$('projection-focus').selectedOptions[0].textContent}`;
+    $('projection-stickers').textContent = `${total.toLocaleString()} stickers`;
+    $('projection-details').textContent = count < total ? `${note} · ${count.toLocaleString()} plotted` : note;
     return;
   }
-  if (projection) { drawProjection($('projection'), cube, yaw, pitch, zoom, colors, tiltX, tiltY, slices); return; }
   for (const { cell, canvas, axes, hint, title } of faces) {
     const mode = $('view-mode').value, volume = mode !== '2d', active = volume ? axes.slice(-3) : axes.slice(-2);
     canvas.classList.toggle('volume', volume);
@@ -131,52 +139,42 @@ function resize(n) {
 $('view-mode').onchange = () => {
   const mode = $('view-mode').value;
   $('view-help').textContent = {
-    bloom: 'Drag to orbit, click a facet to focus it, and Shift-drag to turn the view in the chosen plane. Boxes show sampled stickers from the full puzzle; use Move and Turn to change the puzzle state.',
-    projection: 'Drag to orbit. Shift-drag to rotate in 4D and see the hidden cell. Scroll to zoom.',
+    projection: 'Drag to orbit · Shift-drag to turn the projection plane · Scroll to zoom.',
     '2d': 'Each face shows a 2D slice. Change the coordinate values to inspect the other slices.',
     '3d': 'Each face shows three axes. The other coordinates select a slice.',
     nested: 'Tiles within each 3D block show the remaining coordinates of that face.',
   }[mode];
-  $('projection').setAttribute('aria-label', mode === 'bloom' ? `${2*dimensions} exploded facets. Use the focus menu to select one.` : 'Exploded projection. Drag to orbit and Shift-drag to rotate.');
-  $('bloom-controls').hidden = mode !== 'bloom';
-  $('slices').hidden = mode === 'bloom' || (dimensions < 7 && (mode === 'nested' || mode === 'projection'));
-  $('depth-control').hidden = mode === 'bloom' || mode === 'projection' || mode === '2d';
+  $('projection-controls').hidden = mode !== 'projection';
+  $('slices').hidden = mode === 'projection' || (dimensions < 7 && mode === 'nested');
+  $('depth-control').hidden = mode === 'projection' || mode === '2d';
   render();
 };
-$('bloom-spread').oninput = () => { $('bloom-value').value = $('bloom-spread').value + '%'; redraw(); };
-$('bloom-focus').onchange = redraw;
-$('bloom-axis').onchange = () => { bloomTilt = 0; redraw(); };
+for (const id of ['projection-spread', 'projection-cut', 'projection-wire']) $(id).oninput = redraw;
+$('projection-focus').onchange = () => { zoom = 1; redraw(); };
+$('projection-axis').onchange = () => { tilt = 0; redraw(); };
 let projectionPointer = null;
-let projectionDrag = 0;
-$('projection').onpointerdown = e => {
-  projectionPointer = [e.clientX,e.clientY]; projectionDrag = 0;
+$('projection-stage').onpointerdown = e => {
+  projectionPointer = [e.clientX,e.clientY];
   e.currentTarget.setPointerCapture(e.pointerId);
 };
 function redraw() {
   if (!frame) frame = requestAnimationFrame(() => { frame = 0; render(); });
 }
-$('projection').onpointermove = e => {
+$('projection-stage').onpointermove = e => {
   if (!projectionPointer) return;
   const dx = (e.clientX - projectionPointer[0]) * .01, dy = (e.clientY - projectionPointer[1]) * .01;
-  projectionDrag += Math.hypot(dx,dy);
-  if (e.shiftKey && bloomMode()) bloomTilt += dx;
-  else if (e.shiftKey) { tiltX += dx; tiltY += dy; }
+  if (e.shiftKey) tilt += dx;
   else { yaw += dx; pitch = Math.max(-1.5, Math.min(1.5, pitch + dy)); }
   projectionPointer = [e.clientX, e.clientY];
   redraw();
 };
-$('projection').onpointercancel = () => { projectionPointer = null; };
-$('projection').onpointerup = e => {
-  if (projectionPointer && bloomMode() && projectionDrag < .045) {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const hit = pickFacet(bloomHits,e.clientX-rect.left,e.clientY-rect.top);
-    $('bloom-focus').value = hit === Number($('bloom-focus').value) ? -1 : hit;
-    redraw();
-  }
-  projectionPointer = null;
+$('projection-stage').onpointerup = $('projection-stage').onpointercancel = () => { projectionPointer = null; };
+$('projection-stage').onwheel = e => { e.preventDefault(); zoom=Math.max(.35,Math.min(12,zoom*Math.exp(-e.deltaY*.001))); redraw(); };
+$('view').onclick = () => {
+  yaw = .7; pitch = .5; zoom = 1; tilt = 0;
+  $('projection-focus').value = -1; $('projection-cut').value = 0; $('projection-spread').value = 24;
+  render();
 };
-$('projection').onwheel = e => { e.preventDefault(); zoom=Math.max(.5,Math.min(3,zoom*Math.exp(-e.deltaY*.001))); redraw(); };
-$('view').onclick = () => { yaw = .7; pitch = .5; zoom = 1; tiltX = tiltY = bloomTilt = 0; $('bloom-focus').value = -1; render(); };
 window.addEventListener('resize', redraw);
 $('depth').oninput = () => { if ($('depth').validity.valid && $('depth').value) render(); };
 $('resize').onsubmit = event => { event.preventDefault(); resize(Number($('size').value)); };
@@ -185,6 +183,7 @@ $('turn').onclick = event => {
   playback.clear();
   const entry = { move: cube.moves[Number($('move').value)], direction: event.shiftKey ? -1 : 1 };
   cube.turn(entry.move, entry.direction);
+  revision++;
   playback.record(entry);
   render();
 };
@@ -199,6 +198,7 @@ $('reset').onclick = () => {
   cancelSolver();
   clearSolution();
   cube.state.set(cube.home);
+  revision++;
   playback.reset();
   render();
 };
