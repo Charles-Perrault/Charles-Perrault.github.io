@@ -2,6 +2,7 @@ import { solutionPlayback } from '../solution-list.mjs?v=19';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=6';
 import { GearCube, gearTurnMotion } from './model.mjs?v=4';
 import { cross, rotate } from '../pyraminx/renderer.mjs';
+import { perspectiveCamera } from '../perspective-camera.mjs';
 import { Cube, formatTurn, scrambleMoves } from '../cube.mjs';
 import { StickerIdentity } from './identity-solver.mjs?v=2';
 import { CubeRenderer } from '../renderer.mjs?v=20';
@@ -9,7 +10,7 @@ const $ = id => document.getElementById(id), canvas = $('puzzle'), ctx = canvas.
 let cube = new GearCube(), renderer, identities;
 const reverseDirection = $('reverse');
 const colors = ['#f08e42','#e9574e','#f5d953','#f5f2e8','#5188e5','#43b76e'];
-let yaw = .65, pitch = .48, zoom = 1, drag, solveRunning = false;
+let yaw = .72, pitch = .52, zoom = 1, drag, solveRunning = false;
 let solverWorker;
 let previewMove, previewProgress = 0;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -23,10 +24,9 @@ function draw() {
   }
   const w=canvas.clientWidth, h=canvas.clientHeight, dpr=Math.min(devicePixelRatio||1,2);
   canvas.width=Math.round(w*dpr); canvas.height=Math.round(h*dpr); ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,w,h);
-  const eye=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)];
-  const right=[Math.cos(yaw),0,-Math.sin(yaw)], up=[-Math.sin(yaw)*Math.sin(pitch),Math.cos(pitch),-Math.cos(yaw)*Math.sin(pitch)];
-  const unit=Math.min((w>740?w-275:w)*.69/cube.size, h*(w>740?.69:.39)/cube.size)*zoom;
-  const project=p=>[(w>740?(w-275)/2:w/2)+dot(p,right)*unit,(w>740?h*.52:h*.31)-dot(p,up)*unit];
+  const unit=Math.min((w>740?w-275:w)*.69/cube.size, h*(w>740?.69:.39)/cube.size);
+  const {eye,forward,project}=perspectiveCamera(yaw,pitch,cube.size*Math.sqrt(3)/2,zoom,unit,
+    (w>740?w-275:w)/2,h*(w>740?.52:.31));
   const patches=[];
   for (const piece of cube.pieces) {
     const motion = previewMove && gearTurnMotion(piece, cube.size, previewMove);
@@ -35,13 +35,16 @@ function draw() {
     const pose = point => angle ? rotate(point, axisVector, angle) : point;
     const gearAngle = (piece.gear + (motion?.gearSteps ?? 0) * previewProgress) * Math.PI / 3;
     for (const sticker of piece.stickers) {
-      const n=sticker.normal, light=dot(pose(n),eye); if(light<=0) continue;
+      const n=sticker.normal, normal=pose(n);
       const axis=n.findIndex(Boolean), tangents=[0,1,2].filter(i=>i!==axis);
       const center=piece.position.map((v,i)=>i===axis?cube.size/2*n[i]:v);
+      const posedCenter=pose(center);
+      if(dot(normal,eye)<=dot(normal,posedCenter)) continue;
+      const light=dot(normal,forward);
       const aVector = piece.spindle ?? [0,1,2].map(i=>Number(i===tangents[0]));
       const bVector = piece.spindle ? cross(n, aVector) : [0,1,2].map(i=>Number(i===tangents[1]));
       const point=(a,b)=>pose(center.map((v,i)=>v+a*aVector[i]+b*bVector[i]));
-      patches.push({piece,sticker,light,depth:dot(pose(center),eye),point,gearAngle});
+      patches.push({piece,sticker,light,depth:dot(posedCenter,forward),point,gearAngle});
     }
   }
   patches.sort((a,b)=>a.depth-b.depth);
@@ -207,7 +210,7 @@ $('solve').onclick=()=>{
     : { cube: cubeSnapshot(cube), channels: identities?.channels.map(cubeSnapshot) });
 };
 $('speed').oninput=()=>{const speed=$('speed').valueAsNumber;if(Number.isFinite(speed)&&speed>0)$('gear-rate').textContent=`${speed.toLocaleString()} turns/sec`;};
-$('view').onclick=()=>{if(cube instanceof Cube)renderer.resetView();else{yaw=.65;pitch=.48;zoom=1;draw();}};
+$('view').onclick=()=>{if(cube instanceof Cube)renderer.resetView();else{yaw=.72;pitch=.52;zoom=1;draw();}};
 canvas.addEventListener('keydown', event => {
   if (event.altKey || event.ctrlKey || event.metaKey) return;
   switch (event.key) {

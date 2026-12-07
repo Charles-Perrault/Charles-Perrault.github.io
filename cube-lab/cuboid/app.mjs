@@ -1,6 +1,7 @@
 import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { Cuboid, ShapeCuboid, faces, faceColors, shapePieceLimit } from './model.mjs?v=4';
 import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
+import { perspectiveCamera } from '../perspective-camera.mjs';
 
 const get = id => document.getElementById(id);
 const canvas = document.querySelector('canvas');
@@ -13,7 +14,7 @@ const textures = faces.map(() => document.createElement('canvas'));
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 let model, colorsDirty, drag, visible = [], rate = 24;
 let solverWorker, planning = false;
-let yaw = .6, pitch = .38, zoom = 1, layout;
+let yaw = .72, pitch = .52, zoom = 1, layout;
 const rgb = faceColors.map(color => [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16)));
 
 function updateTextures() {
@@ -35,6 +36,54 @@ function updateTextures() {
   colorsDirty = false;
 }
 
+const subtract = (a,b) => add(a,scale(b,-1));
+function path(points) {
+  ctx.beginPath();
+  ctx.moveTo(...points[0]);
+  for (const point of points.slice(1)) ctx.lineTo(...point);
+  ctx.closePath();
+}
+
+function patchPoint({origin, across, down}, x, y) {
+  return layout.project(add(origin,add(scale(across,x),scale(down,y))));
+}
+
+function outline(patch) {
+  const { columns, rows } = patch;
+  path([[0,0], [columns,0], [columns,rows], [0,rows]].map(([x,y])=>patchPoint(patch,x,y)));
+}
+
+// Canvas image transforms are affine. A bounded mesh keeps the face texture
+// aligned with its perspective quad without drawing every sticker separately.
+function paintTexture(patch) {
+  const { id, col, row, columns, rows } = patch;
+  const divisions = 8, sx = columns/divisions, sy = rows/divisions;
+  const points = Array.from({length:divisions+1},(_,y)=>
+    Array.from({length:divisions+1},(_,x)=>patchPoint(patch,x*sx,y*sy)));
+  const triangle = (vertices, origin, dx, dy, x, y) => {
+    ctx.save();
+    const center = scale(vertices.reduce(add),1/3);
+    // Overlap triangle edges slightly to cover antialiasing seams.
+    path(vertices.map(point=>{
+      const delta = subtract(point,center);
+      return add(point,scale(delta,.6/Math.max(1,Math.hypot(...delta))));
+    }));
+    ctx.clip();
+    ctx.transform(...dx,...dy,...origin);
+    ctx.drawImage(textures[id],col+x*sx,row+y*sy,sx,sy,0,0,1,1);
+    ctx.restore();
+  };
+  ctx.save();
+  outline(patch);
+  ctx.clip();
+  for (let y=0;y<divisions;y++) for(let x=0;x<divisions;x++) {
+    const a=points[y][x], b=points[y][x+1], c=points[y+1][x], d=points[y+1][x+1];
+    triangle([a,b,c],a,subtract(b,a),subtract(c,a),x,y);
+    triangle([d,c,b],subtract(add(b,c),d),subtract(d,c),subtract(d,b),x,y);
+  }
+  ctx.restore();
+}
+
 function redraw(move, fraction = 0) {
   const { clientWidth: width, clientHeight: height } = canvas;
   if (!model || !width || !height) return;
@@ -47,12 +96,11 @@ function redraw(move, fraction = 0) {
   const offset = width > 700 ? 265 : 0;
   const availableWidth = width - offset;
   const availableHeight = height * (width > 700 ? .8 : .48);
-  const unit = Math.min(availableWidth * .86, availableHeight * .86) / Math.hypot(...dims) * zoom;
+  const diameter = Math.hypot(...model.dimensions);
+  const unit = Math.min(availableWidth * .86, availableHeight * .86) / diameter;
   const cx = availableWidth / 2, cy = height * (width > 700 ? .54 : .33);
-  const eye = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
-  const right = [Math.cos(yaw), 0, -Math.sin(yaw)], up = cross(eye, right);
-  const project = point => [cx + unit * dot(point, right), cy - unit * dot(point, up)];
-  layout = { project, unit };
+  layout = perspectiveCamera(yaw,pitch,diameter/2,zoom,unit,cx,cy);
+  const { eye, forward } = layout;
   const patches = [];
   const angle = fraction * (move ? model.factor(move.axis) * move.direction * Math.PI / 2 : 0);
   const vector = (axis, amount = 1) => [0, 1, 2].map(index => index === axis ? amount : 0);
@@ -61,7 +109,7 @@ function redraw(move, fraction = 0) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
   ctx.imageSmoothingEnabled = false;
-  if (model instanceof ShapeCuboid) { drawPieces(eye, project, unit, move, angle); return; }
+  if (model instanceof ShapeCuboid) { drawPieces(move, angle); return; }
   if (colorsDirty) updateTextures();
   visible = [];
   for (const [id, { axis, sign, u, v }] of faces.entries()) {
@@ -75,11 +123,12 @@ function redraw(move, fraction = 0) {
     function patch(col, row, columns, rows, turning) {
       if (!columns || !rows) return;
       const transform = point => turning ? rotate(point, twist, angle) : point;
-      const light = dot(eye, transform(normal));
-      if (light <= .00001) return;
-      const corners = [coords(col, row), coords(col + columns, row), coords(col, row + rows)].map(transform);
-      const [a, b, c] = corners.map(project);
-      patches.push({ id, col, row, columns, rows, a, b, c, light, depth: dot(eye, scale(add(corners[1], corners[2]), .5)) });
+      const origin = transform(coords(col,row)), facing = transform(normal);
+      if (dot(facing,subtract(eye,origin)) <= .00001) return;
+      const across = transform(vector(u)), down = transform(vector(v));
+      const center = add(origin,add(scale(across,columns/2),scale(down,rows/2)));
+      patches.push({ id, col, row, columns, rows, origin, across, down, facing,
+        light: dot(forward,facing), depth: dot(forward,center) });
     }
     if (angle && u === move.axis) {
       patch(0, 0, level, dims[v], false);
@@ -93,28 +142,26 @@ function redraw(move, fraction = 0) {
   }
   patches.sort((a, b) => a.depth - b.depth);
   for (const patch of patches) {
-    const { id, col, row, columns, rows, a, b, c, light } = patch;
-    const dx = scale(add(b, scale(a, -1)), 1 / columns), dy = scale(add(c, scale(a, -1)), 1 / rows);
-    ctx.save();
-    ctx.transform(dx[0], dx[1], dy[0], dy[1], a[0], a[1]);
-    ctx.drawImage(textures[id], col, row, columns, rows, 0, 0, columns, rows);
+    const { columns, rows, light } = patch;
+    paintTexture(patch);
+    outline(patch);
     ctx.fillStyle = `rgba(0,0,0,${.26 * (1 - light)})`;
-    ctx.fillRect(0, 0, columns, rows);
-    if (unit >= 2.8) {
+    ctx.fill();
+    if (unit * zoom >= 2.8) {
       ctx.strokeStyle = '#151b23';
-      ctx.lineWidth = clamp(.8 / unit, .025, .22);
+      ctx.lineWidth = .8;
       ctx.beginPath();
-      for (let x = 0; x <= columns; x++) { ctx.moveTo(x, 0); ctx.lineTo(x, rows); }
-      for (let y = 0; y <= rows; y++) { ctx.moveTo(0, y); ctx.lineTo(columns, y); }
+      for (let x = 0; x <= columns; x++) { ctx.moveTo(...patchPoint(patch,x,0)); ctx.lineTo(...patchPoint(patch,x,rows)); }
+      for (let y = 0; y <= rows; y++) { ctx.moveTo(...patchPoint(patch,0,y)); ctx.lineTo(...patchPoint(patch,columns,y)); }
       ctx.stroke();
     }
-    ctx.restore();
-    visible.push({ ...patch, dx, dy });
+    visible.push(patch);
   }
 }
 
-function drawPieces(eye, project, unit, move, angle) {
+function drawPieces(move, angle) {
   visible = [];
+  const { eye, forward } = layout;
   const patches = [], positions = new Set(model.pieces.map(p => p.position.join(',')));
   const axisVector = [0, 1, 2].map(i => Number(i === move?.axis));
   const selectedLevel = move ? model.levels(move.axis)[move.layer] : null;
@@ -127,33 +174,43 @@ function drawPieces(eye, project, unit, move, angle) {
       const neighbor = piece.position.slice(); neighbor[axis] += 2 * sign;
       if (!turning && !angle && positions.has(neighbor.join(','))) continue;
       const normal = [0, 1, 2].map(i => i === axis ? sign : 0);
-      const light = dot(eye, turning ? rotate(normal, axisVector, angle) : normal);
-      if (light <= .00001) continue;
+      const facing = turning ? rotate(normal,axisVector,angle) : normal;
       const corner = center.slice(); corner[axis] += sign * .5; corner[u] -= .5; corner[v] -= .5;
       const bu = corner.slice(), bv = corner.slice(); bu[u]++; bv[v]++;
       const corners = [corner, bu, bv].map(transform);
-      const [a,b,c] = corners.map(project);
-      patches.push({ id, a, b, c, light, color: piece.stickers[id], depth: dot(eye, transform(center)), piece });
+      const [origin,b,c] = corners;
+      if (dot(facing,subtract(eye,origin)) <= .00001) continue;
+      patches.push({ id, origin, across: subtract(b,origin), down: subtract(c,origin), facing,
+        columns: 1, rows: 1, light: dot(forward,facing), color: piece.stickers[id], depth: dot(forward,transform(center)), piece });
     }
   }
   patches.sort((a,b) => a.depth - b.depth);
   for (const patch of patches) {
-    const {a,b,c,light,color} = patch, dx = add(b, scale(a,-1)), dy = add(c, scale(a,-1));
-    ctx.save(); ctx.transform(dx[0],dx[1],dy[0],dy[1],a[0],a[1]);
-    ctx.fillStyle = color < 0 ? '#20252c' : faceColors[color]; ctx.fillRect(0,0,1,1);
-    ctx.fillStyle = `rgba(0,0,0,${.26 * (1-light)})`; ctx.fillRect(0,0,1,1);
-    ctx.strokeStyle = '#151b23'; ctx.lineWidth = clamp(.8/unit,.025,.22); ctx.strokeRect(0,0,1,1);
-    ctx.restore();
-    if (color >= 0) visible.push({...patch, dx, dy, columns:1, rows:1});
+    const {light,color} = patch;
+    outline(patch);
+    ctx.fillStyle = color < 0 ? '#20252c' : faceColors[color]; ctx.fill();
+    ctx.fillStyle = `rgba(0,0,0,${.26 * (1-light)})`; ctx.fill();
+    ctx.strokeStyle = '#151b23'; ctx.lineWidth = .8; ctx.stroke();
+    visible.push(patch);
   }
 }
 
 function hit(x, y) {
-  for (const { id, a, dx, dy, columns, rows, piece } of [...visible].reverse()) {
-    const X = x - a[0], Y = y - a[1], d = dx[0] * dy[1] - dx[1] * dy[0];
-    const col = (X * dy[1] - Y * dy[0]) / d, row = (dx[0] * Y - dx[1] * X) / d;
-    if (col >= 0 && col < columns && row >= 0 && row < rows) return { id, col, row, piece };
+  if (!layout) return;
+  const {eye,ray} = layout, direction = ray(x,y);
+  let closest = Infinity, target;
+  for (const patch of visible) {
+    const {id,origin,across,down,facing,columns,rows,piece} = patch;
+    const distance = dot(subtract(origin,eye),facing) / dot(direction,facing);
+    if (!Number.isFinite(distance) || distance <= 0 || distance >= closest) continue;
+    const offset = subtract(add(eye,scale(direction,distance)),origin);
+    const col = dot(offset,across), row = dot(offset,down);
+    if (col >= 0 && col < columns && row >= 0 && row < rows) {
+      closest = distance;
+      target = patch.color < 0 ? undefined : {id,col,row,piece};
+    }
   }
+  return target;
 }
 
 const invert = move => ({ ...move, direction: -move.direction, reversing: !move.reversing });
