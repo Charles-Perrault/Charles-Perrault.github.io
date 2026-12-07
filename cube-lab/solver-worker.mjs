@@ -245,7 +245,7 @@ self.onmessage = async ({ data: { size, faces, orientations, center, cuda, brobd
         if (packed === true) {
           streamedMoves = true;
           await finish();
-        } else self.postMessage({ error: 'The solve stream ended early. Run Solve cube fast to continue.' });
+        } else self.postMessage({ error: 'The solve stream ended early. Run Solve Cube to continue.' });
         return;
       }
       if (packed instanceof Uint32Array) {
