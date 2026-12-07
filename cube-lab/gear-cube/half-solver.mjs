@@ -2,7 +2,7 @@ import { Cube } from '../cube.mjs';
 // ponytail: bounded search handles short states; a half-turn reduction solver is needed for general large cubes.
 export function solveHalfTurns(cube) {
   const n=cube.size;
-  if(n>16) throw new Error('State solving is currently available only through size 16.');
+  if(n>16) throw new Error('Solver resource limit: state solving is available only through size 16.');
   const key=c=>{let s='';for(let f=0;f<6;f++)for(let r=0;r<n;r++)for(let col=0;col<n;col++)s+=String.fromCharCode(65+c.stickerAt(f,r,col));return s;};
   const start=key(cube),goal=new Cube(n),end=key(goal);
   if(start===end||cube.isSolved())return [];
@@ -17,9 +17,9 @@ export function solveHalfTurns(cube) {
       nodes.set(k,{parent:item.key,move});
       if(other.has(k))return [...trace(sides[0].nodes,k).reverse(),...trace(sides[1].nodes,k)];
       next.push({cube:nextCube,key:k});
-      if(nodes.size>15000)throw new Error('This state needs a deeper half-turn solver than is currently available.');
+      if(nodes.size>15000)throw new Error('Solver resource limit: half-turn search exceeded 15,000 states; this does not establish that the state is unreachable.');
     }
     sides[side].layer=next;
   }
-  throw new Error('This state needs a deeper half-turn solver than is currently available.');
+  throw new Error('Solver resource limit: bounded half-turn search reached its depth limit; this does not establish that the state is unreachable.');
 }

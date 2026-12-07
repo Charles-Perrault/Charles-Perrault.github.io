@@ -83,6 +83,17 @@ function update(){
   $('solve').hidden = cube.size > 16;
  $('moves').textContent=`${history.length} ${history.length===1?'move':'moves'}`; const solved=cube instanceof Cube ? cube.isSolved() : cube.solved; $('state').textContent=solved?'Solved':'Scrambled'; $('undo').disabled=solveRunning||tape.playing||!history.length; $('solve').disabled=solveRunning||tape.playing||solved; draw(); }
 function applyLarge(move){cube.apply(move);identities?.apply(move);}
+function verifyPlan(source, plan) {
+  const replay = source instanceof Cube ? source.clone() : new GearCube(source.size);
+  if (source instanceof GearCube) replay.pieces = structuredClone(source.pieces);
+  for (const move of plan) {
+    if (replay instanceof Cube) {
+      if (move.turns !== 2) throw Error('Solver returned a non-half-turn move.');
+      replay.apply(move);
+    } else replay.turn(move.axis, move.direction, move.side);
+  }
+  if (replay instanceof Cube ? !replay.isSolved() : !replay.solved) throw Error('Solution verification failed on the puzzle model.');
+}
 function turn(axis,side,direction,record=true){if(cube instanceof Cube) applyLarge({axis,layer:side > 0 ? cube.size-1 : 0,turns:2}); else cube.turn(axis,direction,side);if(record){const entry={axis,side,direction};history.push(entry);tape.record(entry,false);}update();}
 document.querySelectorAll('[data-axis]').forEach(button => button.onclick = event => {
   tape.clear();
@@ -113,7 +124,7 @@ $('size').onchange=()=>{
       const next=new Cube(size);
       renderer.canTurn=()=>!solveRunning&&!tape.playing;
       renderer.onTurn=move=>{tape.clear();const half={...move,turns:2};applyLarge(half);history.push({move:half});tape.record({move:half},false);update();};
-      cube=next;identities=size===4?new StickerIdentity(size):null;
+      cube=next;identities=size<=8?new StickerIdentity(size):null;
     } else {cube=new GearCube(size);identities=null;}
     $('puzzle').hidden=size>3;$('large-puzzle').hidden=size<=3;
     reverseDirection.checked = false;
@@ -135,6 +146,7 @@ $('solve').onclick=async()=>{
   try {
     await new Promise(resolve => setTimeout(resolve, 0));
     const plan = cube instanceof GearCube ? solveGear(cube) : identities ? solveIdentities(identities) : solveHalfTurns(cube);
+    verifyPlan(cube, plan);
     solutionMoves = plan;
     solveRunning = false;
     controls.forEach(control => control.disabled = false);

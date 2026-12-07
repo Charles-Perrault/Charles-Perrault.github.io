@@ -1,5 +1,5 @@
 import { Square1 } from './puzzle.mjs?v=4';
-import { solveSquareStack } from './stack-solver.mjs?v=7';
+import { solveSquareStack } from './stack-solver.mjs?v=8';
 const shape = ring => ring.map((id,i)=>Number(id===ring[(i+1)%ring.length])).join('');
 const rotate = (s,n) => s.slice(s.length-n)+s.slice(0,s.length-n);
 function canonical(s) { let best=s; for(let i=1;i<s.length;i++){const t=rotate(s,i);if(t<best)best=t}return best; }
@@ -24,6 +24,6 @@ export function solveHybridSquare(state, report=()=>{}) {
  const replay=new Square1(false,state.layers,state.variant);replay.rings=state.rings.map(r=>r.slice());replay.flipped=state.flipped;
  for(const move of path)if(!apply(replay,move))throw Error('Compressed shape path contains a blocked slash.');
  if(replay.rings.some((r,i)=>shape(r)!==goal[i]))throw Error('Compressed path did not restore the shape.');
- const stages=solveSquareStack({variant:state.variant,layers:state.layers,rings:replay.rings,flipped:replay.flipped},report);
+ const stages=solveSquareStack({variant:state.variant,layers:state.layers,rings:replay.rings,flipped:replay.flipped},report,15000);
  return [...(path.length?[{name:'Restoring shape from recorded moves',moves:path}]:[]),...stages];
 }

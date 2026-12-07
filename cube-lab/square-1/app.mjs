@@ -2,7 +2,7 @@ import { solutionPlayback } from '../solution-list.mjs?v=19';
 import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { Square1, readRing, sideColors, step, validOrder } from './puzzle.mjs?v=5';
 import { depthRenderer } from './depth-renderer.mjs?v=2';
-import { maxSolvedOrder } from './square-solver.mjs?v=3';
+import { maxSolvedOrder } from './square-solver.mjs?v=4';
 
 const find = id => document.getElementById(id);
 const canvas = find('puzzle');
@@ -13,9 +13,9 @@ const params = new URLSearchParams(location.search);
 const requestedOrder = Number(params.get('order'));
 const variant = validOrder(requestedOrder) ? requestedOrder : params.has('square3') ? 3 : params.has('square2') ? 2 : 1;
 const split = variant === 2;
+const moveHistory = [];
 const initialLayers = Number(new URLSearchParams(location.hash.slice(1)).get('layers'));
 const validLayers = n => Number.isSafeInteger(n) && n >= 2;
-let moveHistory = [];
 let model = new Square1(split, validLayers(initialLayers) && validOrder(variant, initialLayers) ? initialLayers : 3, variant);
 if (variant !== 1) {
   for (const element of [document.querySelector('title'), document.querySelector('h1')]) {
@@ -31,9 +31,7 @@ const pointers = new Map();
 const getTop = find('top'), getBottom = find('bottom'), speed = find('speed');
 const order = find('order');
 order.value = variant;
-find('order-note').textContent = variant >= 5 && variant <= maxSolvedOrder
-  ? 'Solve uses your recent moves to restore shape, then solves the pieces from their positions.'
-  : `Solving is available for orders 1–${maxSolvedOrder}.`;
+find('order-note').textContent = variant > maxSolvedOrder ? 'Solve uses a bounded search for this order.' : '';
 const layers = find('layers'), selectedLayer = find('layer'), amount = find('amount');
 const progress = find('progress');
 const animationLimit = 100_000;
@@ -307,7 +305,7 @@ function update(message) {
   getTop.disabled = getBottom.disabled = busy() || model.ringCount > 2;
   selectedLayer.disabled = amount.disabled = busy() || model.ringCount === 2;
   find('slash').disabled = busy() || !model.canSlash;
-  find('solve').disabled = busy() || model.solved || variant > maxSolvedOrder;
+  find('solve').disabled = busy() || model.solved;
   find('stop').disabled = !busy();
 }
 
@@ -346,7 +344,7 @@ function play(moves, message, forward = false, solution = false) {
 function solve() {
   if (busy() || model.solved) return;
   tape.clear();
-  const active = worker ??= new Worker(new URL('./worker.mjs?v=7', import.meta.url), { type: 'module' });
+  const active = worker ??= new Worker(new URL('./worker.mjs?v=8', import.meta.url), { type: 'module' });
   planning = true;
   progress.removeAttribute('value');
   progress.hidden = false;
@@ -365,8 +363,7 @@ function solve() {
     else stop();
   };
   active.onerror = () => { if (worker === active) stop('Could not load the solver'); };
-  active.postMessage({ top: model.top, bottom: model.bottom, rings: model.rings,
-    flipped: model.flipped, split, layers: model.layers, variant, history: moveHistory });
+  active.postMessage({ rings: model.rings, flipped: model.flipped, layers: model.layers, variant, history: moveHistory });
 }
 
 function turn(top, bottom) {
@@ -409,9 +406,9 @@ layers.onchange = () => {
     return;
   }
   model = new Square1(split, next, variant);
+  moveHistory.length = 0;
   tape.clear();
   reverseScramble.clear();
-  moveHistory = [];
   applied = 0;
   syncLayerControls();
   history.replaceState(null, '', next === 3 ? location.pathname + location.search : `#layers=${next}`);
@@ -423,7 +420,7 @@ find('stop').onclick = () => stop('Stopped');
 find('instant').onclick = () => scramble(false);
 find('animate').onclick = () => scramble(true);
 find('solve').onclick = solve;
-find('reset').onclick = () => { tape.clear(); model.reset(); reverseScramble.clear(); moveHistory = []; applied = 0; stop(); };
+find('reset').onclick = () => { tape.clear(); model.reset(); reverseScramble.clear(); moveHistory.length = 0; applied = 0; stop(); };
 find('view').onclick = () => { yaw = 0.62; pitch = 0.49; zoom = 1; if (!tape.playing) draw(); };
 speed.oninput = () => {
   const next = speed.valueAsNumber;

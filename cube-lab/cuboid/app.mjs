@@ -1,5 +1,5 @@
 import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=5';
-import { Cuboid, ShapeCuboid, faces, faceColors, shapePieceLimit } from './model.mjs?v=3';
+import { Cuboid, ShapeCuboid, faces, faceColors, shapePieceLimit } from './model.mjs?v=4';
 import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 
 const get = id => document.getElementById(id);
@@ -12,6 +12,7 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const textures = faces.map(() => document.createElement('canvas'));
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 let model, colorsDirty, drag, visible = [], rate = 24;
+let solverWorker, planning = false;
 let yaw = .6, pitch = .38, zoom = 1, layout;
 const rgb = faceColors.map(color => [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16)));
 
@@ -186,16 +187,17 @@ function updateControls() {
   const degrees = 90 * model.factor(axis);
   get('turn').textContent = `Turn +${degrees}°`;
   get('reverse').textContent = `Turn −${degrees}°`;
-  const busy = tape.playing;
+  const busy = tape.playing || planning;
   document.querySelectorAll('.controls button, .controls input, .controls select').forEach(input => {
     if (input.id !== 'speed' && input.type !== 'range') input.disabled = input.id === 'stop' ? !busy : busy;
   });
   reverseScramble.sync(busy);
+  get('solve').disabled = busy || model.solved;
   if (!busy) get('status').textContent = model.solved ? 'Solved' : 'Scrambled';
 }
 
 function resize(dimensions, share = true) {
-  const replacement = get('mode').value === 'shape' ? new ShapeCuboid(dimensions) : new Cuboid(dimensions);
+  const replacement = get('mode').value === 'shape' ? new ShapeCuboid(dimensions) : new Cuboid(dimensions, true);
   model = replacement;
   tape.clear();
   reverseScramble.clear();
@@ -208,9 +210,40 @@ function resize(dimensions, share = true) {
   redraw();
 }
 
-function stop() { tape.stop(); redraw(); }
+function stop() {
+  if (planning) {
+    solverWorker.terminate();
+    solverWorker = null;
+    planning = false;
+  }
+  tape.stop();
+  updateControls();
+  redraw();
+}
 function play(moves) {
-  if (moves.length && !tape.playing) tape.start(moves);
+  if (moves.length && !tape.playing && !planning) tape.start(moves);
+}
+
+function solve() {
+  if (planning || tape.playing || model.solved) return;
+  tape.clear();
+  const active = solverWorker ??= new Worker(new URL('./solver-worker.mjs', import.meta.url), { type: 'module' });
+  planning = true;
+  updateControls();
+  get('status').textContent = 'Finding a solution…';
+  active.onmessage = ({ data }) => {
+    if (active !== solverWorker) return;
+    planning = false;
+    updateControls();
+    if (data.status === 'solved') play(data.moves);
+    else get('status').textContent = data.message;
+  };
+  active.onerror = () => {
+    if (active !== solverWorker) return;
+    stop();
+    get('status').textContent = 'Could not start the cuboid solver.';
+  };
+  active.postMessage(model);
 }
 
 const selected = direction => ({ axis: Number(get('axis').value), layer: get('layer').valueAsNumber - 1, direction });
@@ -228,6 +261,7 @@ get('reverse').hidden = true;
 get('reverse').onclick = () => manual(-1);
 get('reset').onclick = () => resize(model.dimensions, false);
 get('stop').onclick = stop;
+get('solve').onclick = solve;
 get('scramble').onclick = () => play(model.scramble(Math.random, Number(get('scramble').dataset.length) || undefined));
 get('instant').onclick = () => tape.start(model.scramble(), true);
 get('dimensions').onsubmit = event => {
@@ -245,7 +279,7 @@ get('speed').oninput = event => {
 canvas.onpointerdown = event => {
   if (event.button !== 0 && event.button !== 2) return;
   const { offsetX: x, offsetY: y } = event;
-  drag = { id: event.pointerId, x, y, yaw, pitch, tile: !tape.playing && event.button === 0 ? hit(x, y) : null };
+  drag = { id: event.pointerId, x, y, yaw, pitch, tile: !tape.playing && !planning && event.button === 0 ? hit(x, y) : null };
   canvas.setPointerCapture(event.pointerId);
 };
 canvas.onpointermove = event => {
@@ -259,7 +293,7 @@ canvas.onpointerup = event => {
   const { x, y, tile } = drag;
   drag = null;
   const shift = [event.offsetX - x, event.offsetY - y];
-  if (!tile || tape.playing) return;
+  if (!tile || tape.playing || planning) return;
   if (Math.hypot(...shift) < 8) {
     const axis = faces[tile.id].axis, dimensions = model.dimensions;
     const layer = model instanceof ShapeCuboid ? model.levels(axis).indexOf(tile.piece.position[axis]) : (faces[tile.id].sign > 0 ? dimensions[axis] - 1 : 0);
