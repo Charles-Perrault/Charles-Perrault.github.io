@@ -209,6 +209,23 @@
   const cubeWindow = document.getElementById('cube-lab');
   const cubeFrame = document.getElementById('cube-lab-frame');
   const cubeTask = document.getElementById('cube-lab-task');
+  const cubeNewTab = cubeWindow.querySelector('.cube-lab-toolbar a');
+  const cubeBase = new URL(cubeUrl, location.href);
+  let cubeLauncher = null;
+  function updateCubeNewTab() {
+    let target = cubeBase;
+    try {
+      const current = new URL(cubeFrame.contentWindow.location.href);
+      if (current.origin === cubeBase.origin && current.pathname.startsWith(cubeBase.pathname)) {
+        target = current;
+      }
+    } catch { /* A cross-origin frame is not a Cube Playground URL. */ }
+    cubeNewTab.href = target.href;
+  }
+  cubeFrame.addEventListener('load', updateCubeNewTab);
+  for (const event of ['focus', 'pointerdown', 'click', 'auxclick', 'contextmenu']) {
+    cubeNewTab.addEventListener(event, updateCubeNewTab);
+  }
   function openCubeLab() {
     if (!cubeFrame.hasAttribute('src')) cubeFrame.src = cubeUrl;
     cubeTask.hidden = false;
@@ -244,7 +261,7 @@
       return;
     }
     if (name === 'tony-eagle') { openGame(); return; }
-    if (name === 'cube-lab') { openCubeLab(); return; }
+    if (name === 'cube-lab') { cubeLauncher = launcher; openCubeLab(); return; }
     if (name === 'bench-press-study') { openBench(); return; }
     if (name === 'magnet-implant') { openMagnet(); return; }
     if (placeholderApps.has(name)) { placeholderApps.get(name).open(); return; }
@@ -277,7 +294,23 @@
       if (action === 'maximize') {
         win.classList.toggle('maximized');
         button.setAttribute('aria-label', `${win.classList.contains('maximized') ? 'Restore' : 'Maximize'} ${win === portfolio ? 'Home Page' : win === game ? 'Tony Eagle' : win === bench ? 'Bench Press Study' : win === magnet ? 'BADASS MAGNET IMPLANT!' : win === cubeWindow ? 'Cube Playground' : placeholderApps.get(win.id)?.title || 'utility window'}`);
-      } else { win.hidden = true; taskButton.setAttribute('aria-pressed', 'false'); if (win === game) { pauseGame(); if (action === 'close') gameFrame.removeAttribute('src'); } if (action === 'close') { taskButton.hidden = true; if (win === cubeWindow) cubeFrame.removeAttribute('src'); } }
+      } else {
+        win.hidden = true;
+        taskButton.setAttribute('aria-pressed', 'false');
+        if (win === game) {
+          pauseGame();
+          if (action === 'close') gameFrame.removeAttribute('src');
+        }
+        if (action === 'close') taskButton.hidden = true;
+        if (win === cubeWindow) {
+          if (action === 'close') {
+            cubeFrame.removeAttribute('src');
+            (cubeLauncher?.isConnected && !cubeLauncher.closest('[hidden]') ? cubeLauncher : start).focus();
+          } else {
+            cubeTask.focus();
+          }
+        }
+      }
     }));
     // Pointer capture keeps edge dragging working over the game iframe.
     for (const direction of ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']) {

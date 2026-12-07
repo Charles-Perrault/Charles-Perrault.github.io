@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0b1017" />
     <title>Cube Playground</title>
     <link rel="icon" type="image/png" href="cube-lab-icon.png?v=2" />
-    <link rel="stylesheet" href="styles.css?v=24" />
+    <link rel="stylesheet" href="styles.css?v=25" />
     <link rel="stylesheet" href="puzzle-shell.css?v=4" />
     <link rel="stylesheet" href="puzzle-switcher.css?v=9" />
   </head>
@@ -53,13 +53,6 @@
         <button type="button" data-display="gurt" aria-pressed="false">gurt</button>
         <button type="button" data-display="picture" aria-pressed="false">Picture cube</button>
       </nav>
-      <section class="picture-panel" id="picture-panel" hidden aria-label="Picture cube images">
-        <label for="picture-files">Choose 1, 2, 3, or 6 images</label>
-        <input id="picture-files" type="file" accept="image/*" multiple />
-        <button type="button" class="button" id="share-picture">Copy picture link</button>
-        <span id="picture-message" role="status"></span>
-      </section>
-
       <aside class="controls" aria-label="Cube controls">
         <div class="setup-dock">
           <section aria-labelledby="size-heading">
@@ -105,11 +98,31 @@
               <button type="button" data-color="4" aria-label="Orange" aria-pressed="false" title="Orange"></button>
               <button type="button" data-color="5" aria-label="Blue" aria-pressed="false" title="Blue"></button>
             </div>
+            <details>
+              <summary>Paint by face, row and column</summary>
+              <label for="paint-face">Face</label>
+              <select id="paint-face">
+                <option value="0">Top (U)</option><option value="1">Right (R)</option>
+                <option value="2">Front (F)</option><option value="3">Bottom (D)</option>
+                <option value="4">Left (L)</option><option value="5">Back (B)</option>
+              </select>
+              <label for="paint-row">Row from top</label>
+              <input id="paint-row" type="number" min="1" step="1" value="1" />
+              <label for="paint-col">Column from left</label>
+              <input id="paint-col" type="number" min="1" step="1" value="1" />
+              <button class="button" id="paint-by-position" type="button">Paint sticker</button>
+            </details>
             <p id="color-error" class="color-error" role="alert"></p>
             <div class="color-actions">
               <button class="button button-primary" id="apply-colors" type="button">Apply colors</button>
               <button class="button" id="cancel-colors" type="button">Cancel</button>
             </div>
+          </section>
+          <section class="picture-panel" id="picture-panel" hidden aria-label="Picture cube images">
+            <label for="picture-files">Choose 1, 2, 3, or 6 images</label>
+            <input id="picture-files" type="file" accept="image/*" multiple />
+            <button type="button" class="button" id="share-picture">Copy picture link</button>
+            <span id="picture-message" role="status"></span>
           </section>
         </div>
 
@@ -146,18 +159,21 @@
               <input id="light-scramble-count" type="number" min="1" step="1" value="10" required />
               <button class="button" type="submit">Light scramble</button>
             </form>
-            <div class="center-buttons" role="group" aria-label="Solvers">
-              <button class="button" id="greedy-white" type="button">Greedy white</button>
-              <button class="button" id="solve-white-blocks" type="button">White blocks</button>
-              <button class="button" id="solve-white" type="button">White center</button>
-              <button class="button" id="solve-yellow" type="button">Yellow center</button>
-              <button class="button" id="solve-cube" type="button">Solve cube</button>
-              <button class="button" id="solve-fast" type="button">Solve cube fast</button>
-              <button class="button" id="solve-blind" type="button" title="Blind solving for cubes size 3 and up">Blind solving method</button>
-              <button class="button" id="solve-efficient" type="button" title="Plan with direct center placement and start turns as they are ready">Efficient planning</button>
-              <button class="button" id="end-search" type="button" hidden>End search</button>
-            </div>
-            <button class="button" id="undo-scramble" type="button" disabled>Undo scramble</button>
+            <button class="button" id="solve-cube" type="button">Solve cube</button>
+            <details>
+              <summary class="button">Advanced solvers</summary>
+              <div class="center-buttons" role="group" aria-label="Advanced solvers">
+                <button class="button" id="greedy-white" type="button">Greedy white</button>
+                <button class="button" id="solve-white-blocks" type="button">White blocks</button>
+                <button class="button" id="solve-white" type="button">White center</button>
+                <button class="button" id="solve-yellow" type="button">Yellow center</button>
+                <button class="button" id="solve-fast" type="button">Solve cube fast</button>
+                <button class="button" id="solve-blind" type="button" title="Blind solving for cubes size 3 and up">Blind solving method</button>
+                <button class="button" id="solve-efficient" type="button" title="Plan with direct center placement and start turns as they are ready">Efficient planning</button>
+              </div>
+            </details>
+            <button class="button" id="end-search" type="button" hidden>End search</button>
+            <button class="button" id="undo-scramble" type="button" disabled>Rewind turns</button>
             <div class="playground-rate">
               <label class="playback-speed-label" for="playback-speed">Playback · reverse ← forward</label>
               <input id="playback-speed" class="playback-speed" type="range" min="-5000" max="5000" step="1" value="0" aria-describedby="playback-speed-rate" />
@@ -236,6 +252,6 @@
       </p>
     </main>
     <script type="module" src="puzzle-shell.mjs?v=4"></script>
-    <script type="module" src="app.mjs?v=32"></script>
+    <script type="module" src="app.mjs?v=33"></script>
   <script type="module" src="./puzzle-switcher.mjs?v=2"></script></body>
 </html>

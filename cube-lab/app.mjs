@@ -72,6 +72,8 @@ let renderer;
 let pictureState = null;
 let pictureImages = [];
 let displayMode = 'cube';
+let displayRequest = 0;
+let sharedPictureKey = null;
 const displayButtons = [...document.querySelectorAll('[data-display]')];
 const picturePanel = get('picture-panel');
 function activePicture() {
@@ -102,13 +104,14 @@ async function displayAtlas(sources, nativeResolution = false) {
 }
 async function chooseDisplay(mode) {
   if (task || worker || paintDraft) return;
+  const request = ++displayRequest;
   if ((mode === 'picture' || mode === 'gurt') && !turnHistory && !pictureState) {
     showMessage('Reset the cube before using pictures after editing colors'); return;
   }
   let atlas = null;
   if (mode === 'gurt') atlas = await displayAtlas(['gurt.png'], true);
   if (mode === 'picture' && pictureImages.length) atlas = await displayAtlas(pictureImages);
-  if (task || worker || paintDraft) return;
+  if (request !== displayRequest || task || worker || paintDraft) return;
   if ((mode === 'picture' || mode === 'gurt') && !pictureState) pictureState = makePictureState();
   displayMode = mode;
   for (const button of displayButtons) button.setAttribute('aria-pressed', String(button.dataset.display === mode));
@@ -169,9 +172,14 @@ function setBusy(busy, label) {
   for (const button of displayButtons) button.disabled = locked;
   animatedButton.disabled = locked;
   instantButton.disabled = locked;
+  instantButton.classList.toggle('button-primary', solved);
+  solveCubeButton.classList.toggle('button-primary', !solved && !locked);
   lightScrambleForm.querySelector('button').disabled = locked;
   undoScrambleButton.disabled = locked || !turnHistory?.length;
-  for (const button of [solveWhiteButton, greedyWhiteButton, solveBlocksButton, solveYellowButton, solveCubeButton, solveFastButton, ...faceButtons]) {
+  for (const button of [solveWhiteButton, greedyWhiteButton, solveBlocksButton, solveYellowButton]) {
+    button.disabled = locked || cube.size < 3;
+  }
+  for (const button of [solveCubeButton, solveFastButton, ...faceButtons]) {
     button.disabled = locked;
   }
   solveBlindButton.disabled = locked || cube.size < 3;
@@ -311,6 +319,23 @@ function useHash() {
   const size = value === null ? 3 : /^\d+$/.test(value) ? Number(value) : NaN;
   if (paintDraft && size !== cube.size) closeColorPicker(false);
   resizeCube(size, false);
+  const encoded = params.getAll('picture');
+  if ([1, 2, 3, 6].includes(encoded.length)) {
+    const key = JSON.stringify(encoded);
+    if (sharedPictureKey !== key || displayMode !== 'picture') {
+      sharedPictureKey = key;
+      pictureImages = encoded.map(data => 'data:image/jpeg;base64,' + data);
+      chooseDisplay('picture').catch(() => showMessage('Could not load picture link'));
+    }
+  } else if (sharedPictureKey !== null) {
+    sharedPictureKey = null;
+    pictureImages = [];
+    if (displayMode === 'picture') {
+      chooseDisplay('cube').catch(() => showMessage('Could not clear shared picture'));
+    } else {
+      ++displayRequest;
+    }
+  }
 }
 
 function updateSpeed() {
@@ -790,6 +815,7 @@ function initialize() {
     if (![1,2,3,6].includes(files.length)) { message.textContent = 'Choose 1, 2, 3, or 6 images.'; return; }
     try {
       pictureImages = await Promise.all(files.map(resizePicture));
+      sharedPictureKey = null;
       await chooseDisplay('picture');
       message.textContent = 'Images are cropped to squares for the cube.';
     } catch { message.textContent = 'Could not read those images.'; }
@@ -804,6 +830,18 @@ function initialize() {
     catch { get('picture-message').textContent = 'Clipboard unavailable; copy the link from the address bar.'; location.hash = params.toString(); }
   });
   paintToggle.addEventListener('click', openColorPicker);
+  get('paint-by-position').addEventListener('click', () => {
+    if (!paintDraft) return;
+    const face = Number(get('paint-face').value);
+    const row = get('paint-row').valueAsNumber;
+    const col = get('paint-col').valueAsNumber;
+    if (![row, col].every(n => Number.isInteger(n) && n >= 1 && n <= cube.size)) {
+      paintError.textContent = `Enter a row and column between 1 and ${cube.size}.`;
+      return;
+    }
+    paintSticker(face, row - 1, col - 1);
+    showMessage(`Painted ${get('paint-face').selectedOptions[0].textContent}, row ${row}, column ${col}`);
+  });
   get('apply-colors').addEventListener('click', () => closeColorPicker(true));
   get('cancel-colors').addEventListener('click', () => closeColorPicker(false));
   for (const button of swatches) {
@@ -853,8 +891,8 @@ function initialize() {
     playbackSession = null;
     beginTurns(null, inverse.length, { sequence: inverse, undo: true });
     if (task) {
-      task.complete = 'Scramble undone';
-      task.playingMessage = `Undoing scramble in ${countFormat.format(inverse.length)} turns`;
+      task.complete = 'Recorded turns rewound';
+      task.playingMessage = `Rewinding ${countFormat.format(inverse.length)} recorded turns`;
       showMessage(task.playingMessage);
     }
   });
@@ -917,11 +955,7 @@ function initialize() {
   setBusy(false);
   updateSpeed();
   useHash();
-  const sharedPictures = new URLSearchParams(location.hash.slice(1)).getAll('picture');
-  if ([1,2,3,6].includes(sharedPictures.length)) {
-    pictureImages = sharedPictures.map(data => 'data:image/jpeg;base64,' + data);
-    chooseDisplay('picture').catch(() => showMessage('Could not load picture link'));
-  } else {
+  if (sharedPictureKey === null) {
     const display = new URLSearchParams(location.search).get('display');
     if (['sphere', 'gurt', 'picture'].includes(display)) chooseDisplay(display).catch(error => showMessage(error.message));
   }
