@@ -153,12 +153,16 @@ async function nativePlan(cube, history, report, publish) {
 }
 
 self.onmessage = async ({ data: { size, faces, orientations, center, cuda, brobdicube, history, picture, efficient } }) => {
+  const picturedGoalReached = Symbol();
   try {
     const cube = new Cube(size, faces, orientations);
-    let imageState;
+    let imageState, pictureSolved;
     if (picture) {
       const { PictureState } = await import('./cube-display.mjs?v=2');
       imageState = new PictureState(size, picture);
+      const { isPictureSolved } = await import('./picture-equivalence.mjs');
+      pictureSolved = () => isPictureSolved(imageState, picture.groups);
+      if (pictureSolved()) { self.postMessage({ moves: [] }); return; }
     }
     const solve = solvers[center];
     const sendsArrayStages = center === 'blind' && size <= 32 && !efficient;
@@ -179,9 +183,18 @@ self.onmessage = async ({ data: { size, faces, orientations, center, cuda, brobd
       pending.push(move);
       if (pending.length >= batchSize) flush();
     };
+    const fastVisualGoal = imageState && size <= 12 && (center === 'full' || center === 'fast') &&
+      picture.groups && new Set(picture.groups).size < 6;
     const emit = move => {
       imageState?.apply(move);
       emitRaw(move);
+      // A canonical color solution can pass through an earlier pictured
+      // solution. Do not undo a valid visual goal merely to repair hidden IDs.
+      if (fastVisualGoal && pictureSolved()) {
+        flush();
+        self.postMessage({ streamEnd: true });
+        throw picturedGoalReached;
+      }
     };
     let lastPhase;
     let lastReport = -Infinity;
@@ -194,14 +207,24 @@ self.onmessage = async ({ data: { size, faces, orientations, center, cuda, brobd
       self.postMessage({ progress: { phase, fraction } });
     };
     const finish = async () => {
-      if (imageState && !imageState.isSolved()) {
+      if (imageState && !pictureSolved()) {
         report('picture', null);
-        const { finishPicture } = await import('./picture-solver.mjs?v=1');
-        finishPicture(imageState, emitRaw);
+        const { finishPicture } = await import('./picture-solver.mjs?v=2');
+        finishPicture(imageState, emitRaw, picture.groups);
       }
       flush();
       self.postMessage(streamedMoves ? { streamEnd: true } : { moves: [] });
     };
+    if (fastVisualGoal && size >= 4) {
+      const { planPictureCenterFinish } = await import('./picture-center-finish.mjs');
+      const centerPlan = planPictureCenterFinish(imageState, picture.groups);
+      if (centerPlan) {
+        for (const move of centerPlan) emitRaw(move);
+        flush();
+        self.postMessage(streamedMoves ? { streamEnd: true } : { moves: [] });
+        return;
+      }
+    }
     if (center === 'blind') {
       const { solveBlind } = await import('./blind-solver.mjs?v=26');
       let nextMemo = -Infinity;
@@ -285,6 +308,6 @@ self.onmessage = async ({ data: { size, faces, orientations, center, cuda, brobd
       self.postMessage({ packed }, [packed.buffer]);
     } else self.postMessage({ moves });
   } catch (error) {
-    self.postMessage({ error: error.message });
+    if (error !== picturedGoalReached) self.postMessage({ error: error.message });
   }
 };

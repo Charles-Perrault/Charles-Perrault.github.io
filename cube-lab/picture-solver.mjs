@@ -1,5 +1,7 @@
 import { faceCoordinates, parseMoves } from './cube.mjs?v=17';
 import { solveBlindCentersInPlace } from './solver.mjs?v=20';
+import { isPictureSolved } from './picture-equivalence.mjs';
+export { isPictureSolved, pictureFaceGroups } from './picture-equivalence.mjs';
 
 const notationFaces = 'URFDLB';
 const opposite = (a, b) => Math.abs(a - b) === 3;
@@ -38,7 +40,8 @@ const halfTwist = "R U R' U";
  * Each center orbit then has even parity (its generators' permutation signs
  * are determined by the corresponding corner and wing orbit signs).
  */
-export function finishPicture(state, emit) {
+export function finishPicture(state, emit, groups) {
+  if (groups && isPictureSolved(state, groups)) return;
   const { size, channels } = state;
   const [columns, rows, faces, turns, columnHigh, rowHigh] = channels;
   const orient = rotations.find(({ faces: destinations }) => destinations.every((face, from) =>

@@ -1,10 +1,11 @@
 import { createSolutionProgress } from './solution-progress.mjs';
 import { Cube, formatTurn, parseMoves, scrambleLength, scrambleMoves, solvedColors } from './cube.mjs?v=18';
-import { CubeRenderer } from './renderer.mjs?v=20';
+import { CubeRenderer } from './renderer.mjs?v=21';
 import { greedyWhiteMoves } from './greedy-white.mjs?v=11';
 import { PackedTurns, unpackTurns } from './packed-turns.mjs?v=16';
 import { SolutionList } from './solution-list.mjs?v=19';
 import { PictureState, pictureFaces } from './cube-display.mjs?v=2';
+import { pictureFaceGroups, isPictureSolved } from './picture-equivalence.mjs';
 import { validatePaintedCube } from './painted-cube.mjs?v=17';
 
 const solveProgress = createSolutionProgress();
@@ -53,7 +54,7 @@ function isFullSolve(stage) {
 }
 
 function solveGoalReached(stage) {
-  if (isFullSolve(stage)) return cube.isSolved() && (!activePicture() || pictureState.isSolved());
+  if (isFullSolve(stage)) return activePicture() ? isPictureSolved(pictureState, pictureGroups) : cube.isSolved();
   return cube.hasSolvedCenters(stage === 'yellow' ? [3, 0] : [3]);
 }
 const faceButtons = [...document.querySelectorAll('[data-move]')];
@@ -73,6 +74,7 @@ function rememberTurn(move) {
 let renderer;
 let pictureState = null;
 let pictureImages = [];
+let pictureGroups = null;
 let displayMode = 'cube';
 let displayRequest = 0;
 let sharedPictureKey = null;
@@ -115,6 +117,7 @@ async function chooseDisplay(mode) {
   if (mode === 'picture' && pictureImages.length) atlas = await displayAtlas(pictureImages);
   if (request !== displayRequest || task || worker || paintDraft) return;
   if ((mode === 'picture' || mode === 'gurt') && !pictureState) pictureState = makePictureState();
+  pictureGroups = atlas ? pictureFaceGroups(atlas.getContext('2d').getImageData(0, 0, atlas.width, atlas.height)) : null;
   displayMode = mode;
   for (const button of displayButtons) button.setAttribute('aria-pressed', String(button.dataset.display === mode));
   picturePanel.hidden = mode !== 'picture';
@@ -643,6 +646,10 @@ function startSolve(center) {
   const efficient = center === 'efficient';
   const pictureSolve = isFullSolve(center) && activePicture();
   if ((center === 'blind' || efficient) && cube.size < 3) return;
+  if (pictureSolve && isPictureSolved(pictureState, pictureGroups)) {
+    showMessage('Picture already solved');
+    return;
+  }
   if (cube.size === 2 && center !== 'full' && center !== 'fast') {
     showMessage('A 2 × 2 × 2 cube has no centers');
     return;
@@ -658,7 +665,7 @@ function startSolve(center) {
   blindMemo.hidden = true;
   renderer.cancelDrag();
   try {
-    const job = new Worker(new URL('./solver-worker.mjs?v=28', import.meta.url), { type: 'module' });
+    const job = new Worker(new URL('./solver-worker.mjs?v=29', import.meta.url), { type: 'module' });
     worker = job;
     solveProgress.plan();
     let bestSearch;
@@ -780,6 +787,7 @@ function startSolve(center) {
       picture: pictureSolve ? {
         faces: pictureState.channels.map(channel => channel.faces),
         orientations: pictureState.channels[0].orientations,
+        groups: pictureGroups,
       } : undefined,
       history: center === 'fast' ? turnHistory?.view().slice() : undefined,
       brobdicube: location.port === '8766' || new URLSearchParams(location.search).get('brobdicube') === '1',

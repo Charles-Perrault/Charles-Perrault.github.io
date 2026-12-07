@@ -68,6 +68,9 @@ void main(){
     else if(identity.a==2u) local=1.0-local;
     else if(identity.a==3u) local=vec2(1.0-local.y,local.x);
     vec2 pictureUV=(vec2(identity.xy)+local)/uSize;
+    // Keep linear sampling within the assigned face image, even at its seams.
+    float inset=0.5/float(textureSize(uPictureAtlas,0).y);
+    pictureUV=clamp(pictureUV,vec2(inset),vec2(1.0-inset));
     vec2 atlasUV=vec2((float(identity.z)+pictureUV.x)/6.0,pictureUV.y);
     vec3 picture=texture(uPictureAtlas,atlasUV).rgb;
     color=vec4(mix(vec3(.035,.040,.048),picture*light,sticker),1.0); return;
