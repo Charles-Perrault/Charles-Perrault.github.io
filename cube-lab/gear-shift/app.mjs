@@ -1,3 +1,4 @@
+import { bindCanvasTurns, dragDirection } from '../canvas-turn-gesture.mjs?v=2';
 import {depthRenderer} from '../curvy-copter-plus/depth-renderer.mjs';
 import {add,cross,dot,rotate,scale} from '../curvy-copter-plus/puzzle.mjs';
 import {reverseButton,scramblePlayback} from '../reverse-scramble.mjs?v=5';
@@ -16,7 +17,7 @@ const [minusBank,plusBank]=[get('spin-negative'),get('spin-positive')];
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const landing=[.65,.37,5.8];
 let puzzle=createState(), worker=null, solution=null, preview=null, status='', rate=8;
-let [yaw,pitch,distance]=landing, pointer=null, targets=[];
+let [yaw,pitch,distance]=landing, targets=[];
 let activeCount=0;
 const axisLabel=()=>puzzle.split===null?'Closed · all gears linked':
   axes[puzzle.split]+' split · two gear banks';
@@ -111,7 +112,6 @@ get('view').onclick=()=>{[yaw,pitch,distance]=landing;draw();};
 speed.oninput=()=>{if(speed.validity.valid&&speed.valueAsNumber>0){
   rate=speed.valueAsNumber;get('speed-rate').textContent=rate+' turns/sec';
 }};
-const local=e=>{const rect=canvas.getBoundingClientRect();return [e.clientX-rect.left,e.clientY-rect.top];};
 function hitGear(x,y){
   let winner,depth=Infinity;
   for(const {polygon:[a,b,c],corner,d} of targets){
@@ -121,35 +121,17 @@ function hitGear(x,y){
   }
   return winner;
 }
-canvas.onpointerdown=e=>{
-  if(e.button!==0)return;
-  const [x,y]=local(e), wantsSpin=e.shiftKey||e.pointerType==='touch';
-  const corner=wantsSpin&&!worker&&!tape.playing?hitGear(x,y):undefined;
-  pointer={x,y,startX:x,startY:y,corner};
-  canvas.setPointerCapture(e.pointerId);
-  if(corner!==undefined)document.querySelector('main').dataset.turning='';
-};
-canvas.onpointermove=e=>{
-  if(!pointer)return;
-  const [x,y]=local(e);
-  if(pointer.corner===undefined){
-    yaw-=(x-pointer.x)*.008;pitch=clamp(pitch+(y-pointer.y)*.008,-1.55,1.55);draw();
-  }
-  pointer.x=x;pointer.y=y;
-};
-function clearPointer(){pointer=null;delete document.querySelector('main').dataset.turning;}
-canvas.onpointercancel=clearPointer;
-canvas.onpointerup=e=>{
-  if(pointer?.corner!==undefined&&!worker&&!tape.playing){
-    const [x,y]=local(e), dx=x-pointer.startX,dy=y-pointer.startY;
-    if(Math.hypot(dx,dy)>=8){
-      const dir=Math.abs(dx)>=Math.abs(dy)?Math.sign(dx):-Math.sign(dy);
-      const gear=corners[pointer.corner], ticks=clamp(Math.round(Math.hypot(dx,dy)/30),1,20);
-      spin(puzzle.split===null?0:gear.signs[puzzle.split],dir*ticks*gear.direction);
-    }
-  }
-  clearPointer();
-};
+bindCanvasTurns(canvas,{
+  direct:true,
+  pick:hitGear,
+  turn(corner,drag){
+    if(worker||tape.playing)return;
+    const gear=corners[corner], ticks=clamp(Math.round(Math.hypot(drag.dx,drag.dy)/30),1,20);
+    spin(puzzle.split===null?0:gear.signs[puzzle.split],dragDirection(drag)*ticks*gear.direction);
+  },
+  orbit(dx,dy){yaw-=dx*.008;pitch=clamp(pitch+dy*.008,-1.55,1.55);draw();}
+});
+canvas.oncontextmenu=e=>e.preventDefault();
 canvas.onwheel=e=>{e.preventDefault();distance=clamp(distance*Math.exp(e.deltaY*.002),3.6,16);draw();};
 canvas.onkeydown=e=>{
   if(e.key==='ArrowLeft'||e.key==='ArrowRight')yaw+=e.key==='ArrowLeft'?.12:-.12;

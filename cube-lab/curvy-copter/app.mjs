@@ -1,3 +1,4 @@
+import { bindCanvasTurns, dragDirection, projectedTurnTangent } from '../canvas-turn-gesture.mjs?v=2';
 import { depthRenderer, triangulate } from '../curvy-copter-plus/depth-renderer.mjs';
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
@@ -15,7 +16,7 @@ const moveName=m=>edges[m.edge].name+' '+(degrees(m.angle)>0?'+':'')+degrees(m.a
 const list=solutionPlayback(moveName);
 const actions=['instant','scramble','solve'].map(get), speed=get('turn-speed');
 let puzzle=cubePoses(), worker=null, solution=null, preview=null, status='';
-let yaw=.66,pitch=.38,distance=5.8,rate=24,pointer=null,visible=[];
+let yaw=.66,pitch=.38,distance=5.8,rate=24,visible=[];
 const jumble=get('jumble'), edgePanel=get('edges');
 document.addEventListener('DOMContentLoaded',()=>{
   get('instant').before(jumble.closest('label'));
@@ -54,7 +55,7 @@ const tape=scramblePlayback({
   preview(move,fraction) {
     if(!move){preview=null;return;}
     const ready=legalMove(move);
-    preview=ready&&{...ready,angle:ready.angle*fraction};
+    preview=ready&&{...ready,angle:(Math.abs(Math.abs(ready.angle)-Math.PI)<1e-7?Math.sign(move.angle)*Math.PI:ready.angle)*fraction};
   },
   update:sync,
 });
@@ -116,32 +117,32 @@ get('solve').onclick=()=>{
     job.postMessage(puzzle);
   }catch(error){worker=null;status=error.message;meter.hide();sync();}
 };
-function stop(){worker?.terminate();worker=null;clear();tape.clear();status='Stopped';sync();draw();}
+function stop(){cancelGesture();worker?.terminate();worker=null;clear();tape.clear();status='Stopped';sync();draw();}
 get('stop').onclick=stop;
 get('pause').onclick=()=>tape.togglePause();
 get('reset').onclick=()=>{stop();puzzle=cubePoses();status='';tape.reset();draw();};
 get('view').onclick=()=>{yaw=.66;pitch=.38;distance=5.8;draw();};
 speed.oninput=()=>{if(speed.validity.valid&&speed.valueAsNumber>0){rate=speed.valueAsNumber;get('speed-rate').textContent=rate+' turns/sec';}};
-canvas.onpointerdown=e=>{pointer={x:e.clientX,y:e.clientY,path:0};canvas.setPointerCapture(e.pointerId);};
-canvas.onpointermove=e=>{
-  if(!pointer)return;
-  const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;
-  yaw-=dx*.008;pitch=clamp(pitch+dy*.008,-1.55,1.55);
-  pointer={x:e.clientX,y:e.clientY,path:pointer.path+Math.hypot(dx,dy)};draw();
-};
-canvas.onpointercancel=()=>{pointer=null;};
-canvas.onpointerup=e=>{
-  if(pointer?.path<6&&!worker&&!tape.playing) {
-    const rect=canvas.getBoundingClientRect(), x=e.clientX-rect.left, y=e.clientY-rect.top;
+const cancelGesture=bindCanvasTurns(canvas,{
+  direct:true,
+  pick(x,y){
+    if(worker||tape.playing)return null;
     const hit=visible.find(tile=>contains(tile.polygon,x,y));
-    if(hit?.edge!==undefined) {
-      const command=optionsAt(puzzle,hit.edge).find(({angle})=>Math.abs(Math.cos(angle/2))<1e-7);
-      if(command) play([{edge:command.edge,angle:command.angle}]);
-      else {status='That edge is blocked.';sync();}
-    }
-  }
-  pointer=null;
-};
+    return hit?.edge===undefined ? null : hit;
+  },
+  turn({edge,tangent},drag){
+    if(worker||tape.playing)return;
+    const sign=dragDirection(drag,tangent);
+    const available=choices(edge);
+    const half=available.find(({angle})=>Math.abs(Math.cos(angle/2))<1e-7);
+    const directional=available.filter(({angle})=>Math.sign(angle)===sign)
+      .sort((a,b)=>Math.abs(a.angle)-Math.abs(b.angle))[0];
+    const command=jumble.checked ? directional||half : half;
+    if(command) play([{edge,angle:Math.abs(Math.abs(command.angle)-Math.PI)<1e-7?sign*Math.PI:command.angle}]);
+    else {status='That edge cannot turn in that direction.';sync();}
+  },
+  orbit(dx,dy){yaw-=dx*.008;pitch=clamp(pitch+dy*.008,-1.55,1.55);draw();},
+});
 canvas.onwheel=e=>{e.preventDefault();distance=clamp(distance*Math.exp(e.deltaY*.002),3,14);draw();};
 canvas.onkeydown=e=>{
   const key=e.key;
@@ -222,7 +223,8 @@ function draw() {
     const outline=surface(points,triangles,frame);
     const light=.68+.29*Math.max(0,dot(n,[-.3,.84,.43]));
     surface(inset.map(transform),triangles,ink.map(channel=>channel*light));
-    visible.push({polygon:outline.map(screen),edge,depth:dot(at,look)});
+    const tangent=edge===undefined ? null : projectedTurnTangent(p=>screen(project(p)),at,edges[edge].axis);
+    visible.push({polygon:outline.map(screen),edge,tangent,depth:dot(at,look)});
   }
   visible.sort((a,b)=>b.depth-a.depth);
   if(submit){submit(packed);return;}

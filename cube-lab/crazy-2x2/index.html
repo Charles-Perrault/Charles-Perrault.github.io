@@ -6,12 +6,12 @@
   <title>Crazy 2×2 · Cube Playground</title>
   <link rel="icon" href="../cube-lab-icon.png">
   <link rel="stylesheet" href="../styles.css?v=24">
-  <link rel="stylesheet" href="../puzzle-switcher.css?v=9">
+  <link rel="stylesheet" href="../puzzle-switcher.css?v=10">
   <link rel="stylesheet" href="../puzzle-shell.css?v=5">
 </head>
 <body>
   <main class="workbench">
-    <canvas id="cube-canvas" tabindex="0" aria-label="Crazy 2×2. Click a U, R, or F face to turn it; Shift-click for inverse. Drag to orbit." title="Crazy 2×2. Click a U, R, or F face to turn it; Shift-click for inverse. Drag to orbit."></canvas>
+    <canvas id="cube-canvas" tabindex="0" aria-label="Drag a U, R, or F face to turn it. Drag left or down for the inverse; Shift reverses the gesture. Right-drag or drag the background to orbit." title="Drag a U, R, or F face to turn it. Drag left or down for the inverse; Shift reverses the gesture. Right-drag or drag the background to orbit."></canvas>
     <header class="identity">
       <h1 class="brand"><span class="brand-mark" aria-hidden="true"></span>Cube Playground</h1>
       <strong id="cube-dimensions">Crazy 2×2 · 000</strong>
@@ -34,16 +34,11 @@
         <a href="../clock/">Clock</a>
         <a href="../gear-cube/">Gear Cube</a>
         <a href="../radiolarian-3/">Radiolarian III</a>
+        <a href="../more-puzzles/" data-puzzle-catalog aria-current="location">More Puzzles</a>
       </nav>
 <nav class="cube-display-bar" aria-label="Cube variations">
         <a href="../">Cube</a>
         <a href="../cuboid/">Cuboid</a>
-        <a href="../mastermorphix/">Mastermorphix</a>
-        <a href="../barrel/">Barrel</a>
-        <a href="../mirror-cube/">Mirror Cube</a>
-        <a href="../void-cube/">Void Cube</a>
-        <a href="../floppy-cube/">Floppy Cube</a>
-        <a href="./" aria-current="page">Crazy 2×2</a>
         <a href="../?display=sphere">Spherical</a>
         <a href="../?display=gurt">gurt</a>
         <a href="../?display=picture">Picture cube</a>
@@ -82,7 +77,7 @@
               <button type="button" data-move="R" aria-label="Right quarter turn">R</button>
               <button type="button" data-move="F" aria-label="Front quarter turn">F</button>
             </div>
-            <p class="notation-hint">Click a U, R, or F face to turn it. Shift-click reverses; drag to orbit. Circle Cube 000. Turn U, R, or F around the fused corner; hold Shift for the inverse. The turned face’s circle stays still while four other inner-sector pairs move.</p>
+            <p class="notation-hint">Drag a U, R, or F face to turn it. Drag left or down for the inverse; Shift reverses the gesture. Right-drag or drag the background to orbit. Circle Cube 000: the turned face’s circle stays still while four inner-sector pairs move.</p>
           </div>
         </details>
       </div>
@@ -98,7 +93,7 @@
     </div>
   </main>
   <script type="module" src="../puzzle-shell.mjs?v=4"></script>
-  <script type="module" src="./app.mjs?v=2"></script>
-  <script type="module" src="../puzzle-switcher.mjs?v=8"></script>
+  <script type="module" src="./app.mjs?v=3"></script>
+  <script type="module" src="../puzzle-switcher.mjs?v=9"></script>
 </body>
 </html>

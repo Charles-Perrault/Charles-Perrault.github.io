@@ -1,4 +1,4 @@
-import { bindCanvasTurns, canvasHitTest, dragDirection } from '../canvas-turn-gesture.mjs?v=1';
+import { bindCanvasTurns, canvasHitTest, dragDirection, projectedTurnTangent } from '../canvas-turn-gesture.mjs?v=2';
 import { depthRenderer } from '../curvy-copter-plus/depth-renderer.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { Barrel } from './model.mjs?v=20261207.2';
@@ -7,7 +7,7 @@ import { solutionPlayback } from '../solution-list.mjs?v=19';
 import { formatTurn } from '../cube.mjs';
 const $=id=>document.getElementById(id),canvas=$('puzzle'),submit=depthRenderer(canvas),ctx=submit ? null : canvas.getContext('2d');
 const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0), sub=(a,b)=>a.map((v,i)=>v-b[i]), cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
-const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));let model=new Barrel(),history=[],yaw=.65,pitch=.48,zoom=1,pickMap;
+const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));let model=new Barrel(),history=[],yaw=.65,pitch=.48,zoom=1,pickMap,turnScreen;
 const solutionMeter = createSolutionProgress();
 const solutionList = solutionPlayback(({ axis, layer, direction }) => formatTurn({ axis, layer, turns: direction }, 3));
 let worker = null, solution = null, solveStatus = '';
@@ -78,6 +78,7 @@ function draw() {
       z,
     ];
   }
+  turnScreen = pickMap && (point => pickMap.screen(clip(point)));
   for (const [index, surfaces] of model.surfaces.entries()) {
     const pieceCenter = model.pieces[index].position.map(value => value / 2);
     const moving = angle && model.pieces[index].position[axis] === level;
@@ -99,7 +100,7 @@ function draw() {
       const shade = .70 + .28 * Math.max(0, dot(normal, [-.35, .82, .45]));
       const color = [1, 3, 5].map(i => parseInt(ink.slice(i, i + 2), 16) * shade / 255);
       const projected = points.map(clip);
-      pickMap?.add(projected, index);
+      if (pickMap) pickMap.add(projected, { index, anchor: points[0].map((_,i)=>points.reduce((sum,p)=>sum+p[i],0)/points.length) });
       if (submit) {
         for (let i = 1; i + 1 < projected.length; i++) {
           for (const p of [projected[0], projected[i], projected[i + 1]]) vertices.push(...p, ...color);
@@ -229,19 +230,21 @@ canvas.addEventListener('keydown', event => {
   draw();
 });
 const cancelGesture = bindCanvasTurns(canvas, {
+  direct: true,
   pick(x, y) {
     if (worker || playback.playing) return null;
-    const index = pickMap?.hit(x, y);
-    if (index === undefined) return null;
+    const hit = pickMap?.hit(x, y);
+    if (!hit) return null;
+    const { index, anchor } = hit;
     const axis = +$('axis').value;
     const layer = model.levels(axis).indexOf(model.pieces[index].position[axis]);
-    return layer < 0 ? null : { axis, layer };
+    return layer < 0 ? null : { axis, layer, tangent: projectedTurnTangent(turnScreen, anchor, [0,1,2].map(i=>Number(i===axis))) };
   },
-  turn({ axis, layer }, drag) {
+  turn({ axis, layer, tangent }, drag) {
     if (worker || playback.playing) return;
     $('axis').value = String(axis);
     $('layer').value = String(layer);
-    manualTurn(dragDirection(drag));
+    manualTurn(dragDirection(drag, tangent));
   },
   orbit(dx, dy) {
     yaw -= dx * .008;

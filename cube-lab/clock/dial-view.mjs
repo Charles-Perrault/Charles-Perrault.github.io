@@ -6,12 +6,7 @@ const TICKS = Array.from({ length: 12 }, (_, hour) => [
 ]);
 const MAX_TEXTURE = 2048;
 
-export function createDialView(body) {
-  const surface = document.createElement('div');
-  const canvas = document.createElement('canvas');
-  surface.className = 'clock-dials';
-  surface.setAttribute('aria-hidden', 'true');
-  surface.append(canvas);
+export function createProjectionMarkers(surface) {
   const corners = [[0, 0], [100, 0], [100, 100], [0, 100]].map(([x, y]) => {
     const marker = document.createElement('span');
     marker.className = 'clock-projection-point';
@@ -20,6 +15,16 @@ export function createDialView(body) {
     surface.append(marker);
     return marker;
   });
+  return corners;
+}
+
+export function createDialView(body) {
+  const surface = document.createElement('div');
+  const canvas = document.createElement('canvas');
+  surface.className = 'clock-dials';
+  surface.setAttribute('aria-hidden', 'true');
+  surface.append(canvas);
+  const corners = createProjectionMarkers(surface);
   body.append(surface);
   return { canvas, corners, context: canvas.getContext('2d') };
 }

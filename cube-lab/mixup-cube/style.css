@@ -35,6 +35,4 @@
   #mixup-workbench .playground-home { font-size: 0; }
   #mixup-workbench .playground-home::after { content: "⌂"; font-size: 15px; }
 }
-#mixup-workbench .mixup-drag-toggle { display: flex; align-items: center; gap: 6px; font-size: 12px; }
-#mixup-workbench .mixup-drag-toggle span { opacity: .7; }
 #mixup-workbench #cube-canvas { touch-action: none; }

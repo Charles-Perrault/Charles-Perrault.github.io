@@ -1,3 +1,4 @@
+import { bindCanvasTurns } from '../canvas-turn-gesture.mjs?v=2';
 import { depthRenderer } from '../curvy-copter-plus/depth-renderer.mjs';
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
@@ -14,7 +15,7 @@ const quad=[0,1,2,0,2,3];
 const meter=createSolutionProgress(), list=solutionPlayback(moveLabel);
 const actions=['instant','scramble','solve'].map(get), speed=get('turn-speed');
 let puzzle=new MixupCube(), worker=null, solution=null, preview=null, status='';
-let yaw=.66,pitch=.38,distance=5.8,rate=24,pointer=null;
+let yaw=.66,pitch=.38,distance=5.8,rate=24;
 let pickTiles=[], projectToScreen=null;
 const buttons=mixupMoves.filter((_,id)=>id%2===0).map(defaultMove=>{
   // Every negative-direction move on a positive face is clockwise, while
@@ -81,9 +82,6 @@ get('pause').onclick=()=>tape.togglePause();
 get('reset').onclick=()=>{stop();puzzle=new MixupCube();status='';tape.reset();draw();};
 get('view').onclick=()=>{yaw=.66;pitch=.38;distance=5.8;draw();};
 speed.oninput=()=>{if(speed.validity.valid&&speed.valueAsNumber>0){rate=speed.valueAsNumber;get('speed-rate').textContent=rate+' turns/sec';}};
-function localPointer(e){
-  const r=canvas.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top];
-}
 function contains(poly,[x,y]){
   let hit=false;
   for(let i=0,j=poly.length-1;i<poly.length;j=i++){
@@ -92,17 +90,12 @@ function contains(poly,[x,y]){
   }
   return hit;
 }
-canvas.onpointerdown=e=>{
-  const xy=localPointer(e), turning=(e.shiftKey||get('drag-turn').checked)&&!worker&&!tape.playing;
-  const tile=turning?pickTiles.filter(t=>contains(t.polygon,xy)).sort((a,b)=>a.depth-b.depth)[0]:null;
-  pointer={xy,tile};canvas.setPointerCapture(e.pointerId);
-};
-canvas.onpointermove=e=>{
-  if(!pointer)return;
-  const current=localPointer(e), dx=current[0]-pointer.xy[0], dy=current[1]-pointer.xy[1];
-  if(pointer.tile){
-    if(Math.hypot(dx,dy)<13)return;
-    const {anchor,slot}=pointer.tile, start=projectToScreen(anchor);
+bindCanvasTurns(canvas,{
+  direct:true,
+  pick:(x,y)=>pickTiles.filter(t=>contains(t.polygon,[x,y])).sort((a,b)=>a.depth-b.depth)[0],
+  turn({anchor,slot},{dx,dy}){
+    if(worker||tape.playing)return;
+    const start=projectToScreen(anchor);
     let best=null, weight=-Infinity;
     for(const move of mixupMoves){
       if(!selected(slot,move))continue;
@@ -112,13 +105,11 @@ canvas.onpointermove=e=>{
       const score=(x*dx+y*dy)/d;
       if(score>weight){weight=score;best=move;}
     }
-    pointer=null;
-    if(best&&weight>0&&!worker&&!tape.playing)play([best]);
-    return;
-  }
-  yaw-=dx*.008;pitch=clamp(pitch+dy*.008,-1.55,1.55);pointer.xy=current;draw();
-};
-canvas.onpointerup=canvas.onpointercancel=()=>{pointer=null;};
+    if(best&&weight>0)play([best]);
+  },
+  orbit(dx,dy){yaw-=dx*.008;pitch=clamp(pitch+dy*.008,-1.55,1.55);draw();}
+});
+canvas.oncontextmenu=e=>e.preventDefault();
 canvas.onwheel=e=>{e.preventDefault();distance=clamp(distance*Math.exp(e.deltaY*.002),3,14);draw();};
 canvas.onkeydown=e=>{
   const key=e.key;

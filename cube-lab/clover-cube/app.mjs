@@ -1,3 +1,4 @@
+import { bindCanvasTurns } from '../canvas-turn-gesture.mjs?v=2';
 import { depthRenderer, triangulate } from '../curvy-copter-plus/depth-renderer.mjs';
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
@@ -15,7 +16,7 @@ const moveName=m=>edges[m.edge].name+' '+(degrees(m.angle)>0?'+':'')+degrees(m.a
 const list=solutionPlayback(moveName);
 const actions=['instant','scramble','solve'].map(get), speed=get('turn-speed');
 let puzzle=cubePoses(), worker=null, workerCache=null, solution=null, preview=null, status='';
-let yaw=.66,pitch=.38,distance=5.8,rate=24,pointer=null,visible=[];
+let yaw=.66,pitch=.38,distance=5.8,rate=24,visible=[];
 const jumble=get('jumble'), edgePanel=get('edges');
 document.addEventListener('DOMContentLoaded',()=>{
   get('instant').before(jumble.closest('label'));
@@ -137,26 +138,27 @@ get('pause').onclick=()=>tape.togglePause();
 get('reset').onclick=()=>{stop();puzzle=cubePoses();status='';tape.reset();draw();};
 get('view').onclick=()=>{yaw=.66;pitch=.38;distance=5.8;draw();};
 speed.oninput=()=>{if(speed.validity.valid&&speed.valueAsNumber>0){rate=speed.valueAsNumber;get('speed-rate').textContent=rate+' turns/sec';}};
-canvas.onpointerdown=e=>{pointer={x:e.clientX,y:e.clientY,path:0};canvas.setPointerCapture(e.pointerId);};
-canvas.onpointermove=e=>{
-  if(!pointer)return;
-  const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;
-  yaw-=dx*.008;pitch=clamp(pitch+dy*.008,-1.55,1.55);
-  pointer={x:e.clientX,y:e.clientY,path:pointer.path+Math.hypot(dx,dy)};draw();
-};
-canvas.onpointercancel=()=>{pointer=null;};
-canvas.onpointerup=e=>{
-  if(pointer?.path<6&&!worker&&!tape.playing) {
-    const rect=canvas.getBoundingClientRect(), x=e.clientX-rect.left, y=e.clientY-rect.top;
-    const hit=visible.find(tile=>contains(tile.polygon,x,y));
-    if(hit?.edge!==undefined) {
-      const command=optionsAt(puzzle,hit.edge).find(({angle})=>Math.abs(Math.cos(angle/2))<1e-7);
-      if(command) play([{edge:command.edge,angle:command.angle}]);
-      else {status='That edge is blocked.';sync();}
-    }
-  }
-  pointer=null;
-};
+function pickClover(event) {
+  const rect = canvas.getBoundingClientRect();
+  return visible.find(tile => contains(tile.polygon, event.clientX - rect.left, event.clientY - rect.top))?.edge;
+}
+function turnClover(edge) {
+  const command = optionsAt(puzzle,edge).find(({angle}) => Math.abs(Math.cos(angle/2)) < 1e-7);
+  if(command) play([{edge:command.edge,angle:command.angle}]);
+  else { status='That edge is blocked.'; sync(); }
+}
+bindCanvasTurns(canvas, {
+  direct: true,
+  pick: (_x, _y, event) => (!worker&&!tape.playing) ? pickClover(event) : null,
+  turn(target, drag, event) {
+    if (!(!worker&&!tape.playing)) return;
+    turnClover(target);
+  },
+  orbit(dx, dy) {
+    yaw-=dx*.008; pitch=clamp(pitch+dy*.008,-1.55,1.55);
+    draw();
+  },
+});
 canvas.onwheel=e=>{e.preventDefault();distance=clamp(distance*Math.exp(e.deltaY*.002),3,14);draw();};
 canvas.onkeydown=e=>{
   const key=e.key;

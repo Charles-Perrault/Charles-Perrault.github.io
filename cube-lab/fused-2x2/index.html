@@ -6,7 +6,7 @@
   <title>Fused 2×2×2 · Cube Playground</title>
   <link rel="icon" href="../cube-lab-icon.png">
   <link rel="stylesheet" href="../styles.css?v=24">
-  <link rel="stylesheet" href="../puzzle-switcher.css?v=9">
+  <link rel="stylesheet" href="../puzzle-switcher.css?v=10">
   <link rel="stylesheet" href="../puzzle-shell.css?v=5">
   <style>
     @media (max-width: 360px) {
@@ -18,7 +18,7 @@
 </head>
 <body>
   <main class="workbench">
-    <canvas id="cube-canvas" tabindex="0" aria-label="Fused 2×2×2. Click a turnable outer face on either core; Shift-click for inverse. Drag to orbit." title="Fused 2×2×2. Click a turnable outer face on either core; Shift-click for inverse. Drag to orbit."></canvas>
+    <canvas id="cube-canvas" tabindex="0" aria-label="Drag a turnable outer face on either core. Drag left or down for the inverse; Shift reverses the gesture. Right-drag or drag the background to orbit." title="Drag a turnable outer face on either core. Drag left or down for the inverse; Shift reverses the gesture. Right-drag or drag the background to orbit."></canvas>
     <header class="identity">
       <h1 class="brand"><span class="brand-mark" aria-hidden="true"></span>Cube Playground</h1>
       <strong id="cube-dimensions">Fused 2×2×2</strong>
@@ -41,14 +41,11 @@
         <a href="../clock/">Clock</a>
         <a href="../gear-cube/">Gear Cube</a>
         <a href="../radiolarian-3/">Radiolarian III</a>
+        <a href="../more-puzzles/" data-puzzle-catalog aria-current="location">More Puzzles</a>
       </nav>
 <nav class="cube-display-bar" aria-label="Cube variations">
         <a href="../">Cube</a>
         <a href="../cuboid/">Cuboid</a>
-        <a href="../mastermorphix/">Mastermorphix</a>
-        <a href="../barrel/">Barrel</a>
-        <a href="../mirror-cube/">Mirror Cube</a>
-        <a href="../fused-2x2/" aria-current="page">Fused 2×2×2</a>
         <a href="../?display=sphere">Spherical</a>
         <a href="../?display=gurt">gurt</a>
         <a href="../?display=picture">Picture cube</a>
@@ -99,7 +96,7 @@
         <details class="moves-dock">
           <summary class="button">Manual moves</summary>
           <div class="moves-panel">
-            <p class="notation-hint">Click either core’s turnable outer face to turn it. Shift-click reverses; drag to orbit. Two 2×2 cubes share one rigid corner. Only the three outer faces on each core turn. In the reset view, core A is upper left and core B is lower right.</p>
+            <p class="notation-hint">Drag a turnable outer face on either core. Drag left or down for the inverse; Shift reverses the gesture. Right-drag or drag the background to orbit. The two cores share a rigid corner. Only each core’s three outer faces turn. In the reset view, core A is upper left and core B is lower right.</p>
             <div class="face-buttons" role="group" aria-label="Core A outer faces">
               <button type="button" data-core="0" data-move="U">A:U</button>
               <button type="button" data-core="0" data-move="R">A:R</button>
@@ -126,7 +123,7 @@
     </div>
   </main>
   <script type="module" src="../puzzle-shell.mjs?v=4"></script>
-  <script type="module" src="./app.mjs?v=2"></script>
-  <script type="module" src="../puzzle-switcher.mjs?v=8"></script>
+  <script type="module" src="./app.mjs?v=3"></script>
+  <script type="module" src="../puzzle-switcher.mjs?v=9"></script>
 </body>
 </html>

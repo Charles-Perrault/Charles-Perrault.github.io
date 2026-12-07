@@ -70,7 +70,7 @@
   pointer-events: none;
 }
 .clock-dials canvas { inset: auto; }
-.clock-projection-point { position: absolute; width: 0; height: 0; }
+.clock-projection-point { position: absolute; width: 0; height: 0; pointer-events: none; }
 .view-controls { position:relative; z-index:1; display:flex; flex-wrap:wrap; justify-content:center; gap:6px; align-items:center; color:var(--muted); font-size:12px; cursor:default; }
 .view-controls span { margin-right:6px; }
 .view-controls button { min-height:30px; background:#151f29; }
@@ -84,7 +84,8 @@
 .clock-body .pin { border:1px solid #172d47; background:radial-gradient(circle at 35% 25%, #e6c64d, #ad7c19); box-shadow:inset 0 2px 3px #412c0b99; }
 .clock-body .pin[aria-pressed="true"] { background:radial-gradient(circle at 35% 24%, #fff58d, #f9d741 54%, #c9981b); box-shadow:0 2px 4px #091d44a0; }
 .clock-body .pin:hover:not(:disabled) { filter:brightness(1.12); }
-.clock-body .wheel { background:transparent; border:0; }
+.clock-body .wheel { background:transparent; border:0; touch-action:none; cursor:ew-resize; }
+.dial { cursor:ew-resize; }
 .clock-body .wheel:hover:not(:disabled) { background:transparent; outline:1px dashed #fff4b999; }
 .wheel-setting { display:grid; gap:5px; }
 .wheel-setting select { min-width:0; width:100%; padding:6px; background:#111a24; color:inherit; border:1px solid var(--line); border-radius:4px; }

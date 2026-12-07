@@ -1,3 +1,4 @@
+import { bindCanvasTurns, dragDirection } from '../canvas-turn-gesture.mjs?v=2';
 import { depthRenderer } from '../curvy-copter-plus/depth-renderer.mjs';
 import { add, axes, colors, createState, cross, dot, inLayer, isSolved, namedMove, rotate, scale, scramble, stickers, sub, turn, vertices } from './model.mjs';
 import { createSolutionProgress } from '../solution-progress.mjs';
@@ -12,7 +13,7 @@ let state = createState();
 const viewHome = { yaw: .65, pitch: .42, zoom: 1 };
 let renderer, context, worker, planning = false, solution, preview = null, fraction = 0, status = '';
 let { yaw, pitch, zoom } = viewHome;
-let rate = speed.valueAsNumber, pointer;
+let rate = speed.valueAsNumber;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 const buttons = [false,true].flatMap(tip => axes.map((name, axis) => {
@@ -208,30 +209,23 @@ function hit(x, y, view) {
   }
   return selected;
 }
-canvas.onpointerdown = event => {
-  if (event.button !== 0 && event.button !== 2) return;
-  pointer = { x: event.clientX, y: event.clientY, downX: event.clientX, downY: event.clientY, button: event.button, id: event.pointerId };
-  canvas.setPointerCapture(event.pointerId);
-};
-canvas.onpointermove = event => {
-  if (pointer?.id !== event.pointerId) return;
-  const next = [event.clientX, event.clientY];
-  yaw -= (next[0] - pointer.x) * .008;
-  pitch = clamp(pitch + (next[1] - pointer.y) * .008, -1.55, 1.55);
-  [pointer.x, pointer.y] = next;
-  draw();
-};
-canvas.onpointerup = event => {
-  if (pointer?.id !== event.pointerId) return;
-  const last = pointer;
-  pointer = null;
-  if (last.button !== 0 || Math.hypot(event.clientX - last.downX, event.clientY - last.downY) >= 7) return;
+function pickDogic(event) {
   const { left, top } = canvas.getBoundingClientRect();
-  const sticker = hit(event.clientX - left, event.clientY - top, camera());
-  if (sticker) manual(sticker.vertex, sticker.tip, event.shiftKey);
-};
-canvas.onpointercancel = canvas.onlostpointercapture = () => { pointer = null; };
-canvas.oncontextmenu = event => event.preventDefault();
+  return hit(event.clientX - left, event.clientY - top, camera());
+}
+bindCanvasTurns(canvas, {
+  direct: true,
+  pick: (_x, _y, event) => (!planning&&!tape.playing) ? pickDogic(event) : null,
+  turn(target, drag, event) {
+    if (!(!planning&&!tape.playing)) return;
+    const inverse = (dragDirection(drag) < 0) !== event.shiftKey;
+    manual(target.vertex, target.tip, inverse);
+  },
+  orbit(dx, dy) {
+    yaw-=dx*.008; pitch=clamp(pitch+dy*.008,-1.55,1.55);
+    draw();
+  },
+});
 canvas.onwheel = event => { event.preventDefault(); zoom = clamp(zoom * Math.exp(-event.deltaY * .0017), .45, 8); draw(); };
 canvas.onkeydown = event => {
   const key = event.key;

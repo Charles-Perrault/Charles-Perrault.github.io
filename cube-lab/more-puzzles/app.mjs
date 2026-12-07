@@ -296,7 +296,7 @@ function resize(id, layers) {
       id === 'dodecacopter' && layers === 3
     );
     hyperBlocks.hidden = id !== 'hypercube';
-    canvas.setAttribute('aria-label', id === 'hypercube' ? '4D cube. Drag to orbit, Shift-drag to rotate in 4D, or scroll to zoom.' :
+    canvas.setAttribute('aria-label', id === 'hypercube' ? '4D cube. Drag a sticker to turn, the background to orbit, or Shift-drag to rotate the 4D view.' :
       'Twisty puzzle. Drag a sticker to turn or drag the background to orbit. Scroll to zoom.');
     move.replaceChildren(...puzzle.moves.map(({ name }, i) => new Option(name, i)));
     const title = id === 'skewb' ? skewbOrders.get(layers)
@@ -534,13 +534,15 @@ function stickerAt([x, y]) {
 }
 
 canvas.onpointerdown = event => {
-  if (kind === 'hypercube' && !projectedHyper()) return;
+  if (drag || !event.isPrimary || (event.button !== 0 && event.button !== 2) || kind === 'hypercube' && !projectedHyper()) return;
   canvas.setPointerCapture(event.pointerId);
   const point = eventPoint(event);
-  drag = { point, travel: 0, hit: !playback && !solverWorker && event.button === 0 && kind !== 'hypercube' ? stickerAt(point) : null };
+  const canTurn = !playback && !solverWorker && event.button === 0;
+  const hyperHit = canTurn && projectedHyper() && !event.shiftKey ? hyperStickerAt(hyperSurfaces, ...point) : null;
+  drag = { id: event.pointerId, point, travel: 0, hyperHit, hit: canTurn && kind !== 'hypercube' ? stickerAt(point) : null };
 };
 canvas.onpointermove = event => {
-  if (!drag || drag.hit) return;
+  if (drag?.id !== event.pointerId || drag.hit || drag.hyperHit) return;
   const point = eventPoint(event);
   const dx = (point[0] - drag.point[0]) * 0.01, dy = (point[1] - drag.point[1]) * 0.01;
   drag.travel += Math.hypot(dx, dy);
@@ -555,12 +557,16 @@ canvas.onpointermove = event => {
   draw();
 };
 canvas.onpointerup = event => {
+  if (drag?.id !== event.pointerId) return;
+  const gesture = drag;
+  drag = null;
+  if (playback || solverWorker) return;
   if (projectedHyper()) {
-    const clicked = drag?.travel < 0.04 && !playback;
-    drag = null;
-    if (!clicked) return;
-    const sticker = hyperStickerAt(hyperSurfaces, ...eventPoint(event));
+    const end = eventPoint(event);
+    const sticker = gesture.hyperHit ?? (gesture.travel < 0.04 ? hyperStickerAt(hyperSurfaces, ...end) : null);
     if (!sticker) return;
+    const dx=end[0]-gesture.point[0], dy=end[1]-gesture.point[1];
+    const swiped = !!gesture.hyperHit && Math.hypot(dx,dy) >= 8;
     const c = sticker.cell >> 1;
     const layer = sticker.indices4[c];
     const rotationPlane = sticker.axes.filter((_, i) => i !== (sticker.side >> 1));
@@ -568,20 +574,20 @@ canvas.onpointerup = event => {
       a === rotationPlane[0] && b === rotationPlane[1] && axis === c && slice === layer);
     if (id >= 0) {
       move.value = id;
-      apply(event.shiftKey || event.button === 2 ? -1 : 1);
+      const forward = swiped ? (Math.abs(dx)>=Math.abs(dy) ? dx : -dy) > 0 : !(event.shiftKey || event.button===2);
+      apply(forward ? 1 : -1);
     }
     return;
   }
-  if (!drag?.hit) return;
-  const [x, y] = eventPoint(event), [a, b] = drag.point;
+  if (!gesture.hit) return;
+  const [x, y] = eventPoint(event), [a, b] = gesture.point;
   const dx = x - a, dy = y - b, length = Math.hypot(dx, dy);
   if (length < 8) {
-    const id = puzzle.moves.findIndex(turn => affected(drag.hit.tile, turn));
-    drag = null;
+    const id = puzzle.moves.findIndex(turn => affected(gesture.hit.tile, turn));
     if (id >= 0) { move.value = id; apply(event.shiftKey ? -1 : 1); }
     return;
   }
-  const { center, tile } = drag.hit, [cx, cy] = project(center);
+  const { center, tile } = gesture.hit, [cx, cy] = project(center);
   let score = 0.35;
   let best;
   for (const [id, turn] of puzzle.moves.entries()) {
@@ -600,7 +606,7 @@ canvas.onpointerup = event => {
   }
 };
 canvas.oncontextmenu = event => event.preventDefault();
-canvas.onlostpointercapture = () => { drag = null; };
+canvas.onpointercancel = canvas.onlostpointercapture = event => { if (drag?.id === event.pointerId) drag = null; };
 canvas.addEventListener('wheel', event => {
   if (kind === 'hypercube' && !projectedHyper()) return;
   event.preventDefault();

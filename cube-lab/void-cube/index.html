@@ -6,12 +6,12 @@
   <title>Void Cube · Cube Playground</title>
   <link rel="icon" href="../cube-lab-icon.png">
   <link rel="stylesheet" href="../styles.css?v=24">
-  <link rel="stylesheet" href="../puzzle-switcher.css?v=9">
+  <link rel="stylesheet" href="../puzzle-switcher.css?v=10">
   <link rel="stylesheet" href="../puzzle-shell.css?v=5">
 </head>
 <body>
   <main class="workbench">
-    <canvas id="cube-canvas" tabindex="0" aria-label="Void Cube. Click a sticker to turn, drag to orbit, and scroll to zoom."></canvas>
+    <canvas id="cube-canvas" tabindex="0" aria-label="Void Cube. Drag a sticker to turn. Right-drag or drag the background to orbit."></canvas>
     <header class="identity">
       <h1 class="brand"><span class="brand-mark" aria-hidden="true"></span>Cube Playground</h1>
       <strong id="cube-dimensions">Void Cube</strong>
@@ -34,14 +34,11 @@
         <a href="../clock/">Clock</a>
         <a href="../gear-cube/">Gear Cube</a>
         <a href="../radiolarian-3/">Radiolarian III</a>
+        <a href="../more-puzzles/" data-puzzle-catalog aria-current="location">More Puzzles</a>
       </nav>
 <nav class="cube-display-bar" aria-label="Cube variations">
         <a href="../">Cube</a>
         <a href="../cuboid/">Cuboid</a>
-        <a href="../mastermorphix/">Mastermorphix</a>
-        <a href="../barrel/">Barrel</a>
-        <a href="../mirror-cube/">Mirror Cube</a>
-        <a href="./" aria-current="page">Void Cube</a>
         <a href="../?display=sphere">Spherical</a>
         <a href="../?display=gurt">gurt</a>
         <a href="../?display=picture">Picture cube</a>
@@ -86,7 +83,7 @@
               <button type="button" data-move="E">E</button>
               <button type="button" data-move="S">S</button>
             </div>
-            <p class="notation-hint">Click the puzzle to turn. Shift reverses; drag to orbit. M, E and S turn the middle slices. Hold Shift for inverse.</p>
+            <p class="notation-hint">Drag a sticker to turn; drag the other way to reverse. Right-drag or drag the background to orbit. M, E and S turn the middle slices.</p>
           </div>
         </details>
       </div>
@@ -102,7 +99,7 @@
     </div>
   </main>
   <script type="module" src="../puzzle-shell.mjs?v=4"></script>
-  <script type="module" src="./app.mjs?v=2"></script>
-  <script type="module" src="../puzzle-switcher.mjs?v=8"></script>
+  <script type="module" src="./app.mjs?v=20261207-drag"></script>
+  <script type="module" src="../puzzle-switcher.mjs?v=9"></script>
 </body>
 </html>

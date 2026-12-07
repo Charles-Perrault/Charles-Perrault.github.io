@@ -1,9 +1,9 @@
-import { bindCanvasTurns, dragDirection } from '../canvas-turn-gesture.mjs?v=1';
+import { bindCanvasTurns, dragDirection } from '../canvas-turn-gesture.mjs?v=2';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { solutionPlayback } from '../solution-list.mjs?v=19';
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { apply,colors,home,moves,scramble as scrambleWord,solved } from './model.mjs?v=1';
-import { crystalRenderer } from './renderer.mjs?v=2';
+import { crystalRenderer } from './renderer.mjs?v=3';
 
 const get = id => document.getElementById(id), canvas = get('cube-canvas'), drawCrystal = crystalRenderer(canvas);
 const solutionMeter = createSolutionProgress(), list = solutionPlayback(move => colors[moves[move.id].face][0]+(moves[move.id].direction<0?"'":''));
@@ -104,11 +104,12 @@ canvas.onkeydown=e=>{
   }
 };
 const cancelGesture=bindCanvasTurns(canvas,{
+  direct:true,
   pick:(x,y)=>!job&&!tape.playing ? pickMap?.hit(x,y) : null,
-  turn(face,drag){
+  turn({face,tangent},drag){
     if(job||tape.playing)return;
     faceSelect.value=String(face);
-    manual(dragDirection(drag)<0);
+    manual(dragDirection(drag,tangent)<0);
   },
   orbit(dx,dy){
     camera.yaw-=dx*.008;

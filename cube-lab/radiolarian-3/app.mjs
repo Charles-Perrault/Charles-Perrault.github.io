@@ -1,10 +1,11 @@
+import { bindCanvasTurns, dragDirection } from '../canvas-turn-gesture.mjs?v=2';
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { inTurningLayer, radiolarian } from './model.mjs?v=20261207-radio';
 import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 const $=id=>document.getElementById(id), canvas=$('puzzle'),ctx=canvas.getContext('2d'), puzzle=radiolarian();
 const palette=['#f5f2e9','#f1d64e','#ea514d','#ed9346','#55ac73','#4e91d4','#9b67d5','#e88ebb','#80d5d0','#b98762','#d9b3ee','#abbcc8','#d0d974','#db6c8d','#9ccc8c','#8baae6','#e9ba80','#76bdd0','#c9a0a0','#9c9bda'];
-let yaw=.6,pitch=.45,zoom=1,drag,visible=[];
+let yaw=.6,pitch=.45,zoom=1,visible=[];
 let previewMove, previewAngle = 0;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const viewDirection = () => [Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)];
@@ -55,7 +56,9 @@ function draw(){
   const normal = pose(s.normal), center = pose(s.center);
   if(4*dot(normal,forward)<=dot(center,normal))continue;
   const polygon=s.polygon.map(p=>project(pose(p))),inner=s.polygon.map(p=>project(add(scale(pose(p),.965),scale(center,.035))));
-  visible.push({id,polygon,inner,face:s.face,depth:dot(center,forward)});
+  const [sx,sy]=project(center);
+  const [tx,ty]=project(rotate(center,puzzle.moves[s.face].normal,.16));
+  visible.push({id,polygon,inner,face:s.face,depth:dot(center,forward),tangent:[tx-sx,ty-sy]});
  }
  visible.sort((a,b)=>a.depth-b.depth);
  for (const { id, polygon, inner } of visible) {
@@ -116,7 +119,6 @@ $('solve').onclick = () => {
 };
 function scramble(instant){if (solver || playback.playing) return; solveStatus = undefined; const count=Number($('scramble').dataset.length)||60;playback.start(Array.from({length:count},()=>({move:puzzle.moves[Math.floor(Math.random()*puzzle.moves.length)],direction:Math.random()<.5?1:-1})),instant);}
 $('scramble').onclick=()=>scramble(false);$('instant-scramble').onclick=()=>scramble(true);
-function point(e){const b=canvas.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top];}
 canvas.addEventListener('keydown', event => {
   if (event.altKey || event.ctrlKey || event.metaKey) return;
   switch (event.key) {
@@ -132,9 +134,24 @@ canvas.addEventListener('keydown', event => {
   event.preventDefault();
   draw();
 });
-canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag={point:point(e),travel:0,button:e.button};};
-canvas.onpointermove=e=>{if(!drag)return;const p=point(e),dx=p[0]-drag.point[0],dy=p[1]-drag.point[1];drag.travel+=Math.hypot(dx,dy);yaw+=dx*.01;pitch=Math.max(-1.55,Math.min(1.55,pitch+dy*.01));drag.point=p;draw();};
-canvas.onpointerup=e=>{if(!drag)return;if(drag.travel<5){const [x,y]=point(e),hit=visible.findLast(({polygon})=>{let inside=false;for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){const [ax,ay]=polygon[i],[bx,by]=polygon[j];if((ay>y)!==(by>y)&&x<(bx-ax)*(y-ay)/(by-ay)+ax)inside=!inside;}return inside;});if(hit&&!playback.playing){$('move').value=hit.face;apply(drag.button===2?-1:1);}}drag=null;};
-canvas.oncontextmenu=e=>e.preventDefault();canvas.onlostpointercapture=()=>{drag=null;};
+function canvasTurn(hit,direction){
+  if(playback.playing||solver)return;
+  $('move').value=hit.face;
+  apply(direction);
+}
+bindCanvasTurns(canvas,{
+  direct:true,
+  pick:(x,y)=>visible.findLast(({polygon})=>{
+    let inside=false;
+    for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){
+      const [ax,ay]=polygon[i],[bx,by]=polygon[j];
+      if((ay>y)!==(by>y)&&x<(bx-ax)*(y-ay)/(by-ay)+ax)inside=!inside;
+    }
+    return inside;
+  }),
+  turn:(hit,drag)=>canvasTurn(hit,dragDirection(drag,hit.tangent)),
+  orbit(dx,dy){yaw+=dx*.01;pitch=Math.max(-1.55,Math.min(1.55,pitch+dy*.01));draw();}
+});
+canvas.oncontextmenu=e=>e.preventDefault();
 canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.45,Math.min(5,zoom*Math.exp(-e.deltaY*.001)));draw();},{passive:false});
 new ResizeObserver(draw).observe(canvas);draw();

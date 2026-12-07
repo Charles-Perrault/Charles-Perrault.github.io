@@ -184,3 +184,22 @@
   margin-bottom: 6px;
 }
 .lab-actions .solution-panel .section-meta { color: var(--muted); font-size: 12px; }
+
+
+/* Keep the catalog visible while the older puzzle tabs scroll horizontally. */
+.puzzle-switcher > a[data-puzzle-catalog] {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  margin-inline-start: auto;
+  border-color: var(--line, #3b4a57);
+  background: #17232d;
+  color: #e6edf3;
+}
+.puzzle-switcher > a[data-puzzle-catalog][aria-current] {
+  background: #202b37;
+  color: var(--playground-yellow);
+}
+.puzzle-switcher > a[data-puzzle-catalog] {
+  box-shadow: 3px 0 #111a23, -3px 0 #111a23;
+}

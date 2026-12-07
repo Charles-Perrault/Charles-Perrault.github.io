@@ -1,0 +1,36 @@
+.catalog-page {
+  height: auto;
+  min-height: 100dvh;
+  overflow: visible;
+  padding: var(--edge) var(--edge) 44px;
+}
+.catalog-page > header {
+  position: static;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-bottom: 9px;
+  pointer-events: auto;
+}
+.catalog-home {
+  color: var(--text, #edf2f3);
+  font-weight: 700;
+  text-decoration: none;
+}
+.catalog-page > .puzzle-switcher {
+  position: relative;
+  inset: auto;
+  max-width: 100%;
+  margin-bottom: clamp(15px, 2vw, 25px);
+}
+@media (max-width: 600px) {
+  .catalog-page .catalog-jumps {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow-x: auto;
+    padding: 3px 3px 6px;
+    scrollbar-width: thin;
+  }
+  .catalog-page .catalog-jump { flex: none; }
+}

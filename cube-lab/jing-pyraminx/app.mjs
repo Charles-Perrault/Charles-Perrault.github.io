@@ -1,3 +1,4 @@
+import { bindCanvasTurns, dragDirection, projectedTurnTangent } from '../canvas-turn-gesture.mjs?v=2';
 import { depthRenderer } from '../curvy-copter-plus/depth-renderer.mjs';
 import { add, axes, colors, createState, cross, dot, isSolved, rotate, scale, scramble, stickers, sub, turn, vertices } from './model.mjs';
 import { createSolutionProgress } from '../solution-progress.mjs';
@@ -13,7 +14,7 @@ let state = createState();
 const viewHome = { yaw: .65, pitch: .42, zoom: 1 };
 let renderer, context, worker, planning = false, solution, preview = null, fraction = 0, status = '';
 let { yaw, pitch, zoom } = viewHome;
-let rate = speed.valueAsNumber, pointer;
+let rate = speed.valueAsNumber;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const moveFor = (axis, direction) => ({ axis, direction });
 
@@ -105,6 +106,7 @@ get('solve').onclick = () => {
   }
 };
 function stop() {
+  cancelGesture();
   if (planning) { worker?.terminate(); worker = undefined; }
   planning = false;
   clear();
@@ -190,7 +192,7 @@ function draw() {
 function hit(x, y, view) {
   const { eye, forward, right, up, center, lens } = view;
   const ray = add(scale(forward, -1), add(scale(right, (x - center[0]) / lens), scale(up, (center[1] - y) / lens)));
-  let near = Infinity, selected = -1;
+  let near = Infinity, selected;
   for (const [face, vertex] of vertices.entries()) {
     const n = scale(vertex, -1), plane = 1 / 3;
     const distance = dot(eye, n), heading = dot(ray, n);
@@ -198,36 +200,27 @@ function hit(x, y, view) {
     const t = (plane - distance) / heading;
     const p = add(eye, scale(ray, t));
     if (t >= near || vertices.some(v => dot(p, v) < -plane - 1e-8)) continue;
-    selected = vertices.reduce((best, v, axis) => axis !== face &&
+    const axis = vertices.reduce((best, v, axis) => axis !== face &&
       (best < 0 || dot(p, v) > dot(p, vertices[best])) ? axis : best, -1);
+    const project = point => {
+      const scale = lens / (4 - dot(point, forward));
+      return [center[0] + scale * dot(point, right), center[1] - scale * dot(point, up)];
+    };
+    selected = {axis,tangent:projectedTurnTangent(project,p,vertices[axis],-1)};
     near = t;
   }
   return selected;
 }
-canvas.onpointerdown = event => {
-  if (event.button !== 0 && event.button !== 2) return;
-  pointer = { x: event.clientX, y: event.clientY, downX: event.clientX, downY: event.clientY, button: event.button, id: event.pointerId };
-  canvas.setPointerCapture(event.pointerId);
-};
-canvas.onpointermove = event => {
-  if (pointer?.id !== event.pointerId) return;
-  const next = [event.clientX, event.clientY];
-  yaw -= (next[0] - pointer.x) * .008;
-  pitch = clamp(pitch + (next[1] - pointer.y) * .008, -1.55, 1.55);
-  [pointer.x, pointer.y] = next;
-  draw();
-};
-canvas.onpointerup = event => {
-  if (pointer?.id !== event.pointerId) return;
-  const last = pointer;
-  pointer = null;
-  if (last.button !== 0 || Math.hypot(event.clientX - last.downX, event.clientY - last.downY) >= 7) return;
-  const { left, top } = canvas.getBoundingClientRect();
-  const axis = hit(event.clientX - left, event.clientY - top, camera());
-  if (axis >= 0) manual(axis, event.shiftKey ? -1 : 1);
-};
-canvas.onpointercancel = canvas.onlostpointercapture = () => { pointer = null; };
-canvas.oncontextmenu = event => event.preventDefault();
+const cancelGesture = bindCanvasTurns(canvas,{
+  direct:true,
+  pick:(x,y)=>!planning&&!tape.playing ? hit(x,y,camera()) : null,
+  turn:({axis,tangent},drag)=>manual(axis,dragDirection(drag,tangent)),
+  orbit(dx,dy){
+    yaw-=dx*.008;
+    pitch=clamp(pitch+dy*.008,-1.55,1.55);
+    draw();
+  },
+});
 canvas.onwheel = event => { event.preventDefault(); zoom = clamp(zoom * Math.exp(-event.deltaY * .0017), .45, 8); draw(); };
 canvas.onkeydown = event => {
   const key = event.key;

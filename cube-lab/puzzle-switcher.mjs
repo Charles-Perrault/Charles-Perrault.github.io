@@ -1,44 +1,26 @@
+import { catalogPuzzlePaths, morePuzzlesVariant } from './puzzle-catalog.mjs?v=1';
+
 // One source of truth for the puzzle strip. Keep the static links as a
 // no-script fallback and retain any per-page IDs or attributes on matching links.
 const puzzles = [
   ['Cube','./'],
   ['Minx family','megaminx/'],
   ['Curvy Copter Plus','curvy-copter-plus/'],
-  ['Curvy Copter','curvy-copter/'],
-  ['4-Leaf Clover Cube','clover-cube/'],
   ['FTO','fto/'],
-  ['Magic Octahedron','corner-turning-octahedron/'],
   ['Pyraminx','pyraminx/'],
-  ['Pyraminx Duo','pyraminx-duo/'],
-  ['Jing Pyraminx','jing-pyraminx/'],
-  ['Pyraminx Crystal','pyraminx-crystal/'],
   ['Square-1','square-1/'],
   ['Square-2','square-1/?square2'],
   ['Square-3','square-1/?square3'],
   ['Square-N','square-1/?order=4'],
   ['Skewb','more-puzzles/?puzzle=skewb'],
-  ['Ivy Cube','ivy-cube/'],
-  ['Rex Cube','rex-cube/'],
-  ['Master Skewb','master-skewb/'],
-  ['Skewb Diamond','skewb-diamond/'],
   ['Redi Cube','more-puzzles/?puzzle=redi'],
   ['Dodecacopter','more-puzzles/?puzzle=dodecacopter'],
   ['Tuttminx','more-puzzles/?puzzle=tuttminx'],
   ['Hypercubes','more-puzzles/?puzzle=hypercube'],
   ['Clock','clock/'],
-  ['Dino Cube','dino-cube/'],
-  ['Helicopter Cube','helicopter-cube/'],
-  ['Bandaged 3','bandaged-3/'],
-  ['Floppy Cube','floppy-cube/'],
-  ['BiCube','bicube/'],
-  ['Mixup Cube','mixup-cube/'],
-  ['Void Cube','void-cube/'],
   ['Gear Cube','gear-cube/'],
-  ['Gear Shift','gear-shift/'],
-  ['Crazy 2×2 000','crazy-2x2/'],
-  ['Fused 2×2×2','fused-2x2/'],
-  ['Dogic','dogic/'],
   ['Radiolarian III','radiolarian-3/'],
+  ['More Puzzles','more-puzzles/'],
 ];
 const base = new URL('./', import.meta.url);
 
@@ -56,8 +38,8 @@ export function puzzleRoute(value, root = base) {
   }
   if (path === 'more-puzzles/high-cube.html') return 'more-puzzles/?puzzle=hypercube';
   if (path === 'more-puzzles/') {
-    const puzzle = url.searchParams.get('puzzle');
-    return path + '?puzzle=' + (['skewb', 'redi', 'dodecacopter', 'tuttminx', 'hypercube'].includes(puzzle) ? puzzle : 'skewb');
+    const puzzle = morePuzzlesVariant(url);
+    return puzzle ? path + '?puzzle=' + puzzle : path;
   }
   return path || './';
 }
@@ -65,6 +47,8 @@ export function puzzleRoute(value, root = base) {
 export function normalizePuzzleLinks(row, locationUrl, root = base) {
   const doc = row.ownerDocument;
   const current = puzzleRoute(locationUrl, root);
+  const inCatalog = catalogPuzzlePaths.has(current);
+  const active = inCatalog ? 'more-puzzles/' : current;
   const known = new Set(puzzles.map(([, route]) => route));
   const existing = new Map();
   const rest = [];
@@ -72,7 +56,7 @@ export function normalizePuzzleLinks(row, locationUrl, root = base) {
     const route = link.tagName === 'A' ? puzzleRoute(link.href, root) : null;
     if (known.has(route)) {
       if (!existing.has(route) || link.hasAttribute('aria-current')) existing.set(route, link);
-    } else rest.push(link);
+    } else if (!catalogPuzzlePaths.has(route)) rest.push(link);
   }
   const links = puzzles.map(([label, route]) => {
     const link = existing.get(route) ?? doc.createElement('a');
@@ -82,13 +66,14 @@ export function normalizePuzzleLinks(row, locationUrl, root = base) {
       link.dataset.variant = new URL(route, root).searchParams.get('puzzle');
     }
     if (route === 'more-puzzles/?puzzle=hypercube') link.dataset.hypercubes = '';
-    if (known.has(current)) {
-      if (route === current) link.setAttribute('aria-current', 'page');
+    if (route === 'more-puzzles/') link.dataset.puzzleCatalog = '';
+    if (known.has(active)) {
+      if (route === active) link.setAttribute('aria-current', inCatalog ? 'location' : 'page');
       else link.removeAttribute('aria-current');
     }
     return link;
   });
-  if (known.has(current)) for (const link of rest) link.removeAttribute('aria-current');
+  if (known.has(active)) for (const link of rest) link.removeAttribute('aria-current');
   row.replaceChildren(...links, ...rest);
 }
 
@@ -127,11 +112,12 @@ function initPuzzleSwitcher(document, location, raf, MutationObserver) {
   for (const row of document.querySelectorAll('.puzzle-switcher, .cube-display-bar')) {
     const revealSelection = () => {
       const selected = row.querySelector('[aria-current], [aria-pressed="true"]');
-      if (!selected || selected === row.firstElementChild) return;
+      if (!selected || selected === row.firstElementChild || selected.hasAttribute('data-puzzle-catalog')) return;
       const viewport = row.getBoundingClientRect(), tab = selected.getBoundingClientRect();
       const pinned = row.classList.contains('puzzle-switcher') ? row.firstElementChild.offsetWidth : 0;
+      const catalog = row.querySelector('[data-puzzle-catalog]')?.offsetWidth ?? 0;
       row.scrollLeft += Math.min(0, tab.left - viewport.left - pinned - 2)
-        || Math.max(0, tab.right - viewport.right + 2);
+        || Math.max(0, tab.right - viewport.right + catalog + 2);
     };
     raf(revealSelection);
     new MutationObserver(revealSelection).observe(row, {

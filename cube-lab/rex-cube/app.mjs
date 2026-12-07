@@ -1,4 +1,4 @@
-import { bindCanvasTurns, canvasHitTest, dragDirection } from '../canvas-turn-gesture.mjs?v=1';
+import { bindCanvasTurns, canvasHitTest, dragDirection, projectedTurnTangent } from '../canvas-turn-gesture.mjs?v=2';
 import { depthRenderer, triangulate } from '../curvy-copter-plus/depth-renderer.mjs';
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
@@ -15,7 +15,7 @@ const triangles=new Map(rexSurfaces.map(({face,piece,vertices})=>[`${face}:${pie
 const meter=createSolutionProgress(), list=solutionPlayback(m=>rexCornerName(m.corner)+(m.direction>0?"'":""));
 const actions=['instant','scramble','solve'].map(get), speed=get('turn-speed');
 let puzzle=new RexCube(), worker=null, solution=null, preview=null, status='';
-let yaw=.66,pitch=.38,distance=5.8,rate=24,pickMap,cornerPositions;
+let yaw=.66,pitch=.38,distance=5.8,rate=24,pickMap,cornerPositions,turnScreen;
 const buttons=rexCorners.map((_,corner)=>{
   const b=document.createElement('button'); b.type='button'; b.textContent=rexCornerName(corner);
   b.setAttribute('aria-label','Turn '+b.textContent+' corner');
@@ -79,14 +79,19 @@ get('reset').onclick=()=>{stop();puzzle=new RexCube();status='';tape.reset();dra
 get('view').onclick=()=>{yaw=.66;pitch=.38;distance=5.8;draw();};
 speed.oninput=()=>{if(speed.validity.valid&&speed.valueAsNumber>0){rate=speed.valueAsNumber;get('speed-rate').textContent=rate+' turns/sec';}};
 const cancelGesture=bindCanvasTurns(canvas,{
+  direct:true,
   pick(x,y){
     if(worker||tape.playing)return null;
-    const corners=pickMap?.hit(x,y);
-    return corners?.reduce((nearest,corner)=>!nearest||Math.hypot(cornerPositions[corner][0]-x,cornerPositions[corner][1]-y)
+    const hit=pickMap?.hit(x,y);
+    if(!hit)return null;
+    const {corners,anchor}=hit;
+    const selected=corners?.reduce((nearest,corner)=>!nearest||Math.hypot(cornerPositions[corner][0]-x,cornerPositions[corner][1]-y)
       < Math.hypot(cornerPositions[nearest.corner][0]-x,cornerPositions[nearest.corner][1]-y)?{corner}:nearest,null);
+    if(!selected)return null;
+    return {...selected,tangent:projectedTurnTangent(turnScreen,anchor,scale(rexCorners[selected.corner],1/Math.sqrt(3)))};
   },
-  turn({corner},drag){
-    if(!worker&&!tape.playing)play([{corner,direction:-dragDirection(drag)}]);
+  turn({corner,tangent},drag){
+    if(!worker&&!tape.playing)play([{corner,direction:dragDirection(drag,tangent)}]);
   },
   orbit(dx,dy){yaw-=dx*.008;pitch=clamp(pitch+dy*.008,-1.55,1.55);draw();},
 });
@@ -124,7 +129,8 @@ function draw(){
   const axis=preview&&scale(rexCorners[preview.corner],1/Math.sqrt(3));
   const packed=[], fallback=[];
   pickMap=preview?null:canvasHitTest(w,h);
-  cornerPositions=pickMap&&rexCorners.map(p=>pickMap.screen(project(p)));
+  turnScreen=pickMap&&(p=>pickMap.screen(project(p)));
+  cornerPositions=pickMap&&rexCorners.map(turnScreen);
   const paintDepth=vertices=>vertices.reduce((sum,p)=>sum+p[3],0)/vertices.length;
   function fill(vertices, indices, color, z, layer=0){
     if(submit){for(const i of indices)packed.push(...vertices[i],...color);}
@@ -148,7 +154,7 @@ function draw(){
     if(pickMap){
       const axis=n.findIndex(v=>Math.abs(v)>.9);
       const corners=rexCorners.flatMap((corner,i)=>axis!==-1&&corner[axis]*n[axis]>0&&rexPieceMoves(piece,i)?[i]:[]);
-      pickMap.add(outline,corners.length?corners:rexCorners.flatMap((corner,i)=>axis!==-1&&corner[axis]*n[axis]>0?[i]:[]),indices);
+      pickMap.add(outline,{corners:corners.length?corners:rexCorners.flatMap((corner,i)=>axis!==-1&&corner[axis]*n[axis]>0?[i]:[]),anchor},indices);
     }
     const light=.70+.28*Math.max(0,dot(n,[-.3,.84,.43]));
     const ink=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)*light/255);

@@ -187,4 +187,101 @@ speed.oninput = () => {
   get('speed-rate').textContent = `${next} ${next === 1 ? 'turn' : 'turns'}/sec`;
 };
 pause.onclick = () => tape.togglePause();
-let pointer=null;canvas.onpointerdown=e=>{pointer=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)};canvas.onpointermove=e=>{if(!pointer)return;yaw-=(e.clientX-pointer[0])*.008;pitch+=(e.clientY-pointer[1])*.008;pointer=[e.clientX,e.clientY];draw()};canvas.onpointerup=canvas.onpointercancel=()=>{pointer=null};canvas.onwheel=e=>{e.preventDefault();distance=Math.max(2.5,Math.min(12,distance*Math.exp(e.deltaY*.002)));draw()};canvas.onkeydown=e=>{if(/^[RULDFB]$/i.test(e.key)){turn(e.key.toUpperCase(),e.shiftKey);e.preventDefault()}};new ResizeObserver(()=>draw()).observe(canvas);draw();
+// Project the same deformed pieces and perspective used by the GPU.
+const dot=(a,b)=>a.reduce((sum,x,i)=>sum+x*b[i],0);
+const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
+function projector(){
+  const cp=Math.cos(pitch),w=canvas.clientWidth,h=canvas.clientHeight,eyeDistance=distance;
+  const forward=[Math.sin(yaw)*cp,Math.sin(pitch),Math.cos(yaw)*cp];
+  const right=[Math.cos(yaw),0,-Math.sin(yaw)],up=cross(forward,right);
+  const zoom=(canvas.width<680?1.8:2.4)*h/2;
+  return ([x,y,z])=>{
+    const p=[(x-z)*.7071068,(x+y+z)*.5773503,(x-2*y+z)*.4082483].map(q=>q*.8);
+    const d=eyeDistance-dot(p,forward);
+    return [w/2+dot(p,right)*zoom/d,h/2-dot(p,up)*zoom/d,d];
+  };
+}
+function pick([x,y],project){
+  let best=null;
+  for(const piece of pieces)for(const face of piece.faces){
+    const points=face.points,screen=points.map(project);
+    for(let i=1;i<points.length-1;i++){
+      const [[x0,y0,z0],[x1,y1,z1],[x2,y2,z2]]=[screen[0],screen[i],screen[i+1]];
+      const det=(x1-x0)*(y2-y0)-(x2-x0)*(y1-y0);
+      if(Math.abs(det)<1e-8||Math.min(z0,z1,z2)<.1)continue;
+      const u=((x-x0)*(y2-y0)-(x2-x0)*(y-y0))/det;
+      const v=((x1-x0)*(y-y0)-(x-x0)*(y1-y0))/det;
+      if(Math.min(u,v,1-u-v)<-1e-7)continue;
+      const q=[(1-u-v)/z0,u/z1,v/z2],depth=1/(q[0]+q[1]+q[2]);
+      if(best&&depth>=best.depth-1e-7)continue;
+      best={depth,outer:face.outer,cell:piece.cell.slice(),
+        point:points[0].map((p,k)=>(q[0]*p+q[1]*points[i][k]+q[2]*points[i+1][k])*depth)};
+    }
+  }
+  // A black cut face can occlude a colored piece behind it.
+  return best?.outer&&best.cell.some(i=>i!==1)?best:null;
+}
+function dragMove({cell,point},dx,dy,project){
+  const length=Math.hypot(dx,dy);
+  if(length<9)return null;
+  let best=null,weight=.18;
+  for(const [axis,layer] of cell.entries()){
+    if(layer===1)continue; // Only actual outer face cuts are allowed.
+    const sample=angle=>{
+      const p=point.slice(),a=(axis+1)%3,b=(axis+2)%3;
+      const c=Math.cos(angle),s=Math.sin(angle);
+      p[a]=c*point[a]-s*point[b];p[b]=s*point[a]+c*point[b];
+      return project(p);
+    };
+    const a=sample(-.04),b=sample(.04),tx=b[0]-a[0],ty=b[1]-a[1],len=Math.hypot(tx,ty);
+    if(len<.25)continue;
+    const agreement=(tx*dx+ty*dy)/(len*length);
+    if(Math.abs(agreement)<=weight)continue;
+    weight=Math.abs(agreement);best={axis,layer,turns:agreement<0?-1:1};
+  }
+  return best;
+}
+function location(e){
+  const {left,top}=canvas.getBoundingClientRect();
+  return [e.clientX-left,e.clientY-top];
+}
+function zoomBy(factor){distance=clamp(distance*factor,2.5,12);draw();}
+const pointers=new Map();
+let gesture=null;
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+canvas.addEventListener('pointerdown',e=>{
+  if(e.button!==0&&e.button!==2)return;
+  const p=location(e),project=projector();
+  canvas.focus({preventScroll:true});
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId,p);
+  gesture=pointers.size===1?{id:e.pointerId,from:p,project,
+    tile:e.button===0&&!worker&&!tape.playing?pick(p,project):null}:null;
+});
+canvas.addEventListener('pointermove',e=>{
+  const old=pointers.get(e.pointerId);
+  if(!old)return;
+  const p=location(e),other=[...pointers].find(([id])=>id!==e.pointerId)?.[1];
+  pointers.set(e.pointerId,p);
+  if(other)zoomBy(Math.max(1,Math.hypot(old[0]-other[0],old[1]-other[1]))/
+    Math.max(1,Math.hypot(p[0]-other[0],p[1]-other[1])));
+  else if(!gesture?.tile){
+    yaw-=(p[0]-old[0])*.008;pitch=clamp(pitch+(p[1]-old[1])*.008,-1.55,1.55);draw();
+  }
+});
+for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,e=>{
+  pointers.delete(e.pointerId);
+  if(gesture?.id!==e.pointerId)return;
+  const {tile,from,project}=gesture;
+  gesture=null;
+  if(name!=='pointerup'||!tile||worker||tape.playing)return;
+  const [x,y]=location(e),move=dragMove(tile,x-from[0],y-from[1],project);
+  if(move)play([move],'manual');
+});
+canvas.addEventListener('wheel',e=>{e.preventDefault();zoomBy(Math.exp(e.deltaY*.002));},{passive:false});
+canvas.addEventListener('keydown',e=>{
+  if(!/^[RULDFB]$/i.test(e.key))return;
+  turn(e.key.toUpperCase(),e.shiftKey);e.preventDefault();
+});
+new ResizeObserver(draw).observe(canvas);
+draw();

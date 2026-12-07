@@ -1,3 +1,4 @@
+import { bindCanvasTurns, dragDirection, projectedTurnTangent } from '../canvas-turn-gesture.mjs?v=2';
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { solutionPlayback } from '../solution-list.mjs?v=19';
 import { currentPlaybackRate } from '../playback-controls.mjs';
@@ -17,9 +18,9 @@ const speed = get('speed'), speedRate = get('speed-rate'), progress = get('progr
 const palette = get('palette'), angleInput = get('angle');
 const names = ['White', 'Yellow', 'Green', 'Blue', 'Red', 'Orange'];
 let state = solved.slice(), yaw = 0.64, pitch = 0.47, zoom = 1, ratio = 1;
-let playback, worker, planning = false, frame, gesture, painted = [], painting = false, color = 0;
+let playback, worker, planning = false, frame, painted = [], painting = false, color = 0;
 let poses = null, options = [];
-let findSticker = () => null;
+let findSticker = () => null, canvasProject;
 const flat = cubePoses();
 const flips = edges.map((_, edge) => optionsAt(flat, edge).find(move => move.target === Math.PI));
 const livePoses = () => poses ?? flat;
@@ -136,6 +137,7 @@ function draw(move, fraction = 0) {
     ctx.fillStyle = core;
     ctx.fill();
   }
+  canvasProject = project;
   painted = [];
   const walls = [];
   for (const [id, tile] of tiles.entries()) {
@@ -171,7 +173,7 @@ function draw(move, fraction = 0) {
       hitSurfaces.push({ id, polygon: outside.map(project), normal, point: at });
       continue;
     }
-    painted.push({ id, depth: dot(at, eye), polygon: outside.map(project),
+    painted.push({ id, point: at, depth: dot(at, eye), polygon: outside.map(project),
       sticker: inset.map(p => project(position(p))), mark: tile.kind === 'petal' ? project(at) : null,
       shade });
   }
@@ -258,6 +260,7 @@ function controls() {
 }
 
 function stop(message = poses ? 'Jumbled' : isSolved(state) ? 'Solved' : 'Ready') {
+  cancelGesture();
   solveProgress.hide();
   cancelAnimationFrame(frame);
   playback?.active?.classList.remove('current');
@@ -404,7 +407,7 @@ function setPaint(active) {
   get('paint').setAttribute('aria-pressed', active);
   get('paint').textContent = active ? 'Done entering' : 'Enter stickers';
   palette.hidden = !active;
-  get('hint').textContent = active ? 'Choose a color, then click a sticker · Drag to orbit' : 'Click an edge to select it · Drag to orbit · Scroll to zoom';
+  get('hint').textContent = active ? 'Choose a color, then tap a sticker · Drag to orbit' : 'Drag an edge to turn · Right-drag or drag the background to orbit';
 }
 
 get('solve').onclick = () => {
@@ -548,47 +551,48 @@ get('pause').onclick = () => {
   controls();
 };
 
-canvas.addEventListener('pointerdown', event => {
-  if (event.button !== 0 && event.button !== 2) return;
-  canvas.focus({ preventScroll: true });
-  canvas.setPointerCapture(event.pointerId);
-  gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, distance: 0 };
-});
-canvas.addEventListener('pointermove', event => {
-  if (gesture?.id !== event.pointerId) return;
-  const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
-  gesture.x = event.clientX;
-  gesture.y = event.clientY;
-  gesture.distance += Math.hypot(dx, dy);
-  if (gesture.distance < 5) return;
-  yaw -= dx * 0.008;
-  pitch = clamp(pitch + dy * 0.008, -1.55, 1.55);
-  if (!playback) draw();
-});
-canvas.addEventListener('pointerup', event => {
-  const g = gesture;
-  gesture = undefined;
-  if (g?.id !== event.pointerId || g.distance >= 5 || event.button !== 0 || busy()) return;
-  const rect = canvas.getBoundingClientRect();
-  const hit = findSticker(event.clientX - rect.left, event.clientY - rect.top);
-  if (!hit) return;
-  if (painting) {
+const cancelGesture=bindCanvasTurns(canvas,{
+  direct:()=>!painting,
+  pick(x,y){
+    if(busy())return null;
+    const hit=findSticker(x,y);
+    if(!hit || painting)return hit;
+    if(tiles[hit.id].kind!=='edge')return null;
+    const [edge]=tiles[hit.id].moving;
+    return {edge,tangent:projectedTurnTangent(canvasProject,hit.point,edges[edge].axis)};
+  },
+  turn({edge,tangent},drag){
+    if(busy()||painting)return;
+    const direction=dragDirection(drag,tangent);
+    edgeInput.value=String(edge);
+    turnOptions();
+    const selected=options[angleInput.selectedIndex];
+    const compatible=m=>Math.sign(m.angle)===direction||Math.abs(Math.abs(m.angle)-Math.PI)<1e-7;
+    const next=selected&&compatible(selected)?selected:options.filter(compatible)
+      .sort((a,b)=>Math.abs(a.angle)-Math.abs(b.angle))[0];
+    if(!next) {stop('That edge cannot turn in that direction.');return;}
     tape.clear();
-    const from = { state, poses };
-    state = state.slice();
-    state[hit.id] = color;
-    tape.record({ from, to: { state, poses } }, false, false);
+    angleInput.value=String(next.target);
+    // A half turn has the same endpoint in either direction, but its preview
+    // should follow the user’s drag.
+    const move=Math.abs(Math.abs(next.angle)-Math.PI)<1e-7 ? {...next,angle:direction*Math.PI} : next;
+    play([{name:'Edge turn',moves:[move]}]);
+  },
+  orbit(dx,dy){
+    yaw-=dx*.008;pitch=clamp(pitch+dy*.008,-1.55,1.55);
+    if(!playback)draw();
+  },
+  tap(hit){
+    if(!painting||busy())return;
+    tape.clear();
+    const from={state,poses};
+    state=state.slice();
+    state[hit.id]=color;
+    tape.record({from,to:{state,poses}},false,false);
     list.replaceChildren();
     stop('Sticker updated');
-  } else if (tiles[hit.id].kind === 'edge') {
-    const [edge] = tiles[hit.id].moving;
-    edgeInput.value = edge;
-    turnOptions();
-    controls();
-  }
+  },
 });
-canvas.addEventListener('pointercancel', () => { gesture = undefined; });
-canvas.addEventListener('contextmenu', event => event.preventDefault());
 canvas.addEventListener('wheel', event => {
   event.preventDefault();
   zoom = clamp(zoom * Math.exp(-event.deltaY * 0.0017), 0.5, 3);

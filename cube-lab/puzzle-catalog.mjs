@@ -1,0 +1,90 @@
+// Catalog routes are relative to the Cube Lab mount (not to this page).
+const entry = (name, href, description, ...aliases) => ({ name, href, description, aliases });
+
+export const catalogSections = [
+  {
+    id: 'cube-variants',
+    title: 'Cube variants',
+    description: 'Familiar cube turns, but with different cuts, shapes, or missing pieces.',
+    puzzles: [
+      entry('Mirror Cube', 'mirror-cube/', 'Uneven piece thicknesses make the cube change shape. Choose your own size.', 'mirror blocks', 'bump cube', 'nxn mirror', 'n by n', '3x3'),
+      entry('Barrel Cube', 'barrel/', 'A barrel-shaped puzzle that changes outline as you turn its layers.', 'octagonal barrel', '3x3 barrel'),
+      entry('Mastermorphix', 'mastermorphix/', 'A tetrahedral shape mod with layers that turn across its silhouette.', 'master morphix', 'master pyramorphix', 'tetrahedron'),
+      entry('Ghost Cube', 'shape-mods/?puzzle=ghost', 'Align the offset layers before making a turn across them.', 'offset', 'ghost 3x3'),
+      entry('Fisher Cube', 'shape-mods/?puzzle=fisher', 'Diagonal cuts make familiar turns break the cube’s outline.', 'fisher 3x3'),
+      entry('Axis Cube', 'shape-mods/?puzzle=axis', 'Skewed cuts turn a plain-looking cube into irregular pieces.', 'axis 3x3', 'axel cube'),
+      entry('Void Cube', 'void-cube/', 'An open 3×3 with no face centers.', 'void 3x3', 'hollow cube'),
+    ],
+  },
+  {
+    id: 'blocked-and-shifting',
+    title: 'Blocked and shape-changing',
+    description: 'Pieces can share a joint, change roles, or block the next turn.',
+    puzzles: [
+      entry('Bandaged 3', 'bandaged-3/', 'Glued pieces have to move together, so not every face turn is legal.', 'bandaged 3x3', 'bandage'),
+      entry('BiCube', 'bicube/', 'A bandaged cube whose glued pairs change which faces are free to turn.', 'bi cube', 'bandaged'),
+      entry('Floppy Cube', 'floppy-cube/', 'The classic 1×3×3 with half-turn sides.', 'classic floppy', '3x3x1', '1x3x3'),
+      entry('Super Floppy', 'floppy-cube/?mode=super', 'Quarter turns let the same 1×3×3 puzzle leave its flat shape.', 'super floppy cube', 'shapeshifting floppy', '3x3x1', '1x3x3'),
+      entry('Mixup Cube', 'mixup-cube/', 'Half-angle middle-slice turns let edges and centers trade places.', 'mixup 3x3x3', 'mix up', '45 degrees'),
+      entry('Fused 2×2×2', 'fused-2x2/', 'Two pocket cubes share one rigid corner.', 'fused 2x2', 'double fused', 'two cores'),
+    ],
+  },
+  {
+    id: 'corner-edge-turning',
+    title: 'Corner and edge turning',
+    description: 'The turns start at an edge or a corner instead of the middle of a face.',
+    puzzles: [
+      entry('Dino Cube', 'dino-cube/', 'Corner turns cycle the edge pieces.', 'vertex turning', 'dinosaur cube'),
+      entry('Ivy Cube', 'ivy-cube/', 'Four alternating corners turn with rounded, leaf-like cuts.', 'ivy skewb', 'vertex turning'),
+      entry('Rex Cube', 'rex-cube/', 'Deep corner cuts move petals, centers, and edges.', 'rex', 'super ivy', 'vertex turning'),
+      entry('Master Skewb', 'master-skewb/', 'Eight deep corner cuts move more pieces than a standard Skewb.', 'vertex cut 150', 'c150'),
+      entry('Helicopter Cube', 'helicopter-cube/', 'Turn around the edges, with optional jumbling turns.', 'helicopter classic', 'edge turning'),
+      entry('Curvy Copter', 'curvy-copter/', 'Curved edge cuts allow irregular shapes when jumbling is on.', 'original curvy copter', 'jumbling', 'edge turning'),
+      entry('4-Leaf Clover Cube', 'clover-cube/', 'Petal-shaped edge pieces and its own set of jumbling moves.', '4 leaf clover', 'four leaf clover', 'clover cube', 'edge turning'),
+    ],
+  },
+  {
+    id: 'other-shapes',
+    title: 'Pyramids and polyhedra',
+    description: 'Twisty tetrahedra, octahedra, and other solids.',
+    puzzles: [
+      entry('Pyraminx Duo', 'pyraminx-duo/', 'A small tetrahedron where a corner turn cycles the adjacent centers.', 'tetrahedron', 'duo'),
+      entry('Jing’s Pyraminx', 'jing-pyraminx/', 'A tetrahedron with both movable edges and face centers.', 'jing pyraminx', 'jings pyraminx', 'tetrahedron'),
+      entry('Pyraminx Crystal', 'pyraminx-crystal/', 'Deep cuts on a dodecahedron move both corners and edges.', 'crystal minx', 'dodecahedron'),
+      entry('Skewb Diamond', 'skewb-diamond/', 'An octahedral Skewb relative with triangular faces.', 'diamond', 'octahedron'),
+      entry('Magic Octahedron', 'corner-turning-octahedron/', 'Six corner caps and six independent tips can turn.', 'corner-turning octahedron', 'cto', 'corner turning octa'),
+      entry('Dogic', 'dogic/', 'A 20-faced puzzle with independently turning tips and caps.', 'icosahedron', '12 colors'),
+    ],
+  },
+  {
+    id: 'gears-circles',
+    title: 'Gears and circles',
+    description: 'Extra moving parts change what a turn does.',
+    puzzles: [
+      entry('Gear Shift', 'gear-shift/', 'Split the puzzle along an axis to turn either bank of gears.', 'oskar gear shift', 'gearshift', '2x2 gear'),
+      entry('Crazy 2×2 (000)', 'crazy-2x2/', 'Circle sectors can move independently of the outer pocket-cube corners.', 'crazy 2x2x2', 'circle cube 2x2', 'crazy 000', 'crazy 2x2 000'),
+    ],
+  },
+  {
+    id: 'extras',
+    title: 'Extras',
+    description: 'A higher-dimensional family and a novelty model.',
+    puzzles: [
+      entry('7D–10D Hypercubes', 'more-puzzles/high-cube.html?dimensions=7', 'Open the higher-dimensional viewer and switch dimensions in the simulator.', '7d', '8d', '9d', '10d', 'hypercube', 'higher dimensions'),
+      entry('Horse Minx', 'horse/?puzzle=minx', 'A sliced horse model with Minx-style axes. Simulator only; no solver.', 'horse', 'novelty'),
+    ],
+  },
+];
+
+// Routing for individual puzzles remains unchanged. This set only identifies
+// their parent tab, so all existing links, sizes and subvariants still work.
+export const catalogPuzzlePaths = new Set(catalogSections.flatMap(({ puzzles }) =>
+  puzzles.map(({ href }) => href.split('?')[0])));
+
+const variants = new Set(['skewb', 'redi', 'dodecacopter', 'tuttminx', 'hypercube']);
+export function morePuzzlesVariant(url) {
+  const params = url.searchParams;
+  if (!params.has('puzzle') && !params.has('layers')) return null;
+  const id = params.get('puzzle');
+  return variants.has(id) ? id : 'skewb';
+}

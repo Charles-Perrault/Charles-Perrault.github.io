@@ -1,4 +1,4 @@
-import { bindCanvasTurns, canvasHitTest, dragDirection } from '../canvas-turn-gesture.mjs?v=1';
+import { bindCanvasTurns, canvasHitTest, dragDirection } from '../canvas-turn-gesture.mjs?v=2';
 import { depthRenderer } from '../curvy-copter-plus/depth-renderer.mjs';
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
@@ -124,9 +124,9 @@ function canvasTurn(hit,inverse) {
   if(move) play([{edge:hit,angle:move.angle}]);
 }
 bindCanvasTurns(canvas,{
+  direct:true,
   pick:(x,y)=>hitTest?.hit(x,y)?.reduce((best,c)=>!best||Math.hypot(x-c.x,y-c.y)<Math.hypot(x-best.x,y-best.y)?c:best,null)?.id,
   turn:(hit,drag)=>canvasTurn(hit,dragDirection(drag)<0),
-  tap:(hit,event)=>canvasTurn(hit,event.shiftKey),
   orbit(dx,dy){yaw-=dx*.008;pitch=clamp(pitch+dy*.008,-1.55,1.55);draw();}
 });
 canvas.onwheel=e=>{e.preventDefault();distance=clamp(distance*Math.exp(e.deltaY*.002),3,14);draw();};
@@ -171,7 +171,7 @@ function draw(){
     if(dot(n,sub(scale(look,distance),points[0]))<=0) continue;
     const center=scale(points.reduce(add,[0,0,0]),1/points.length);
     const outline=points.map(project);
-    if(color&&!preview) hitTest.add(outline,pointerEdges.filter(({axis})=>dot(axis,n)>=.4));
+    if(!preview) hitTest.add(outline,color?pointerEdges.filter(({axis})=>dot(axis,n)>=.4):null);
     const light=.68+.29*Math.max(0,dot(n,[-.3,.84,.43]));
     const frame=[.042,.047,.058];
     const layers=[[outline,frame]];

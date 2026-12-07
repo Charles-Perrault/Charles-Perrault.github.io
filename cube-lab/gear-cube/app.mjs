@@ -18,6 +18,12 @@ let previewMove, previewProgress = 0;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const dot = (a,b) => a.reduce((sum,v,i) => sum + v*b[i], 0);
 const clamp = (n,a,b) => Math.min(b,Math.max(a,n));
+function smallCamera() {
+  const w=canvas.clientWidth, h=canvas.clientHeight;
+  const unit=Math.min((w>740?w-275:w)*.69/cube.size, h*(w>740?.69:.39)/cube.size);
+  return perspectiveCamera(yaw,pitch,cube.size*Math.sqrt(3)/2,zoom,unit,
+    (w>740?w-275:w)/2,h*(w>740?.52:.31));
+}
 function draw() {
   if (cube instanceof Cube) {
     const move = previewMove?.move;
@@ -26,9 +32,7 @@ function draw() {
   }
   const w=canvas.clientWidth, h=canvas.clientHeight, dpr=Math.min(devicePixelRatio||1,2);
   canvas.width=Math.round(w*dpr); canvas.height=Math.round(h*dpr); ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,w,h);
-  const unit=Math.min((w>740?w-275:w)*.69/cube.size, h*(w>740?.69:.39)/cube.size);
-  const {eye,forward,project}=perspectiveCamera(yaw,pitch,cube.size*Math.sqrt(3)/2,zoom,unit,
-    (w>740?w-275:w)/2,h*(w>740?.52:.31));
+  const {eye,forward,project}=smallCamera();
   const patches=[];
   for (const piece of cube.pieces) {
     const motion = previewMove && gearTurnMotion(piece, cube.size, previewMove);
@@ -225,8 +229,60 @@ canvas.addEventListener('keydown', event => {
   event.preventDefault();
   draw();
 });
-canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);};
-canvas.onpointermove=e=>{if(!drag)return;yaw-=(e.clientX-drag[0])*.008;pitch=clamp(pitch+(e.clientY-drag[1])*.008,-1.55,1.55);drag=[e.clientX,e.clientY];draw();};
-canvas.onpointerup=canvas.onpointercancel=()=>{drag=null;};
+function pickFace(event) {
+  const rect=canvas.getBoundingClientRect(), {eye,project,ray}=smallCamera();
+  const sight=ray(event.clientX-rect.left,event.clientY-rect.top), limit=cube.size/2;
+  let hit;
+  for(let axis=0;axis<3;axis++){
+    const side=Math.sign(eye[axis]);
+    if(Math.abs(eye[axis])<=limit || sight[axis]*side>=0)continue;
+    const t=(side*limit-eye[axis])/sight[axis];
+    const p=eye.map((v,i)=>v+t*sight[i]);
+    if(p.some(v=>Math.abs(v)>limit+1e-6)||t>=(hit?.t??Infinity))continue;
+    hit={axis,side,t,p};
+  }
+  if(!hit)return null;
+  return [0,1,2].flatMap(axis=>{
+    const coordinate=hit.p[axis], outside=Math.abs(coordinate)>=limit-1&&Math.abs(coordinate)>1e-6;
+    if(axis!==hit.axis&&!outside)return [];
+    const side=axis===hit.axis?hit.side:Math.sign(coordinate);
+    const axisVector=[0,1,2].map(i=>Number(i===axis));
+    let point=hit.p;
+    // On a face's exact center there is no tangent; use a point above it.
+    if(axis===hit.axis&&Math.hypot(...point.filter((_,i)=>i!==axis))<.08)
+      point=point.map((v,i)=>v+Number(i===(axis+1)%3)*.35);
+    const start=project(point), next=project(rotate(point,axisVector,side*.12));
+    return [{axis,side,tangent:[next[0]-start[0],next[1]-start[1]]}];
+  });
+}
+canvas.onpointerdown=event=>{
+  if(drag||!event.isPrimary||![0,2].includes(event.button))return;
+  const x=event.clientX,y=event.clientY;
+  drag={id:event.pointerId,x,y,start:[x,y],hits:event.button===0&&!solveRunning&&!tape.playing?pickFace(event):null};
+  canvas.setPointerCapture(event.pointerId);
+};
+canvas.onpointermove=event=>{
+  if(drag?.id!==event.pointerId||drag.hits?.length)return;
+  yaw-=(event.clientX-drag.x)*.008;
+  pitch=clamp(pitch+(event.clientY-drag.y)*.008,-1.55,1.55);
+  drag.x=event.clientX;drag.y=event.clientY;draw();
+};
+canvas.onpointerup=event=>{
+  if(drag?.id!==event.pointerId)return;
+  const {hits,start}=drag;drag=null;
+  if(!hits?.length||solveRunning||tape.playing)return;
+  const dx=event.clientX-start[0],dy=event.clientY-start[1];
+  if(Math.hypot(dx,dy)<9)return;
+  let best, travel=0;
+  for(const hit of hits){
+    const [x,y]=hit.tangent, score=(dx*x+dy*y)/(Math.hypot(x,y)||1);
+    if(Math.abs(score)>Math.abs(travel)){best=hit;travel=score;}
+  }
+  if(!best||Math.abs(travel)<5)return;
+  const reverse=reverseDirection.checked||event.shiftKey;
+  playTurn({axis:best.axis,side:best.side,direction:Math.sign(travel)*(reverse?-1:1)});
+};
+canvas.onpointercancel=canvas.onlostpointercapture=()=>{drag=null;};
+canvas.oncontextmenu=event=>event.preventDefault();
 canvas.onwheel=e=>{e.preventDefault();zoom=clamp(zoom*Math.exp(-e.deltaY*.001),.5,3);draw();};
 new ResizeObserver(draw).observe(canvas);update();

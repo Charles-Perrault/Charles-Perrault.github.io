@@ -57,6 +57,12 @@ const busy = () => planning || tape.playing;
 function syncLayerControls() {
   const useStack = model.ringCount > 2;
   layers.value = model.layers;
+  const hint = document.querySelector('.hint');
+  if (hint) hint.textContent = model.hasMiddle ?
+    'Drag a layer to turn · Drag the right middle band to slice · Drag the backdrop to orbit' :
+    'Drag a layer to turn · Press / to slice · Drag the backdrop to orbit';
+  const sliceGesture = model.hasMiddle ? ' Drag the right middle band to slice when it lines up.' : '';
+  canvas.setAttribute('aria-label', `Square-${variant}. Drag a layer to turn or drag the backdrop to orbit.${sliceGesture} Press U or D to turn a layer, or slash to flip the right half. Use Shift to reverse a keyboard turn.`);
   for (const field of ['top-field', 'bottom-field']) find(field).hidden = useStack;
   for (const field of ['layer-field', 'amount-field']) find(field).hidden = !useStack;
   for (const input of [getTop, getBottom, amount]) {
@@ -172,8 +178,11 @@ function camera() {
   const forward = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
   const right = [Math.cos(yaw), 0, -Math.sin(yaw)];
   const up = cross(forward, right);
-  const roomTop = 100;
-  const room = mobile ? Math.max(42, controls.offsetTop - roomTop) : height;
+  const base = canvas.getBoundingClientRect().top;
+  const roomTop = mobile ? Math.max(100, ...Array.from(
+    document.querySelectorAll('.puzzle-switcher, .cube-display-bar, .lab-setup'),
+    element => element.getBoundingClientRect().bottom - base + 8)) : 0;
+  const room = mobile ? Math.max(42, controls.getBoundingClientRect().top - base - roomTop) : height;
   const lens = Math.min(width * (mobile ? 0.9 : 0.55), room * (mobile ? 1.1 : 0.75)) * zoom * 1.36;
   const center = [width * (mobile ? 0.5 : 0.42), mobile ? roomTop + room / 2 : height / 2];
   return {
@@ -223,6 +232,7 @@ function draw(move, fraction = 0) {
     const shade = 0.07 + 0.25 * (1 - plasticLight);
     projected.push({
       depth: dot(center, forward), polygon: points.map(project), center, layer, color, cap,
+      slice: layer == null && center[0] > .02,
       sticker: inset?.map(project), shade, plasticLight,
     });
     if (drawDepth) {
@@ -476,7 +486,7 @@ canvas.addEventListener('pointermove', event => {
   pointers.set(event.pointerId, next);
   if (other) {
     zoom = clamp(zoom * Math.hypot(...minus(next, other)) / Math.max(1, Math.hypot(...minus(prior, other))), 0.45, 16);
-  } else if (gesture?.part?.layer == null) {
+  } else if (gesture?.part?.layer == null && !gesture?.part?.slice) {
     yaw -= (next[0] - prior[0]) * 0.008;
     pitch = clamp(pitch + (next[1] - prior[1]) * 0.008, -1.56, 1.56);
   }
@@ -488,8 +498,16 @@ function release(event) {
   if (gesture?.id !== event.pointerId) return;
   const { start, part } = gesture;
   gesture = null;
-  if (event.type !== 'pointerup' || part?.layer == null || busy()) return;
+  if (event.type !== 'pointerup' || !part || busy()) return;
   const drag = minus(position(event), start), distance = Math.hypot(...drag);
+  if (part.slice) {
+    if (distance >= 9) {
+      if (model.canSlash) slash();
+      else update('Slice blocked. Line up all layers first.');
+    }
+    return;
+  }
+  if (part.layer == null) return;
   if (distance < 9) { turnLayer(part.layer, event.shiftKey ? -1 : 1); return; }
   const { project } = camera();
   const tangent = minus(project(rotateLayer(part.center, 0.02)), project(rotateLayer(part.center, -0.02)));

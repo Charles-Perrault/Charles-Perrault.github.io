@@ -1,3 +1,4 @@
+import { bindCanvasTurns, dragDirection } from '../canvas-turn-gesture.mjs?v=2';
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { isSolved, surfaceCount } from './model.mjs?v=4';
@@ -193,30 +194,23 @@ speed.oninput = () => {
   get('speed-rate').textContent = `${next} ${next === 1 ? 'turn' : 'turns'}/sec`;
 };
 pause.onclick = () => tape.togglePause();
-let pointer=null;
-canvas.onpointerdown=event=>{
-  if(event.button!==0||pointer)return;
-  pointer={id:event.pointerId,x:event.clientX,y:event.clientY,downX:event.clientX,downY:event.clientY,dragged:false};
-  canvas.setPointerCapture(event.pointerId);
-};
-canvas.onpointermove=event=>{
-  if(pointer?.id!==event.pointerId)return;
-  pointer.dragged ||= Math.hypot(event.clientX-pointer.downX,event.clientY-pointer.downY)>=6;
-  if(!pointer.dragged)return;
-  yaw-=(event.clientX-pointer.x)*.008;
-  pitch=Math.max(-1.56,Math.min(1.56,pitch+(event.clientY-pointer.y)*.008));
-  pointer.x=event.clientX;pointer.y=event.clientY;draw();
-};
-canvas.onpointerup=event=>{
-  if(pointer?.id!==event.pointerId)return;
-  const drag=pointer.dragged||Math.hypot(event.clientX-pointer.downX,event.clientY-pointer.downY)>=6;
-  pointer=null;
-  if(!drag&&!worker&&!tape.playing){
-    const face=pickMirrorFace(state,event,canvas,{yaw,pitch,distance});
-    if(face)turn(face,event.shiftKey);
-  }
-};
-canvas.onpointercancel=canvas.onlostpointercapture=event=>{if(pointer?.id===event.pointerId)pointer=null;};
+function pickMirror(event) {
+  const face = pickMirrorFace(state,event,canvas,{yaw,pitch,distance});
+  return face ? {face} : null;
+}
+bindCanvasTurns(canvas, {
+  direct: true,
+  pick: (_x, _y, event) => (!worker&&!tape.playing) ? pickMirror(event) : null,
+  turn(target, drag, event) {
+    if (!(!worker&&!tape.playing)) return;
+    const inverse = (dragDirection(drag) < 0) !== event.shiftKey;
+    turn(target.face, inverse);
+  },
+  orbit(dx, dy) {
+    yaw-=dx*.008; pitch=Math.max(-1.56,Math.min(1.56,pitch+dy*.008));
+    draw();
+  },
+});
 canvas.onwheel=e=>{e.preventDefault();distance=Math.max(2.5,Math.min(12,distance*Math.exp(e.deltaY*.002)));draw()};canvas.onkeydown=e=>{if(/^[RULDFB]$/i.test(e.key)){turn(e.key.toUpperCase(),e.shiftKey);e.preventDefault()}};new ResizeObserver(()=>draw()).observe(canvas);
 const requestedSize=new URLSearchParams(location.search).get('size');
 reset(size);

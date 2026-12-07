@@ -6,13 +6,13 @@
   <title>Rex Cube · Cube Playground</title>
   <link rel="icon" href="../cube-lab-icon.png">
   <link rel="stylesheet" href="../styles.css?v=24">
-  <link rel="stylesheet" href="../puzzle-switcher.css?v=9">
+  <link rel="stylesheet" href="../puzzle-switcher.css?v=10">
   <link rel="stylesheet" href="../puzzle-shell.css?v=5">
   <link rel="stylesheet" href="./style.css?v=1">
 </head>
 <body>
   <main class="workbench" id="rex-workbench">
-    <canvas id="cube-canvas" tabindex="0" aria-label="Rex Cube. Shift-drag near a corner right or left to turn it. Drag without Shift to orbit. Scroll to zoom."></canvas>
+    <canvas id="cube-canvas" tabindex="0" aria-label="Rex Cube. Drag near a corner right or left to turn it. Drag the background or right-drag to orbit. Scroll to zoom."></canvas>
     <header class="identity">
       <h1 class="brand"><span class="brand-mark" aria-hidden="true"></span>Cube Playground</h1>
       <strong id="cube-dimensions">Rex Cube</strong>
@@ -33,20 +33,13 @@
         <a href="../more-puzzles/?puzzle=tuttminx">Tuttminx</a>
         <a href="../more-puzzles/?puzzle=hypercube" data-hypercubes>Hypercubes</a>
         <a href="../clock/">Clock</a>
-        <a href="../dino-cube/">Dino Cube</a>
-        <a href="./" aria-current="page">Rex Cube</a>
         <a href="../gear-cube/">Gear Cube</a>
         <a href="../radiolarian-3/">Radiolarian III</a>
+        <a href="../more-puzzles/" data-puzzle-catalog aria-current="location">More Puzzles</a>
       </nav>
 <nav class="cube-display-bar" aria-label="Cube variations">
         <a href="../">Cube</a>
         <a href="../cuboid/">Cuboid</a>
-        <a href="../mastermorphix/">Mastermorphix</a>
-        <a href="../barrel/">Barrel</a>
-        <a href="../mirror-cube/">Mirror Cube</a>
-        <a href="../shape-mods/?puzzle=ghost" data-variant="ghost">Ghost</a>
-        <a href="../shape-mods/?puzzle=fisher" data-variant="fisher">Fisher</a>
-        <a href="../shape-mods/?puzzle=axis" data-variant="axis">Axis</a>
         <a href="../?display=sphere">Spherical</a>
         <a href="../?display=gurt">gurt</a>
         <a href="../?display=picture">Picture cube</a>
@@ -82,7 +75,7 @@
           <div class="moves-panel">
             <div class="face-buttons" id="corners" role="group" aria-label="Corner turns"></div>
             <label><input id="inverse-turn" type="checkbox"> Inverse turns</label>
-            <p class="notation-hint">All eight corners turn by 120°. Rex and Super Ivy use the same mechanism. Shift-drag near a corner right or left to turn it. Drag without Shift to orbit.</p>
+            <p class="notation-hint">All eight corners turn by 120°. Rex and Super Ivy use the same mechanism. Drag near a corner right or left to turn it. Drag the background or right-drag to orbit.</p>
           </div>
         </details>
       </div>
@@ -98,7 +91,7 @@
     </div>
   </main>
   <script type="module" src="../puzzle-shell.mjs?v=4"></script>
-  <script type="module" src="./app.mjs?v=2"></script>
-  <script type="module" src="../puzzle-switcher.mjs?v=8"></script>
+  <script type="module" src="./app.mjs?v=3"></script>
+  <script type="module" src="../puzzle-switcher.mjs?v=9"></script>
 </body>
 </html>

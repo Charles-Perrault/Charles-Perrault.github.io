@@ -1,4 +1,4 @@
-import { canvasHitTest } from '../canvas-turn-gesture.mjs?v=1';
+import { canvasHitTest, projectedTurnTangent } from '../canvas-turn-gesture.mjs?v=2';
 import { depthRenderer } from '../curvy-copter-plus/depth-renderer.mjs';
 import { add,colors,cross,dot,faces,faceVertices,rotate,scale,step,stickers,threshold } from './model.mjs';
 
@@ -39,7 +39,10 @@ export function crystalRenderer(canvas){
       if(dot(normal,sub(eye,polygon[0]))<=0)return;
       const rgb=scale(color,.66+.34*Math.max(0,dot(normal,[-.22,.86,.46])));
       const points=polygon.map(position);
-      if(face!==undefined)pickMap?.add(points,face);
+      if(face!==undefined&&pickMap){
+        const mid=scale(polygon.reduce(add),1/polygon.length);
+        pickMap.add(points,{face,tangent:projectedTurnTangent(p=>pickMap.screen(position(p)),mid,normal,-1)});
+      }
       if(submit){for(let i=1;i<points.length-1;i++)for(const j of [0,i,i+1])clip.push(...points[j],...rgb);}
       else fallback.push({points,rgb,depth:points.reduce((sum,p)=>sum+p[3],0)/points.length});
     };

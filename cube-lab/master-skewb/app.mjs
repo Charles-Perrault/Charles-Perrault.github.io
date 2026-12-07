@@ -1,3 +1,4 @@
+import { bindCanvasTurns, dragDirection } from '../canvas-turn-gesture.mjs?v=2';
 import { depthRenderer, triangulate } from '../curvy-copter-plus/depth-renderer.mjs';
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
@@ -14,7 +15,7 @@ const triangles=new Map(skewbSurfaces.map(({face,piece,vertices})=>[`${face}:${p
 const meter=createSolutionProgress(), list=solutionPlayback(m=>skewbCornerName(m.corner)+(m.direction>0?"'":""));
 const actions=['instant','scramble','solve'].map(get), speed=get('turn-speed');
 let puzzle=new MasterSkewb(), worker=null, solution=null, preview=null, status='';
-let yaw=.66,pitch=.38,distance=5.8,rate=24,pointer=null;
+let yaw=.66,pitch=.38,distance=5.8,rate=24;
 const buttons=skewbCorners.map((_,corner)=>{
   const b=document.createElement('button'); b.type='button'; b.textContent=skewbCornerName(corner);
   b.setAttribute('aria-label','Turn '+b.textContent+' corner');
@@ -77,7 +78,7 @@ get('pause').onclick=()=>tape.togglePause();
 get('reset').onclick=()=>{stop();puzzle=new MasterSkewb();status='';tape.reset();draw();};
 get('view').onclick=()=>{yaw=.66;pitch=.38;distance=5.8;draw();};
 speed.oninput=()=>{if(speed.validity.valid&&speed.valueAsNumber>0){rate=speed.valueAsNumber;get('speed-rate').textContent=rate+' turns/sec';}};
-function clickCorner(event){
+function pickCorner(event){
   const rect=canvas.getBoundingClientRect(),{w,h,look,right,up,zoom,offsetY}=viewProjection();
   const x=((event.clientX-rect.left)/w*2-1)*w/h/zoom;
   const y=(1-(event.clientY-rect.top)/h*2-offsetY)/zoom;
@@ -91,29 +92,21 @@ function clickCorner(event){
   }
   if(!point)return;
   const corner=skewbCorners.findIndex(v=>v.every((x,i)=>Math.sign(point[i]||1)===x));
-  if(corner>=0)play([{corner,direction:(event.shiftKey!==get('inverse-turn').checked)?1:-1}]);
+  return corner >= 0 ? corner : null;
 }
-canvas.onpointerdown=event=>{
-  if(event.button!==0||pointer)return;
-  pointer={id:event.pointerId,x:event.clientX,y:event.clientY,downX:event.clientX,downY:event.clientY,dragged:false};
-  canvas.setPointerCapture(event.pointerId);
-};
-canvas.onpointermove=event=>{
-  if(pointer?.id!==event.pointerId)return;
-  const dx=event.clientX-pointer.x,dy=event.clientY-pointer.y;
-  pointer.dragged ||= Math.hypot(event.clientX-pointer.downX,event.clientY-pointer.downY)>=6;
-  if(!pointer.dragged)return;
-  yaw-=dx*.008;
-  pitch=clamp(pitch+dy*.008,-1.55,1.55);
-  pointer.x=event.clientX;pointer.y=event.clientY;draw();
-};
-canvas.onpointerup=event=>{
-  if(pointer?.id!==event.pointerId)return;
-  const drag=pointer.dragged||Math.hypot(event.clientX-pointer.downX,event.clientY-pointer.downY)>=6;
-  pointer=null;
-  if(!drag&&!worker&&!tape.playing) clickCorner(event);
-};
-canvas.onpointercancel=canvas.onlostpointercapture=event=>{if(pointer?.id===event.pointerId)pointer=null;};
+bindCanvasTurns(canvas, {
+  direct: true,
+  pick: (_x, _y, event) => (!worker&&!tape.playing) ? pickCorner(event) : null,
+  turn(target, drag, event) {
+    if (!(!worker&&!tape.playing)) return;
+    const inverse = (dragDirection(drag) < 0) !== event.shiftKey;
+    play([{corner:target,direction:(inverse!==get('inverse-turn').checked)?1:-1}]);
+  },
+  orbit(dx, dy) {
+    yaw-=dx*.008; pitch=clamp(pitch+dy*.008,-1.55,1.55);
+    draw();
+  },
+});
 canvas.onwheel=e=>{e.preventDefault();distance=clamp(distance*Math.exp(e.deltaY*.002),3,14);draw();};
 canvas.onkeydown=e=>{
   const key=e.key;

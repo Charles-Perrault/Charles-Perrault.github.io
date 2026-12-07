@@ -1,4 +1,4 @@
-import { bindCanvasTurns, canvasHitTest, dragDirection } from '../canvas-turn-gesture.mjs?v=1';
+import { bindCanvasTurns, canvasHitTest, dragDirection, projectedTurnTangent } from '../canvas-turn-gesture.mjs?v=2';
 import { depthRenderer } from '../curvy-copter-plus/depth-renderer.mjs';
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
@@ -79,10 +79,11 @@ get('reset').onclick=()=>{stop();puzzle=createState();status='';tape.reset();dra
 get('view').onclick=()=>{yaw=.66;pitch=.38;distance=5.8;draw();};
 speed.oninput=()=>{if(speed.validity.valid&&speed.valueAsNumber>0){rate=speed.valueAsNumber;get('speed-rate').textContent=rate+' turns/sec';}};
 const cancelGesture=bindCanvasTurns(canvas,{
+  direct:true,
   pick:(x,y)=>!worker&&!tape.playing ? pickMap?.hit(x,y) : null,
-  turn:(face,drag)=>{
+  turn:({face,tangent},drag)=>{
     if(worker||tape.playing)return;
-    const turns=dragDirection(drag);
+    const turns=dragDirection(drag,tangent);
     const move=legalMoves(puzzle).find(move=>move.face===face&&move.turns===turns);
     if(move)play([move]);
     else { status='That face is bandaged and cannot turn.';sync(); }
@@ -137,7 +138,7 @@ function draw(){
     const base=palette[source.face],light=.68+.29*Math.max(0,dot(n,[-.3,.84,.43]));
     const ink=[1,3,5].map(k=>parseInt(base.slice(k,k+2),16)*light/255);
     const body=quad(-1/3,1/3,-1/3,1/3,0);
-    pickMap?.add(body.map(project),face);
+    if(pickMap)pickMap.add(body.map(project),{face,tangent:projectedTurnTangent(p=>pickMap.screen(project(p)),mid,normal,-1)});
     queue(body,[.038,.044,.055]);
     const edge=(v,sign)=>sign*(joins(v,sign)?1/3:.298);
     queue(quad(edge(x,-1),edge(x,1),edge(y,-1),edge(y,1),.006),ink);

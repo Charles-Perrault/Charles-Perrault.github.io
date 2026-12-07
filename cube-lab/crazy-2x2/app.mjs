@@ -1,3 +1,4 @@
+import { bindCanvasTurns, dragDirection } from '../canvas-turn-gesture.mjs?v=2';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { solutionPlayback } from '../solution-list.mjs?v=19';
 import { createSolutionProgress } from '../solution-progress.mjs';
@@ -11,7 +12,6 @@ const machines = [...document.querySelectorAll('[data-move]')];
 const labels = Object.fromEntries(moves.filter((_,i)=>i%2===0).map(({label},i)=>[label,2*i]));
 let state = home, job = null, plan = null, mode = '', status = '', preview = null, rate = 24;
 const camera = {yaw:.7,pitch:.36,distance:5.6};
-let pointer = null;
 
 const undo=reverseButton(get('scramble'), () => { clearPlan(); tape.undo(); });
 const tape = scramblePlayback({
@@ -102,7 +102,7 @@ canvas.onkeydown=e=>{
     draw();e.preventDefault();
   }
 };
-function clickCrazy(event){
+function pickCrazy(event){
   const rect=canvas.getBoundingClientRect(),wide=rect.width>=680;
   const aspect=rect.width/rect.height,zoom=wide?2.65:Math.min(1.9,aspect*2.5);
   const x=((event.clientX-rect.left)/rect.width*2-1+(wide?.12:0))*aspect/zoom;
@@ -119,29 +119,21 @@ function clickCrazy(event){
     if(t<=0||t>=near||eye.some((v,i)=>i!==axis&&Math.abs(v+t*ray[i])>1))continue;
     near=t;chosen=sign===1?'RUF'[axis]:null;
   }
-  if(chosen)manual(chosen,event.shiftKey);
+  return chosen;
 }
-canvas.onpointerdown=event=>{
-  if(event.button!==0||pointer)return;
-  pointer={id:event.pointerId,x:event.clientX,y:event.clientY,downX:event.clientX,downY:event.clientY,dragged:false};
-  canvas.setPointerCapture(event.pointerId);
-};
-canvas.onpointermove=event=>{
-  if(pointer?.id!==event.pointerId)return;
-  const dx=event.clientX-pointer.x,dy=event.clientY-pointer.y;
-  pointer.dragged ||= Math.hypot(event.clientX-pointer.downX,event.clientY-pointer.downY)>=6;
-  if(!pointer.dragged)return;
-  camera.yaw-=dx*.008;
-  camera.pitch=Math.max(-1.56,Math.min(1.56,camera.pitch+dy*.008));
-  pointer.x=event.clientX;pointer.y=event.clientY;draw();
-};
-canvas.onpointerup=event=>{
-  if(pointer?.id!==event.pointerId)return;
-  const drag=pointer.dragged||Math.hypot(event.clientX-pointer.downX,event.clientY-pointer.downY)>=6;
-  pointer=null;
-  if(!drag&&!job&&!tape.playing) clickCrazy(event);
-};
-canvas.onpointercancel=canvas.onlostpointercapture=event=>{if(pointer?.id===event.pointerId)pointer=null;};
+bindCanvasTurns(canvas, {
+  direct: true,
+  pick: (_x, _y, event) => (!job&&!tape.playing) ? pickCrazy(event) : null,
+  turn(target, drag, event) {
+    if (!(!job&&!tape.playing)) return;
+    const inverse = (dragDirection(drag) < 0) !== event.shiftKey;
+    manual(target, inverse);
+  },
+  orbit(dx, dy) {
+    camera.yaw-=dx*.008; camera.pitch=Math.max(-1.56,Math.min(1.56,camera.pitch+dy*.008));
+    draw();
+  },
+});
 canvas.onwheel=e=>{
   e.preventDefault();
   camera.distance=Math.max(2.65,Math.min(13,camera.distance*Math.exp(e.deltaY*.002)));

@@ -6,13 +6,13 @@
   <title>Mirror Cube · Cube Playground</title>
   <link rel="icon" href="../cube-lab-icon.png">
   <link rel="stylesheet" href="../styles.css?v=24">
-  <link rel="stylesheet" href="../puzzle-switcher.css?v=9">
+  <link rel="stylesheet" href="../puzzle-switcher.css?v=10">
   <link rel="stylesheet" href="../puzzle-shell.css?v=5">
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
   <main class="workbench">
-    <canvas id="cube-canvas" tabindex="0" aria-label="Mirror Cube. Click a face to turn the currently selected depth; Shift-click for inverse. Drag to orbit." title="Click a face to turn. Shift-click reverses. Drag to orbit."></canvas>
+    <canvas id="cube-canvas" tabindex="0" aria-label="Drag a face to turn it at the selected depth. Drag left or down for the inverse; Shift reverses the gesture. Right-drag or drag the background to orbit." title="Drag a face to turn it at the selected depth. Drag left or down for the inverse; Shift reverses the gesture. Right-drag or drag the background to orbit."></canvas>
     <header class="identity">
       <h1 class="brand"><span class="brand-mark" aria-hidden="true"></span>Cube Playground</h1>
       <strong id="cube-dimensions">Mirror Cube</strong>
@@ -35,13 +35,11 @@
         <a href="../clock/">Clock</a>
         <a href="../gear-cube/">Gear Cube</a>
         <a href="../radiolarian-3/">Radiolarian III</a>
+        <a href="../more-puzzles/" data-puzzle-catalog aria-current="location">More Puzzles</a>
       </nav>
 <nav class="cube-display-bar" aria-label="Cube variations">
         <a href="../">Cube</a>
         <a href="../cuboid/">Cuboid</a>
-        <a href="../mastermorphix/">Mastermorphix</a>
-        <a href="../barrel/">Barrel</a>
-        <a href="../mirror-cube/" aria-current="page">Mirror Cube</a>
         <a href="../?display=sphere">Spherical</a>
         <a href="../?display=gurt">gurt</a>
         <a href="../?display=picture">Picture cube</a>
@@ -109,7 +107,7 @@
               <button type="button" data-move="F">F</button>
               <button type="button" data-move="B">B</button>
             </div>
-            <p class="notation-hint">Click a face to turn it at your selected depth. Shift-click reverses; drag to orbit. Depth 1 is the outer face.</p>
+            <p class="notation-hint">Drag a face to turn it at the selected depth. Drag left or down for the inverse; Shift reverses the gesture. Right-drag or drag the background to orbit. Depth 1 is the outer face.</p>
           </div>
         </details>
       </div>
@@ -125,7 +123,7 @@
     </div>
   </main>
   <script type="module" src="../puzzle-shell.mjs?v=4"></script>
-  <script type="module" src="./app.mjs?v=5"></script>
-  <script type="module" src="../puzzle-switcher.mjs?v=8"></script>
+  <script type="module" src="./app.mjs?v=6"></script>
+  <script type="module" src="../puzzle-switcher.mjs?v=9"></script>
 </body>
 </html>

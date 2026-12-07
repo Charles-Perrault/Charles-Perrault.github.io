@@ -1,3 +1,4 @@
+import { projectedStickerAt, projectedTurn } from './high-cube-pointer.mjs';
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { highCube, stickerIndex } from './high-cube.mjs?v=4';
@@ -12,7 +13,7 @@ const requestedDimensions = Number(new URLSearchParams(location.search).get('dim
 const dimensions = Number.isInteger(requestedDimensions) && requestedDimensions >= 5 && requestedDimensions <= 10 ? requestedDimensions : 5;
 let cube, slices = [], faces = [], yaw = .7, pitch = .5, zoom = 1, tilt = 0, frame = 0, revision = 0;
 let solver, solution, planningStatus, atlas;
-let drawProjection;
+let drawProjection, projectionView;
 try { drawProjection = createZonotopeView($('projection'), colors); }
 catch (error) { console.warn(error); }
 for (let axis = 0; axis < dimensions; axis++) {
@@ -100,6 +101,7 @@ function render() {
     const total = focus < 0 ? cube.state.length : cube.state.length / (2*dimensions);
     const note = focus < 0 ? `${2*dimensions} facets · ${cube.moves.length.toLocaleString()} turn options`
       : `Facet ${$('projection-focus').selectedOptions[0].textContent}`;
+    projectionView = options;
     $('projection-stickers').textContent = `${total.toLocaleString()} stickers`;
     $('projection-details').textContent = count < total ? `${note} · ${count.toLocaleString()} plotted` : note;
     return;
@@ -154,7 +156,7 @@ $('view-mode').onchange = () => {
   const mode = $('view-mode').value;
   $('view-help').textContent = {
     atlas: 'Select a facet to inspect a cubical slice. Drag its square sticker grid to turn its outer layer.',
-    projection: 'Drag to orbit · Shift-drag to turn the projection plane · Scroll to zoom.',
+    projection: 'Drag a sticker to turn · Drag the background to orbit · Shift-drag to rotate the projection plane.',
     '2d': 'Each face shows a 2D slice. Change the coordinate values to inspect the other slices.',
     '3d': 'Each face shows three axes. The other coordinates select a slice.',
     nested: 'Tiles within each 3D block show the remaining coordinates of that face.',
@@ -168,22 +170,42 @@ for (const id of ['projection-spread', 'projection-cut', 'projection-wire']) $(i
 $('projection-focus').onchange = () => { zoom = 1; redraw(); };
 $('projection-axis').onchange = () => { tilt = 0; redraw(); };
 let projectionPointer = null;
-$('projection-stage').onpointerdown = e => {
-  projectionPointer = [e.clientX,e.clientY];
-  e.currentTarget.setPointerCapture(e.pointerId);
+const projectionStage = $('projection-stage');
+projectionStage.onpointerdown = e => {
+  if(projectionPointer || !e.isPrimary || (e.button!==0 && e.button!==2))return;
+  const fallback=$('projection').hidden, canvas=$(fallback?'projection-fallback':'projection');
+  const box=canvas.getBoundingClientRect();
+  const target=e.button===0&&!e.shiftKey&&!solver&&!playback.playing&&projectionView&&e.target===canvas ?
+    projectedStickerAt(cube,projectionView,box.width,box.height,e.clientX-box.left,e.clientY-box.top,fallback,devicePixelRatio||1):null;
+  projectionPointer={id:e.pointerId,x:e.clientX,y:e.clientY,target,shift:e.shiftKey};
+  projectionStage.setPointerCapture(e.pointerId);
 };
 function redraw() {
   if (!frame) frame = requestAnimationFrame(() => { frame = 0; render(); });
 }
-$('projection-stage').onpointermove = e => {
-  if (!projectionPointer) return;
-  const dx = (e.clientX - projectionPointer[0]) * .01, dy = (e.clientY - projectionPointer[1]) * .01;
-  if (e.shiftKey) tilt += dx;
+projectionStage.onpointermove = e => {
+  if (projectionPointer?.id!==e.pointerId || projectionPointer.target) return;
+  const dx = (e.clientX - projectionPointer.x) * .01, dy = (e.clientY - projectionPointer.y) * .01;
+  if (projectionPointer.shift) tilt += dx;
   else { yaw += dx; pitch = Math.max(-1.5, Math.min(1.5, pitch + dy)); }
-  projectionPointer = [e.clientX, e.clientY];
+  projectionPointer.x=e.clientX;projectionPointer.y=e.clientY;
   redraw();
 };
-$('projection-stage').onpointerup = $('projection-stage').onpointercancel = () => { projectionPointer = null; };
+projectionStage.onpointerup = e => {
+  if(projectionPointer?.id!==e.pointerId)return;
+  const {x,y,target}=projectionPointer;
+  projectionPointer=null;
+  const dx=e.clientX-x,dy=e.clientY-y;
+  if(!target||solver||playback.playing||Math.hypot(dx,dy)<10)return;
+  const turn=projectedTurn(cube,target,dx,dy);
+  if(!turn)return;
+  const id=cube.moves.findIndex(({a,b,c,layer})=>a===turn.a&&b===turn.b&&c===turn.c&&layer===turn.layer);
+  if(id<0)return;
+  $('move').value=id;performTurn(turn.direction);
+};
+projectionStage.onpointercancel = projectionStage.onlostpointercapture = e => {
+  if(projectionPointer?.id===e.pointerId)projectionPointer=null;
+};
 $('projection-stage').onwheel = e => { e.preventDefault(); zoom=Math.max(.35,Math.min(12,zoom*Math.exp(-e.deltaY*.001))); redraw(); };
 $('view').onclick = () => {
   atlas?.reset();

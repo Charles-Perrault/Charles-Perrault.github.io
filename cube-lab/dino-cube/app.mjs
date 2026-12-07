@@ -1,4 +1,4 @@
-import { bindCanvasTurns, canvasHitTest, dragDirection } from '../canvas-turn-gesture.mjs?v=1';
+import { bindCanvasTurns, canvasHitTest, dragDirection } from '../canvas-turn-gesture.mjs?v=2';
 import { depthRenderer } from '../curvy-copter-plus/depth-renderer.mjs';
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
@@ -80,9 +80,9 @@ function canvasTurn(hit,inverse) {
   play([{corner:hit,direction:inverse?1:-1}]);
 }
 bindCanvasTurns(canvas,{
-  pick:(x,y)=>hitTest?.hit(x,y)?.reduce((best,c)=>!best||Math.hypot(x-c.x,y-c.y)<Math.hypot(x-best.x,y-best.y)?c:best,null)?.id,
-  turn:(hit,drag)=>canvasTurn(hit,dragDirection(drag)<0),
-  tap:(hit,event)=>canvasTurn(hit,event.shiftKey),
+  direct:true,
+  pick:(x,y)=>worker||tape.playing?null:hitTest?.hit(x,y)?.reduce((best,c)=>!best||Math.hypot(x-c.x,y-c.y)<Math.hypot(x-best.x,y-best.y)?c:best,null),
+  turn:(hit,drag)=>canvasTurn(hit.id,dragDirection(drag,hit.tangent)<0),
   orbit(dx,dy){yaw-=dx*.008;pitch=clamp(pitch+dy*.008,-1.55,1.55);draw();}
 });
 canvas.onwheel=e=>{e.preventDefault();distance=clamp(distance*Math.exp(e.deltaY*.002),3,14);draw();};
@@ -120,7 +120,9 @@ function draw(){
     hitTest.add(outline,dinoCorners.flatMap((point,id)=>{
       if(!dinoCornerContains(id,slot))return [];
       const [x,y]=hitTest.screen(project(point));
-      return [{id,x,y}];
+      const p=hitTest.screen(project(center));
+      const t=hitTest.screen(project(rotate(center,scale(point,1/Math.sqrt(3)),-.10)));
+      return [{id,x,y,tangent:[t[0]-p[0],t[1]-p[1]]}];
     }));
     const light=.68+.29*Math.max(0,dot(n,[-.3,.84,.43]));
     const ink=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)*light/255);

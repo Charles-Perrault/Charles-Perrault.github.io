@@ -1,3 +1,4 @@
+import { bindCanvasTurns, dragDirection } from '../canvas-turn-gesture.mjs?v=2';
 import { faces, Octahedron, scrambleMoves } from '../fto/puzzle.mjs';
 import { add, cross, dot, FaceRenderer, scale } from '../fto/renderer.mjs';
 import { createSolutionProgress } from '../solution-progress.mjs';
@@ -13,7 +14,7 @@ const puzzle = new Octahedron(2);
 const viewHome = { yaw: .65, pitch: .42, zoom: 1 };
 let renderer, worker, planning = false, solution, preview = null, fraction = 0, status = '';
 let { yaw, pitch, zoom } = viewHome;
-let rate = speed.valueAsNumber, pointer;
+let rate = speed.valueAsNumber;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const moveFor = (axis, direction) => ({ axis, layer: 1, direction });
 
@@ -152,34 +153,19 @@ function hit(x, y, view) {
     const distance = dot(eye, signs), heading = dot(ray, signs);
     if (distance <= 1 || heading >= 0) continue;
     const point = add(eye, scale(ray, (1 - distance) / heading));
-    if (point.every((value, i) => value * signs[i] >= -1e-8)) return axis;
+    if (point.every((value, i) => value * signs[i] >= -1e-8)) {
+      const tangent = cross(signs, point);
+      return { axis, tangent: [dot(tangent, right)*lens, -dot(tangent, up)*lens] };
+    }
   }
-  return -1;
+  return null;
 }
-canvas.onpointerdown = event => {
-  if (event.button !== 0 && event.button !== 2) return;
-  pointer = { x: event.clientX, y: event.clientY, downX: event.clientX, downY: event.clientY, button: event.button, id: event.pointerId };
-  canvas.setPointerCapture(event.pointerId);
-};
-canvas.onpointermove = event => {
-  if (pointer?.id !== event.pointerId) return;
-  const next = [event.clientX, event.clientY];
-  yaw -= (next[0] - pointer.x) * .008;
-  pitch = clamp(pitch + (next[1] - pointer.y) * .008, -1.55, 1.55);
-  [pointer.x, pointer.y] = next;
-  draw();
-};
-canvas.onpointerup = event => {
-  if (pointer?.id !== event.pointerId) return;
-  const last = pointer;
-  pointer = null;
-  if (last.button !== 0 || Math.hypot(event.clientX - last.downX, event.clientY - last.downY) >= 7) return;
-  const { left, top } = canvas.getBoundingClientRect();
-  const axis = hit(event.clientX - left, event.clientY - top, camera());
-  if (axis >= 0) manual(axis, event.shiftKey ? -1 : 1);
-};
-canvas.onpointercancel = canvas.onlostpointercapture = () => { pointer = null; };
-canvas.oncontextmenu = event => event.preventDefault();
+bindCanvasTurns(canvas, {
+  direct: true,
+  pick: (x, y) => planning || tape.playing ? null : hit(x, y, camera()),
+  turn: ({ axis, tangent }, drag) => manual(axis, dragDirection(drag, tangent)),
+  orbit(dx,dy) { yaw -= dx * .008; pitch = clamp(pitch + dy * .008, -1.55, 1.55); draw(); },
+});
 canvas.onwheel = event => { event.preventDefault(); zoom = clamp(zoom * Math.exp(-event.deltaY * .0017), .45, 8); draw(); };
 canvas.onkeydown = event => {
   const key = event.key;

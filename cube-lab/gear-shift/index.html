@@ -6,17 +6,15 @@
   <title>Gear Shift · Cube Playground</title>
   <link rel="icon" href="../cube-lab-icon.png">
   <link rel="stylesheet" href="../styles.css?v=24">
-  <link rel="stylesheet" href="../puzzle-switcher.css?v=9">
+  <link rel="stylesheet" href="../puzzle-switcher.css?v=10">
   <link rel="stylesheet" href="../puzzle-shell.css?v=5">
   <style>
     .gear-gesture{margin:.35rem 0;color:var(--muted);font-size:.75rem;line-height:1.2}
-    @media (pointer:coarse){.gear-gesture::after{content:" Touch-drag a gear to spin."}}
     #split-control{grid-template-columns:repeat(4,minmax(0,1fr))}
     #spin-control{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:.5rem}
     #split-control button{white-space:nowrap;font-size:.75rem;padding-inline:.15rem}
     @media (max-width: 360px){#view{width:auto;max-width:none;min-width:0;padding-inline:7px;font-size:11px}}
-    .workbench[data-turning] canvas{cursor:grabbing}
-    .workbench button[aria-pressed="true"][data-split]{color:var(--accent);font-weight:700}
+        .workbench button[aria-pressed="true"][data-split]{color:var(--accent);font-weight:700}
 
     @media (max-width: 360px) {
       .identity .brand { font-size: 14px; }
@@ -27,7 +25,7 @@
 </head>
 <body>
   <main class="workbench">
-    <canvas id="cube-canvas" tabindex="0" aria-label="Gear Shift. Drag to orbit, scroll to zoom, or Shift-drag a gear to spin it."></canvas>
+    <canvas id="cube-canvas" tabindex="0" aria-label="Gear Shift. Drag a gear to spin its bank. Right-drag or drag the background to orbit."></canvas>
     <header class="identity">
       <h1 class="brand"><span class="brand-mark" aria-hidden="true"></span>Cube Playground</h1>
       <strong id="cube-dimensions">Gear Shift</strong>
@@ -50,14 +48,11 @@
         <a href="../clock/">Clock</a>
         <a href="../gear-cube/">Gear Cube</a>
         <a href="../radiolarian-3/">Radiolarian III</a>
+        <a href="../more-puzzles/" data-puzzle-catalog aria-current="location">More Puzzles</a>
       </nav>
 <nav class="cube-display-bar" aria-label="Cube variations">
         <a href="../">Cube</a>
         <a href="../cuboid/">Cuboid</a>
-        <a href="../mastermorphix/">Mastermorphix</a>
-        <a href="../barrel/">Barrel</a>
-        <a href="../mirror-cube/">Mirror Cube</a>
-        <a href="./" aria-current="page">Gear Shift</a>
         <a href="../?display=sphere">Spherical</a>
         <a href="../?display=gurt">gurt</a>
         <a href="../?display=picture">Picture cube</a>
@@ -70,7 +65,7 @@
           <input id="turn-speed" type="number" min="0" step="any" value="8" required aria-describedby="speed-rate">
           <span id="speed-rate">8 turns/sec</span>
         </div>
-        <p class="gear-gesture">Shift-drag a gear to spin. Drag to orbit.</p>
+        <p class="gear-gesture">Drag a gear to spin. Right-drag or drag the background to orbit.</p>
       </div>
       <div class="action-dock">
         <section class="scramble-controls" aria-labelledby="scramble-heading">
@@ -136,7 +131,7 @@
     </div>
   </main>
   <script type="module" src="../puzzle-shell.mjs?v=4"></script>
-  <script type="module" src="./app.mjs"></script>
-  <script type="module" src="../puzzle-switcher.mjs?v=8"></script>
+  <script type="module" src="./app.mjs?v=20261207-drag"></script>
+  <script type="module" src="../puzzle-switcher.mjs?v=9"></script>
 </body>
 </html>

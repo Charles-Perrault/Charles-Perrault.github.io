@@ -6,12 +6,12 @@
   <title>Bandaged 3 · Cube Playground</title>
   <link rel="icon" href="../cube-lab-icon.png">
   <link rel="stylesheet" href="../styles.css?v=24">
-  <link rel="stylesheet" href="../puzzle-switcher.css?v=9">
+  <link rel="stylesheet" href="../puzzle-switcher.css?v=10">
   <link rel="stylesheet" href="../puzzle-shell.css?v=5">
 </head>
 <body>
   <main class="workbench">
-    <canvas id="cube-canvas" tabindex="0" aria-label="Bandaged 3. Click a face to turn, drag to orbit, and scroll to zoom."></canvas>
+    <canvas id="cube-canvas" tabindex="0" aria-label="Bandaged 3. Drag a face to turn. Right-drag or drag the background to orbit."></canvas>
     <header class="identity">
       <h1 class="brand"><span class="brand-mark" aria-hidden="true"></span>Cube Playground</h1>
       <strong id="cube-dimensions">Bandaged 3</strong>
@@ -32,19 +32,13 @@
         <a href="../more-puzzles/?puzzle=tuttminx">Tuttminx</a>
         <a href="../more-puzzles/?puzzle=hypercube" data-hypercubes>Hypercubes</a>
         <a href="../clock/">Clock</a>
-        <a href="./" aria-current="page">Bandaged 3</a>
         <a href="../gear-cube/">Gear Cube</a>
         <a href="../radiolarian-3/">Radiolarian III</a>
+        <a href="../more-puzzles/" data-puzzle-catalog aria-current="location">More Puzzles</a>
       </nav>
 <nav class="cube-display-bar" aria-label="Cube variations">
         <a href="../">Cube</a>
         <a href="../cuboid/">Cuboid</a>
-        <a href="../mastermorphix/">Mastermorphix</a>
-        <a href="../barrel/">Barrel</a>
-        <a href="../mirror-cube/">Mirror Cube</a>
-        <a href="../shape-mods/?puzzle=ghost" data-variant="ghost">Ghost</a>
-        <a href="../shape-mods/?puzzle=fisher" data-variant="fisher">Fisher</a>
-        <a href="../shape-mods/?puzzle=axis" data-variant="axis">Axis</a>
         <a href="../?display=sphere">Spherical</a>
         <a href="../?display=gurt">gurt</a>
         <a href="../?display=picture">Picture cube</a>
@@ -80,7 +74,7 @@
           <summary class="button">Manual moves</summary>
           <div class="moves-panel">
             <div class="face-buttons" id="faces" role="group" aria-label="Face turns"></div>
-            <p class="notation-hint">Click the puzzle to turn. Shift reverses; drag to orbit. Glued pieces must move together. Blocked turns are disabled. Hold Shift for the inverse.</p>
+            <p class="notation-hint">Drag a face to turn; drag the other way to reverse. Right-drag or drag the background to orbit. Glued pieces must move together.</p>
           </div>
         </details>
       </div>
@@ -96,7 +90,7 @@
     </div>
   </main>
   <script type="module" src="../puzzle-shell.mjs?v=4"></script>
-  <script type="module" src="./app.mjs?v=2"></script>
-  <script type="module" src="../puzzle-switcher.mjs?v=8"></script>
+  <script type="module" src="./app.mjs?v=20261207-drag"></script>
+  <script type="module" src="../puzzle-switcher.mjs?v=9"></script>
 </body>
 </html>

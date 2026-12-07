@@ -1,4 +1,4 @@
-import { canvasHitTest } from '../canvas-turn-gesture.mjs?v=1';
+import { canvasHitTest } from '../canvas-turn-gesture.mjs?v=2';
 import { faceCoordinates } from '../cube.mjs';
 import { depthRenderer } from '../curvy-copter-plus/depth-renderer.mjs';
 import { cells, colorAt, dot, rotate } from './model.mjs';
@@ -42,11 +42,11 @@ export function voidRenderer(canvas) {
       return [dot(p,right)*zoom*h/w,dot(p,up)*zoom + (wide?0:.29*depth),depth-2,depth];
     };
     const clip = [], faces=[];
-    const add = (vertices,normal,ink,face=null) => {
+    const add = (vertices,normal,ink,target=null) => {
       if (dot(normal,sub(eye,vertices[0])) <= 0) return;
       const rgb=scale(ink,.64+.36*Math.max(0,dot(normal,[-.23,.88,.43])));
       const p=vertices.map(place);
-      hitTest.add(p,face,[0,1,2,0,2,3]);
+      hitTest.add(p,target,[0,1,2,0,2,3]);
       if (submit) for (const i of [0,1,2,0,2,3]) clip.push(...p[i],...rgb);
       else faces.push({p,rgb,depth:p.reduce((n,v) => n+v[3],0)/4});
     };
@@ -56,7 +56,14 @@ export function voidRenderer(canvas) {
       for (const {f,normal,body,sticker} of pieceFaces) {
         const n=pose(normal);
         add(body.map(pose),n,plastic);
-        if (sticker) add(sticker.map(pose),n,colors[colorAt(state,f,cell)],'URFDLB'[f]);
+        if (sticker) {
+          const anchor=sticker[0].map((x,i)=>(x+sticker[2][i])/2);
+          const axis=normal.findIndex(Boolean);
+          const [sx,sy]=hitTest.screen(place(anchor));
+          const [tx,ty]=hitTest.screen(place(rotate(anchor,axis,-normal[axis]*.2)));
+          add(sticker.map(pose),n,colors[colorAt(state,f,cell)],
+            preview?null:{face:'URFDLB'[f],tangent:[tx-sx,ty-sy]});
+        }
       }
     }
     if (submit) return submit(clip);

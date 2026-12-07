@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>5D Cube &middot; Cube Playground</title>
   <link rel="stylesheet" href="../fto/style.css?v=20261206.2">
-  <link rel="stylesheet" href="../puzzle-switcher.css?v=9">
+  <link rel="stylesheet" href="../puzzle-switcher.css?v=10">
   <link rel="stylesheet" href="../puzzle-shell.css?v=5">
   <link rel="stylesheet" href="high-cube.css?v=zonotope-1">
   <link rel="stylesheet" href="hypercube-atlas.css?v=1">
@@ -31,9 +31,10 @@
         <a href="../clock/">Clock</a>
         <a href="../gear-cube/">Gear Cube</a>
         <a href="../radiolarian-3/">Radiolarian III</a>
+        <a href="../more-puzzles/" data-puzzle-catalog aria-current="location">More Puzzles</a>
       </nav>
     <section id="projection-stage" aria-label="3D hypercube projection">
-      <canvas id="projection" aria-label="Drag to orbit, Shift-drag to rotate in a higher-dimensional plane, and scroll to zoom."></canvas>
+      <canvas id="projection" aria-label="Drag a sticker to turn; drag the background to orbit. Shift-drag rotates the higher-dimensional projection."></canvas>
       <canvas id="projection-fallback" aria-hidden="true" hidden></canvas>
       <div class="projection-summary">
         <strong id="projection-stickers"></strong>
@@ -83,7 +84,7 @@
     <p class="hint">Based on <a href="https://people.inf.ethz.ch/fukudak/old/polymovie/polycube.html">ETH Zürich’s hypercube projections</a> · <a href="https://plunk.org/~hatch/MagicCubeNdSolve/">NdSolve</a></p>
   </main>
   <script type="module" src="../puzzle-shell.mjs?v=4"></script>
-  <script type="module" src="high-cube-app.mjs?v=hypercube-atlas-1"></script>
-  <script type="module" src="../puzzle-switcher.mjs?v=8"></script>
+  <script type="module" src="high-cube-app.mjs?v=hypercube-atlas-2"></script>
+  <script type="module" src="../puzzle-switcher.mjs?v=9"></script>
 </body>
 </html>

@@ -1,3 +1,4 @@
+import { bindCanvasTurns, dragDirection } from '../canvas-turn-gesture.mjs?v=2';
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { createPieces, facesOf, formatMove, fromNotation, fuse, isSolved, toWorld, turnPieces } from './model.mjs';
@@ -238,7 +239,7 @@ speed.oninput = () => {
 };
 pause.onclick = () => tape.togglePause();
 const rayDot=(a,b)=>a.reduce((sum,v,i)=>sum+v*b[i],0);
-function clickFused(event){
+function pickFused(event){
   const rect=canvas.getBoundingClientRect(),compact=rect.width<680;
   const aspect=rect.width/rect.height,zoom=compact?Math.min(1.82,aspect*2.22):2.6;
   const x=((event.clientX-rect.left)/rect.width*2-1)*aspect/zoom;
@@ -261,28 +262,19 @@ function clickFused(event){
     const axis=face.normal.findIndex(v=>v>0);
     chosen=face.homeFace!==null&&axis>=0?{core:piece.core,face:'RUF'[axis]}:null;
   }
-  if(chosen)turn(chosen.core,chosen.face,event.shiftKey);
+  return chosen;
 }
-let pointer=null;
-canvas.onpointerdown=event=>{
-  if(event.button!==0||pointer)return;
-  pointer={id:event.pointerId,x:event.clientX,y:event.clientY,downX:event.clientX,downY:event.clientY,dragged:false};
-  canvas.setPointerCapture(event.pointerId);
-};
-canvas.onpointermove=event=>{
-  if(pointer?.id!==event.pointerId)return;
-  const dx=event.clientX-pointer.x,dy=event.clientY-pointer.y;
-  pointer.dragged ||= Math.hypot(event.clientX-pointer.downX,event.clientY-pointer.downY)>=6;
-  if(!pointer.dragged)return;
-  yaw-=dx*.008;
-  pitch=Math.max(-1.56,Math.min(1.56,pitch+dy*.008));
-  pointer.x=event.clientX;pointer.y=event.clientY;draw();
-};
-canvas.onpointerup=event=>{
-  if(pointer?.id!==event.pointerId)return;
-  const drag=pointer.dragged||Math.hypot(event.clientX-pointer.downX,event.clientY-pointer.downY)>=6;
-  pointer=null;
-  if(!drag&&!worker&&!tape.playing) clickFused(event);
-};
-canvas.onpointercancel=canvas.onlostpointercapture=event=>{if(pointer?.id===event.pointerId)pointer=null;};
+bindCanvasTurns(canvas, {
+  direct: true,
+  pick: (_x, _y, event) => (!worker&&!tape.playing) ? pickFused(event) : null,
+  turn(target, drag, event) {
+    if (!(!worker&&!tape.playing)) return;
+    const inverse = (dragDirection(drag) < 0) !== event.shiftKey;
+    turn(target.core, target.face, inverse);
+  },
+  orbit(dx, dy) {
+    yaw-=dx*.008; pitch=Math.max(-1.56,Math.min(1.56,pitch+dy*.008));
+    draw();
+  },
+});
 canvas.onwheel=e=>{e.preventDefault();distance=Math.max(4.1,Math.min(18,distance*Math.exp(e.deltaY*.002)));draw()};canvas.onkeydown=e=>{if(/^[RUF]$/i.test(e.key)){turn(Number(e.altKey),e.key.toUpperCase(),e.shiftKey);e.preventDefault()}};new ResizeObserver(()=>draw()).observe(canvas);tape.clear();draw();

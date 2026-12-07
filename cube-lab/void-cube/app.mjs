@@ -1,10 +1,10 @@
-import { bindCanvasTurns, dragDirection } from '../canvas-turn-gesture.mjs?v=1';
+import { bindCanvasTurns, dragDirection } from '../canvas-turn-gesture.mjs?v=2';
 import { formatTurn, parseMoves } from '../cube.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { solutionPlayback } from '../solution-list.mjs?v=19';
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { applyMove, home, inverseMove, isSolved, scrambleMoves } from './model.mjs?v=1';
-import { voidRenderer } from './renderer.mjs?v=2';
+import { voidRenderer } from './renderer.mjs?v=3';
 
 const get = id => document.getElementById(id), canvas = get('cube-canvas'), drawVoid = voidRenderer(canvas);
 const solutionMeter = createSolutionProgress(), list = solutionPlayback(move => formatTurn(move,3));
@@ -104,12 +104,12 @@ canvas.onkeydown=e=>{
   }
 };
 function canvasTurn(hit,inverse) {
-  if(hit!=null)manual(hit,inverse);
+  if(hit!=null)manual(hit.face,inverse);
 }
 bindCanvasTurns(canvas,{
+  direct:true,
   pick:(x,y)=>drawVoid.pick(x,y),
-  turn:(hit,drag)=>canvasTurn(hit,dragDirection(drag)<0),
-  tap:(hit,event)=>canvasTurn(hit,event.shiftKey),
+  turn:(hit,drag)=>canvasTurn(hit,dragDirection(drag,hit.tangent)<0),
   orbit(dx,dy){camera.yaw-=dx*.008;camera.pitch=Math.max(-1.55,Math.min(1.55,camera.pitch+dy*.008));draw();}
 });
 canvas.onwheel=e=>{

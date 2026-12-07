@@ -4,10 +4,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Curvy Copter Plus · Cube Playground</title>
 <link rel="stylesheet" href="style.css?v=20261206.2">
-<link rel="stylesheet" href="../puzzle-switcher.css?v=9">
+<link rel="stylesheet" href="../puzzle-switcher.css?v=10">
 <link rel="stylesheet" href="../puzzle-shell.css?v=5">
 <main class="stage">
-  <canvas id="puzzle" tabindex="0" aria-label="Interactive Curvy Copter Plus"></canvas>
+  <canvas id="puzzle" tabindex="0" aria-label="Curvy Copter Plus. Drag an edge rotor to turn; right-drag or drag the background to orbit."></canvas>
   <header><h1>Curvy Copter Plus</h1></header>
   <nav class="puzzle-switcher" aria-label="Puzzles">
         <a href="../">Cube</a>
@@ -27,6 +27,7 @@
         <a href="../clock/">Clock</a>
         <a href="../gear-cube/">Gear Cube</a>
         <a href="../radiolarian-3/">Radiolarian III</a>
+        <a href="../more-puzzles/" data-puzzle-catalog>More Puzzles</a>
       </nav>
   <button class="reset-view" id="view" type="button">Reset view</button>
   <div class="controls">
@@ -59,10 +60,10 @@
     </section>
   </div>
   <div class="status" id="status" role="status">Solved</div>
-  <p class="hint" id="hint">Click an edge to select it · Drag to orbit · Scroll to zoom</p>
+  <p class="hint" id="hint">Drag an edge to turn · Right-drag or drag the background to orbit</p>
   <progress id="progress" max="1" value="0" hidden aria-label="Turn progress"></progress>
 </main>
 <script type="module" src="../puzzle-shell.mjs?v=4"></script>
-<script type="module" src="app.mjs?v=solution-progress-1"></script>
-<script type="module" src="../puzzle-switcher.mjs?v=8"></script>
+<script type="module" src="app.mjs?v=direct-turn-2"></script>
+<script type="module" src="../puzzle-switcher.mjs?v=9"></script>
 </html>

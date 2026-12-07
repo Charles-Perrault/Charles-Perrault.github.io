@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { normalizePuzzleLinks, puzzleRoute } from './puzzle-switcher.mjs';
+import { catalogSections, catalogPuzzlePaths } from './puzzle-catalog.mjs';
 
 const root = new URL('https://example.test/personal/cube-lab/');
 const resolve = path => new URL(path, root);
@@ -42,6 +43,10 @@ test('normalizes scoped nested routes and puzzle variants', () => {
     ['square-1/index.html?square2#layers=5','square-1/?square2'],
     ['square-1/?order=7','square-1/?order=4'],
     ['square-1/?order=3','square-1/?square3'],
+    ['more-puzzles/','more-puzzles/'],
+    ['more-puzzles/index.html?q=gear','more-puzzles/'],
+    ['more-puzzles/index.html?layers=7','more-puzzles/?puzzle=skewb'],
+    ['more-puzzles/index.html?puzzle=unsupported','more-puzzles/?puzzle=skewb'],
     ['more-puzzles/index.html?layers=7&puzzle=skewb','more-puzzles/?puzzle=skewb'],
     ['more-puzzles/high-cube.html?dimensions=10','more-puzzles/?puzzle=hypercube'],
     ['ivy-cube/', 'ivy-cube/'],
@@ -63,8 +68,8 @@ test('adds new links at the correct mounted URL, keeps IDs, and deduplicates', (
   assert.equal(links.filter(x => x.textContent === 'Square-N').length,1);
   assert.equal(links.find(x => x.textContent === 'Square-N'),square);
   assert.equal(square.id,'squaren-link');
-  assert.equal(links.find(x => x.textContent === 'Ivy Cube').href,resolve('ivy-cube/').href);
-  assert.equal(links.find(x => x.textContent === 'Pyraminx Duo').href,resolve('pyraminx-duo/').href);
+  assert.equal(links.find(x => x.textContent === 'More Puzzles').href,resolve('more-puzzles/').href);
+  assert.equal(links.find(x => x.textContent === 'Ivy Cube'),undefined);
   assert.equal(links.at(-1),custom);
   assert.deepEqual(links.filter(x => x.hasAttribute('aria-current')).map(x => x.textContent), ['Square-N']);
   fixture.normalize();
@@ -79,57 +84,49 @@ test('separates main puzzle selection from existing cube-variation selections', 
   assert.equal(group.dataset.hypercubes, '');
   assert.equal(group.dataset.variant, 'hypercube');
 
-  const custom = rowAt('horse/');
+  const custom = rowAt('preview/');
   const active = custom.add('../megaminx/', 'Minx family', true);
   custom.normalize();
   assert.equal(active.getAttribute('aria-current'),'page');
 });
 
 
-test('wave four pages are mounted, unique, and selected in the shared strip', () => {
-  const pages = [
-    ['crazy-2x2/', 'Crazy 2×2 000'],
-    ['fused-2x2/', 'Fused 2×2×2'],
-    ['dogic/', 'Dogic'],
-  ];
-  for (const [route, label] of pages) {
-    const page = rowAt(route + 'index.html');
-    page.add('./', 'Older local label', true);
-    page.normalize();
-    for (const [href, text] of pages) {
-      const links = page.row.children.filter(link => link.href === resolve(href).href);
-      assert.equal(links.length, 1);
-      assert.equal(links[0].textContent, text);
-    }
-    assert.deepEqual(page.row.children.filter(link => link.hasAttribute('aria-current'))
-      .map(link => link.textContent), [label]);
-  }
-});
 
-
-test('adds Master Skewb beside Rex and selects exactly one route', () => {
-  const page = rowAt('master-skewb/index.html');
-  page.add('./', 'Master Skewb', true);
-  page.normalize();
-  const links = page.row.children;
-  const i = links.findIndex(x => x.textContent === 'Rex Cube');
-  assert.equal(links[i + 1].href, resolve('master-skewb/').href);
-  assert.deepEqual(links.filter(x => x.hasAttribute('aria-current')).map(x => x.textContent), ['Master Skewb']);
-});
-
-test('final batch links mount once and select the correct puzzle', () => {
-  const pages = [
-    ['clover-cube/', '4-Leaf Clover Cube'],
-    ['corner-turning-octahedron/', 'Magic Octahedron'],
-    ['mixup-cube/', 'Mixup Cube'],
-    ['gear-shift/', 'Gear Shift'],
-  ];
-  for (const [route, label] of pages) {
-    const fixture = rowAt(route + 'index.html');
+test('More Puzzles replaces old chips without losing relative child URLs', () => {
+  const children = ['barrel/','mirror-cube/?size=19','shape-mods/?puzzle=fisher','floppy-cube/?mode=super','master-skewb/','clover-cube/','corner-turning-octahedron/','mixup-cube/','gear-shift/'];
+  for (const href of children) {
+    const fixture = rowAt(href);
+    fixture.add(resolve(href).href, 'old child chip', true);
+    fixture.add(resolve('more-puzzles/').href, 'old catalog label');
     fixture.normalize();
-    for (const [href, name] of pages) {
-      assert.deepEqual(fixture.row.children.filter(link => link.href === resolve(href).href).map(link => link.textContent), [name]);
-    }
-    assert.deepEqual(fixture.row.children.filter(link => link.hasAttribute('aria-current')).map(link => link.textContent), [label]);
+    const links = fixture.row.children;
+    const direct = links.find(link => link.href === resolve(href).href);
+    assert.equal(direct, undefined, href);
+    const catalog = links.filter(link => link.textContent === 'More Puzzles');
+    assert.equal(catalog.length, 1);
+    assert.equal(catalog[0].getAttribute('aria-current'), 'location');
+    assert.equal(links[links.indexOf(catalog[0]) - 1].textContent, 'Radiolarian III');
   }
+  const catalog = rowAt('more-puzzles/index.html?q=gear');
+  catalog.add('../more-puzzles/?puzzle=skewb', 'Skewb');
+  catalog.add('../more-puzzles/', 'catalog');
+  catalog.normalize();
+  assert.deepEqual(catalog.row.children.filter(link => link.hasAttribute('aria-current'))
+    .map(link => link.textContent), ['More Puzzles']);
+  const skewb = catalog.row.children.find(link => link.textContent === 'Skewb');
+  assert.equal(skewb.href, resolve('more-puzzles/?puzzle=skewb').href);
+  assert.equal(skewb.dataset.variant, 'skewb');
+});
+test('catalog links retain modes, families, and historical exclusions', () => {
+  const tiles = catalogSections.flatMap(({title, puzzles}) => {
+    assert.ok(title && puzzles.length);
+    return puzzles;
+  });
+  assert.equal(tiles.length, new Set(tiles.map(tile => tile.href)).size);
+  assert.ok(tiles.some(tile => tile.href === 'floppy-cube/?mode=super'));
+  assert.ok(tiles.some(tile => tile.href === 'more-puzzles/high-cube.html?dimensions=7'));
+  assert.equal(tiles.filter(tile=>tile.href.startsWith('shape-mods/')).length, 3);
+  assert.ok(!catalogPuzzlePaths.has('cuboid/'));
+  assert.ok(!catalogPuzzlePaths.has('gear-cube/'));
+  assert.ok(!catalogPuzzlePaths.has('radiolarian-3/'));
 });

@@ -3,10 +3,10 @@ import { currentPlaybackRate } from '../playback-controls.mjs';
 import { solutionPlayback } from '../solution-list.mjs?v=19';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import {
-  dialHours, isSolved, scramble, turn, genericTurn, genericDialHours,
+  dialHours, isSolved, scramble, turn, genericTurn, genericDialHours, gearVector, genericVector,
   largeClockPins, turnRectangles,
 } from './puzzle.mjs?v=4';
-import { createDialView, dialViewPoint, paintDialView } from './dial-view.mjs';
+import { createDialView, createProjectionMarkers, dialViewPoint, paintDialView } from './dial-view.mjs?v=direct-drag-1';
 
 const solveProgress = createSolutionProgress();
 const get = id => document.getElementById(id);
@@ -138,27 +138,100 @@ function showSide(back) {
   orient(target + 360 * Math.round((yaw - target) / 360), 12, true);
 }
 
+function wheelIndex(side, corner) {
+  const width=size-1, physical=side?corner^1:corner;
+  return (physical>>1)*width*(width-1)+(physical&1)*(width-1);
+}
+
+function dialGesture(event) {
+  if (event.button !== 0 || playback || tape.playing || solverWorker || event.target.closest('.pin')) return null;
+  const body=event.target.closest('.clock-body');
+  if (!body || body.inert) return null;
+  const side=Number(body.id==='back'), projection=boards[side]?.projection;
+  const start=dialViewPoint(projection,event.clientX,event.clientY);
+  if (!start) return null;
+  const wheel=event.target.closest('.wheel');
+  if (wheel) {
+    const corner=Number(wheel.dataset.corner);
+    const inset=layout.wheelInset/100;
+    const center=[corner&1?1-inset:inset,corner&2?1-inset:inset];
+    return {side,corner,projection,start,center,sign:1,radius:layout.wheelWidth/200};
+  }
+  const col=Math.round((start[0]*100-layout.inset)/layout.spacing);
+  const row=Math.round((start[1]*100-layout.inset)/layout.spacing);
+  if (col<0 || col>=size || row<0 || row>=size) return null;
+  const center=[(layout.inset+layout.spacing*col)/100,(layout.inset+layout.spacing*row)/100];
+  const radius=.004*layout.spacing;
+  if (Math.hypot(start[0]-center[0],start[1]-center[1])>radius) return null;
+  const candidates=[0,1,2,3].sort((a,b)=>{
+    const distance=k=>Math.hypot(col-(k&1)*(size-1),row-(k>>1)*(size-1));
+    return distance(a)-distance(b);
+  });
+  for (const corner of candidates) {
+    const wheel=wheelIndex(side,corner);
+    const vector=size===3?gearVector(pins,wheel):genericVector(size,pins,wheel);
+    const sign=(side?-1:1)*(size===3?dialHours(vector,side,row*size+col):genericDialHours(vector,size,side,row*size+col));
+    if(sign)return {side,corner,projection,start,center,sign,radius};
+  }
+  return {locked:true};
+}
+
+function advanceDial(drag, event) {
+  const {projection,center,radius}=drag.target;
+  const point=dialViewPoint(projection,event.clientX,event.clientY);
+  if (!point) return;
+  drag.end=point;
+  const relative=[point[0]-center[0],point[1]-center[1]];
+  if (Math.hypot(...relative)<radius*.15) return;
+  const angle=Math.atan2(relative[1],relative[0]);
+  if (drag.angle!==undefined) drag.delta+=Math.atan2(Math.sin(angle-drag.angle),Math.cos(angle-drag.angle));
+  drag.angle=angle;
+}
+
 viewport.addEventListener('pointerdown', event => {
-  if (!event.isPrimary || ![0, 2].includes(event.button) || event.target.closest('.view-controls')) return;
-  ignoreClick = false;
-  drag = { id: event.pointerId, x: event.clientX, y: event.clientY, yaw, pitch, started: false };
+  if (!event.isPrimary || ![0, 2].includes(event.button)) return;
+  ignoreClick=false;
+  if(event.target.closest('.view-controls'))return;
+  const target=dialGesture(event);
+  drag={id:event.pointerId,x:event.clientX,y:event.clientY,yaw,pitch,started:false,target,delta:0};
+  if(target&&!target.locked)advanceDial(drag,event);
 });
 window.addEventListener('pointermove', event => {
   if (drag?.id !== event.pointerId) return;
-  const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
-  if (!drag.started) {
-    if (Math.hypot(dx, dy) < 5) return;
-    drag.started = true;
-    ignoreClick = true;
+  const dx=event.clientX-drag.x,dy=event.clientY-drag.y;
+  if(!drag.started){
+    if(Math.hypot(dx,dy)<5)return;
+    drag.started=true;ignoreClick=true;
     viewport.setPointerCapture(drag.id);
     viewport.classList.add('dragging');
   }
-  orient(drag.yaw + dx * .55, Math.max(-65, Math.min(65, drag.pitch - dy * .45)));
+  if(drag.target){
+    if(!drag.target.locked)advanceDial(drag,event);
+  } else orient(drag.yaw+dx*.55,Math.max(-65,Math.min(65,drag.pitch-dy*.45)));
 });
 function finishDrag(event) {
-  if (event.type !== 'blur' && drag?.id !== event.pointerId) return;
-  drag = null;
+  if(event.type!=='blur'&&drag?.id!==event.pointerId)return;
+  const current=drag;
+  drag=null;
   viewport.classList.remove('dragging');
+  if(event.type!=='pointerup'||!current?.started||!current.target||playback||tape.playing||solverWorker)return;
+  const target=current.target;
+  if(target.locked){draw('This dial is locked by the pins. Toggle a pin or drag a wheel.');return;}
+  advanceDial(current,event);
+  let amount=Math.round(current.delta/(Math.PI/6));
+  if(current.end){
+    const dx=current.end[0]-target.start[0],dy=current.end[1]-target.start[1];
+    // A drag starting near the dial center has no reliable angular reference.
+    // Treat it as a one-tick scrub; don't let tiny perspective errors set a
+    // spurious half-turn if the trajectory crosses the center.
+    if(Math.hypot(target.start[0]-target.center[0],target.start[1]-target.center[1])<target.radius*.3)
+      amount=Math.sign(Math.abs(dx)>=Math.abs(dy)?dx:-dy);
+    else if(!amount&&Math.abs(current.delta)>.1)amount=Math.sign(current.delta);
+  }
+  amount%=12;
+  if(!amount)return;
+  selection=4*target.side+target.corner;
+  manual(amount*target.sign);
 }
 window.addEventListener('pointerup', finishDrag);
 window.addEventListener('pointercancel', finishDrag);
@@ -171,6 +244,7 @@ viewport.addEventListener('contextmenu', event => {
 });
 viewport.addEventListener('click', event => {
   if (!ignoreClick || !event.detail) return;
+  ignoreClick=false;
   event.preventDefault();
   event.stopPropagation();
 }, true);
@@ -196,10 +270,11 @@ for (const [side, id] of ['front', 'back'].entries()) {
     const wheel = document.createElement('button');
     wheel.type = 'button';
     wheel.className = 'wheel';
+    wheel.dataset.corner=corner;
     positionWheel(wheel, corner);
     wheel.style.width = `${wheelWidth}%`;
     wheel.setAttribute('aria-label', `${id} ${name} wheel, turn clockwise`);
-    wheel.title = 'Click to turn one hour. Shift-click to reverse.';
+    wheel.title = 'Drag to rotate. Click to turn one hour, or Shift-click to reverse.';
     wheel.onclick = event => {
       selection = side * 4 + corner;
       manual(event.shiftKey ? -1 : 1);
@@ -221,7 +296,7 @@ for (const [side, id] of ['front', 'back'].entries()) {
       draw();
     };
     body.append(...wheels);
-    boards.push({ dialView, hands: [], pinButtons: [], wheels });
+    boards.push({ dialView, projection:dialView, hands: [], pinButtons: [], wheels });
     continue;
   }
   const hands = Array.from({ length: size * size }, (_, dial) => {
@@ -261,7 +336,7 @@ for (const [side, id] of ['front', 'back'].entries()) {
     body.append(pin);
   }
   body.append(...wheels);
-  boards.push({ hands, pinButtons, wheels });
+  boards.push({ projection:{corners:createProjectionMarkers(body)}, hands, pinButtons, wheels });
 }
 
 }
@@ -329,9 +404,9 @@ function execute(move) {
 
 function manual(amount) {
   tape.clear();
-  const width = size - 1, back = selection >= 4, corner = selection % 4;
-  const physical = back ? corner ^ 1 : corner;
-  const wheel = (physical >> 1) * width * (width - 1) + (physical & 1) * (width - 1);
+  const back = selection >= 4;
+  const wheel = wheelIndex(back,selection % 4);
+
   const delta = back ? -amount : amount;
   if (size === 3) turn(state, pins, wheel, delta);
   else genericTurn(state, size, pins, wheel, delta);

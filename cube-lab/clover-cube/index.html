@@ -6,7 +6,7 @@
   <title>4-Leaf Clover Cube · Cube Playground</title>
   <link rel="icon" href="../cube-lab-icon.png">
   <link rel="stylesheet" href="../styles.css?v=24">
-  <link rel="stylesheet" href="../puzzle-switcher.css?v=9">
+  <link rel="stylesheet" href="../puzzle-switcher.css?v=10">
   <link rel="stylesheet" href="../puzzle-shell.css?v=5">
   <style>.jumble-option{display:flex;align-items:center;gap:.55rem;margin:0 0 .45rem;font-size:.875rem}.jumble-option input{margin:0}
     @media (max-width: 520px) { .identity .playground-home{display:none} }
@@ -31,7 +31,7 @@
 </head>
 <body>
   <main class="workbench">
-    <canvas id="cube-canvas" tabindex="0" aria-label="4-Leaf Clover Cube. Drag to orbit, scroll to zoom, or click a curved edge rotor to turn it."></canvas>
+    <canvas id="cube-canvas" tabindex="0" aria-label="Drag a curved edge rotor to turn it 180°. Right-drag or drag the background to orbit." title="Drag a curved edge rotor to turn it 180°. Right-drag or drag the background to orbit."></canvas>
     <header class="identity">
       <h1 class="brand"><span class="brand-mark" aria-hidden="true"></span>Cube Playground</h1>
       <strong id="cube-dimensions"><span class="full-name">4-Leaf Clover Cube</span><span class="compact-name">4-Leaf Clover</span></strong>
@@ -39,8 +39,6 @@
     <nav class="puzzle-switcher" aria-label="Puzzles">
         <a href="../">Cube</a>
         <a href="../megaminx/">Minx family</a>
-        <a href="../curvy-copter/">Curvy Copter</a>
-        <a href="./" aria-current="page">4-Leaf Clover Cube</a>
         <a href="../curvy-copter-plus/">Curvy Copter Plus</a>
         <a href="../fto/">FTO</a>
         <a href="../pyraminx/">Pyraminx</a>
@@ -54,19 +52,13 @@
         <a href="../more-puzzles/?puzzle=tuttminx">Tuttminx</a>
         <a href="../more-puzzles/?puzzle=hypercube" data-hypercubes>Hypercubes</a>
         <a href="../clock/">Clock</a>
-        <a href="../helicopter-cube/">Helicopter Cube</a>
         <a href="../gear-cube/">Gear Cube</a>
         <a href="../radiolarian-3/">Radiolarian III</a>
+        <a href="../more-puzzles/" data-puzzle-catalog aria-current="location">More Puzzles</a>
       </nav>
 <nav class="cube-display-bar" aria-label="Cube variations">
         <a href="../">Cube</a>
         <a href="../cuboid/">Cuboid</a>
-        <a href="../mastermorphix/">Mastermorphix</a>
-        <a href="../barrel/">Barrel</a>
-        <a href="../mirror-cube/">Mirror Cube</a>
-        <a href="../shape-mods/?puzzle=ghost" data-variant="ghost">Ghost</a>
-        <a href="../shape-mods/?puzzle=fisher" data-variant="fisher">Fisher</a>
-        <a href="../shape-mods/?puzzle=axis" data-variant="axis">Axis</a>
         <a href="../?display=sphere">Spherical</a>
         <a href="../?display=gurt">gurt</a>
         <a href="../?display=picture">Picture cube</a>
@@ -102,7 +94,7 @@
           <summary class="button">Manual moves</summary>
           <div class="moves-panel">
             <div class="face-buttons" id="edges" role="group" aria-label="Edge turns"></div>
-            <p class="notation-hint">Click or tap a curved edge to turn it 180°, or drag to orbit. Enable jumbling for the legal shape-changing stops in the turn controls. The four petals on each face cover recessed corners; no face turns are allowed.</p>
+            <p class="notation-hint">Drag a curved edge rotor to turn it 180°. Right-drag or drag the background to orbit. Enable jumbling for legal shape-changing stops in the turn controls. The four petals on each face cover recessed corners; there are no face turns.</p>
           </div>
         </details>
       </div>
@@ -118,7 +110,7 @@
     </div>
   </main>
   <script type="module" src="../puzzle-shell.mjs?v=4"></script>
-  <script type="module" src="./app.mjs?v=2"></script>
-  <script type="module" src="../puzzle-switcher.mjs?v=8"></script>
+  <script type="module" src="./app.mjs?v=3"></script>
+  <script type="module" src="../puzzle-switcher.mjs?v=9"></script>
 </body>
 </html>

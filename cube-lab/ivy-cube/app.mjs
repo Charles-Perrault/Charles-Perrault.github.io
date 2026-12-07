@@ -1,4 +1,4 @@
-import { bindCanvasTurns, canvasHitTest, dragDirection } from '../canvas-turn-gesture.mjs?v=1';
+import { bindCanvasTurns, canvasHitTest, dragDirection } from '../canvas-turn-gesture.mjs?v=2';
 import { depthRenderer, triangulate } from '../curvy-copter-plus/depth-renderer.mjs';
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
@@ -84,9 +84,9 @@ function canvasTurn(hit,inverse) {
   play([{corner:hit,direction:(inverse!==get('inverse-turn').checked)?1:-1}]);
 }
 bindCanvasTurns(canvas,{
-  pick:(x,y)=>hitTest?.hit(x,y),
-  turn:(hit,drag)=>canvasTurn(hit,dragDirection(drag)<0),
-  tap:(hit,event)=>canvasTurn(hit,event.shiftKey),
+  direct:true,
+  pick:(x,y)=>worker||tape.playing?null:hitTest?.hit(x,y),
+  turn:(hit,drag)=>canvasTurn(hit.corner,dragDirection(drag,hit.tangent)<0),
   orbit(dx,dy){yaw-=dx*.008;pitch=clamp(pitch+dy*.008,-1.55,1.55);draw();}
 });
 canvas.onwheel=e=>{e.preventDefault();distance=clamp(distance*Math.exp(e.deltaY*.002),3,14);draw();};
@@ -143,7 +143,12 @@ function draw(){
       }
     }
     if(dot(n,sub(scale(look,distance),points[0]))<=0)continue;
-    if(corner!==null) hitTest.add(outline,corner,indices);
+    if(corner!==null) {
+      const p=hitTest.screen(project(anchor));
+      const axis=scale(ivyCorners[corner],1/Math.sqrt(3)), sign=get('inverse-turn').checked?1:-1;
+      const t=hitTest.screen(project(rotate(anchor,axis,sign*.10)));
+      hitTest.add(outline,{corner,tangent:[t[0]-p[0],t[1]-p[1]]},indices);
+    }
     const light=.70+.28*Math.max(0,dot(n,[-.3,.84,.43]));
     const ink=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)*light/255);
     const sticker=vertices.map(p=>project(add(transform(add(anchor,scale(sub(p,anchor),.945))),scale(n,.007))));
