@@ -3,6 +3,7 @@ import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { Cuboid, faces, faceColors, snapshotSolverPieceLimit } from './model.mjs?v=6';
 import { CompactShape } from './compact-shape.mjs?v=2';
 import { shapeRenderer, pickShape } from './shape-renderer.mjs?v=1';
+import { exportShapeState, maxShapeFileBytes, shapeWorkerSnapshot } from './shape-state-io.mjs?v=1';
 import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 import { perspectiveCamera } from '../perspective-camera.mjs';
 
@@ -17,8 +18,8 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const textures = faces.map(() => document.createElement('canvas'));
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 let model, colorsDirty, drag, visible = [], rate = 24;
-let solverWorker, planning = false;
-let sessionTurns = [], fastPlayback = false, lastDraw = -Infinity;
+let solverWorker, fileWorker, planning = false, importing = false;
+let imported = false, fastPlayback = false, lastDraw = -Infinity;
 let yaw = .72, pitch = .52, zoom = 1, layout;
 const rgb = faceColors.map(color => [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16)));
 const shapeCanvas = document.createElement('canvas');
@@ -235,27 +236,25 @@ function hit(x, y) {
   return target;
 }
 
-const invert = move => ({ ...move, direction: -move.direction, reversing: !move.reversing });
+const unpackMove = move => typeof move === 'number'
+  ? { axis:(move>>1)&3, layer:move>>>3, direction:move&1?-1:1 } : move;
+const invert = token => {
+  const move=unpackMove(token);
+  return { ...move, direction:-move.direction, reversing:!move.reversing };
+};
 const reverseScramble = recordedTurns(get('instant'), invert, moves => {
-  fastPlayback = usingLargeShape();
+  fastPlayback = usingLargeShape() || moves.length>500;
+  solutionPlaybackActive = false;
   if (fastPlayback) window.dispatchEvent(new CustomEvent('playback-rate', {detail:null}));
   tape.start(moves, false, true);
 });
 let previewMove = null, previewProgress = 0;
 const tape = scramblePlayback({
-  apply(move) {
-    if (model instanceof CompactShape) move = model.levelMoves(move);
-    if (!model.turn(move, fastPlayback && model.pieceCount > 70_000)) return false;
-    if (usingLargeShape()) {
-      // The exact witness is independent of the UI undo log. Replay and
-      // direct snapshot solutions may reach home without following that log.
-      const prev = sessionTurns.at(-1);
-      if (model.solved) sessionTurns = [];
-      else if (prev?.axis === move.axis && prev.layer === move.layer &&
-          (prev.direction === -move.direction || model.factor(move.axis) === 2)) sessionTurns.pop();
-      else sessionTurns.push({ axis:move.axis, layer:move.layer, direction:move.direction });
-    }
-    reverseScramble.record(move);
+  apply(token) {
+    let move=unpackMove(token);
+    if (model instanceof CompactShape) move=model.levelMoves(move);
+    if (!model.turn(move, fastPlayback && usingLargeShape())) return false;
+    reverseScramble.record(typeof token==='number' ? token : move);
     colorsDirty = true;
   },
   invert,
@@ -267,7 +266,7 @@ const tape = scramblePlayback({
       redraw(previewMove, previewProgress);
   },
   preview(move, fraction) {
-    previewMove = move;
+    previewMove = unpackMove(move);
     previewProgress = reducedMotion.matches || fastPlayback || rate > 100_000 ? 0 : fraction;
   },
   speed: () => fastPlayback ? 1_000_000 : rate,
@@ -281,6 +280,8 @@ const tape = scramblePlayback({
     }
     updateControls();
     if (playing) get('status').textContent = `Move ${cursor}/${total}`;
+    else if (solutionPlaybackActive && total && cursor===total && !model.solved)
+      get('status').textContent = 'The verified plan did not restore this state.';
   },
 });
 function updateControls() {
@@ -290,42 +291,63 @@ function updateControls() {
   const degrees = 90 * model.factor(axis);
   get('turn').textContent = `Turn +${degrees}°`;
   get('reverse').textContent = `Turn −${degrees}°`;
-  const busy = tape.playing || planning;
+  const busy = tape.playing || planning || importing;
   document.querySelectorAll('.controls button, .controls input, .controls select').forEach(input => {
     if (input.id !== 'speed' && input.type !== 'range') input.disabled = input.id === 'stop' ? !busy : busy;
   });
   reverseScramble.sync(busy);
+  const undo=get('reverse-scramble'), undoLabel=imported ? 'Undo since import' : 'Undo scramble';
+  if (undo.textContent!==undoLabel) undo.textContent=undoLabel;
   get('solve').disabled = busy || model.solved;
   if (!busy) get('status').textContent = model.solved ? 'Solved' : 'Scrambled';
 }
 
-function resize(dimensions, share = true) {
-  const wantsShape = get('mode').value === 'shape';
-  if (wantsShape && !shaped && dimensions.reduce((a,b)=>a*b,1)>12000)
+function verifyGraphics(dimensions) {
+  if (!shaped && dimensions.reduce((a,b)=>a*b,1)>12000)
     throw new RangeError('This browser needs WebGL 2 to display larger shape-shifting cuboids. Try smaller dimensions or Rectangular mode.');
-  const replacement = wantsShape ? new CompactShape(dimensions) : new Cuboid(dimensions, true);
-  model = replacement;
-  shapeCanvas.hidden = !wantsShape || !shaped;
-  sessionTurns = [];
-  fastPlayback = false;
+}
+
+function adoptModel(replacement, share, fromFile = false) {
+  const dimensions=replacement.dimensions, wantsShape=replacement instanceof CompactShape;
+  model=replacement;
+  imported=fromFile;
+  shapeCanvas.hidden=!wantsShape || !shaped;
+  get('shape-files').hidden=!wantsShape;
+  get('mode').value=wantsShape?'shape':'rectangular';
+  solutionPlaybackActive=false;
+  fastPlayback=false;
   tape.clear();
   reverseScramble.clear();
-  fields.forEach((field, i) => field.value = dimensions[i]);
-  get('title').textContent = `${dimensions.join(' × ')} Cuboid`;
-  if (share) history.replaceState(null, '', `?size=${dimensions.join('x')}&mode=${get('mode').value}`);
-  colorsDirty = true;
-  const note = get('solver-note');
-  note.hidden = !usingLargeShape();
-  note.textContent = usingLargeShape()
-    ? 'Large shapes: Solve checks one-turn positions directly and otherwise reverses this session’s moves.'
-    : '';
-  zoom = 1;
+  fields.forEach((field,i)=>field.value=dimensions[i]);
+  get('title').textContent=`${dimensions.join(' × ')} Cuboid`;
+  if (share) history.replaceState(null,'',`?size=${dimensions.join('x')}&mode=${get('mode').value}`);
+  colorsDirty=true;
+  const note=get('solver-note');
+  note.hidden=!wantsShape;
+  note.textContent=fromFile
+    ? 'Imported local state. Solve uses the current pose; Undo starts at the imported position.'
+    : wantsShape ? 'Solve uses the current pose, not the move history. Some large layouts are not supported yet.' : '';
+  zoom=1;
   updateControls();
   redraw();
 }
 
+function resize(dimensions, share=true) {
+  const wantsShape=get('mode').value==='shape';
+  if(wantsShape)verifyGraphics(dimensions);
+  adoptModel(wantsShape?new CompactShape(dimensions):new Cuboid(dimensions,true),share);
+}
+
 function stop() {
   solveProgress.hide();
+  if (importing) {
+    fileWorker?.terminate();
+    fileWorker=null;
+    importing=false;
+    updateControls();
+    get('status').textContent='Import canceled. Current puzzle kept.';
+    return;
+  }
   if (planning) {
     solverWorker.terminate();
     solverWorker = null;
@@ -338,7 +360,7 @@ function stop() {
 }
 let solutionPlaybackActive = false;
 function play(moves, solution = false, batch = false) {
-  if (moves.length && !tape.playing && !planning) {
+  if (moves.length && !tape.playing && !planning && !importing) {
     solutionPlaybackActive = solution;
     fastPlayback = batch;
     if (batch) window.dispatchEvent(new CustomEvent('playback-rate', {detail:null}));
@@ -347,42 +369,106 @@ function play(moves, solution = false, batch = false) {
 }
 
 function solve() {
-  if (planning || tape.playing || model.solved) return;
+  if (planning || importing || tape.playing || model.solved) return;
   tape.clear();
-  if (usingLargeShape()) {
-    const direct = model.oneTurnSolution();
-    const exact = direct ?? sessionTurns.slice().reverse().map(({axis,layer,direction})=>({axis,layer,direction:-direction}));
-    if (exact.length) play(exact, true, exact.length > 12);
-    else get('status').textContent = 'This large shape needs a move record from its solved start. No long snapshot solve is available at this size.';
-    return;
-  }
-  const active = solverWorker ??= new Worker(new URL('./solver-worker.mjs?v=3', import.meta.url), { type: 'module' });
-  planning = true;
+  const active=solverWorker ??= new Worker(new URL('./solver-worker.mjs?v=4',import.meta.url),{type:'module'});
+  planning=true;
   updateControls();
-  get('status').textContent = 'Finding a solution…';
+  get('status').textContent='Finding a solution from the current state…';
   solveProgress.plan();
-  active.onmessage = ({ data }) => {
-    if (active !== solverWorker) return;
-    if (data.status === 'progress') {
-      get('status').textContent = data.message;
-      solveProgress.plan(data.fraction, data.message);
+  active.onmessage=({data})=>{
+    if (active!==solverWorker || !planning) return;
+    if (data.status==='progress') {
+      get('status').textContent=data.message;
+      solveProgress.plan(data.fraction,data.message);
       return;
     }
-    planning = false;
+    const moves=data.packedMoves instanceof Uint32Array ? data.packedMoves : data.moves;
+    planning=false;
     updateControls();
-    if (data.status === 'solved' && data.moves.length) play(data.moves, true);
-    else {
+    if (data.status==='solved' && moves?.length) {
+      play(moves,true,moves.length>400 || usingLargeShape() && moves.length>12);
+    } else {
       solveProgress.hide();
-      if (data.message) get('status').textContent = data.message;
+      get('status').textContent=data.message || 'No state-only solution was returned.';
     }
   };
-  active.onerror = () => {
-    if (active !== solverWorker) return;
+  active.onerror=()=>{
+    if (active!==solverWorker) return;
     stop();
-    get('status').textContent = 'Could not start the cuboid solver.';
+    get('status').textContent='Could not start the cuboid solver.';
   };
-  active.postMessage(model instanceof CompactShape ? model.snapshot() : model);
+  try {
+    if (model instanceof CompactShape) {
+      const {data,transfer}=shapeWorkerSnapshot(model);
+      active.postMessage(data,transfer);
+    } else active.postMessage(model);
+  } catch (error) {
+    stop();
+    get('status').textContent=error.message;
+  }
 }
+
+const fileInput=get('shape-file');
+get('state-import').onclick=()=>fileInput.click();
+fileInput.onchange=()=>{
+  const file=fileInput.files?.[0];
+  fileInput.value='';
+  if(!file || planning || tape.playing || importing || !(model instanceof CompactShape)) return;
+  if(file.size<=0 || file.size>maxShapeFileBytes){
+    get('status').textContent='Choose a nonempty JSON file up to 32 MiB. Current puzzle kept.';
+    return;
+  }
+  try {
+    const active=fileWorker=new Worker(new URL('./shape-state-io.mjs?v=1&file-worker',import.meta.url),{type:'module'});
+    importing=true;
+    updateControls();
+    get('status').textContent='Validating local cuboid state…';
+    const finish=()=>{
+      active.terminate();
+      fileWorker=null;
+      importing=false;
+    };
+    active.onmessage=({data})=>{
+      if(active!==fileWorker)return;
+      finish();
+      try {
+        if(data.status!=='ready')throw new Error(data.message);
+        verifyGraphics(data.model.dimensions);
+        // Only the app's own Worker can return this validated state.
+        const replacement=Object.setPrototypeOf(data.model,CompactShape.prototype);
+        adoptModel(replacement,true,true);
+      } catch(error) {
+        updateControls();
+        get('status').textContent=error.message+' Current puzzle kept.';
+      }
+    };
+    active.onerror=()=>{
+      if(active!==fileWorker)return;
+      finish();
+      updateControls();
+      get('status').textContent='Could not open the state file. Current puzzle kept.';
+    };
+    active.postMessage(file);
+  } catch(error) {
+    fileWorker?.terminate();fileWorker=null;importing=false;
+    updateControls();
+    get('status').textContent=error.message+' Current puzzle kept.';
+  }
+};
+get('state-export').onclick=()=>{
+  if(planning || tape.playing || importing || !(model instanceof CompactShape))return;
+  try {
+    const blob=new Blob([exportShapeState(model)],{type:'application/json'});
+    const url=URL.createObjectURL(blob), link=document.createElement('a');
+    link.href=url;
+    link.download=`cubelab-cuboid-${model.dimensions.join('x')}.json`;
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  } catch(error) {
+    get('status').textContent=error.message;
+  }
+};
 
 const selected = direction => ({ axis: Number(get('axis').value), layer: get('layer').valueAsNumber - 1, direction });
 const manual = direction => { if (get('layer').checkValidity()) play([selected(direction)]); };
@@ -403,7 +489,7 @@ get('solve').onclick = solve;
 get('scramble').onclick = () => play(model.scramble(Math.random, Number(get('scramble').dataset.length) || undefined));
 get('instant').onclick = () => {
   if (usingLargeShape()) play(model.scramble(), false, true);
-  else { fastPlayback = false; tape.start(model.scramble(), true); }
+  else { fastPlayback=false; solutionPlaybackActive=false; tape.start(model.scramble(),true); }
 };
 get('dimensions').onsubmit = event => {
   event.preventDefault();
@@ -420,7 +506,7 @@ get('speed').oninput = event => {
 canvas.onpointerdown = event => {
   if (event.button !== 0 && event.button !== 2) return;
   const { offsetX: x, offsetY: y } = event;
-  drag = { id: event.pointerId, x, y, yaw, pitch, tile: !tape.playing && !planning && event.button === 0 ? hit(x, y) : null };
+  drag = { id: event.pointerId, x, y, yaw, pitch, tile: !tape.playing && !planning && !importing && event.button === 0 ? hit(x, y) : null };
   canvas.setPointerCapture(event.pointerId);
 };
 canvas.onpointermove = event => {
@@ -434,7 +520,7 @@ canvas.onpointerup = event => {
   const { x, y, tile } = drag;
   drag = null;
   const shift = [event.offsetX - x, event.offsetY - y];
-  if (!tile || tape.playing || planning) return;
+  if (!tile || tape.playing || planning || importing) return;
   if (Math.hypot(...shift) < 8) {
     const axis = faces[tile.id].axis, dimensions = model.dimensions;
     const layer = model instanceof CompactShape ? model.levels(axis).indexOf(tile.piece.position[axis]) : (faces[tile.id].sign > 0 ? dimensions[axis] - 1 : 0);

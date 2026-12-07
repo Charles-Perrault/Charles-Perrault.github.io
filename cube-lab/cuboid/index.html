@@ -58,6 +58,17 @@
       <div class="row"><button type="button" id="scramble">Scramble</button><button type="button" id="instant">Instant scramble</button></div>
       <button type="button" id="solve">Solve</button>
       <p id="solver-note" class="solver-note" hidden></p>
+      <section id="shape-files" aria-label="Local cuboid state" hidden>
+        <div class="row">
+          <button type="button" id="state-import">Import state</button>
+          <button type="button" id="state-export">Export state</button>
+        </div>
+        <input type="file" id="shape-file" accept=".json,application/json" aria-label="Choose a cuboid state JSON file" hidden>
+        <details>
+          <summary>State file format</summary>
+          <p class="solver-note">Use a Cube Lab export or JSON with <code>dimensions</code> and <code>pieces</code>, listed by solved X, then Y, then Z (Z changes fastest). Each piece has <code>position</code> in doubled center coordinates and <code>stickers</code> in +X, −X, +Y, −Y, +Z, −Z order. Use colors 0–5, or −1 for an unpainted side. Include interior pieces. Files stay on this device.</p>
+        </details>
+      </section>
       <div class="speed-row"><label for="speed">Turn speed</label><input id="speed" type="number" min="0.001" step="any" value="24"><span id="turn-rate">24 turns/sec</span></div>
       <div class="row"><button type="button" id="reset">Reset puzzle</button><button type="button" id="stop" disabled>Stop</button></div>
     </aside>
@@ -65,6 +76,6 @@
     <p class="hint">Drag a sticker to turn · Drag the background or right-drag to orbit · Scroll to zoom</p>
   </main>
   <script type="module" src="../puzzle-shell.mjs?v=4"></script>
-<script type="module" src="app.mjs?v=20261207-large-cuboid-2"></script>
+<script type="module" src="app.mjs?v=20261207-cuboid-state"></script>
 <script type="module" src="../puzzle-switcher.mjs?v=9"></script></body>
 </html>
