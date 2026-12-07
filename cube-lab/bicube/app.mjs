@@ -1,3 +1,4 @@
+import { bindCanvasTurns, canvasHitTest, dragDirection } from '../canvas-turn-gesture.mjs?v=1';
 import { depthRenderer } from '../curvy-copter-plus/depth-renderer.mjs';
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
@@ -13,7 +14,7 @@ const palette={U:'#f3f2e8',D:'#fbd249',F:'#37ac68',B:'#4382de',R:'#e54d48',L:'#f
 const glued=new Map(bandages.flatMap((pair,id)=>pair.map(p=>[p.join(','),id])));
 const bySlot=new Map(stickers.map((s,i)=>[s.face+'|'+s.position.join(','),i]));
 let puzzle=createState(),worker=null,solution=null,preview=null,status='';
-let yaw=.66,pitch=.38,distance=5.8,rate=24,pointer=null;
+let yaw=.66,pitch=.38,distance=5.8,rate=24,pickMap;
 const buttons=moves.map(move=>{
   const b=document.createElement('button');b.type='button';b.textContent=move.label;
   b.onclick=()=>{if(!worker&&!tape.playing)play([move]);};
@@ -71,15 +72,23 @@ function startSolve(instant=false){
 };
 get('solve').onclick=()=>startSolve();
 get('solve-instant').onclick=()=>startSolve(true);
-function stop(){worker?.terminate();worker=null;clear();tape.clear();status='Stopped';sync();draw();}
+function stop(){cancelGesture();worker?.terminate();worker=null;clear();tape.clear();status='Stopped';sync();draw();}
 get('stop').onclick=stop;
 get('pause').onclick=()=>tape.togglePause();
 get('reset').onclick=()=>{stop();puzzle=createState();status='';tape.reset();draw();};
 get('view').onclick=()=>{yaw=.66;pitch=.38;distance=5.8;draw();};
 speed.oninput=()=>{if(speed.validity.valid&&speed.valueAsNumber>0){rate=speed.valueAsNumber;get('speed-rate').textContent=rate+' turns/sec';}};
-canvas.onpointerdown=e=>{pointer=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);};
-canvas.onpointermove=e=>{if(!pointer)return;yaw-=(e.clientX-pointer[0])*.008;pitch=clamp(pitch+(e.clientY-pointer[1])*.008,-1.55,1.55);pointer=[e.clientX,e.clientY];draw();};
-canvas.onpointerup=canvas.onpointercancel=()=>{pointer=null;};
+const cancelGesture=bindCanvasTurns(canvas,{
+  pick:(x,y)=>!worker&&!tape.playing ? pickMap?.hit(x,y) : null,
+  turn:(face,drag)=>{
+    if(worker||tape.playing)return;
+    const turns=dragDirection(drag);
+    const move=legalMoves(puzzle).find(move=>move.face===face&&move.turns===turns);
+    if(move)play([move]);
+    else { status='That face is bandaged and cannot turn.';sync(); }
+  },
+  orbit(dx,dy){yaw-=dx*.008;pitch=clamp(pitch+dy*.008,-1.55,1.55);draw();},
+});
 canvas.onwheel=e=>{e.preventDefault();distance=clamp(distance*Math.exp(e.deltaY*.002),3,14);draw();};
 canvas.onkeydown=e=>{
   const key=e.key;
@@ -104,6 +113,7 @@ function draw(){
   const project=p=>{const z=distance-dot(p,look);return [dot(p,right)*zoom*h/w,dot(p,up)*zoom+(wide?0:.32*z),z-2,z];};
   const axis=preview&&[0,1,2].map(a=>Number(a===preview.axis));
   const packed=[],fallback=[];
+  pickMap=preview?null:canvasHitTest(w,h);
   const queue=(points,ink)=>{
     const polygon=points.map(project);
     if(submit)for(let i=1;i+1<polygon.length;i++)for(const point of [polygon[0],polygon[i],polygon[i+1]])packed.push(...point,...ink);
@@ -126,7 +136,9 @@ function draw(){
     };
     const base=palette[source.face],light=.68+.29*Math.max(0,dot(n,[-.3,.84,.43]));
     const ink=[1,3,5].map(k=>parseInt(base.slice(k,k+2),16)*light/255);
-    queue(quad(-1/3,1/3,-1/3,1/3,0),[.038,.044,.055]);
+    const body=quad(-1/3,1/3,-1/3,1/3,0);
+    pickMap?.add(body.map(project),face);
+    queue(body,[.038,.044,.055]);
     const edge=(v,sign)=>sign*(joins(v,sign)?1/3:.298);
     queue(quad(edge(x,-1),edge(x,1),edge(y,-1),edge(y,1),.006),ink);
   }

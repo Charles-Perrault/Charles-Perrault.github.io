@@ -1,3 +1,4 @@
+import { bindCanvasTurns, canvasHitTest, dragDirection } from '../canvas-turn-gesture.mjs?v=1';
 import { depthRenderer } from '../curvy-copter-plus/depth-renderer.mjs';
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
@@ -12,7 +13,8 @@ const moveName=m=>edges[m.edge].name+' '+(degrees(m.angle)>0?'+':'')+degrees(m.a
 const list=solutionPlayback(moveName);
 const actions=['instant','scramble','solve'].map(get), speed=get('turn-speed');
 let puzzle=cubePoses(), worker=null, solution=null, preview=null, status='';
-let yaw=.66,pitch=.38,distance=5.8,rate=24,pointer=null;
+let yaw=.66,pitch=.38,distance=5.8,rate=24;
+let hitTest=null;
 const jumble=get('jumble'), edgePanel=get('edges');
 const edgeControls=edges.map(({name},edge)=>{
   const label=document.createElement('label'), title=document.createElement('span');
@@ -114,9 +116,19 @@ get('pause').onclick=()=>tape.togglePause();
 get('reset').onclick=()=>{stop();puzzle=cubePoses();status='';tape.reset();draw();};
 get('view').onclick=()=>{yaw=.66;pitch=.38;distance=5.8;draw();};
 speed.oninput=()=>{if(speed.validity.valid&&speed.valueAsNumber>0){rate=speed.valueAsNumber;get('speed-rate').textContent=rate+' turns/sec';}};
-canvas.onpointerdown=e=>{pointer=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);};
-canvas.onpointermove=e=>{if(!pointer)return;yaw-=(e.clientX-pointer[0])*.008;pitch=clamp(pitch+(e.clientY-pointer[1])*.008,-1.55,1.55);pointer=[e.clientX,e.clientY];draw();};
-canvas.onpointerup=canvas.onpointercancel=()=>{pointer=null;};
+function canvasTurn(hit,inverse) {
+  if(hit==null||worker||tape.playing)return;
+  const available=choices(hit);
+  const half=available.find(m=>Math.abs(Math.cos(m.angle/2))<1e-7);
+  const move=half??available.find(m=>inverse?m.angle<0:m.angle>0)??available[0];
+  if(move) play([{edge:hit,angle:move.angle}]);
+}
+bindCanvasTurns(canvas,{
+  pick:(x,y)=>hitTest?.hit(x,y)?.reduce((best,c)=>!best||Math.hypot(x-c.x,y-c.y)<Math.hypot(x-best.x,y-best.y)?c:best,null)?.id,
+  turn:(hit,drag)=>canvasTurn(hit,dragDirection(drag)<0),
+  tap:(hit,event)=>canvasTurn(hit,event.shiftKey),
+  orbit(dx,dy){yaw-=dx*.008;pitch=clamp(pitch+dy*.008,-1.55,1.55);draw();}
+});
 canvas.onwheel=e=>{e.preventDefault();distance=clamp(distance*Math.exp(e.deltaY*.002),3,14);draw();};
 canvas.onkeydown=e=>{
   const key=e.key;
@@ -133,6 +145,7 @@ function rotate(vector,axis,angle){
 }
 function draw(){
   const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
+  hitTest=canvasHitTest(w,h);
   const dpr=Math.min(devicePixelRatio||1,2),width=Math.round(w*dpr),height=Math.round(h*dpr);
   if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
   const look=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)];
@@ -141,6 +154,11 @@ function draw(){
   const project=p=>{const z=distance-dot(p,look);return [dot(p,right)*zoom*h/w,dot(p,up)*zoom+(wide?0:.32*z),z-2,z];};
   const axis=preview&&edges[preview.edge].axis;
   const packed=[], fallback=[];
+  const pointerEdges = preview ? [] : edges.flatMap(({axis},id)=>{
+    if(!choices(id).length)return [];
+    const [x,y]=hitTest.screen(project(scale(axis,Math.SQRT2)));
+    return [{id,x,y,axis}];
+  });
   const surfaces=tiles.map(t=>({...t,color:sides[t.face].color,normal:sides[t.face].axis}));
   for(const [part,solid] of parts.entries()) for(const wall of solid.walls??[]) surfaces.push({...wall,part,color:null});
   for(const {part,color,normal,polygon:vertices} of surfaces) {
@@ -153,6 +171,7 @@ function draw(){
     if(dot(n,sub(scale(look,distance),points[0]))<=0) continue;
     const center=scale(points.reduce(add,[0,0,0]),1/points.length);
     const outline=points.map(project);
+    if(color&&!preview) hitTest.add(outline,pointerEdges.filter(({axis})=>dot(axis,n)>=.4));
     const light=.68+.29*Math.max(0,dot(n,[-.3,.84,.43]));
     const frame=[.042,.047,.058];
     const layers=[[outline,frame]];

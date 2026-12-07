@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Gear Shift · Cube Playground</title>
+  <link rel="icon" href="../cube-lab-icon.png">
+  <link rel="stylesheet" href="../styles.css?v=24">
+  <link rel="stylesheet" href="../puzzle-switcher.css?v=9">
+  <link rel="stylesheet" href="../puzzle-shell.css?v=5">
+  <style>
+    .gear-gesture{margin:.35rem 0;color:var(--muted);font-size:.75rem;line-height:1.2}
+    @media (pointer:coarse){.gear-gesture::after{content:" Touch-drag a gear to spin."}}
+    #split-control{grid-template-columns:repeat(4,minmax(0,1fr))}
+    #spin-control{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:.5rem}
+    #split-control button{white-space:nowrap;font-size:.75rem;padding-inline:.15rem}
+    @media (max-width: 360px){#view{width:auto;max-width:none;min-width:0;padding-inline:7px;font-size:11px}}
+    .workbench[data-turning] canvas{cursor:grabbing}
+    .workbench button[aria-pressed="true"][data-split]{color:var(--accent);font-weight:700}
+
+    @media (max-width: 360px) {
+      .identity .brand { font-size: 14px; }
+      .identity .playground-home { display: none; }
+      #view { white-space: nowrap; }
+    }
+  </style>
+</head>
+<body>
+  <main class="workbench">
+    <canvas id="cube-canvas" tabindex="0" aria-label="Gear Shift. Drag to orbit, scroll to zoom, or Shift-drag a gear to spin it."></canvas>
+    <header class="identity">
+      <h1 class="brand"><span class="brand-mark" aria-hidden="true"></span>Cube Playground</h1>
+      <strong id="cube-dimensions">Gear Shift</strong>
+    </header>
+    <nav class="puzzle-switcher" aria-label="Puzzles">
+        <a href="../">Cube</a>
+        <a href="../megaminx/">Minx family</a>
+        <a href="../curvy-copter-plus/">Curvy Copter Plus</a>
+        <a href="../fto/">FTO</a>
+        <a href="../pyraminx/">Pyraminx</a>
+        <a href="../square-1/">Square-1</a>
+        <a href="../square-1/?square2">Square-2</a>
+        <a href="../square-1/?square3">Square-3</a>
+        <a href="../square-1/?order=4">Square-N</a>
+        <a href="../more-puzzles/?puzzle=skewb">Skewb</a>
+        <a href="../more-puzzles/?puzzle=redi">Redi Cube</a>
+        <a href="../more-puzzles/?puzzle=dodecacopter">Dodecacopter</a>
+        <a href="../more-puzzles/?puzzle=tuttminx">Tuttminx</a>
+        <a href="../more-puzzles/?puzzle=hypercube" data-hypercubes>Hypercubes</a>
+        <a href="../clock/">Clock</a>
+        <a href="../gear-cube/">Gear Cube</a>
+        <a href="../radiolarian-3/">Radiolarian III</a>
+      </nav>
+<nav class="cube-display-bar" aria-label="Cube variations">
+        <a href="../">Cube</a>
+        <a href="../cuboid/">Cuboid</a>
+        <a href="../mastermorphix/">Mastermorphix</a>
+        <a href="../barrel/">Barrel</a>
+        <a href="../mirror-cube/">Mirror Cube</a>
+        <a href="./" aria-current="page">Gear Shift</a>
+        <a href="../?display=sphere">Spherical</a>
+        <a href="../?display=gurt">gurt</a>
+        <a href="../?display=picture">Picture cube</a>
+      </nav>
+    <button class="button reset-view" id="view">Reset view</button>
+    <aside class="controls" aria-label="Gear Shift controls">
+      <div class="setup-dock">
+        <div class="speed-row">
+          <label for="turn-speed">Turn speed</label>
+          <input id="turn-speed" type="number" min="0" step="any" value="8" required aria-describedby="speed-rate">
+          <span id="speed-rate">8 turns/sec</span>
+        </div>
+        <p class="gear-gesture">Shift-drag a gear to spin. Drag to orbit.</p>
+      </div>
+      <div class="action-dock">
+        <section class="scramble-controls" aria-labelledby="scramble-heading">
+          <div class="section-heading">
+            <h2 id="scramble-heading">Scramble</h2>
+            <span class="section-meta">8 gear spins</span>
+          </div>
+          <button class="button button-primary" id="instant" type="button">Instant scramble</button>
+          <div class="button-row turn-controls">
+            <button class="button" id="scramble" type="button">Scramble</button>
+            <button class="button" id="stop" type="button" disabled>Stop</button>
+            <button class="button" id="pause" type="button" hidden>Pause</button>
+            <button class="button" id="reset" type="button">Reset puzzle</button>
+          </div>
+          <div class="center-buttons" role="group" aria-label="Solvers">
+            <button class="button" id="solve" type="button">Solve Gear Shift</button>
+          </div>
+        </section>
+        <section class="solution-panel" id="solution-panel" aria-labelledby="solution-heading" hidden>
+            <div class="section-heading">
+              <h2 id="solution-heading">Solution moves</h2>
+              <span class="section-meta" id="solution-count"></span>
+            </div>
+            <div class="solution-current">
+              <span id="solution-current-label">Next move</span>
+              <code id="solution-current"></code>
+            </div>
+            <div class="section-meta" id="blind-memo" aria-label="Old Pochmann memo" hidden></div>
+            <ol class="solution-list" aria-label="Planned moves" role="list" tabindex="0"></ol>
+            <div class="solution-nav" aria-label="Browse solution moves" role="group">
+              <button class="button" id="solution-prev" type="button" aria-label="Previous moves">Prev</button>
+              <button class="button" id="solution-follow" type="button" aria-label="Follow move" aria-pressed="true">Follow</button>
+              <button class="button" id="solution-next" type="button" aria-label="Next moves">Next</button>
+            </div>
+          </section>
+        <details class="moves-dock">
+          <summary class="button">Manual moves</summary>
+          <div class="moves-panel">
+            <p class="notation-hint">Connect all eight, or pull apart along X, Y or Z to spin one bank independently.</p>
+            <div class="face-buttons" id="split-control" role="group" aria-label="Split axis">
+              <button type="button" data-split="closed">Close</button>
+              <button type="button" data-split="0">Split X</button>
+              <button type="button" data-split="1">Split Y</button>
+              <button type="button" data-split="2">Split Z</button>
+            </div>
+            <div class="face-buttons" id="spin-control" role="group" aria-label="Turn gears">
+              <button type="button" id="spin-negative" data-bank="-1">All +1</button>
+              <button type="button" id="spin-positive" data-bank="1">All −1</button>
+            </div>
+            <p class="notation-hint">Each step moves every engaged gear by one tooth in opposite directions for large and small gears.</p>
+          </div>
+        </details>
+      </div>
+    </aside>
+    <div class="status-dock">
+      <div class="status-line">
+        <span class="status-dot" aria-hidden="true"></span>
+        <strong id="cube-status">Solved</strong>
+        <span class="move-stat">Moves <strong id="moves-applied">0</strong></span>
+      </div>
+      <div class="status-detail"><div id="status-message" role="status" aria-live="polite">Closed · all gears linked</div></div>
+      <progress id="turn-progress" max="100" value="0" hidden aria-label="Turn progress"></progress>
+    </div>
+  </main>
+  <script type="module" src="../puzzle-shell.mjs?v=4"></script>
+  <script type="module" src="./app.mjs"></script>
+  <script type="module" src="../puzzle-switcher.mjs?v=8"></script>
+</body>
+</html>

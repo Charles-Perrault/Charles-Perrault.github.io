@@ -1,3 +1,4 @@
+import { bindCanvasTurns, canvasHitTest, dragDirection } from '../canvas-turn-gesture.mjs?v=1';
 import { depthRenderer, triangulate } from '../curvy-copter-plus/depth-renderer.mjs';
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
@@ -14,7 +15,7 @@ const triangles=new Map(rexSurfaces.map(({face,piece,vertices})=>[`${face}:${pie
 const meter=createSolutionProgress(), list=solutionPlayback(m=>rexCornerName(m.corner)+(m.direction>0?"'":""));
 const actions=['instant','scramble','solve'].map(get), speed=get('turn-speed');
 let puzzle=new RexCube(), worker=null, solution=null, preview=null, status='';
-let yaw=.66,pitch=.38,distance=5.8,rate=24,pointer=null;
+let yaw=.66,pitch=.38,distance=5.8,rate=24,pickMap,cornerPositions;
 const buttons=rexCorners.map((_,corner)=>{
   const b=document.createElement('button'); b.type='button'; b.textContent=rexCornerName(corner);
   b.setAttribute('aria-label','Turn '+b.textContent+' corner');
@@ -71,15 +72,24 @@ get('solve').onclick=()=>{
     job.postMessage(puzzle.snapshot());
   }catch(error){worker=null;status=error.message;meter.hide();sync();}
 };
-function stop(){worker?.terminate();worker=null;clear();tape.clear();status='Stopped';sync();draw();}
+function stop(){cancelGesture();worker?.terminate();worker=null;clear();tape.clear();status='Stopped';sync();draw();}
 get('stop').onclick=stop;
 get('pause').onclick=()=>tape.togglePause();
 get('reset').onclick=()=>{stop();puzzle=new RexCube();status='';tape.reset();draw();};
 get('view').onclick=()=>{yaw=.66;pitch=.38;distance=5.8;draw();};
 speed.oninput=()=>{if(speed.validity.valid&&speed.valueAsNumber>0){rate=speed.valueAsNumber;get('speed-rate').textContent=rate+' turns/sec';}};
-canvas.onpointerdown=e=>{pointer=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);};
-canvas.onpointermove=e=>{if(!pointer)return;yaw-=(e.clientX-pointer[0])*.008;pitch=clamp(pitch+(e.clientY-pointer[1])*.008,-1.55,1.55);pointer=[e.clientX,e.clientY];draw();};
-canvas.onpointerup=canvas.onpointercancel=()=>{pointer=null;};
+const cancelGesture=bindCanvasTurns(canvas,{
+  pick(x,y){
+    if(worker||tape.playing)return null;
+    const corners=pickMap?.hit(x,y);
+    return corners?.reduce((nearest,corner)=>!nearest||Math.hypot(cornerPositions[corner][0]-x,cornerPositions[corner][1]-y)
+      < Math.hypot(cornerPositions[nearest.corner][0]-x,cornerPositions[nearest.corner][1]-y)?{corner}:nearest,null);
+  },
+  turn({corner},drag){
+    if(!worker&&!tape.playing)play([{corner,direction:-dragDirection(drag)}]);
+  },
+  orbit(dx,dy){yaw-=dx*.008;pitch=clamp(pitch+dy*.008,-1.55,1.55);draw();},
+});
 canvas.onwheel=e=>{e.preventDefault();distance=clamp(distance*Math.exp(e.deltaY*.002),3,14);draw();};
 canvas.onkeydown=e=>{
   const key=e.key;
@@ -113,6 +123,8 @@ function draw(){
   const project=p=>{const z=distance-dot(p,look);return [dot(p,right)*zoom*h/w,dot(p,up)*zoom+offsetY*z,z-2,z];};
   const axis=preview&&scale(rexCorners[preview.corner],1/Math.sqrt(3));
   const packed=[], fallback=[];
+  pickMap=preview?null:canvasHitTest(w,h);
+  cornerPositions=pickMap&&rexCorners.map(p=>pickMap.screen(project(p)));
   const paintDepth=vertices=>vertices.reduce((sum,p)=>sum+p[3],0)/vertices.length;
   function fill(vertices, indices, color, z, layer=0){
     if(submit){for(const i of indices)packed.push(...vertices[i],...color);}
@@ -133,6 +145,11 @@ function draw(){
       }
     }
     if(dot(n,sub(scale(look,distance),points[0]))<=0)continue;
+    if(pickMap){
+      const axis=n.findIndex(v=>Math.abs(v)>.9);
+      const corners=rexCorners.flatMap((corner,i)=>axis!==-1&&corner[axis]*n[axis]>0&&rexPieceMoves(piece,i)?[i]:[]);
+      pickMap.add(outline,corners.length?corners:rexCorners.flatMap((corner,i)=>axis!==-1&&corner[axis]*n[axis]>0?[i]:[]),indices);
+    }
     const light=.70+.28*Math.max(0,dot(n,[-.3,.84,.43]));
     const ink=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)*light/255);
     const sticker=vertices.map(p=>project(add(transform(add(anchor,scale(sub(p,anchor),.945))),scale(n,.007))));

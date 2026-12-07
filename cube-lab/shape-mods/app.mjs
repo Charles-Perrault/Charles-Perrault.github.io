@@ -1,3 +1,4 @@
+import { bindCanvasTurns, canvasHitTest, dragDirection } from '../canvas-turn-gesture.mjs?v=1';
 import { depthRenderer } from '../curvy-copter-plus/depth-renderer.mjs';
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
@@ -14,7 +15,7 @@ const variant=Object.hasOwn(variants,selected)?selected:'ghost', config=variants
 document.title=config.name+' · Cube Playground';
 get('cube-dimensions').textContent=config.name;
 get('solve').textContent='Solve '+config.name;
-canvas.setAttribute('aria-label',config.name+'. Drag to orbit; press a face letter to turn.');
+canvas.setAttribute('aria-label',config.name+'. Click a piece to turn; drag to orbit; press a face letter to turn.');
 document.querySelector('.controls').setAttribute('aria-label',config.name+' controls');
 document.querySelector('[data-variant="'+variant+'"]').setAttribute('aria-current','page');
 get('align-controls').hidden=variant!=='ghost';
@@ -29,7 +30,8 @@ const actions=['instant','scramble','solve'].map(get);
 const faceTurns={R:[0,2,-1],L:[0,0,1],U:[1,2,-1],D:[1,0,1],F:[2,2,-1],B:[2,0,1]};
 const buttons=[...document.querySelectorAll('[data-move]')];
 let model=new ShapeModState(variant), worker=null, plan=null, mode='', status='', preview=null;
-let rate=24, yaw=.7,pitch=.37,distance=5.8, pointer=null;
+let rate=24, yaw=.7,pitch=.37,distance=5.8;
+let hitTest=null;
 const undo=reverseButton(get('scramble'),()=>{resetSolution(); tape.undo();});
 const tape=scramblePlayback({
   trackHistory:true, invert:inverse, speed:()=>rate, render:draw,
@@ -120,16 +122,19 @@ canvas.onkeydown=e=>{
   const label=e.key.toUpperCase();
   if(Object.hasOwn(faceTurns,label)){manual([asMove(label,e.shiftKey)]);e.preventDefault();}
 };
-canvas.onpointerdown=e=>{pointer=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);};
-canvas.onpointermove=e=>{
-  if(!pointer)return;
-  yaw-=(e.clientX-pointer[0])*.008;pitch=Math.max(-1.56,Math.min(1.56,pitch+(e.clientY-pointer[1])*.008));
-  pointer=[e.clientX,e.clientY];draw();
-};
-canvas.onpointerup=canvas.onpointercancel=()=>{pointer=null;};
+function canvasTurn(hit,inverse) {
+  if(hit!=null)manual([asMove(hit,inverse)]);
+}
+bindCanvasTurns(canvas,{
+  pick:(x,y)=>hitTest?.hit(x,y),
+  turn:(hit,drag)=>canvasTurn(hit,dragDirection(drag)<0),
+  tap:(hit,event)=>canvasTurn(hit,event.shiftKey),
+  orbit(dx,dy){yaw-=dx*.008;pitch=Math.max(-1.55,Math.min(1.55,pitch+dy*.008));draw();}
+});
 canvas.onwheel=e=>{e.preventDefault();distance=Math.max(3,Math.min(14,distance*Math.exp(e.deltaY*.002)));draw();};
 function draw() {
   const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
+  hitTest=canvasHitTest(w,h);
   const dpr=Math.min(devicePixelRatio||1,2);
   const width=Math.round(w*dpr),height=Math.round(h*dpr);
   if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
@@ -143,6 +148,8 @@ function draw() {
     const light=.62+.36*Math.max(0,dot(normal,[-.25,.82,.5]));
     const base=Array.isArray(color)?color:color?[.91,.93,.96]:[.065,.075,.09];
     const ink=scale(base,light), p=polygon.map(points);
+    const axis=normal.reduce((best,value,i)=>Math.abs(value)>Math.abs(normal[best])?i:best,0);
+    if(color) hitTest.add(p,(normal[axis]>0?'RUF':'LDB')[axis]);
     if(submit) for(let i=1;i+1<p.length;i++) for(const point of [p[0],p[i],p[i+1]]) verts.push(...point,...ink);
     else surfaces.push({p,ink,z:p.reduce((s,q)=>s+q[3],0)/p.length});
   }

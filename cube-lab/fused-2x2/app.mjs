@@ -237,4 +237,52 @@ speed.oninput = () => {
   get('speed-rate').textContent = `${next} ${next === 1 ? 'turn' : 'turns'}/sec`;
 };
 pause.onclick = () => tape.togglePause();
-let pointer=null;canvas.onpointerdown=e=>{pointer=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)};canvas.onpointermove=e=>{if(!pointer)return;yaw-=(e.clientX-pointer[0])*.008;pitch+=(e.clientY-pointer[1])*.008;pointer=[e.clientX,e.clientY];draw()};canvas.onpointerup=canvas.onpointercancel=()=>{pointer=null};canvas.onwheel=e=>{e.preventDefault();distance=Math.max(4.1,Math.min(18,distance*Math.exp(e.deltaY*.002)));draw()};canvas.onkeydown=e=>{if(/^[RUF]$/i.test(e.key)){turn(Number(e.altKey),e.key.toUpperCase(),e.shiftKey);e.preventDefault()}};new ResizeObserver(()=>draw()).observe(canvas);tape.clear();draw();
+const rayDot=(a,b)=>a.reduce((sum,v,i)=>sum+v*b[i],0);
+function clickFused(event){
+  const rect=canvas.getBoundingClientRect(),compact=rect.width<680;
+  const aspect=rect.width/rect.height,zoom=compact?Math.min(1.82,aspect*2.22):2.6;
+  const x=((event.clientX-rect.left)/rect.width*2-1)*aspect/zoom;
+  const y=(1-(event.clientY-rect.top)/rect.height*2-(compact?.36:0))/zoom;
+  const cp=Math.cos(pitch),look=[Math.sin(yaw)*cp,Math.sin(pitch),Math.cos(yaw)*cp];
+  const right=[Math.cos(yaw),0,-Math.sin(yaw)],up=cross(look,right);
+  const eye=look.map(v=>v*distance),ray=look.map((v,i)=>-v+right[i]*x+up[i]*y);
+  let near=Infinity,chosen;
+  for(const piece of [...pieces,fuse])for(const face of facesOf(piece)){
+    const n=toWorld(face.normal,piece.core,true),heading=rayDot(n,ray);
+    if(heading>=-1e-10)continue;
+    const points=face.points.map(p=>toWorld(p,piece.core));
+    const t=(rayDot(n,points[0])-rayDot(n,eye))/heading;
+    if(t<=0||t>=near||eye.some((v,i)=>{
+      if(n[i])return false;
+      const at=v+t*ray[i], span=points.map(p=>p[i]);
+      return at<Math.min(...span)-1e-8||at>Math.max(...span)+1e-8;
+    }))continue;
+    near=t;
+    const axis=face.normal.findIndex(v=>v>0);
+    chosen=face.homeFace!==null&&axis>=0?{core:piece.core,face:'RUF'[axis]}:null;
+  }
+  if(chosen)turn(chosen.core,chosen.face,event.shiftKey);
+}
+let pointer=null;
+canvas.onpointerdown=event=>{
+  if(event.button!==0||pointer)return;
+  pointer={id:event.pointerId,x:event.clientX,y:event.clientY,downX:event.clientX,downY:event.clientY,dragged:false};
+  canvas.setPointerCapture(event.pointerId);
+};
+canvas.onpointermove=event=>{
+  if(pointer?.id!==event.pointerId)return;
+  const dx=event.clientX-pointer.x,dy=event.clientY-pointer.y;
+  pointer.dragged ||= Math.hypot(event.clientX-pointer.downX,event.clientY-pointer.downY)>=6;
+  if(!pointer.dragged)return;
+  yaw-=dx*.008;
+  pitch=Math.max(-1.56,Math.min(1.56,pitch+dy*.008));
+  pointer.x=event.clientX;pointer.y=event.clientY;draw();
+};
+canvas.onpointerup=event=>{
+  if(pointer?.id!==event.pointerId)return;
+  const drag=pointer.dragged||Math.hypot(event.clientX-pointer.downX,event.clientY-pointer.downY)>=6;
+  pointer=null;
+  if(!drag&&!worker&&!tape.playing) clickFused(event);
+};
+canvas.onpointercancel=canvas.onlostpointercapture=event=>{if(pointer?.id===event.pointerId)pointer=null;};
+canvas.onwheel=e=>{e.preventDefault();distance=Math.max(4.1,Math.min(18,distance*Math.exp(e.deltaY*.002)));draw()};canvas.onkeydown=e=>{if(/^[RUF]$/i.test(e.key)){turn(Number(e.altKey),e.key.toUpperCase(),e.shiftKey);e.preventDefault()}};new ResizeObserver(()=>draw()).observe(canvas);tape.clear();draw();

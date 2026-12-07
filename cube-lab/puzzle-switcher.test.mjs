@@ -116,3 +116,20 @@ test('adds Master Skewb beside Rex and selects exactly one route', () => {
   assert.equal(links[i + 1].href, resolve('master-skewb/').href);
   assert.deepEqual(links.filter(x => x.hasAttribute('aria-current')).map(x => x.textContent), ['Master Skewb']);
 });
+
+test('final batch links mount once and select the correct puzzle', () => {
+  const pages = [
+    ['clover-cube/', '4-Leaf Clover Cube'],
+    ['corner-turning-octahedron/', 'Magic Octahedron'],
+    ['mixup-cube/', 'Mixup Cube'],
+    ['gear-shift/', 'Gear Shift'],
+  ];
+  for (const [route, label] of pages) {
+    const fixture = rowAt(route + 'index.html');
+    fixture.normalize();
+    for (const [href, name] of pages) {
+      assert.deepEqual(fixture.row.children.filter(link => link.href === resolve(href).href).map(link => link.textContent), [name]);
+    }
+    assert.deepEqual(fixture.row.children.filter(link => link.hasAttribute('aria-current')).map(link => link.textContent), [label]);
+  }
+});

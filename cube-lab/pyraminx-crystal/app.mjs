@@ -1,8 +1,9 @@
+import { bindCanvasTurns, dragDirection } from '../canvas-turn-gesture.mjs?v=1';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { solutionPlayback } from '../solution-list.mjs?v=19';
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { apply,colors,home,moves,scramble as scrambleWord,solved } from './model.mjs?v=1';
-import { crystalRenderer } from './renderer.mjs?v=1';
+import { crystalRenderer } from './renderer.mjs?v=2';
 
 const get = id => document.getElementById(id), canvas = get('cube-canvas'), drawCrystal = crystalRenderer(canvas);
 const solutionMeter = createSolutionProgress(), list = solutionPlayback(move => colors[moves[move.id].face][0]+(moves[move.id].direction<0?"'":''));
@@ -12,7 +13,7 @@ const faceSelect=get('crystal-face');
 colors.forEach(([name],i)=>faceSelect.add(new Option(name,i)));
 let state = home, job = null, plan = null, mode = '', status = '', preview = null, rate = 24;
 const camera = {yaw:.7,pitch:.55,distance:4.4};
-let pointer = null;
+let pickMap;
 
 const undo=reverseButton(get('scramble'), () => { clearPlan(); tape.undo(); });
 const tape = scramblePlayback({
@@ -25,7 +26,7 @@ const tape = scramblePlayback({
   update:view=>controls(view),
 });
 
-function draw(){drawCrystal(state,preview,camera);}
+function draw(){pickMap=drawCrystal(state,preview,camera);}
 function clearPlan(){plan=null;mode='';status='';list.clear();solutionMeter.hide();}
 function controls({playing=tape.playing,paused=false,historyLength=tape.historyLength,cursor=tape.cursor,total=tape.total}={}) {
   const busy=Boolean(job)||playing, atHome=solved(state);
@@ -63,6 +64,7 @@ function scramble(instant) {
   play(scrambleWord(),'scramble',instant);
 }
 function stop() {
+  cancelGesture();
   job?.terminate();job=null;clearPlan();tape.clear();status='Stopped';controls();draw();
 }
 get('solve').onclick=()=>{
@@ -101,14 +103,19 @@ canvas.onkeydown=e=>{
     draw();e.preventDefault();
   }
 };
-canvas.onpointerdown=e=>{pointer=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);};
-canvas.onpointermove=e=>{
-  if(!pointer)return;
-  camera.yaw-=(e.clientX-pointer[0])*.008;
-  camera.pitch=Math.max(-1.56,Math.min(1.56,camera.pitch+(e.clientY-pointer[1])*.008));
-  pointer=[e.clientX,e.clientY];draw();
-};
-canvas.onpointerup=canvas.onpointercancel=()=>{pointer=null;};
+const cancelGesture=bindCanvasTurns(canvas,{
+  pick:(x,y)=>!job&&!tape.playing ? pickMap?.hit(x,y) : null,
+  turn(face,drag){
+    if(job||tape.playing)return;
+    faceSelect.value=String(face);
+    manual(dragDirection(drag)<0);
+  },
+  orbit(dx,dy){
+    camera.yaw-=dx*.008;
+    camera.pitch=Math.max(-1.56,Math.min(1.56,camera.pitch+dy*.008));
+    draw();
+  },
+});
 canvas.onwheel=e=>{
   e.preventDefault();
   camera.distance=Math.max(2.65,Math.min(13,camera.distance*Math.exp(e.deltaY*.002)));

@@ -2,6 +2,7 @@ import { createSolutionProgress } from '../solution-progress.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { isSolved, surfaceCount } from './model.mjs?v=4';
 import { mirrorRenderer, sizeIssue } from './surface-renderer.mjs?v=4';
+import { pickMirrorFace } from './pointer-hit.mjs?v=1';
 import { Cube, scrambleMoves } from '../cube.mjs';
 import { SolutionList } from '../solution-list.mjs?v=19';
 const canvas=document.getElementById('cube-canvas'), status=document.getElementById('status-message');
@@ -192,7 +193,31 @@ speed.oninput = () => {
   get('speed-rate').textContent = `${next} ${next === 1 ? 'turn' : 'turns'}/sec`;
 };
 pause.onclick = () => tape.togglePause();
-let pointer=null;canvas.onpointerdown=e=>{pointer=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)};canvas.onpointermove=e=>{if(!pointer)return;yaw-=(e.clientX-pointer[0])*.008;pitch+=(e.clientY-pointer[1])*.008;pointer=[e.clientX,e.clientY];draw()};canvas.onpointerup=canvas.onpointercancel=()=>{pointer=null};canvas.onwheel=e=>{e.preventDefault();distance=Math.max(2.5,Math.min(12,distance*Math.exp(e.deltaY*.002)));draw()};canvas.onkeydown=e=>{if(/^[RULDFB]$/i.test(e.key)){turn(e.key.toUpperCase(),e.shiftKey);e.preventDefault()}};new ResizeObserver(()=>draw()).observe(canvas);
+let pointer=null;
+canvas.onpointerdown=event=>{
+  if(event.button!==0||pointer)return;
+  pointer={id:event.pointerId,x:event.clientX,y:event.clientY,downX:event.clientX,downY:event.clientY,dragged:false};
+  canvas.setPointerCapture(event.pointerId);
+};
+canvas.onpointermove=event=>{
+  if(pointer?.id!==event.pointerId)return;
+  pointer.dragged ||= Math.hypot(event.clientX-pointer.downX,event.clientY-pointer.downY)>=6;
+  if(!pointer.dragged)return;
+  yaw-=(event.clientX-pointer.x)*.008;
+  pitch=Math.max(-1.56,Math.min(1.56,pitch+(event.clientY-pointer.y)*.008));
+  pointer.x=event.clientX;pointer.y=event.clientY;draw();
+};
+canvas.onpointerup=event=>{
+  if(pointer?.id!==event.pointerId)return;
+  const drag=pointer.dragged||Math.hypot(event.clientX-pointer.downX,event.clientY-pointer.downY)>=6;
+  pointer=null;
+  if(!drag&&!worker&&!tape.playing){
+    const face=pickMirrorFace(state,event,canvas,{yaw,pitch,distance});
+    if(face)turn(face,event.shiftKey);
+  }
+};
+canvas.onpointercancel=canvas.onlostpointercapture=event=>{if(pointer?.id===event.pointerId)pointer=null;};
+canvas.onwheel=e=>{e.preventDefault();distance=Math.max(2.5,Math.min(12,distance*Math.exp(e.deltaY*.002)));draw()};canvas.onkeydown=e=>{if(/^[RULDFB]$/i.test(e.key)){turn(e.key.toUpperCase(),e.shiftKey);e.preventDefault()}};new ResizeObserver(()=>draw()).observe(canvas);
 const requestedSize=new URLSearchParams(location.search).get('size');
 reset(size);
 if(requestedSize!==null&&readSize(requestedSize)!==size)reset(readSize(requestedSize));

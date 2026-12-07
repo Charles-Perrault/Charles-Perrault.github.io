@@ -102,14 +102,46 @@ canvas.onkeydown=e=>{
     draw();e.preventDefault();
   }
 };
-canvas.onpointerdown=e=>{pointer=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);};
-canvas.onpointermove=e=>{
-  if(!pointer)return;
-  camera.yaw-=(e.clientX-pointer[0])*.008;
-  camera.pitch=Math.max(-1.56,Math.min(1.56,camera.pitch+(e.clientY-pointer[1])*.008));
-  pointer=[e.clientX,e.clientY];draw();
+function clickCrazy(event){
+  const rect=canvas.getBoundingClientRect(),wide=rect.width>=680;
+  const aspect=rect.width/rect.height,zoom=wide?2.65:Math.min(1.9,aspect*2.5);
+  const x=((event.clientX-rect.left)/rect.width*2-1+(wide?.12:0))*aspect/zoom;
+  const y=(1-(event.clientY-rect.top)/rect.height*2-(wide?0:.31))/zoom;
+  const {yaw,pitch,distance}=camera,cp=Math.cos(pitch);
+  const look=[Math.sin(yaw)*cp,Math.sin(pitch),Math.cos(yaw)*cp];
+  const right=[Math.cos(yaw),0,-Math.sin(yaw)];
+  const up=[-Math.sin(yaw)*Math.sin(pitch),cp,-Math.cos(yaw)*Math.sin(pitch)];
+  const eye=look.map(v=>v*distance),ray=look.map((v,i)=>-v+right[i]*x+up[i]*y);
+  let near=Infinity,chosen;
+  for(let axis=0;axis<3;axis++)for(const sign of [-1,1]){
+    if(sign*ray[axis]>=0)continue;
+    const t=(sign-eye[axis])/ray[axis];
+    if(t<=0||t>=near||eye.some((v,i)=>i!==axis&&Math.abs(v+t*ray[i])>1))continue;
+    near=t;chosen=sign===1?'RUF'[axis]:null;
+  }
+  if(chosen)manual(chosen,event.shiftKey);
+}
+canvas.onpointerdown=event=>{
+  if(event.button!==0||pointer)return;
+  pointer={id:event.pointerId,x:event.clientX,y:event.clientY,downX:event.clientX,downY:event.clientY,dragged:false};
+  canvas.setPointerCapture(event.pointerId);
 };
-canvas.onpointerup=canvas.onpointercancel=()=>{pointer=null;};
+canvas.onpointermove=event=>{
+  if(pointer?.id!==event.pointerId)return;
+  const dx=event.clientX-pointer.x,dy=event.clientY-pointer.y;
+  pointer.dragged ||= Math.hypot(event.clientX-pointer.downX,event.clientY-pointer.downY)>=6;
+  if(!pointer.dragged)return;
+  camera.yaw-=dx*.008;
+  camera.pitch=Math.max(-1.56,Math.min(1.56,camera.pitch+dy*.008));
+  pointer.x=event.clientX;pointer.y=event.clientY;draw();
+};
+canvas.onpointerup=event=>{
+  if(pointer?.id!==event.pointerId)return;
+  const drag=pointer.dragged||Math.hypot(event.clientX-pointer.downX,event.clientY-pointer.downY)>=6;
+  pointer=null;
+  if(!drag&&!job&&!tape.playing) clickCrazy(event);
+};
+canvas.onpointercancel=canvas.onlostpointercapture=event=>{if(pointer?.id===event.pointerId)pointer=null;};
 canvas.onwheel=e=>{
   e.preventDefault();
   camera.distance=Math.max(2.65,Math.min(13,camera.distance*Math.exp(e.deltaY*.002)));

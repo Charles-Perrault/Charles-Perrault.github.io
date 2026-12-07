@@ -11,7 +11,7 @@
 </head>
 <body>
   <main class="workbench">
-    <canvas id="cube-canvas" tabindex="0" aria-label="Ghost Cube. Drag to orbit, scroll to zoom, or use the face-turn buttons."></canvas>
+    <canvas id="cube-canvas" tabindex="0" aria-label="Ghost Cube. Click a piece to turn, drag to orbit, and scroll to zoom."></canvas>
     <header class="identity">
       <h1 class="brand"><span class="brand-mark" aria-hidden="true"></span>Cube Playground</h1>
       <strong id="cube-dimensions">Ghost Cube</strong>
@@ -85,7 +85,7 @@
               <button type="button" data-move="F">F</button>
               <button type="button" data-move="B">B</button>
             </div>
-            <p class="notation-hint">Hold Shift for the inverse turn.</p>
+            <p class="notation-hint">Click the puzzle to turn. Shift reverses; drag to orbit. Hold Shift for the inverse turn.</p>
             <div id="align-controls" hidden>
               <div class="button-row">
                 <button type="button" id="phase-aligned">Align layers</button>
@@ -108,7 +108,7 @@
     </div>
   </main>
   <script type="module" src="../puzzle-shell.mjs?v=4"></script>
-  <script type="module" src="./app.mjs?v=1"></script>
-  <script type="module" src="../puzzle-switcher.mjs?v=7"></script>
+  <script type="module" src="./app.mjs?v=2"></script>
+  <script type="module" src="../puzzle-switcher.mjs?v=8"></script>
 </body>
 </html>

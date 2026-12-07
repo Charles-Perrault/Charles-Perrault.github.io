@@ -18,7 +18,7 @@
 </head>
 <body>
   <main class="workbench">
-    <canvas id="cube-canvas" tabindex="0" aria-label="Fused 2×2×2. Drag to orbit, scroll to zoom, or use the face-turn buttons."></canvas>
+    <canvas id="cube-canvas" tabindex="0" aria-label="Fused 2×2×2. Click a turnable outer face on either core; Shift-click for inverse. Drag to orbit." title="Fused 2×2×2. Click a turnable outer face on either core; Shift-click for inverse. Drag to orbit."></canvas>
     <header class="identity">
       <h1 class="brand"><span class="brand-mark" aria-hidden="true"></span>Cube Playground</h1>
       <strong id="cube-dimensions">Fused 2×2×2</strong>
@@ -99,7 +99,7 @@
         <details class="moves-dock">
           <summary class="button">Manual moves</summary>
           <div class="moves-panel">
-            <p class="notation-hint">Two 2×2 cubes share one rigid corner. Only the three outer faces on each core turn. In the reset view, core A is upper left and core B is lower right.</p>
+            <p class="notation-hint">Click either core’s turnable outer face to turn it. Shift-click reverses; drag to orbit. Two 2×2 cubes share one rigid corner. Only the three outer faces on each core turn. In the reset view, core A is upper left and core B is lower right.</p>
             <div class="face-buttons" role="group" aria-label="Core A outer faces">
               <button type="button" data-core="0" data-move="U">A:U</button>
               <button type="button" data-core="0" data-move="R">A:R</button>
@@ -126,7 +126,7 @@
     </div>
   </main>
   <script type="module" src="../puzzle-shell.mjs?v=4"></script>
-  <script type="module" src="./app.mjs"></script>
-  <script type="module" src="../puzzle-switcher.mjs?v=7"></script>
+  <script type="module" src="./app.mjs?v=2"></script>
+  <script type="module" src="../puzzle-switcher.mjs?v=8"></script>
 </body>
 </html>

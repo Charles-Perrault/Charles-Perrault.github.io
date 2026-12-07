@@ -12,7 +12,7 @@
 </head>
 <body>
   <main class="workbench" id="master-skewb-workbench">
-    <canvas id="cube-canvas" tabindex="0" aria-label="Master Skewb. Drag to orbit, scroll to zoom, or use the face-turn buttons."></canvas>
+    <canvas id="cube-canvas" tabindex="0" aria-label="Master Skewb. Click near one of the eight corners to turn it; Shift-click for inverse. Drag to orbit." title="Master Skewb. Click near one of the eight corners to turn it; Shift-click for inverse. Drag to orbit."></canvas>
     <header class="identity">
       <h1 class="brand"><span class="brand-mark" aria-hidden="true"></span>Cube Playground</h1>
       <strong id="cube-dimensions">Master Skewb</strong>
@@ -82,7 +82,7 @@
           <div class="moves-panel">
             <div class="face-buttons" id="corners" role="group" aria-label="Corner turns"></div>
             <label><input id="inverse-turn" type="checkbox"> Inverse turns</label>
-            <p class="notation-hint">All eight corners turn by 120°. Corner pieces, edges, face centers and petals move together.</p>
+            <p class="notation-hint">Click near a corner to turn it. Shift-click reverses; drag to orbit. All eight corners turn by 120°. Corner pieces, edges, face centers and petals move together.</p>
           </div>
         </details>
       </div>
@@ -98,7 +98,7 @@
     </div>
   </main>
   <script type="module" src="../puzzle-shell.mjs?v=4"></script>
-  <script type="module" src="./app.mjs?v=1"></script>
-  <script type="module" src="../puzzle-switcher.mjs?v=7"></script>
+  <script type="module" src="./app.mjs?v=2"></script>
+  <script type="module" src="../puzzle-switcher.mjs?v=8"></script>
 </body>
 </html>

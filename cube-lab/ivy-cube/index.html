@@ -12,7 +12,7 @@
 </head>
 <body>
   <main class="workbench" id="ivy-workbench">
-    <canvas id="cube-canvas" tabindex="0" aria-label="Ivy Cube. Drag to orbit, scroll to zoom, or use the face-turn buttons."></canvas>
+    <canvas id="cube-canvas" tabindex="0" aria-label="Ivy Cube. Click a corner to turn, drag to orbit, and scroll to zoom."></canvas>
     <header class="identity">
       <h1 class="brand"><span class="brand-mark" aria-hidden="true"></span>Cube Playground</h1>
       <strong id="cube-dimensions">Ivy Cube</strong>
@@ -82,7 +82,7 @@
           <div class="moves-panel">
             <div class="face-buttons" id="corners" role="group" aria-label="Corner turns"></div>
             <label><input id="inverse-turn" type="checkbox"> Inverse turns</label>
-            <p class="notation-hint">Only the four alternating corners turn. Each turns by 120°.</p>
+            <p class="notation-hint">Click the puzzle to turn. Shift reverses; drag to orbit. Only the four alternating corners turn. Each turns by 120°.</p>
           </div>
         </details>
       </div>
@@ -98,7 +98,7 @@
     </div>
   </main>
   <script type="module" src="../puzzle-shell.mjs?v=4"></script>
-  <script type="module" src="./app.mjs?v=1"></script>
-  <script type="module" src="../puzzle-switcher.mjs?v=7"></script>
+  <script type="module" src="./app.mjs?v=2"></script>
+  <script type="module" src="../puzzle-switcher.mjs?v=8"></script>
 </body>
 </html>

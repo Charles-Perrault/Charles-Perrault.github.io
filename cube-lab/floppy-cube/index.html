@@ -8,10 +8,11 @@
   <link rel="stylesheet" href="../styles.css?v=24">
   <link rel="stylesheet" href="../puzzle-switcher.css?v=9">
   <link rel="stylesheet" href="../puzzle-shell.css?v=5">
+  <style>@media (max-width: 680px) { #view { width: 36px; padding: 0; justify-content: center; } #view span { display: none; } } .floppy-variant { display: flex; gap: .4rem; align-items: center; } #floppy-mode { width: 9.5rem; }</style>
 </head>
 <body>
   <main class="workbench">
-    <canvas id="cube-canvas" tabindex="0" aria-label="Floppy Cube. Drag to orbit, scroll to zoom, or use the face-turn buttons."></canvas>
+    <canvas id="cube-canvas" tabindex="0" aria-label="Floppy Cube. Drag a piece to turn. Drag the backdrop or right-drag to orbit. Scroll to zoom."></canvas>
     <header class="identity">
       <h1 class="brand"><span class="brand-mark" aria-hidden="true"></span>Cube Playground</h1>
       <strong id="cube-dimensions">Floppy Cube · 1×3×3</strong>
@@ -47,9 +48,12 @@
         <a href="../?display=gurt">gurt</a>
         <a href="../?display=picture">Picture cube</a>
       </nav>
-    <button class="button reset-view" id="view">Reset view</button>
+    <button class="button reset-view" id="view" type="button" aria-label="Reset view" title="Reset view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 10a8 8 0 1 1 2 7m-2-7V5m0 5h5"/></svg><span>Reset view</span></button>
     <aside class="controls" aria-label="Floppy Cube controls">
       <div class="setup-dock">
+        <label class="floppy-variant" for="floppy-mode">Mode
+          <select id="floppy-mode"><option value="classic">Classic Floppy</option><option value="super">Super Floppy</option></select>
+        </label>
         <div class="speed-row">
           <label for="turn-speed">Turn speed</label>
           <input id="turn-speed" type="number" min="0" step="any" value="24" required aria-describedby="speed-rate">
@@ -60,7 +64,7 @@
         <section class="scramble-controls" aria-labelledby="scramble-heading">
           <div class="section-heading">
             <h2 id="scramble-heading">Scramble</h2>
-            <span class="section-meta">Random position</span>
+            <span class="section-meta" id="scramble-meta">Random position</span>
           </div>
           <button class="button button-primary" id="instant" type="button">Instant scramble</button>
           <div class="button-row turn-controls">
@@ -70,19 +74,14 @@
             <button class="button" id="reset" type="button">Reset puzzle</button>
           </div>
           <div class="center-buttons" role="group" aria-label="Solvers">
-            <button class="button" id="solve" type="button" disabled>Solve Floppy Cube</button>
+            <button class="button" id="solve" type="button" disabled>Solve</button>
           </div>
         </section>
         <details class="moves-dock">
           <summary class="button">Manual moves</summary>
           <div class="moves-panel">
-            <div class="face-buttons" role="group" aria-label="Edge half turns">
-              <button type="button" data-move="F" aria-label="Front half turn">F</button>
-              <button type="button" data-move="R" aria-label="Right half turn">R</button>
-              <button type="button" data-move="B" aria-label="Back half turn">B</button>
-              <button type="button" data-move="L" aria-label="Left half turn">L</button>
-            </div>
-            <p class="notation-hint">Each side flips 180°. Use F, R, B, or L on the keyboard.</p>
+            <div class="face-buttons" id="faces" role="group" aria-label="Side turns"></div>
+            <p class="notation-hint" id="floppy-hint">Drag a piece to turn. Drag the backdrop or right-drag to orbit.</p>
           </div>
         </details>
       </div>
@@ -98,7 +97,7 @@
     </div>
   </main>
   <script type="module" src="../puzzle-shell.mjs?v=4"></script>
-  <script type="module" src="./app.mjs?v=1"></script>
-  <script type="module" src="../puzzle-switcher.mjs?v=7"></script>
+  <script type="module" src="./app.mjs?v=2"></script>
+  <script type="module" src="../puzzle-switcher.mjs?v=8"></script>
 </body>
 </html>

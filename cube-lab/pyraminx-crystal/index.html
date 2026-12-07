@@ -11,7 +11,7 @@
 </head>
 <body>
   <main class="workbench">
-    <canvas id="cube-canvas" tabindex="0" aria-label="Pyraminx Crystal. Drag to orbit, scroll to zoom, or use the numbered face selector and turn buttons."></canvas>
+    <canvas id="cube-canvas" tabindex="0" aria-label="Pyraminx Crystal. Shift-drag a face right or left to turn it. Drag without Shift to orbit. Scroll to zoom."></canvas>
     <header class="identity">
       <h1 class="brand"><span class="brand-mark" aria-hidden="true"></span>Cube Playground</h1>
       <strong id="cube-dimensions">Pyraminx Crystal</strong>
@@ -83,7 +83,7 @@
               <button type="button" data-move="cw" aria-label="Turn clockwise">↻</button>
               <button type="button" data-move="ccw" aria-label="Turn counterclockwise">↺</button>
             </div>
-            <p class="notation-hint">Turn any face 72°. These deeper cuts move five corners and ten edges, with no fixed center.</p>
+            <p class="notation-hint">Turn any face 72°. These deeper cuts move five corners and ten edges, with no fixed center. Shift-drag a face right or left to turn it. Drag without Shift to orbit.</p>
           </div>
         </details>
       </div>
@@ -99,7 +99,7 @@
     </div>
   </main>
   <script type="module" src="../puzzle-shell.mjs?v=4"></script>
-  <script type="module" src="./app.mjs?v=1"></script>
-  <script type="module" src="../puzzle-switcher.mjs?v=7"></script>
+  <script type="module" src="./app.mjs?v=2"></script>
+  <script type="module" src="../puzzle-switcher.mjs?v=8"></script>
 </body>
 </html>

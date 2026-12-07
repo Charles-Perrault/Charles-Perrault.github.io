@@ -77,9 +77,43 @@ get('pause').onclick=()=>tape.togglePause();
 get('reset').onclick=()=>{stop();puzzle=new MasterSkewb();status='';tape.reset();draw();};
 get('view').onclick=()=>{yaw=.66;pitch=.38;distance=5.8;draw();};
 speed.oninput=()=>{if(speed.validity.valid&&speed.valueAsNumber>0){rate=speed.valueAsNumber;get('speed-rate').textContent=rate+' turns/sec';}};
-canvas.onpointerdown=e=>{pointer=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);};
-canvas.onpointermove=e=>{if(!pointer)return;yaw-=(e.clientX-pointer[0])*.008;pitch=clamp(pitch+(e.clientY-pointer[1])*.008,-1.55,1.55);pointer=[e.clientX,e.clientY];draw();};
-canvas.onpointerup=canvas.onpointercancel=()=>{pointer=null;};
+function clickCorner(event){
+  const rect=canvas.getBoundingClientRect(),{w,h,look,right,up,zoom,offsetY}=viewProjection();
+  const x=((event.clientX-rect.left)/w*2-1)*w/h/zoom;
+  const y=(1-(event.clientY-rect.top)/h*2-offsetY)/zoom;
+  const eye=scale(look,distance),ray=look.map((v,i)=>-v+right[i]*x+up[i]*y);
+  let near=Infinity,point;
+  for(let axis=0;axis<3;axis++)for(const sign of [-1,1]){
+    if(sign*ray[axis]>=0)continue;
+    const t=(sign-eye[axis])/ray[axis];
+    if(t<=0||t>=near||eye.some((v,i)=>i!==axis&&Math.abs(v+t*ray[i])>1))continue;
+    near=t;point=eye.map((v,i)=>v+t*ray[i]);
+  }
+  if(!point)return;
+  const corner=skewbCorners.findIndex(v=>v.every((x,i)=>Math.sign(point[i]||1)===x));
+  if(corner>=0)play([{corner,direction:(event.shiftKey!==get('inverse-turn').checked)?1:-1}]);
+}
+canvas.onpointerdown=event=>{
+  if(event.button!==0||pointer)return;
+  pointer={id:event.pointerId,x:event.clientX,y:event.clientY,downX:event.clientX,downY:event.clientY,dragged:false};
+  canvas.setPointerCapture(event.pointerId);
+};
+canvas.onpointermove=event=>{
+  if(pointer?.id!==event.pointerId)return;
+  const dx=event.clientX-pointer.x,dy=event.clientY-pointer.y;
+  pointer.dragged ||= Math.hypot(event.clientX-pointer.downX,event.clientY-pointer.downY)>=6;
+  if(!pointer.dragged)return;
+  yaw-=dx*.008;
+  pitch=clamp(pitch+dy*.008,-1.55,1.55);
+  pointer.x=event.clientX;pointer.y=event.clientY;draw();
+};
+canvas.onpointerup=event=>{
+  if(pointer?.id!==event.pointerId)return;
+  const drag=pointer.dragged||Math.hypot(event.clientX-pointer.downX,event.clientY-pointer.downY)>=6;
+  pointer=null;
+  if(!drag&&!worker&&!tape.playing) clickCorner(event);
+};
+canvas.onpointercancel=canvas.onlostpointercapture=event=>{if(pointer?.id===event.pointerId)pointer=null;};
 canvas.onwheel=e=>{e.preventDefault();distance=clamp(distance*Math.exp(e.deltaY*.002),3,14);draw();};
 canvas.onkeydown=e=>{
   const key=e.key;
@@ -94,10 +128,8 @@ function rotate(vector,axis,angle){
   const c=Math.cos(angle),s=Math.sin(angle);
   return add(add(scale(vector,c),scale(cross(axis,vector),s)),scale(axis,dot(axis,vector)*(1-c)));
 }
-function draw(){
-  const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
-  const dpr=Math.min(devicePixelRatio||1,2),width=Math.round(w*dpr),height=Math.round(h*dpr);
-  if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
+function viewProjection(){
+  const w=canvas.clientWidth,h=canvas.clientHeight;
   const look=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)];
   const right=[Math.cos(yaw),0,-Math.sin(yaw)], up=cross(look,right), wide=w>=680;
   let zoom=2.65, offsetY=0;
@@ -110,6 +142,13 @@ function draw(){
     zoom=Math.min(1.9,w/h*2.52,Math.max(55,bottom-top)*2/(h*(hi-lo)));
     offsetY=1-(top+Math.max(55,bottom-top)/2)*2/h-(hi+lo)*zoom/2;
   }
+  return {w,h,look,right,up,zoom,offsetY};
+}
+function draw(){
+  const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
+  const dpr=Math.min(devicePixelRatio||1,2),width=Math.round(w*dpr),height=Math.round(h*dpr);
+  if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
+  const {look,right,up,zoom,offsetY}=viewProjection();
   const project=p=>{const z=distance-dot(p,look);return [dot(p,right)*zoom*h/w,dot(p,up)*zoom+offsetY*z,z-2,z];};
   const axis=preview&&scale(skewbCorners[preview.corner],1/Math.sqrt(3));
   const packed=[], fallback=[];

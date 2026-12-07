@@ -1,3 +1,4 @@
+import { bindCanvasTurns, canvasHitTest, dragDirection } from '../canvas-turn-gesture.mjs?v=1';
 import { depthRenderer } from '../curvy-copter-plus/depth-renderer.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { Barrel } from './model.mjs?v=20261207.2';
@@ -6,7 +7,7 @@ import { solutionPlayback } from '../solution-list.mjs?v=19';
 import { formatTurn } from '../cube.mjs';
 const $=id=>document.getElementById(id),canvas=$('puzzle'),submit=depthRenderer(canvas),ctx=submit ? null : canvas.getContext('2d');
 const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0), sub=(a,b)=>a.map((v,i)=>v-b[i]), cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
-const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));let model=new Barrel(),history=[],yaw=.65,pitch=.48,zoom=1,drag;
+const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));let model=new Barrel(),history=[],yaw=.65,pitch=.48,zoom=1,pickMap;
 const solutionMeter = createSolutionProgress();
 const solutionList = solutionPlayback(({ axis, layer, direction }) => formatTurn({ axis, layer, turns: direction }, 3));
 let worker = null, solution = null, solveStatus = '';
@@ -66,6 +67,7 @@ function draw() {
   const angle = previewMove ? previewMove.direction * model.factor(axis) * Math.PI / 2 * previewFraction : 0;
   const a = (axis + 1) % 3, b = (axis + 2) % 3, c = Math.cos(angle), s = Math.sin(angle);
   const vertices = [], fallback = [];
+  pickMap = previewMove ? null : canvasHitTest(w, h);
   const cameraDistance = 7;
   function clip(point) {
     const z = cameraDistance - dot(point, eye);
@@ -97,6 +99,7 @@ function draw() {
       const shade = .70 + .28 * Math.max(0, dot(normal, [-.35, .82, .45]));
       const color = [1, 3, 5].map(i => parseInt(ink.slice(i, i + 2), 16) * shade / 255);
       const projected = points.map(clip);
+      pickMap?.add(projected, index);
       if (submit) {
         for (let i = 1; i + 1 < projected.length; i++) {
           for (const p of [projected[0], projected[i], projected[i + 1]]) vertices.push(...p, ...color);
@@ -155,6 +158,7 @@ function scramble(instant) {
   playback.start(model.scramble(Math.random, Number($('scramble').dataset.length) || 20), instant);
 }
 function stop() {
+  cancelGesture();
   worker?.terminate();
   worker = null;
   clearSolution();
@@ -224,4 +228,25 @@ canvas.addEventListener('keydown', event => {
   event.preventDefault();
   draw();
 });
-canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)};canvas.onpointermove=e=>{if(!drag)return;yaw-=(e.clientX-drag[0])*.008;pitch=clamp(pitch+(e.clientY-drag[1])*.008,-1.55,1.55);drag=[e.clientX,e.clientY];draw()};canvas.onpointerup=canvas.onpointercancel=()=>drag=null;canvas.onwheel=e=>{e.preventDefault();zoom=clamp(zoom*Math.exp(-e.deltaY*.001),.5,3);draw()};new ResizeObserver(draw).observe(canvas);sync();
+const cancelGesture = bindCanvasTurns(canvas, {
+  pick(x, y) {
+    if (worker || playback.playing) return null;
+    const index = pickMap?.hit(x, y);
+    if (index === undefined) return null;
+    const axis = +$('axis').value;
+    const layer = model.levels(axis).indexOf(model.pieces[index].position[axis]);
+    return layer < 0 ? null : { axis, layer };
+  },
+  turn({ axis, layer }, drag) {
+    if (worker || playback.playing) return;
+    $('axis').value = String(axis);
+    $('layer').value = String(layer);
+    manualTurn(dragDirection(drag));
+  },
+  orbit(dx, dy) {
+    yaw -= dx * .008;
+    pitch = clamp(pitch + dy * .008, -1.55, 1.55);
+    draw();
+  },
+});
+canvas.onwheel=e=>{e.preventDefault();zoom=clamp(zoom*Math.exp(-e.deltaY*.001),.5,3);draw()};new ResizeObserver(draw).observe(canvas);sync();

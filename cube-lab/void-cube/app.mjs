@@ -1,9 +1,10 @@
+import { bindCanvasTurns, dragDirection } from '../canvas-turn-gesture.mjs?v=1';
 import { formatTurn, parseMoves } from '../cube.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
 import { solutionPlayback } from '../solution-list.mjs?v=19';
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { applyMove, home, inverseMove, isSolved, scrambleMoves } from './model.mjs?v=1';
-import { voidRenderer } from './renderer.mjs?v=1';
+import { voidRenderer } from './renderer.mjs?v=2';
 
 const get = id => document.getElementById(id), canvas = get('cube-canvas'), drawVoid = voidRenderer(canvas);
 const solutionMeter = createSolutionProgress(), list = solutionPlayback(move => formatTurn(move,3));
@@ -12,7 +13,7 @@ const machines = [...document.querySelectorAll('[data-move]')];
 const labels = Object.fromEntries('URFDLBMES'.split('').map(label => [label,parseMoves('MES'.includes(label)?'1'+label:label,3)[0]]));
 let state = home, job = null, plan = null, mode = '', status = '', preview = null, rate = 24;
 const camera = {yaw:.7,pitch:.29,distance:5.4};
-let pointer = null;
+
 
 const undo=reverseButton(get('scramble'), () => { clearPlan(); tape.undo(); });
 const tape = scramblePlayback({
@@ -102,14 +103,15 @@ canvas.onkeydown=e=>{
     draw();e.preventDefault();
   }
 };
-canvas.onpointerdown=e=>{pointer=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);};
-canvas.onpointermove=e=>{
-  if(!pointer)return;
-  camera.yaw-=(e.clientX-pointer[0])*.008;
-  camera.pitch=Math.max(-1.56,Math.min(1.56,camera.pitch+(e.clientY-pointer[1])*.008));
-  pointer=[e.clientX,e.clientY];draw();
-};
-canvas.onpointerup=canvas.onpointercancel=()=>{pointer=null;};
+function canvasTurn(hit,inverse) {
+  if(hit!=null)manual(hit,inverse);
+}
+bindCanvasTurns(canvas,{
+  pick:(x,y)=>drawVoid.pick(x,y),
+  turn:(hit,drag)=>canvasTurn(hit,dragDirection(drag)<0),
+  tap:(hit,event)=>canvasTurn(hit,event.shiftKey),
+  orbit(dx,dy){camera.yaw-=dx*.008;camera.pitch=Math.max(-1.55,Math.min(1.55,camera.pitch+dy*.008));draw();}
+});
 canvas.onwheel=e=>{
   e.preventDefault();
   camera.distance=Math.max(2.65,Math.min(13,camera.distance*Math.exp(e.deltaY*.002)));

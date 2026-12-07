@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>4-Leaf Clover Cube · Cube Playground</title>
+  <link rel="icon" href="../cube-lab-icon.png">
+  <link rel="stylesheet" href="../styles.css?v=24">
+  <link rel="stylesheet" href="../puzzle-switcher.css?v=9">
+  <link rel="stylesheet" href="../puzzle-shell.css?v=5">
+  <style>.jumble-option{display:flex;align-items:center;gap:.55rem;margin:0 0 .45rem;font-size:.875rem}.jumble-option input{margin:0}
+    @media (max-width: 520px) { .identity .playground-home{display:none} }
+    .compact-name{display:none}
+    @media (max-width: 680px) {
+      .action-dock { flex-direction: column; }
+      .playground-controls { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+      .playground-controls > :is(.playground-row:has(#scramble), .playground-rate) { grid-column: 1 / -1; }
+      .playground-controls > .playground-row:has(#stop) button:only-child { grid-column: 1 / -1; }
+      .playground-controls > .jumble-option { margin: 0; }
+      .playground-controls > #instant { min-width: 0; padding-inline: 5px; }
+      .solution-panel { max-height: min(104px, 18dvh); overflow: auto; overscroll-behavior: contain; }
+    }
+    @media (max-width: 410px) {
+      .identity .brand{font-size:13px}
+      #cube-dimensions{font-size:11px}
+      .full-name{display:none}
+      .compact-name{display:inline}
+      #view{white-space:nowrap;width:auto;max-width:none;min-width:0;padding-inline:7px;font-size:11px}
+    }
+  </style>
+</head>
+<body>
+  <main class="workbench">
+    <canvas id="cube-canvas" tabindex="0" aria-label="4-Leaf Clover Cube. Drag to orbit, scroll to zoom, or click a curved edge rotor to turn it."></canvas>
+    <header class="identity">
+      <h1 class="brand"><span class="brand-mark" aria-hidden="true"></span>Cube Playground</h1>
+      <strong id="cube-dimensions"><span class="full-name">4-Leaf Clover Cube</span><span class="compact-name">4-Leaf Clover</span></strong>
+    </header>
+    <nav class="puzzle-switcher" aria-label="Puzzles">
+        <a href="../">Cube</a>
+        <a href="../megaminx/">Minx family</a>
+        <a href="../curvy-copter/">Curvy Copter</a>
+        <a href="./" aria-current="page">4-Leaf Clover Cube</a>
+        <a href="../curvy-copter-plus/">Curvy Copter Plus</a>
+        <a href="../fto/">FTO</a>
+        <a href="../pyraminx/">Pyraminx</a>
+        <a href="../square-1/">Square-1</a>
+        <a href="../square-1/?square2">Square-2</a>
+        <a href="../square-1/?square3">Square-3</a>
+        <a href="../square-1/?order=4">Square-N</a>
+        <a href="../more-puzzles/?puzzle=skewb">Skewb</a>
+        <a href="../more-puzzles/?puzzle=redi">Redi Cube</a>
+        <a href="../more-puzzles/?puzzle=dodecacopter">Dodecacopter</a>
+        <a href="../more-puzzles/?puzzle=tuttminx">Tuttminx</a>
+        <a href="../more-puzzles/?puzzle=hypercube" data-hypercubes>Hypercubes</a>
+        <a href="../clock/">Clock</a>
+        <a href="../helicopter-cube/">Helicopter Cube</a>
+        <a href="../gear-cube/">Gear Cube</a>
+        <a href="../radiolarian-3/">Radiolarian III</a>
+      </nav>
+<nav class="cube-display-bar" aria-label="Cube variations">
+        <a href="../">Cube</a>
+        <a href="../cuboid/">Cuboid</a>
+        <a href="../mastermorphix/">Mastermorphix</a>
+        <a href="../barrel/">Barrel</a>
+        <a href="../mirror-cube/">Mirror Cube</a>
+        <a href="../shape-mods/?puzzle=ghost" data-variant="ghost">Ghost</a>
+        <a href="../shape-mods/?puzzle=fisher" data-variant="fisher">Fisher</a>
+        <a href="../shape-mods/?puzzle=axis" data-variant="axis">Axis</a>
+        <a href="../?display=sphere">Spherical</a>
+        <a href="../?display=gurt">gurt</a>
+        <a href="../?display=picture">Picture cube</a>
+      </nav>
+    <button class="button reset-view" id="view">Reset view</button>
+    <aside class="controls" aria-label="4-Leaf Clover Cube controls">
+      <div class="setup-dock">
+        <div class="speed-row">
+          <label for="turn-speed">Turn speed</label>
+          <input id="turn-speed" type="number" min="0" step="any" value="24" required aria-describedby="speed-rate">
+          <span id="speed-rate">24 turns/sec</span>
+        </div>
+      </div>
+      <div class="action-dock">
+        <label class="jumble-option"><input id="jumble" type="checkbox"> Allow jumbling</label>
+        <section class="scramble-controls" aria-labelledby="scramble-heading">
+          <div class="section-heading">
+            <h2 id="scramble-heading">Scramble</h2>
+            <span class="section-meta">20 moves</span>
+          </div>
+          <button class="button button-primary" id="instant" type="button">Instant scramble</button>
+          <div class="button-row turn-controls">
+            <button class="button" id="scramble" type="button">Scramble</button>
+            <button class="button" id="stop" type="button" disabled>Stop</button>
+            <button class="button" id="pause" type="button" hidden>Pause</button>
+            <button class="button" id="reset" type="button">Reset puzzle</button>
+          </div>
+          <div class="center-buttons" role="group" aria-label="Solvers">
+            <button class="button" id="solve" type="button">Solve 4-Leaf Clover Cube</button>
+          </div>
+        </section>
+        <details class="moves-dock">
+          <summary class="button">Manual moves</summary>
+          <div class="moves-panel">
+            <div class="face-buttons" id="edges" role="group" aria-label="Edge turns"></div>
+            <p class="notation-hint">Click or tap a curved edge to turn it 180°, or drag to orbit. Enable jumbling for the legal shape-changing stops in the turn controls. The four petals on each face cover recessed corners; no face turns are allowed.</p>
+          </div>
+        </details>
+      </div>
+    </aside>
+    <div class="status-dock">
+      <div class="status-line">
+        <span class="status-dot" aria-hidden="true"></span>
+        <strong id="cube-status">Solved</strong>
+        <span class="move-stat">Moves <strong id="moves-applied">0</strong></span>
+      </div>
+      <div class="status-detail"><div id="status-message" role="status" aria-live="polite">Ready to turn</div></div>
+      <progress id="turn-progress" max="100" value="0" hidden aria-label="Turn progress"></progress>
+    </div>
+  </main>
+  <script type="module" src="../puzzle-shell.mjs?v=4"></script>
+  <script type="module" src="./app.mjs?v=2"></script>
+  <script type="module" src="../puzzle-switcher.mjs?v=8"></script>
+</body>
+</html>

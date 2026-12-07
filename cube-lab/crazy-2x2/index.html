@@ -11,7 +11,7 @@
 </head>
 <body>
   <main class="workbench">
-    <canvas id="cube-canvas" tabindex="0" aria-label="Crazy 2×2. Drag to orbit, scroll to zoom, or use the face-turn buttons."></canvas>
+    <canvas id="cube-canvas" tabindex="0" aria-label="Crazy 2×2. Click a U, R, or F face to turn it; Shift-click for inverse. Drag to orbit." title="Crazy 2×2. Click a U, R, or F face to turn it; Shift-click for inverse. Drag to orbit."></canvas>
     <header class="identity">
       <h1 class="brand"><span class="brand-mark" aria-hidden="true"></span>Cube Playground</h1>
       <strong id="cube-dimensions">Crazy 2×2 · 000</strong>
@@ -82,7 +82,7 @@
               <button type="button" data-move="R" aria-label="Right quarter turn">R</button>
               <button type="button" data-move="F" aria-label="Front quarter turn">F</button>
             </div>
-            <p class="notation-hint">Circle Cube 000. Turn U, R, or F around the fused corner; hold Shift for the inverse. The turned face’s circle stays still while four other inner-sector pairs move.</p>
+            <p class="notation-hint">Click a U, R, or F face to turn it. Shift-click reverses; drag to orbit. Circle Cube 000. Turn U, R, or F around the fused corner; hold Shift for the inverse. The turned face’s circle stays still while four other inner-sector pairs move.</p>
           </div>
         </details>
       </div>
@@ -98,7 +98,7 @@
     </div>
   </main>
   <script type="module" src="../puzzle-shell.mjs?v=4"></script>
-  <script type="module" src="./app.mjs?v=1"></script>
-  <script type="module" src="../puzzle-switcher.mjs?v=7"></script>
+  <script type="module" src="./app.mjs?v=2"></script>
+  <script type="module" src="../puzzle-switcher.mjs?v=8"></script>
 </body>
 </html>

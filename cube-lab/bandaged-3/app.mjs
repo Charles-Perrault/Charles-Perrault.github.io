@@ -1,3 +1,4 @@
+import { bindCanvasTurns, canvasHitTest, dragDirection } from '../canvas-turn-gesture.mjs?v=1';
 import { depthRenderer } from '../curvy-copter-plus/depth-renderer.mjs';
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
@@ -13,7 +14,8 @@ const palette={U:'#f3f2e8',D:'#fbd249',F:'#37ac68',B:'#4382de',R:'#e54d48',L:'#f
 const glued=new Map(bandages.flatMap((pair,id)=>pair.map(p=>[p.join(','),id])));
 const bySlot=new Map(stickers.map((s,i)=>[s.face+'|'+s.position.join(','),i]));
 let puzzle=createState(),worker=null,solution=null,preview=null,status='';
-let yaw=.66,pitch=.38,distance=5.8,rate=24,pointer=null;
+let yaw=.66,pitch=.38,distance=5.8,rate=24;
+let hitTest=null;
 const buttons=[...new Set(moves.map(m=>m.face))].map(face=>{
   const b=document.createElement('button');b.type='button';b.textContent=face;
   b.setAttribute('aria-label','Turn '+face+' face');
@@ -78,9 +80,17 @@ get('pause').onclick=()=>tape.togglePause();
 get('reset').onclick=()=>{stop();puzzle=createState();status='';tape.reset();draw();};
 get('view').onclick=()=>{yaw=.66;pitch=.38;distance=5.8;draw();};
 speed.oninput=()=>{if(speed.validity.valid&&speed.valueAsNumber>0){rate=speed.valueAsNumber;get('speed-rate').textContent=rate+' turns/sec';}};
-canvas.onpointerdown=e=>{pointer=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);};
-canvas.onpointermove=e=>{if(!pointer)return;yaw-=(e.clientX-pointer[0])*.008;pitch=clamp(pitch+(e.clientY-pointer[1])*.008,-1.55,1.55);pointer=[e.clientX,e.clientY];draw();};
-canvas.onpointerup=canvas.onpointercancel=()=>{pointer=null;};
+function canvasTurn(hit,inverse) {
+  if(hit==null||worker||tape.playing)return;
+  const move=legalMoves(puzzle).find(m=>m.face===hit&&m.turns===(inverse?-1:1));
+  if(move) play([move]);
+}
+bindCanvasTurns(canvas,{
+  pick:(x,y)=>hitTest?.hit(x,y),
+  turn:(hit,drag)=>canvasTurn(hit,dragDirection(drag)<0),
+  tap:(hit,event)=>canvasTurn(hit,event.shiftKey),
+  orbit(dx,dy){yaw-=dx*.008;pitch=clamp(pitch+dy*.008,-1.55,1.55);draw();}
+});
 canvas.onwheel=e=>{e.preventDefault();distance=clamp(distance*Math.exp(e.deltaY*.002),3,14);draw();};
 canvas.onkeydown=e=>{
   const key=e.key;
@@ -97,6 +107,7 @@ function rotate(vector,axis,angle){
 }
 function draw(){
   const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
+  hitTest=canvasHitTest(w,h);
   const dpr=Math.min(devicePixelRatio||1,2),width=Math.round(w*dpr),height=Math.round(h*dpr);
   if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
   const look=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)];
@@ -127,7 +138,9 @@ function draw(){
     };
     const base=palette[source.face],light=.68+.29*Math.max(0,dot(n,[-.3,.84,.43]));
     const ink=[1,3,5].map(k=>parseInt(base.slice(k,k+2),16)*light/255);
-    queue(quad(-1/3,1/3,-1/3,1/3,0),[.038,.044,.055]);
+    const backing=quad(-1/3,1/3,-1/3,1/3,0);
+    hitTest.add(backing.map(project),face);
+    queue(backing,[.038,.044,.055]);
     const edge=(v,sign)=>sign*(joins(v,sign)?1/3:.298);
     queue(quad(edge(x,-1),edge(x,1),edge(y,-1),edge(y,1),.006),ink);
   }

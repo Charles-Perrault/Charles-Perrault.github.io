@@ -1,3 +1,4 @@
+import { canvasHitTest } from '../canvas-turn-gesture.mjs?v=1';
 import { faceCoordinates } from '../cube.mjs';
 import { depthRenderer } from '../curvy-copter-plus/depth-renderer.mjs';
 import { cells, colorAt, dot, rotate } from './model.mjs';
@@ -24,9 +25,11 @@ const mesh = cells.map(cell => {
 
 export function voidRenderer(canvas) {
   const submit = depthRenderer(canvas), ctx = submit ? null : canvas.getContext('2d');
-  return function draw(state, preview, {yaw,pitch,distance}) {
+  let hitTest=null;
+  const draw = function(state, preview, {yaw,pitch,distance}) {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
+    hitTest=canvasHitTest(w,h);
     const dpr = Math.min(devicePixelRatio || 1,2);
     const width = Math.round(w*dpr), height = Math.round(h*dpr);
     if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
@@ -39,10 +42,11 @@ export function voidRenderer(canvas) {
       return [dot(p,right)*zoom*h/w,dot(p,up)*zoom + (wide?0:.29*depth),depth-2,depth];
     };
     const clip = [], faces=[];
-    const add = (vertices,normal,ink) => {
+    const add = (vertices,normal,ink,face=null) => {
       if (dot(normal,sub(eye,vertices[0])) <= 0) return;
       const rgb=scale(ink,.64+.36*Math.max(0,dot(normal,[-.23,.88,.43])));
       const p=vertices.map(place);
+      hitTest.add(p,face,[0,1,2,0,2,3]);
       if (submit) for (const i of [0,1,2,0,2,3]) clip.push(...p[i],...rgb);
       else faces.push({p,rgb,depth:p.reduce((n,v) => n+v[3],0)/4});
     };
@@ -52,7 +56,7 @@ export function voidRenderer(canvas) {
       for (const {f,normal,body,sticker} of pieceFaces) {
         const n=pose(normal);
         add(body.map(pose),n,plastic);
-        if (sticker) add(sticker.map(pose),n,colors[colorAt(state,f,cell)]);
+        if (sticker) add(sticker.map(pose),n,colors[colorAt(state,f,cell)],'URFDLB'[f]);
       }
     }
     if (submit) return submit(clip);
@@ -67,4 +71,6 @@ export function voidRenderer(canvas) {
       ctx.fill();
     }
   };
+  draw.pick=(x,y)=>hitTest?.hit(x,y);
+  return draw;
 }

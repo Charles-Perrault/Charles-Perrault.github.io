@@ -1,3 +1,4 @@
+import { canvasHitTest } from '../canvas-turn-gesture.mjs?v=1';
 import { depthRenderer } from '../curvy-copter-plus/depth-renderer.mjs';
 import { add,colors,cross,dot,faces,faceVertices,rotate,scale,step,stickers,threshold } from './model.mjs';
 
@@ -33,10 +34,12 @@ export function crystalRenderer(canvas){
       return [dot(v,right)*zoom*h/w+(wide?-.13*d:0),dot(v,up)*zoom+(wide?0:.31*d),d-2,d];
     };
     const clip=[],fallback=[];
-    const addFace=(polygon,normal,color)=>{
+    const pickMap=preview?null:canvasHitTest(w,h);
+    const addFace=(polygon,normal,color,face)=>{
       if(dot(normal,sub(eye,polygon[0]))<=0)return;
       const rgb=scale(color,.66+.34*Math.max(0,dot(normal,[-.22,.86,.46])));
       const points=polygon.map(position);
+      if(face!==undefined)pickMap?.add(points,face);
       if(submit){for(let i=1;i<points.length-1;i++)for(const j of [0,i,i+1])clip.push(...points[j],...rgb);}
       else fallback.push({points,rgb,depth:points.reduce((sum,p)=>sum+p[3],0)/points.length});
     };
@@ -51,10 +54,10 @@ export function crystalRenderer(canvas){
     for(const [id,tile] of stickers.entries()){
       const move=angle&&tile.movingFaces.includes(face), transform=move?pose:(v=>v);
       const normal=transform(tile.normal);
-      addFace(tile.polygon.map(transform),normal,dark);
+      addFace(tile.polygon.map(transform),normal,dark,tile.face);
       addFace(tile.inset.map(p=>transform(add(p,scale(tile.normal,.002)))),normal,palette[state[id]]);
     }
-    if(submit)return submit(clip);
+    if(submit){submit(clip);return pickMap;}
     if(!ctx)return;
     ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
     for(const {points,rgb} of fallback.sort((a,b)=>b.depth-a.depth)){
@@ -62,5 +65,6 @@ export function crystalRenderer(canvas){
       for(const [i,[x,y,,z]] of points.entries())ctx[i?'lineTo':'moveTo']((1+x/z)*w/2,(1-y/z)*h/2);
       ctx.closePath();ctx.fillStyle='rgb('+rgb.map(v=>Math.round(v*255)).join(',')+')';ctx.fill();
     }
+    return pickMap;
   };
 }
