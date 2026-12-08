@@ -50,6 +50,7 @@ export const catalogSections = [
     title: 'Pyramids and polyhedra',
     description: 'Twisty tetrahedra, octahedra, and other solids.',
     puzzles: [
+      entry('Clover Pyraminx', 'clover-pyraminx/', 'A rounded tetrahedron whose six petal cuts turn around a hidden cube core.', 'leaf tetrahedron', 'reuleaux tetrahedron'),
       entry('Pyraminx Duo', 'pyraminx-duo/', 'A small tetrahedron where a corner turn cycles the adjacent centers.', 'tetrahedron', 'duo'),
       entry('Jing’s Pyraminx', 'jing-pyraminx/', 'A tetrahedron with both movable edges and face centers.', 'jing pyraminx', 'jings pyraminx', 'tetrahedron'),
       entry('Pyraminx Crystal', 'pyraminx-crystal/', 'Deep cuts on a dodecahedron move both corners and edges.', 'crystal minx', 'dodecahedron'),
