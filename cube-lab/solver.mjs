@@ -1,3 +1,4 @@
+import { centerOrbitLayers } from './orbit-turns.mjs';
 import { Cube, solvedColors } from './cube.mjs?v=14';
 import { findShortCenterPlan } from './near-centers.mjs?v=14';
 import { greedyWhiteMoves } from './greedy-white.mjs?v=11';
@@ -706,13 +707,14 @@ function blindCenterSetups(point, last) {
     paths.set(nextKey, { from: triple.join(), move: generators[id] });
     queue.push(next);
   }
-  const verified = new Map();
+  const verified = [];
   const side = last + 1;
   const labels = Array.from({ length: 6 }, (_, face) =>
     Uint8Array.from({ length: side ** 2 }, (_, at) => face * side ** 2 + at));
   return (a, b, c) => {
+    const id = (a * 24 + b) * 24 + c;
+    if (verified[id]) return verified[id];
     const target = [a, b, c].join();
-    if (verified.has(target)) return verified.get(target);
     if (!paths.has(target)) throw new Error('Could not align the numbered center targets.');
     const setup = [];
     for (let step = paths.get(target); step; step = paths.get(step.from)) setup.push(step.move);
@@ -727,110 +729,145 @@ function blindCenterSetups(point, last) {
         throw new Error('Numbered center template moved stickers outside its three targets.');
       }
     }
-    verified.set(target, moves);
+    verified[id] = moves;
     return moves;
   };
 }
 
-export function solveBlindCentersInPlace(cube, onStage = () => {}, exactCenterAt) {
+export function solveBlindCentersInPlace(cube, onStage = () => {}, exactCenterAt, orbitPlan) {
   const { size } = cube, last = size - 1;
   const tables = [], colors = new Uint8Array(24), labels = new Int8Array(24);
-  const available = new Uint32Array(6);
+  const available = new Uint32Array(6), usedColors = new Int8Array(6);
+  const orbitLayers = [[0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]];
   const middle = last / 2;
-  if (!exactCenterAt && Number.isInteger(middle) &&
+  const goal = orbitPlan?.goal ?? solvedColors;
+  if (!exactCenterAt && !orbitPlan && Number.isInteger(middle) &&
       solvedColors.some((color, face) => cube.stickerAt(face, middle, middle) !== color)) {
     throw new Error('A fixed center orbit has the wrong orientation.');
   }
-  // Each orbit has four positions on U related by quarter turns. In this
-  // triangular scan, the first position in row order is visited exactly once.
-  for (let row = 1; row < middle; row++) for (let col = row; col < last - row; col++) {
-    const id = col === row ? 0 : col < middle ? 1 : col === middle ? 2 : 3;
-    const oppositeRow = last - row, oppositeCol = last - col;
-    const layers = id === 0 ? [0, row, oppositeRow, last]
-      : id === 1 ? [0, row, col, oppositeCol, oppositeRow, last]
-      : id === 2 ? [0, row, col, oppositeRow, last]
-      : [0, row, oppositeCol, col, oppositeRow, last];
-    let table = tables[id];
-    if (!table) {
-      const canonical = [id === 0 ? 1 : id === 3 ? 3 : 2, layers.length - 1, 1];
-      const points = orbit(canonical, layers.length - 1);
-      const slots = points.map(point => stickerAddress(point, layers.length - 1));
-      table = { canonical, slots, wanted: slots.map(([face]) => solvedColors[face]) };
-      tables[id] = table;
-    }
-    const { canonical, slots, wanted } = table;
-    const length = slots.length;
-    available.fill(0);
-    let mismatches = 0;
-    let exactTargets = 0;
-    for (let i = 0; i < length; i++) {
-      const [face, r, c] = slots[i];
-      if (exactCenterAt) {
-        const target = exactCenterAt(face, layers[r], layers[c], slots, layers);
-        if (target < 0 || target >= length || (exactTargets & (1 << target))) {
-          throw new Error('Invalid picture tile in a center orbit.');
-        }
-        exactTargets |= 1 << target;
-        labels[i] = target;
-        if (target !== i) mismatches++;
-        continue;
+
+  // The first of four U-face positions in row order identifies each orbit.
+  for (let row = 1; row < middle; row++) {
+    for (let col = row; col < last - row; col++) {
+      const id = col === row ? 0 : col < middle ? 1 : col === middle ? 2 : 3;
+      const layers = centerOrbitLayers(id, row, col, last, orbitLayers[id]);
+      let table = tables[id];
+      if (!table) {
+        const canonical = [id === 0 ? 1 : id === 3 ? 3 : 2, layers.length - 1, 1];
+        const points = orbit(canonical, layers.length - 1);
+        const slots = points.map(point => stickerAddress(point, layers.length - 1));
+        table = { canonical, slots, wanted: slots.map(([face]) => goal[face]) };
+        tables[id] = table;
       }
-      const color = cube.stickerAt(face, layers[r], layers[c]);
-      colors[i] = color;
-      labels[i] = color === wanted[i] ? i : -1;
-      if (labels[i] >= 0) continue;
-      mismatches++;
-      available[wanted[i]] |= 1 << i;
-    }
-    if (!mismatches) continue;
-    // Keep home-colored centers in place where possible and assign the rest
-    // to unique numbered slots. Same-color labels can absorb odd parity.
-    if (!exactCenterAt) {
+      const { canonical, slots, wanted } = table;
+      const length = slots.length;
+      available.fill(0);
+      const back = orbitPlan?.addresses(id, row, col, layers, slots) ?? slots;
+      let mismatches = 0;
+      let exactTargets = 0;
       for (let i = 0; i < length; i++) {
-        if (labels[i] >= 0) continue;
-        const color = colors[i];
-        const target = available[color] & -available[color];
-        if (!target) throw new Error('Invalid colors in a center orbit.');
-        labels[i] = 31 - Math.clz32(target);
-        available[color] ^= target;
-      }
-    }
-    let odd = false;
-    for (let i = 0; i < length; i++) for (let j = 0; j < i; j++) if (labels[j] > labels[i]) odd = !odd;
-    if (odd) {
-      if (exactCenterAt) throw new Error('Picture center parity remains after the color solve.');
-      const b = colors.findIndex((color, i) => i < length && colors.indexOf(color) < i);
-      if (b < 0) throw new Error('A fixed center orbit has the wrong orientation.');
-      const a = colors.indexOf(colors[b]);
-      [labels[a], labels[b]] = [labels[b], labels[a]];
-    }
-    table.cycle ??= blindCenterSetups(canonical, layers.length - 1);
-    const moves = [], memo = [];
-    const number = i => {
-      const [face, r, c] = slots[i];
-      return 1 + (face * size + layers[r]) * size + layers[c];
-    };
-    const pending = labels.subarray(0, length);
-    const buffer = 0;
-    for (let shotIndex = 0; pending.some((target, i) => target !== i); shotIndex++) {
-      if (shotIndex >= 2 * length) throw new Error('The numbered center cycle did not close.');
-      const a = labels[buffer] || pending.findIndex((target, i) => target !== i);
-      const b = labels[a] || pending.findIndex((target, i) => target !== i && i !== buffer && i !== a);
-      if (b < 0) throw new Error('Could not close the numbered center cycle.');
-      for (const { axis, layer, turns } of table.cycle(buffer, a, b)) moves.push({ axis, layer: layers[layer], turns });
-      if (!exactCenterAt) memo.push(number(a), number(b));
-      [labels[buffer], labels[a], labels[b]] = [labels[b], labels[buffer], labels[a]];
-    }
-    // Each emitted word was verified as its exact three-cycle. The labels now
-    // register the solved orbit, so write it once instead of updating each shot.
-    if (!exactCenterAt) {
-      for (let i = 0; i < length; i++) {
-        if (colors[i] === wanted[i]) continue;
         const [face, r, c] = slots[i];
-        cube.setSticker(face, layers[r], layers[c], wanted[i]);
+        if (exactCenterAt) {
+          const target = exactCenterAt(face, layers[r], layers[c], slots, layers);
+          if (target < 0 || target >= length || (exactTargets & (1 << target))) {
+            throw new Error('Invalid picture tile in a center orbit.');
+          }
+          exactTargets |= 1 << target;
+          labels[i] = target;
+          if (target !== i) mismatches++;
+          continue;
+        }
+        const [sourceFace, sourceRow, sourceCol] = back[i];
+        const color = cube.stickerAt(sourceFace, layers[sourceRow], layers[sourceCol]);
+        colors[i] = color;
+        labels[i] = color === wanted[i] ? i : -1;
+        if (labels[i] >= 0) continue;
+        mismatches++;
+        available[wanted[i]] |= 1 << i;
       }
+      if (!mismatches) continue;
+      // Keep home-colored centers in place where possible and assign the rest
+      // to unique numbered slots. Same-color labels can absorb odd parity.
+      if (!exactCenterAt) {
+        for (let i = 0; i < length; i++) {
+          if (labels[i] >= 0) continue;
+          const color = colors[i];
+          const target = available[color] & -available[color];
+          if (!target) throw new Error('Invalid colors in a center orbit.');
+          labels[i] = 31 - Math.clz32(target);
+          available[color] ^= target;
+        }
+      }
+      // Each length-k cycle contributes k - 1 transpositions.
+      let visited = 0, odd = 0;
+      for (let i = 0; i < length; i++) {
+        if (visited & (1 << i)) continue;
+        odd ^= 1;
+        for (let at = i; !(visited & (1 << at)); at = labels[at]) {
+          visited |= 1 << at;
+          odd ^= 1;
+        }
+      }
+      if (odd) {
+        if (exactCenterAt) throw new Error('Picture center parity remains after the color solve.');
+        usedColors.fill(-1);
+        for (let i = 0; i < length; i++) {
+          const color = colors[i], other = usedColors[color];
+          if (other < 0) {
+            usedColors[color] = i;
+            continue;
+          }
+          const target = labels[other];
+          labels[other] = labels[i];
+          labels[i] = target;
+          break;
+        }
+      }
+      table.cycle ??= blindCenterSetups(canonical, layers.length - 1);
+      const moves = orbitPlan ? null : [], memo = orbitPlan ? null : [];
+      const number = i => {
+        const [face, r, c] = slots[i];
+        return 1 + (face * size + layers[r]) * size + layers[c];
+      };
+      let first = 1;
+      while (first < length) {
+        if (labels[first] === first) {
+          first++;
+          continue;
+        }
+        const a = labels[0] || first;
+        let b = labels[a];
+        if (b === 0) {
+          b = first;
+          while (b < length && (b === a || labels[b] === b)) b++;
+          if (b === length) throw new Error('Could not close the numbered center cycle.');
+        }
+        const template = table.cycle(0, a, b);
+        if (orbitPlan) orbitPlan.shot(id, row, col, a, b, template);
+        else {
+          for (const { axis, layer, turns } of template) moves.push({ axis, layer: layers[layer], turns });
+          if (!exactCenterAt) memo.push(number(a), number(b));
+        }
+        const target = labels[b];
+        labels[b] = labels[a];
+        labels[a] = labels[0];
+        labels[0] = target;
+        if (a < first) first = a;
+        if (b < first) first = b;
+      }
+      if (orbitPlan) continue;
+      // Each emitted word was verified as its exact three-cycle. The labels now
+      // register the solved orbit, so write it once instead of updating each shot.
+      if (!exactCenterAt) {
+        for (let i = 0; i < length; i++) {
+          if (colors[i] === wanted[i]) continue;
+          const [face, r, c] = slots[i];
+          cube.setSticker(face, layers[r], layers[c], wanted[i]);
+        }
+      }
+      onStage({ name: `Centers · buffer ${number(0)}`, moves, memo });
     }
-    onStage({ name: `Centers · buffer ${number(buffer)}`, moves, memo });
+    orbitPlan?.progress(row / Math.floor(middle - 0.5));
   }
 }
 

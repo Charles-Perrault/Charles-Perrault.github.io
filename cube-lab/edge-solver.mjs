@@ -86,7 +86,9 @@ function buildInsertionTable() {
       queue.push(next);
     });
   }
-  return { insertion, generators, paths };
+  const parityBack = [];
+  permutation(parseMoves('1m', 4)).forEach((to, from) => { parityBack[to] = from; });
+  return { insertion, generators, paths, parityBack };
 }
 
 function wingCycle(from, to, spare, depth, last) {
@@ -138,28 +140,36 @@ function pairWingOrbit(cube, depth, middle, emit) {
   }
 }
 
-export function solveBlindWingsInPlace(cube, onStage = () => {}) {
+export function solveBlindWingsInPlace(cube, onStage = () => {}, orbitPlan) {
   const size = cube.size, last = size - 1, area = size * size;
   const plan = [];
   const emit = (name, moves, memo) => {
     if (!moves.length) return;
-    plan.push(...moves);
+    if (!orbitPlan) plan.push(...moves);
     onStage({ name, moves, memo });
   };
   for (let depth = 1; depth < (size - 1) / 2; depth++) {
     const slots = edgeSlots(last, depth, true);
-    const wanted = slots.map(stickers => colorPair(...stickers.map(({ face }) => solvedColors[face])));
+    const goal = orbitPlan?.goal ?? solvedColors;
+    const wanted = slots.map(stickers => colorPair(...stickers.map(({ face }) => goal[face])));
     const stickerNumber = index => {
       const { face, row, col } = slots[index][0];
       return 1 + face * area + row * size + col;
     };
-    const labels = () => slots.map(stickers => wanted.indexOf(readPair(cube, stickers)));
+    const snapshot = orbitPlan?.snapshot(depth) ?? cube;
+    const labels = () => slots.map(stickers => wanted.indexOf(readPair(snapshot, stickers)));
     let current = labels();
     if (current.includes(-1) || new Set(current).size !== wingCount) throw new Error('Invalid wing stickers.');
     if (isOddPermutation(current, [...wanted.keys()])) {
       const parityMoves = parseMoves(`${depth}m`, size);
-      parityMoves.forEach(move => cube.apply(move));
-      current = labels();
+      if (orbitPlan) {
+        orbitPlan.parity[depth] = 1;
+        const { parityBack } = insertionTable ??= buildInsertionTable();
+        current = parityBack.map(from => current[from]);
+      } else {
+        parityMoves.forEach(move => cube.apply(move));
+        current = labels();
+      }
       if (isOddPermutation(current, [...wanted.keys()])) throw new Error('Wing parity could not be corrected.');
       emit(`Wing orbit ${depth} parity`, parityMoves, []);
     }
@@ -171,13 +181,13 @@ export function solveBlindWingsInPlace(cube, onStage = () => {}) {
       const b = current[a] === buffer ? current.findIndex((to, from) => to !== from && from !== buffer && from !== a) : current[a];
       if (b < 0 || b === a || b === buffer) throw new Error('Could not close the wing buffer cycle.');
       const sequence = wingCycle(buffer, a, b, depth, last);
-      for (const move of sequence) cube.apply(move);
+      if (!orbitPlan) for (const move of sequence) cube.apply(move);
       moves.push(...sequence);
-      memo.push(stickerNumber(a), stickerNumber(b));
-      const expected = current.slice();
-      [expected[buffer], expected[a], expected[b]] = [current[b], current[buffer], current[a]];
-      current = labels();
-      if (current.some((id, index) => id !== expected[index])) throw new Error('Wing insertion did not match its numeric targets.');
+      [current[buffer], current[a], current[b]] = [current[b], current[buffer], current[a]];
+      if (!orbitPlan) {
+        memo.push(stickerNumber(a), stickerNumber(b));
+        if (labels().some((id, index) => id !== current[index])) throw new Error('Wing insertion did not match its numeric targets.');
+      }
     }
     emit(`Wings ${depth} · buffer ${stickerNumber(buffer)}`, moves, memo);
   }

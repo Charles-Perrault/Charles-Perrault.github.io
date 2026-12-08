@@ -1,3 +1,4 @@
+import { OrbitTurns } from './orbit-turns.mjs';
 import { createSolutionProgress } from './solution-progress.mjs';
 import { Cube, formatTurn, parseMoves, scrambleLength, scrambleMoves, solvedColors } from './cube.mjs?v=18';
 import { CubeRenderer } from './renderer.mjs?v=21';
@@ -573,14 +574,18 @@ function beginTurns(moves, count, { scramble = false, center = '', start = 0, gr
   } else frame = requestAnimationFrame(animate);
 }
 
-function acceptSolutionBatch(batch, center, packed = true, backend = '') {
+function acceptSolutionBatch(batch, center, packed = true, backend = '', orbits = false) {
   if (!task) {
-    const sequence = packed ? new PackedTurns() : batch;
-    if (packed) sequence.appendWords(batch);
+    const sequence = orbits ? new OrbitTurns(cube.size - 1) : packed ? new PackedTurns() : batch;
+    if (orbits) sequence.append(batch);
+    else if (packed) sequence.appendWords(batch);
     beginTurns(null, sequence.length, { center, backend, sequence, live: true });
     return;
   }
-  if (packed) task.sequence.appendWords(batch);
+  if (orbits) {
+    if (!(task.sequence instanceof OrbitTurns)) task.sequence = new OrbitTurns(cube.size - 1, task.sequence);
+    task.sequence.append(batch);
+  } else if (packed) task.sequence.appendWords(batch);
   else task.sequence.push(...batch);
   task.count = task.sequence.length;
   if (!task.move) {
@@ -673,7 +678,7 @@ function startSolve(center) {
   blindMemo.hidden = true;
   renderer.cancelDrag();
   try {
-    const job = new Worker(new URL(center === 'ccm' ? './solver-worker.mjs?v=ccm-1' : './solver-worker.mjs?v=29', import.meta.url), { type: 'module' });
+    const job = new Worker(new URL('./solver-worker.mjs?v=orbits-1', import.meta.url), { type: 'module' });
     worker = job;
     solveProgress.plan();
     let bestSearch;
@@ -698,6 +703,8 @@ function startSolve(center) {
           'gulli-prep': 'Preparing Gullicube search',
           'gulli-search': 'Searching for shorter solutions',
           picture: 'Planning exact picture tiles',
+          'orbit-wings': 'Planning wing orbits',
+          'orbit-centers': 'Planning center orbits',
         };
         const stageMessage = stages[phase] ?? `Planning ${subject}`;
         showMessage(phase === 'gulli-search' && bestSearch
@@ -730,6 +737,10 @@ function startSolve(center) {
       }
       if (data.progress) {
         if (!task || task.live) showPlanningProgress(data.progress.phase, data.progress.fraction);
+        return;
+      }
+      if (data.orbitBatch) {
+        acceptSolutionBatch(data.orbitBatch, center, false, '', true);
         return;
       }
       if (data.batch) {
@@ -779,7 +790,7 @@ function startSolve(center) {
         beginTurns(null, bestSearch.length, { center, backend: 'Gullicube', sequence: bestSearch });
       };
     }
-    const planningLabel = efficient ? 'Planning with direct center placement' : 'Planning blind solve';
+    const planningLabel = efficient ? 'Planning by piece orbit' : 'Planning blind solve';
     showMessage(center === 'ccm' ? 'Planning combined center moves' : center === 'blind' || efficient ? planningLabel : center === 'blocks' ? 'Planning the white center with blocks' : 'Planning the white center');
     progress.max = 100;
     progress.setAttribute('aria-label', 'Planning progress for the white center');

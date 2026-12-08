@@ -292,6 +292,41 @@ self.onmessage = async ({ data: { size, faces, orientations, center, cuda, brobd
         return;
       }
     }
+    if (efficient && !imageState && size >= 4 && size <= maxPackedSize) {
+      const { planByOrbit } = await import('./orbit-planner.mjs?v=1');
+      const batchWords = 2 * 8192;
+      let words = new Uint32Array(batchWords), used = 0, count = 0;
+      let templates = [];
+      const sent = new Uint8Array(4 * 576);
+      const sendShots = () => {
+        if (!used) return;
+        const batch = words.subarray(0, used);
+        self.postMessage({ orbitBatch: { words: batch, templates } }, [batch.buffer]);
+        streamedMoves = true;
+        words = new Uint32Array(batchWords);
+        used = 0;
+        count = 0;
+        templates = [];
+      };
+      planByOrbit(cube, emitRaw, (kind, row, col, a, b, template) => {
+        const id = kind * 576 + a * 24 + b;
+        if (!sent[id]) {
+          sent[id] = 1;
+          templates.push([id, template]);
+        }
+        words[used++] = row | (col << 16);
+        count += template.length;
+        words[used++] = id | (count << 12);
+        if (used === words.length) sendShots();
+      }, (phase, fraction) => {
+        // Start playback on the first nonempty set of moves.
+        if (!streamedMoves || performance.now() - lastReport >= 250) sendShots();
+        report(phase, fraction);
+      });
+      sendShots();
+      await finish();
+      return;
+    }
     if (center === 'blind') {
       const { solveBlind } = await import('./blind-solver.mjs?v=26');
       let nextMemo = -Infinity;
