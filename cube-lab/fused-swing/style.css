@@ -1,0 +1,17 @@
+#fused-swing-workbench #cube-canvas { touch-action: none; }
+#fused-swing-workbench #state-json { box-sizing: border-box; width: 100%; }
+#fused-swing-workbench #faces { grid-template-columns: repeat(3,minmax(0,1fr)); }
+#fused-swing-workbench #faces button:disabled { opacity: .43; }
+#fused-swing-workbench #light-scramble,
+#fused-swing-workbench #reverse-scramble {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--control);
+  color: var(--text);
+  min-height: 38px;
+  font: 650 12px "Segoe UI", sans-serif;
+}
+@media (max-width: 680px) {
+  #fused-swing-workbench .playground-controls > .center-buttons { display: grid; margin: 0; }
+  #fused-swing-workbench .playground-controls #solve { width: 100%; }
+}

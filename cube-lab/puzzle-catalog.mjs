@@ -43,6 +43,8 @@ export const catalogSections = [
       entry('Fused Clock', 'fused-clock/', 'A bandaged 3×3 with a fixed block and fused dominoes that restrict which faces can turn.', 'fused clock cube', 'bandaged 3x3'),
       entry('Fused Fork', 'fused-fork/', 'A fork-shaped fused block restricts which faces can turn.', 'bandaged fork cube'),
       entry('Fused Twist', 'fused-twist/', 'An asymmetric fusion pattern initially allows only one face to turn.', 'bandaged twist cube'),
+      entry('Fused Swing', 'fused-swing/', 'A fixed core and swinging fused blocks open and close faces.', 'bandaged swing'),
+      entry('Fused Spindle', 'fused-spindle/', 'A spindle-shaped fusion changes which faces can turn.', 'bandaged spindle'),
       entry('Fused 2×2×2', 'fused-2x2/', 'Two pocket cubes share one rigid corner.', 'fused 2x2', 'double fused', 'two cores'),
     ],
   },
