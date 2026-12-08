@@ -24,6 +24,7 @@ export const catalogSections = [
       entry('Bandaged 3', 'bandaged-3/', 'Glued pieces have to move together, so not every face turn is legal.', 'bandaged 3x3', 'bandage'),
       entry('Latch Cube', 'latch-cube/', 'Edge arrows can allow one direction, both, or lock a face entirely.', 'okamoto latch', 'directional cube', 'ratchet cube'),
       entry('BiCube', 'bicube/', 'A bandaged cube whose glued pairs change which faces are free to turn.', 'bi cube', 'bandaged'),
+      entry('Floppy Super Square-1', 'floppy-super-square-1/', 'Turn a single wedge ring and line up both gaps to flip the cap.', 'floppy square 1', 'cme super square'),
       entry('Dreidel Cube', 'dreidel-cube/', 'Twist the corner caps or turn the faces to change the cube outline.', 'dreidel 3x3x3', 'face and vertex turning'),
       entry('Super X-Cube', 'super-x-cube/', 'An X-shaped puzzle with a 3x3 core, bulky arms and split cylindrical caps.', 'super x cube', 'super x cuboid'),
       entry('Floppy Cube', 'floppy-cube/', 'The classic 1×3×3 with half-turn sides.', 'classic floppy', '3x3x1', '1x3x3'),
@@ -38,6 +39,7 @@ export const catalogSections = [
     description: 'The turns start at an edge or a corner instead of the middle of a face.',
     puzzles: [
       entry('Dino Cube', 'dino-cube/', 'Corner turns cycle the edge pieces.', 'vertex turning', 'dinosaur cube'),
+      entry('Latch Compy Cube', 'latch-compy-cube/', 'Colored edge arrows constrain the rounded corner circles.', 'one-way corner locks', 'latch compy'),
       entry('Compy Cube', 'compy-cube/', 'Shallow corner cuts expose a fixed core and eight independently orientable tips.', 'shallow dino', 'sausages cube'),
       entry('Ivy Cube', 'ivy-cube/', 'Four alternating corners turn with rounded, leaf-like cuts.', 'ivy skewb', 'vertex turning'),
       entry('Rex Cube', 'rex-cube/', 'Deep corner cuts move petals, centers, and edges.', 'rex', 'super ivy', 'vertex turning'),
