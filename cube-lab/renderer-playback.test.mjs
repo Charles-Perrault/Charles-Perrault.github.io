@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Cube } from './cube.mjs';
-import { PackedTurns } from './packed-turns.mjs';
+import { PackedTurns, TurnTape } from './packed-turns.mjs';
 import { CubeRenderer } from './renderer.mjs';
 
 test('sparse uploads preserve all sticker bytes across distant slices and face rotations', () => {
@@ -11,7 +11,7 @@ test('sparse uploads preserve all sticker bytes across distant slices and face r
   let bound, stride = 0, uploaded = 0;
   Object.assign(renderer, {
     uploadedCube: cube, uploadedSize: n, uploadedRevision: cube.revision,
-    dirtySpans: new Int32Array(24), dirtyStrips: Array.from({ length: 12 }, () => new Uint8Array(n)),
+    dirtyPatches: new Int32Array(96), dirtySpans: new Int32Array(24), dirtyStrips: Array.from({ length: 12 }, () => new Uint8Array(n)),
     textures,
     gl: {
       activeTexture() {},
@@ -38,6 +38,14 @@ test('sparse uploads preserve all sticker bytes across distant slices and face r
   assert.ok(uploaded <= 21 * 4 * n);
   assert.equal(stride, 0);
 
+  uploaded = 0;
+  const slots = [[0, 15, 20], [1, 40, 45], [3, 65, 70]];
+  renderer.recordCenterCycle(cube, slots);
+  cube.cycleCenterStickers(slots);
+  renderer.upload(cube);
+  assert.deepEqual(textures, cube.faces);
+  assert.equal(uploaded, 3);
+
   record({ axis: 2, layer: 0, endLayer: n - 1, turns: -1 });
   renderer.upload(cube);
   assert.deepEqual(textures, cube.faces);
@@ -54,4 +62,22 @@ test('playback history preserves same-layer turns and their inverse boundaries',
   history.appendExact(turn);
   history.appendExact(inverse);
   assert.deepEqual([...history], [turn, turn, inverse]);
+});
+
+test('turn tape joins forward spans and appends exact inverse spans', () => {
+  const opening = new PackedTurns();
+  opening.append({ axis: 0, layer: 7, turns: 1 });
+  const plan = [
+    { axis: 1, layer: 8, turns: -1 },
+    { axis: 2, layer: 9, turns: 2 },
+  ];
+  const history = new TurnTape(opening);
+  history.appendSpan(plan, 0, 1, 1);
+  history.appendSpan(plan, 1, 1, 1);
+  history.appendSpan(plan, 1, 2, -1);
+  history.append({ axis: 2, layer: 3, turns: 1 });
+  assert.deepEqual([...history], [
+    opening.at(0), ...plan, plan[1], { ...plan[0], turns: 1 }, { axis: 2, layer: 3, turns: 1 },
+  ]);
+  assert.equal(history.parts.length, 4);
 });

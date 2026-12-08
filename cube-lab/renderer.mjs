@@ -194,6 +194,7 @@ export class CubeRenderer {
     this.turnGeometry = geometry(this.turnVertices, gl.DYNAMIC_DRAW);
     this.dirtySpans = new Int32Array(24);
     this.dirtyStrips = [];
+    this.dirtyPatches = new Int32Array(6 * 4 * 4);
     this.textures = [];
     this.pictureTextures = [];
     this.displayShape = 0;
@@ -432,11 +433,12 @@ export class CubeRenderer {
   _redraw() {
     if (this.cube) this.draw(this.cube, this.move, this.progress);
   }
-  recordTurn(cube, { axis, layer, endLayer = layer }) {
+  trackWrite(cube) {
     if (cube !== this.uploadedCube) return;
     if (cube.revision === this.uploadedRevision) {
       this.trackedRevision = cube.revision;
       this.trackedFaces = 0;
+      this.dirtyPatches.fill(-1);
       for (const strips of this.dirtyStrips) strips.fill(0);
       for (let i = 0; i < 24; i += 2) {
         this.dirtySpans[i] = cube.size;
@@ -445,6 +447,31 @@ export class CubeRenderer {
     }
     if (cube.revision !== this.trackedRevision) return;
     this.trackedRevision++;
+    return true;
+  }
+  recordCenterCycle(cube, slots) {
+    if (!this.trackWrite(cube)) return;
+    const n = cube.size;
+    for (const [face, row, col] of slots) {
+      this.trackedFaces |= 1 << face;
+      const stored = cube.storedStickerIndex(face, row, col);
+      const x = stored % n, y = Math.floor(stored / n);
+      const quadrant = Number(x * 2 >= n) + 2 * Number(y * 2 >= n);
+      const slot = (4 * face + quadrant) * 4;
+      const bounds = this.dirtyPatches;
+      if (bounds[slot] < 0) {
+        bounds[slot] = bounds[slot + 2] = x;
+        bounds[slot + 1] = bounds[slot + 3] = y;
+      } else {
+        bounds[slot] = Math.min(bounds[slot], x);
+        bounds[slot + 1] = Math.min(bounds[slot + 1], y);
+        bounds[slot + 2] = Math.max(bounds[slot + 2], x);
+        bounds[slot + 3] = Math.max(bounds[slot + 3], y);
+      }
+    }
+  }
+  recordTurn(cube, { axis, layer, endLayer = layer }) {
+    if (!this.trackWrite(cube)) return;
     const { strips, mask } = cube.cycles[axis];
     this.trackedFaces |= mask;
     if (cube.size < 24) return;
@@ -531,6 +558,14 @@ export class CubeRenderer {
       }
     }
     const gl = this.gl;
+    const patches = this.dirtyPatches;
+    const patchEnd = (faceIndex + 1) * 16;
+    for (let at = faceIndex * 16; at < patchEnd; at += 4) {
+      const x = patches[at], y = patches[at + 1];
+      if (x < 0) continue;
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, patches[at + 2] - x + 1, patches[at + 3] - y + 1,
+        gl.RED_INTEGER, gl.UNSIGNED_BYTE, face, y * n + x);
+    }
     for (const [direction, start, width] of runs) {
       if (direction === 0) {
         gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, start, n, width, gl.RED_INTEGER, gl.UNSIGNED_BYTE, face, start * n);

@@ -843,7 +843,7 @@ export function solveBlindCentersInPlace(cube, onStage = () => {}, exactCenterAt
           if (b === length) throw new Error('Could not close the numbered center cycle.');
         }
         const template = table.cycle(0, a, b);
-        if (orbitPlan) orbitPlan.shot(id, row, col, a, b, template);
+        if (orbitPlan) orbitPlan.shot(id, row, col, a, b, template, slots);
         else {
           for (const { axis, layer, turns } of template) moves.push({ axis, layer: layers[layer], turns });
           if (!exactCenterAt) memo.push(number(a), number(b));

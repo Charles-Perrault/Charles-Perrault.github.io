@@ -1,9 +1,9 @@
-import { OrbitTurns } from './orbit-turns.mjs';
+import { OrbitTurns } from './orbit-turns.mjs?v=turbo-1';
 import { createSolutionProgress } from './solution-progress.mjs';
-import { Cube, formatTurn, parseMoves, scrambleLength, scrambleMoves, solvedColors } from './cube.mjs?v=18';
-import { CubeRenderer } from './renderer.mjs?v=sparse-1';
+import { Cube, formatTurn, parseMoves, scrambleLength, scrambleMoves, solvedColors } from './cube.mjs?v=turbo-1';
+import { CubeRenderer } from './renderer.mjs?v=turbo-1';
 import { greedyWhiteMoves } from './greedy-white.mjs?v=11';
-import { maxPackedSize, PackedTurns, unpackTurns } from './packed-turns.mjs?v=playback-1';
+import { maxPackedSize, PackedTurns, TurnTape, unpackTurns } from './packed-turns.mjs?v=turbo-1';
 import { SolutionList } from './solution-list.mjs?v=19';
 import { PictureState, pictureFaces } from './cube-display.mjs?v=2';
 import { pictureFaceGroups, isPictureSolved } from './picture-equivalence.mjs';
@@ -396,9 +396,29 @@ function animate(now) {
   work.lastTime = now;
   const snap = rate > animationLimit;
   const deadline = performance.now() + Math.max(2, (snap ? 12 : 7) - work.drawCost);
-  let applied = 0;
+  let applied = 0, operations = 0;
+  const orbits = snap && !pictureState && work.sequence instanceof OrbitTurns ? work.sequence : null;
   // Use the available frame time when the requested rate exceeds the refresh rate.
   while (turnCredit >= 1 && work.move) {
+    const shot = orbits?.applyShot(cube, renderer, work.cursor, work.direction, turnCredit);
+    if (shot < 0) break;
+    if (shot > 0) {
+      if (turnHistory) {
+        if (!(turnHistory instanceof TurnTape)) turnHistory = new TurnTape(turnHistory);
+        turnHistory.appendSpan(orbits, work.direction > 0 ? work.cursor : work.cursor - 1, shot, work.direction);
+      }
+      work.cursor += work.direction * shot;
+      work.done = work.cursor;
+      work.sourceIndex = Math.max(work.sourceIndex, work.cursor);
+      applied += shot;
+      turnCredit -= shot;
+      work.move = nextPlaybackMove(work);
+      if ((++operations & 31) === 0 && performance.now() >= deadline) {
+        turnCredit = 0;
+        break;
+      }
+      continue;
+    }
     const move = work.move;
     const wasNew = work.pendingNew;
     work.pendingNew = false;
@@ -680,7 +700,7 @@ function startSolve(center) {
   blindMemo.hidden = true;
   renderer.cancelDrag();
   try {
-    const job = new Worker(new URL('./solver-worker.mjs?v=orbits-1', import.meta.url), { type: 'module' });
+    const job = new Worker(new URL('./solver-worker.mjs?v=turbo-1', import.meta.url), { type: 'module' });
     worker = job;
     solveProgress.plan();
     let bestSearch;
@@ -706,6 +726,7 @@ function startSolve(center) {
           'gulli-search': 'Searching for shorter solutions',
           picture: 'Planning exact picture tiles',
           'orbit-wings': 'Planning wing orbits',
+          'orbit-wing-cycles': 'Queuing wing moves',
           'orbit-centers': 'Planning center orbits',
         };
         const stageMessage = stages[phase] ?? `Planning ${subject}`;
@@ -813,7 +834,7 @@ function startSolve(center) {
         orientations: pictureState.channels[0].orientations,
         groups: pictureGroups,
       } : undefined,
-      history: center === 'fast' ? turnHistory?.view().slice() : undefined,
+      history: center === 'fast' ? turnHistory?.view?.().slice() : undefined,
       brobdicube: location.port === '8766' || new URLSearchParams(location.search).get('brobdicube') === '1',
       cuda: new URLSearchParams(location.search).get('cuda') === '1',
     });
@@ -932,7 +953,13 @@ function initialize() {
   instantButton.addEventListener('click', instantScramble);
   undoScrambleButton.addEventListener('click', () => {
     if (!turnHistory?.length || task || worker) return;
-    const inverse = reverseTurns(turnHistory);
+    let inverse;
+    if (turnHistory instanceof TurnTape) {
+      // Rewinding reads from a stable tape while recording into a new one.
+      inverse = new TurnTape();
+      inverse.appendSpan(turnHistory, turnHistory.length - 1, turnHistory.length, -1);
+      turnHistory = new TurnTape(turnHistory);
+    } else inverse = reverseTurns(turnHistory);
     playbackSession = null;
     beginTurns(null, inverse.length, { sequence: inverse, undo: true });
     if (task) {

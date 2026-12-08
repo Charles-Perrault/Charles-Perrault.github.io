@@ -293,11 +293,11 @@ self.onmessage = async ({ data: { size, faces, orientations, center, cuda, brobd
       }
     }
     if (efficient && !imageState && size >= 4 && size <= maxPackedSize) {
-      const { planByOrbit } = await import('./orbit-planner.mjs?v=1');
+      const { planByOrbit } = await import('./orbit-planner.mjs?v=turbo-1');
       const batchWords = 2 * 8192;
       let words = new Uint32Array(batchWords), used = 0, count = 0;
       let templates = [];
-      const sent = new Uint8Array(4 * 576);
+      const sent = new Uint8Array(5 * 576);
       const sendShots = () => {
         if (!used) return;
         const batch = words.subarray(0, used);
@@ -308,21 +308,24 @@ self.onmessage = async ({ data: { size, faces, orientations, center, cuda, brobd
         count = 0;
         templates = [];
       };
-      planByOrbit(cube, emitRaw, (kind, row, col, a, b, template) => {
+      const writeShot = (kind, row, col, a, b, template, addresses) => {
         const id = kind * 576 + a * 24 + b;
         if (!sent[id]) {
           sent[id] = 1;
-          templates.push([id, template]);
+          templates.push([id, template, addresses]);
         }
         words[used++] = row | (col << 16);
         count += template.length;
         words[used++] = id | (count << 12);
         if (used === words.length) sendShots();
-      }, (phase, fraction) => {
+      };
+      const centerShot = (kind, row, col, a, b, template, slots) =>
+        writeShot(kind, row, col, a, b, template, sent[kind * 576 + a * 24 + b] ? undefined : [slots[0], slots[a], slots[b]]);
+      planByOrbit(cube, emitRaw, centerShot, (phase, fraction) => {
         // Start playback on the first nonempty set of moves.
         if (!streamedMoves || performance.now() - lastReport >= 250) sendShots();
         report(phase, fraction);
-      });
+      }, writeShot);
       sendShots();
       await finish();
       return;

@@ -165,16 +165,21 @@ export class Cube {
     return true;
   }
 
-  cycleCenterStickers(stickers) {
-    const addresses = stickers.map(([face, row, col]) => [
-      face, storedIndex(row * this.size + col, this.size, this.orientations[face]),
-    ]);
-    const colors = addresses.map(([face, index]) => this.faces[face][index]);
-    this.dirtyFaces = 0;
-    addresses.forEach(([face, index], i) => {
-      this.faces[face][index] = colors[(i + 2) % 3];
-      this.dirtyFaces |= 1 << face;
-    });
+  storedStickerIndex(face, row, col) {
+    return storedIndex(row * this.size + col, this.size, this.orientations[face]);
+  }
+
+  cycleCenterStickers([a, b, c]) {
+    const fa = a[0], fb = b[0], fc = c[0];
+    const ia = this.storedStickerIndex(fa, a[1], a[2]);
+    const ib = this.storedStickerIndex(fb, b[1], b[2]);
+    const ic = this.storedStickerIndex(fc, c[1], c[2]);
+    const A = this.faces[fa], B = this.faces[fb], C = this.faces[fc];
+    const saved = C[ic];
+    C[ic] = B[ib];
+    B[ib] = A[ia];
+    A[ia] = saved;
+    this.dirtyFaces = (1 << fa) | (1 << fb) | (1 << fc);
     this.revision++;
   }
 

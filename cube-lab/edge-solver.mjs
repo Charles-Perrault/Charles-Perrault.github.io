@@ -180,9 +180,12 @@ export function solveBlindWingsInPlace(cube, onStage = () => {}, orbitPlan) {
       const a = current[buffer] === buffer ? current.findIndex((to, from) => to !== from) : current[buffer];
       const b = current[a] === buffer ? current.findIndex((to, from) => to !== from && from !== buffer && from !== a) : current[a];
       if (b < 0 || b === a || b === buffer) throw new Error('Could not close the wing buffer cycle.');
-      const sequence = wingCycle(buffer, a, b, depth, last);
-      if (!orbitPlan) for (const move of sequence) cube.apply(move);
-      moves.push(...sequence);
+      if (orbitPlan?.wingShot) orbitPlan.wingShot(depth, a, b);
+      else {
+        const sequence = wingCycle(buffer, a, b, depth, last);
+        if (!orbitPlan) for (const move of sequence) cube.apply(move);
+        moves.push(...sequence);
+      }
       [current[buffer], current[a], current[b]] = [current[b], current[buffer], current[a]];
       if (!orbitPlan) {
         memo.push(stickerNumber(a), stickerNumber(b));
@@ -192,6 +195,21 @@ export function solveBlindWingsInPlace(cube, onStage = () => {}, orbitPlan) {
     emit(`Wings ${depth} · buffer ${stickerNumber(buffer)}`, moves, memo);
   }
   return plan;
+}
+
+const wingShots = [];
+export function wingShotTemplate(a, b) {
+  const id = a * wingCount + b;
+  if (!wingShots[id]) {
+    const slots = edgeSlots(3, 1, true);
+    const addresses = [0, 1].flatMap(sticker =>
+      [0, a, b].map(piece => {
+        const { face, row, col } = slots[piece][sticker];
+        return [face, row, col];
+      }));
+    wingShots[id] = { moves: wingCycle(0, a, b, 1, 3), addresses };
+  }
+  return wingShots[id];
 }
 
 export function solveEdges(source, onProgress, candidates, onMove) {

@@ -31,14 +31,36 @@ test('efficient worker streams snapshot solutions that replay with random access
     assert.ok(batches.length >= (size >= 61 ? 2 : 1));
     const moves = new OrbitTurns(size - 1, opening);
     for (const batch of batches) moves.append(batch);
-    for (let i = 0; i < moves.length; i++) cube.apply(moves.at(i));
+    const shortcut = snapshot.clone();
+    let fastTurns = 0;
+    for (let i = 0; i < moves.length;) {
+      const shot = moves.applyShot(shortcut, undefined, i, 1, Number.MAX_SAFE_INTEGER);
+      if (!shot) {
+        const move = moves.at(i++);
+        cube.apply(move);
+        shortcut.apply(move);
+        continue;
+      }
+      fastTurns += shot;
+      const end = i + shot;
+      while (i < end) cube.apply(moves.at(i++));
+    }
+    assert.ok(fastTurns > 0);
+    assert.ok(shortcut.isSolved(), `Order ${size} shortcut replay`);
     assert.ok(cube.isSolved(), `Order ${size} replay`);
-    for (let i = moves.length - 1; i >= 0; i--) {
-      const move = moves.at(i);
-      cube.apply({ ...move, turns: move.turns === 2 ? 2 : -move.turns });
+    for (let cursor = moves.length; cursor > 0;) {
+      const shot = Math.max(0, moves.applyShot(shortcut, undefined, cursor, -1, 20));
+      const end = cursor - (shot || 1);
+      while (cursor > end) {
+        const move = moves.at(--cursor);
+        const reverse = { ...move, turns: move.turns === 2 ? 2 : -move.turns };
+        cube.apply(reverse);
+        if (!shot) shortcut.apply(reverse);
+      }
     }
     for (let face = 0; face < 6; face++) for (let row = 0; row < size; row++) for (let col = 0; col < size; col++) {
       assert.equal(cube.stickerAt(face, row, col), snapshot.stickerAt(face, row, col));
+      assert.equal(shortcut.stickerAt(face, row, col), snapshot.stickerAt(face, row, col));
     }
   }
 });

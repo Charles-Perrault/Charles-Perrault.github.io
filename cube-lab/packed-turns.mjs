@@ -77,3 +77,49 @@ export class PackedTurns {
     return unpackTurns(this.view());
   }
 }
+
+// Keep spans of an already-indexable solution by reference. A long orbit
+// solve can have hundreds of millions of turns but far fewer instructions.
+export class TurnTape {
+  constructor(prefix) {
+    this.parts = [];
+    this.length = 0;
+    if (prefix?.length) this.appendSpan(prefix, 0, prefix.length, 1);
+  }
+
+  append(move) {
+    let tail = this.parts.at(-1);
+    if (!tail?.mutable) {
+      tail = { source: new PackedTurns(), first: 0, start: this.length, step: 1, mutable: true };
+      this.parts.push(tail);
+    }
+    tail.source.append(move);
+    this.length = tail.end = tail.start + tail.source.length;
+  }
+
+  appendSpan(source, first, count, step) {
+    const tail = this.parts.at(-1);
+    if (tail && !tail.mutable && tail.source === source && tail.step === step &&
+        first === tail.first + (tail.end - tail.start) * step) {
+      tail.end += count;
+    } else this.parts.push({ source, first, step, start: this.length, end: this.length + count });
+    this.length += count;
+  }
+
+  at(index) {
+    if (index < 0 || index >= this.length) return;
+    let low = 0, high = this.parts.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (this.parts[mid].end <= index) low = mid + 1;
+      else high = mid;
+    }
+    const { source, first, start, step } = this.parts[low];
+    const move = source.at(first + (index - start) * step);
+    return step === 1 || move.turns === 2 ? move : { ...move, turns: -move.turns };
+  }
+
+  *[Symbol.iterator]() {
+    for (let i = 0; i < this.length; i++) yield this.at(i);
+  }
+}

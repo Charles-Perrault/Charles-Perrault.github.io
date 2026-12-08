@@ -1,8 +1,8 @@
 import { Cube, parseMoves, solvedColors } from './cube.mjs?v=18';
 import { solveBlind } from './blind-solver.mjs?v=26';
 import { solvePocketCube } from './pocket-cube.mjs';
-import { solveBlindWingsInPlace } from './edge-solver.mjs?v=orbits-1';
-import { orientWhitePlanningCube, solveBlindCentersInPlace } from './solver.mjs?v=orbits-1';
+import { solveBlindWingsInPlace, wingShotTemplate } from './edge-solver.mjs?v=turbo-1';
+import { orientWhitePlanningCube, solveBlindCentersInPlace } from './solver.mjs?v=turbo-1';
 
 function cornersAndMiddle(cube) {
   const last = cube.size - 1, odd = last % 2 === 0;
@@ -44,7 +44,7 @@ function addressMap(layers, moves) {
   };
 }
 
-export function planByOrbit(cube, emit, shot, progress = () => {}) {
+export function planByOrbit(cube, emit, shot, progress = () => {}, wingShot) {
   const last = cube.size - 1, middle = last / 2;
   const { moves, goal } = cornersAndMiddle(cube);
   for (const move of moves) emit(move);
@@ -54,10 +54,11 @@ export function planByOrbit(cube, emit, shot, progress = () => {}) {
   const wingAddresses = solvedColors.map((_, face) =>
     wingLayers.map((_, row) => wingLayers.map((_, col) => wingMap(face, row, col))));
   progress('orbit-wings', null);
+  const wings = [];
   solveBlindWingsInPlace(cube, ({ moves }) => {
     for (const move of moves) emit(move);
   }, {
-    goal, parity,
+    goal, parity, wingShot: wingShot ? (depth, a, b) => wings.push([depth, a, b]) : undefined,
     snapshot(depth) {
       const far = last - depth;
       const layers = Number.isInteger(middle) ? [0, depth, middle, far, last] : [0, depth, far, last];
@@ -70,6 +71,13 @@ export function planByOrbit(cube, emit, shot, progress = () => {}) {
       };
     },
   });
+  if (wings.length) {
+    progress('orbit-wing-cycles', null);
+    for (const [depth, a, b] of wings) {
+      const { moves: template, addresses } = wingShotTemplate(a, b);
+      wingShot(4, depth, 0, a, b, template, addresses);
+    }
+  }
   // Each wing correction is a single slice and each wing 3-cycle preserves
   // centers. A center orbit intersects at most two of the parity slices.
   const centerMaps = [];
