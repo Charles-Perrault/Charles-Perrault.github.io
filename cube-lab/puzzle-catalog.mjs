@@ -42,6 +42,7 @@ export const catalogSections = [
       entry('Dino Cube', 'dino-cube/', 'Corner turns cycle the edge pieces.', 'vertex turning', 'dinosaur cube'),
       entry('Latch Compy Cube', 'latch-compy-cube/', 'Colored edge arrows constrain the rounded corner circles.', 'one-way corner locks', 'latch compy'),
       entry('Compy Cube', 'compy-cube/', 'Shallow corner cuts expose a fixed core and eight independently orientable tips.', 'shallow dino', 'sausages cube'),
+      entry('Curvy Mosaic Cube', 'curvy-mosaic-cube/', 'A corner-turning cube with independent tip and inner layers.', 'curved mosaic', 'vertex turning'),
       entry('Ivy Cube', 'ivy-cube/', 'Four alternating corners turn with rounded, leaf-like cuts.', 'ivy skewb', 'vertex turning'),
       entry('Rex Cube', 'rex-cube/', 'Deep corner cuts move petals, centers, and edges.', 'rex', 'super ivy', 'vertex turning'),
       entry('Master Skewb', 'master-skewb/', 'Eight deep corner cuts move more pieces than a standard Skewb.', 'vertex cut 150', 'c150'),
@@ -56,6 +57,7 @@ export const catalogSections = [
     description: 'Twisty tetrahedra, octahedra, and other solids.',
     puzzles: [
       entry('Clover Pyraminx', 'clover-pyraminx/', 'A rounded tetrahedron whose six petal cuts turn around a hidden cube core.', 'leaf tetrahedron', 'reuleaux tetrahedron'),
+      entry('Circle Pyramorphix Plus', 'circle-pyramorphix-plus/', 'A rounded tetrahedron with circles and edges that lock and unlock turns as it moves.', 'circle pyramorphix +', 'bandaged tetrahedron'),
       entry('Pyraminx Duo', 'pyraminx-duo/', 'A small tetrahedron where a corner turn cycles the adjacent centers.', 'tetrahedron', 'duo'),
       entry('Jing’s Pyraminx', 'jing-pyraminx/', 'A tetrahedron with both movable edges and face centers.', 'jing pyraminx', 'jings pyraminx', 'tetrahedron'),
       entry('Pyraminx Crystal', 'pyraminx-crystal/', 'Deep cuts on a dodecahedron move both corners and edges.', 'crystal minx', 'dodecahedron'),
