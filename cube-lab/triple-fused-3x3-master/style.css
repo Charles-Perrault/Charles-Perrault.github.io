@@ -1,0 +1,54 @@
+#triple-domino-workbench #view b { display: none; }
+#triple-domino-workbench #light-scramble,
+#triple-domino-workbench #reverse-scramble {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--control);
+  color: var(--text);
+  min-height: 38px;
+  font: 650 12px "Segoe UI", sans-serif;
+}
+#triple-domino-workbench :is(#light-scramble,#reverse-scramble):disabled { opacity: .5; }
+#triple-domino-workbench #slices { grid-template-columns: repeat(4,minmax(0,1fr)); }
+@media (max-width: 680px) {
+  #triple-domino-workbench .playground-controls {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 6px;
+  }
+  #triple-domino-workbench .playground-controls > :is(#instant,.playground-rate) { grid-column: 1 / -1; }
+  #triple-domino-workbench .playground-row:has(#scramble) { grid-column: 1 / -1; }
+  #triple-domino-workbench .playground-controls > :is(#solve,#reverse-scramble) { width: 100%; }
+  #triple-domino-workbench .playground-row:has(#stop) { grid-column: 2; }
+  #triple-domino-workbench .playground-row:has(#stop) button:only-child { grid-column: 1 / -1; }
+}
+@media (max-width: 360px) {
+  #triple-domino-workbench #view b { display: inline; }
+  #triple-domino-workbench .brand { font-size: 16px; }
+  #triple-domino-workbench .identity { gap: 6px; }
+}
+@media (max-width: 680px) {
+  #triple-domino-workbench .playground-controls > .center-buttons { display: grid; margin: 0; }
+  #triple-domino-workbench .playground-controls #solve { width: 100%; }
+  #triple-domino-workbench .playground-row:has(#pause[hidden]) #stop { grid-column: 1 / -1; }
+}
+@media (max-width: 430px) {
+  #triple-domino-workbench .playground-home { font-size: 0; }
+  #triple-domino-workbench .playground-home::after { content: "⌂"; font-size: 15px; }
+}
+#triple-domino-workbench #cube-canvas { touch-action: none; }
+#triple-domino-workbench #state-json { box-sizing: border-box; width: 100%; }
+
+#triple-domino-workbench #toggle-solution { display:none; }
+@media (max-width: 680px) {
+  #triple-domino-workbench #toggle-solution:not([hidden]) { display:block; }
+  #triple-domino-workbench .solution-panel:not(.fused-visible-on-mobile) { display:none; }
+}
+@media (max-width: 680px) {
+  #triple-domino-workbench .playground-controls > .center-buttons { display: contents; }
+  #triple-domino-workbench .playground-controls #solve { grid-column: 1 / -1; }
+  #triple-domino-workbench .playground-controls :is(#solve-instant,#instant) { grid-column: 1; }
+  #triple-domino-workbench .playground-controls #reverse-scramble { grid-column: 2; }
+  #triple-domino-workbench .playground-row:has(#stop) { grid-row: 1; grid-column: 2; }
+  #triple-domino-workbench .playground-row:has(#stop) > :is(#stop,#pause) { width: 100%; }
+  #triple-domino-workbench .playground-controls :is(#instant,.playground-rate) { margin: 0; }
+}

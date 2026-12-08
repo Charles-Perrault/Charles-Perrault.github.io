@@ -61,6 +61,7 @@ export const catalogSections = [
       entry('Fused 2×2×2', 'fused-2x2/', 'Two pocket cubes share one rigid corner.', 'fused 2x2', 'double fused', 'two cores'),
       entry('Fused 3×3×3', 'fused-3x3/', 'Two overlapping 3×3 chambers share a fixed eight-piece joint.', 'fused 3x3 double cube'),
       entry('Triple Fused 3×3×3', 'triple-fused-3x3/', 'Three quarter-turn arms share a middle ring that transfers pieces between them.', 'triple fused 3x3'),
+      entry('Triple Fused 3×3×3 Master', 'triple-fused-3x3-master/', 'Six extra slices move centers and flip edges across the coupled chambers.', 'master triple fused 3x3'),
       entry('Fused Cubes 2', 'fused-cubes-2/', 'Joined 2×2 and 3×3 chambers with nine axes, including three middle slices.', 'multicore fused cubes two'),
       entry('Triple Fused Domino', 'triple-fused-domino/', 'A shared turning hub transfers pieces between three Domino arms.', 'three fused dominoes'),
       entry('Triple Fused Domino Master', 'triple-fused-domino-master/', 'Six additional middle cuts move centers between the three coupled arms.', 'master triple fused domino'),
@@ -111,6 +112,7 @@ export const catalogSections = [
       entry('Pyraminx Duo Ultimate', 'pyraminx-duo-ultimate/', 'Marked centers add an orientation challenge. Includes II and III.', 'duo ultimate ii iii'),
       entry('Jing’s Pyraminx', 'jing-pyraminx/', 'A tetrahedron with both movable edges and face centers.', 'jing pyraminx', 'jings pyraminx', 'tetrahedron'),
       entry('Pyraminx Crystal', 'pyraminx-crystal/', 'Deep cuts on a dodecahedron move both corners and edges.', 'crystal minx', 'dodecahedron'),
+      entry('Circle Master Pyraminx', 'circle-master-pyraminx/', 'Four circular face inserts turn with and across its independent layers.', 'master pyraminx circles'),
       entry('Tetrahedral Pyraminx Crystal', 'tetrahedral-pyraminx-crystal/', 'A virtual tetrahedron that shape-shifts around twelve dodecahedral axes.', 'tetrahedron crystal'),
       entry('Floppy Pyraminx Crystal', 'floppy-pyraminx-crystal/', 'Ten wedges in a flat pentagonal puzzle turn in half-caps.', 'floppy crystal pyraminx'),
       entry('Skewb Ultimate', 'skewb-ultimate/', 'Turn half a dodecahedron at a time and solve its two-way center orientations.', 'pyraminx ball', 'ultimate skewb', '12-sided skewb', 'dodecahedron'),
@@ -135,6 +137,7 @@ export const catalogSections = [
     puzzles: [
       entry('Pentacle Cube', 'pentacle-cube/', 'Turn each star disc by 18 degrees and line up its slots to unlock a layer turn.', 'pentacle star', 'star disc', 'locking'),
       entry('Pentultimate', 'pentultimate/', 'Twelve hemisphere turns move all twenty corners and twelve face centers.', 'hemisphere turning dodecahedron'),
+      entry('Pentultimate Master', 'pentultimate-master/', 'Twelve deep outer turns and six independently turning middle layers.', 'master pentultimate'),
       entry('Gear Shift', 'gear-shift/', 'Split the puzzle along an axis to turn either bank of gears.', 'oskar gear shift', 'gearshift', '2x2 gear'),
       entry('Crazy 3×3 (Center-Locking)', 'crazy-3x3-center-locking/', 'The six locked circles hold their orientation while the surrounding layers turn.', 'crazy 3x3x3', 'center-locking circles'),
       entry('Crazy 2×2 (000)', 'crazy-2x2/', 'Circle sectors can move independently of the outer pocket-cube corners.', 'crazy 2x2x2', 'circle cube 2x2', 'crazy 000', 'crazy 2x2 000'),
