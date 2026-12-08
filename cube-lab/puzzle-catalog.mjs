@@ -41,6 +41,7 @@ export const catalogSections = [
       entry('Penta Mixup Gimmick', 'penta-mixup-gimmick/', 'The center ring unlocks shallow side caps that move two equator pieces.', 'pentagonal mixup gimmick'),
       entry('Dreidel Cube', 'dreidel-cube/', 'Twist the corner caps or turn the faces to change the cube outline.', 'dreidel 3x3x3', 'face and vertex turning'),
       entry('Super X-Cube', 'super-x-cube/', 'An X-shaped puzzle with a 3x3 core, bulky arms and split cylindrical caps.', 'super x cube', 'super x cuboid'),
+      entry('Cross Cube Master', 'cross-cube-master/', 'Six 3×3 arms surround an empty core, with twenty-one turnable slices.', 'master cross cube'),
       entry('Floppy Cube', 'floppy-cube/', 'The classic 1×3×3 with half-turn sides.', 'classic floppy', '3x3x1', '1x3x3'),
       entry('Sliced Floppy Cube', 'sliced-floppy-cube/', 'Diagonal flips and independent middle slices add turns to a flat cube.', 'sliced floppy'),
       entry('Dual Fold Floppy Cube', 'dual-fold-floppy/', 'Two adjacent full faces turn on a fixed L-shaped shell.', 'dual fold floppy'),
