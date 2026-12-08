@@ -11,6 +11,7 @@ export const catalogSections = [
       entry('Barrel Cube', 'barrel/', 'A barrel-shaped puzzle that changes outline as you turn its layers.', 'octagonal barrel', '3x3 barrel'),
       entry('Staircase Cube', 'staircase-cube/', 'Eight turning blocks form stepped or crossed shapes. Includes Master and Linked Trominoes.', 'staircase cube master', 'linked trominoes'),
       entry('Mastermorphix', 'mastermorphix/', 'A tetrahedral shape mod with layers that turn across its silhouette.', 'master morphix', 'master pyramorphix', 'tetrahedron'),
+      entry('Mastermorphix Fused', 'mastermorphix-fused/', 'An oversized fused corner changes the legal turns and can rotate the frame.', 'fused master morphix'),
       entry('Ghost Cube', 'shape-mods/?puzzle=ghost', 'Align the offset layers before making a turn across them.', 'offset', 'ghost 3x3'),
       entry('Fisher Cube', 'shape-mods/?puzzle=fisher', 'Diagonal cuts make familiar turns break the cube’s outline.', 'fisher 3x3'),
       entry('Axis Cube', 'shape-mods/?puzzle=axis', 'Skewed cuts turn a plain-looking cube into irregular pieces.', 'axis 3x3', 'axel cube'),
