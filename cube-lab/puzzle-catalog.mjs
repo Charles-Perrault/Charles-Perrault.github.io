@@ -32,6 +32,8 @@ export const catalogSections = [
       entry('Floppy Comet', 'floppy-comet/', 'A six-sided puzzle whose offset half-turns can block neighboring turns.', 'comet', 'floppy prism'),
       entry('Floppy Comet Plus', 'floppy-comet-plus/', 'Extra cuts create 19 pieces and let four offset pivots remain turnable.', 'comet plus', 'floppy decagonal prism'),
       entry('Hexashift', 'hexashift/', 'Two cap turns unlock six tilted layers that can lock again mid-turn.', 'hexa shift'),
+      entry('Penta Mixup', 'penta-mixup/', 'A five-sided mixup with turning rings and five side half-turns.', 'pentagonal mixup'),
+      entry('Penta Mixup Wall', 'penta-mixup-wall/', 'An 18-degree middle-ring turn unlocks the side pivots.', 'pentagonal mixup wall'),
       entry('Dreidel Cube', 'dreidel-cube/', 'Twist the corner caps or turn the faces to change the cube outline.', 'dreidel 3x3x3', 'face and vertex turning'),
       entry('Super X-Cube', 'super-x-cube/', 'An X-shaped puzzle with a 3x3 core, bulky arms and split cylindrical caps.', 'super x cube', 'super x cuboid'),
       entry('Floppy Cube', 'floppy-cube/', 'The classic 1×3×3 with half-turn sides.', 'classic floppy', '3x3x1', '1x3x3'),
