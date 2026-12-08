@@ -143,6 +143,7 @@ export const catalogSections = [
     puzzles: [
       entry('Pentacle Cube', 'pentacle-cube/', 'Turn each star disc by 18 degrees and line up its slots to unlock a layer turn.', 'pentacle star', 'star disc', 'locking'),
       entry('Pentultimate', 'pentultimate/', 'Twelve hemisphere turns move all twenty corners and twelve face centers.', 'hemisphere turning dodecahedron'),
+      entry('Pentultimate Super', 'pentultimate-super/', 'Five-colored moving caps make center orientation part of the solve.', 'super pentultimate'),
       entry('Pentultimate Master', 'pentultimate-master/', 'Twelve deep outer turns and six independently turning middle layers.', 'master pentultimate'),
       entry('Pentultimate Bandaged', 'pentultimate-bandaged/', 'Three zero-depth turns rotate around one bandaged rigid section.', 'bandaged pentultimate'),
       entry('Gear Shift', 'gear-shift/', 'Split the puzzle along an axis to turn either bank of gears.', 'oskar gear shift', 'gearshift', '2x2 gear'),
