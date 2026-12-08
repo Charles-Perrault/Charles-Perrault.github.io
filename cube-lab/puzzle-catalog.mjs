@@ -112,6 +112,7 @@ export const catalogSections = [
       entry('Master Skewb Diamond', 'master-skewb-diamond/', 'An octahedron with face and middle cuts, plus a hollow Void variant.', 'skewb diamond master', 'master skewb diamond void'),
       entry('Magic Octahedron', 'corner-turning-octahedron/', 'Six corner caps and six independent tips can turn.', 'corner-turning octahedron', 'cto', 'corner turning octa'),
       entry('Dogic', 'dogic/', 'A 20-faced puzzle with independently turning tips and caps.', 'icosahedron', '12 colors'),
+      entry('Dogic Ultimate', 'dogic-ultimate/', 'An icosahedron with separate vertex caps, middle belts, and hemisphere turns.', 'ultimate dogic'),
       entry('Rediminx', 'rediminx/', 'A raised dodecahedron whose pieces turn around twenty vertices.', 'redi minx', 'corner turning dodecahedron'),
       entry('Rediminx Master', 'rediminx-master/', 'Twenty vertex axes with separate inner rings and outer caps.', 'master rediminx', 'redi minx master'),
       entry('Slice Kilominx', 'slice-kilominx/', 'Turn ten corners in the central sleeve while both outer caps stay fixed.', 'slice kilo minx'),

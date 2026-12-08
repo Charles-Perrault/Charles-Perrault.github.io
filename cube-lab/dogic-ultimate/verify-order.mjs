@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import { action, stabilizer } from '../gear-cube/stabilizer.mjs';
+import { maps, moves, visibleCount } from './model.mjs';
+const f=n=>{let v=1n;for(let i=2n;i<=n;i++)v*=i;return v;};
+const generators=maps.flatMap((p,i)=>i%2===0&&moves[i].layer!=='wide'?action(Uint8Array.from(p.slice(0,visibleCount)),i>>1):[]);
+assert.ok(generators.every(({map})=>new Set(map).size===visibleCount));
+const table=stabilizer(generators,Array.from({length:visibleCount},(_,i)=>i));
+const order=table.levels.reduce((n,l)=>n*BigInt(l.paths.size),1n);
+assert.equal(order,(f(60n)/2n)*(f(20n)/2n)*3n**19n);
+console.log('Complete Dogic Ultimate painted group:',String(order));
