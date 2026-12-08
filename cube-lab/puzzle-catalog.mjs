@@ -91,6 +91,7 @@ export const catalogSections = [
       entry('Curvy Copter Octahedron', 'curvy-copter-octahedron/', 'An octahedron with twelve edge rotors that can jumble its shape.', 'octahedral curvy copter'),
       entry('Flower Copter', 'flower-copter/', 'Edge and corner turns can jumble the shape and lock neighboring cuts.', 'flower cube copter'),
       entry('Junior Flower Copter', 'junior-flower-copter/', 'A sphere with twenty independent caps and lens pieces that cycle between them.', 'junior flower'),
+      entry('Junior Flower Copter Plus', 'junior-flower-copter-plus/', 'Six added face rotors join the corner and edge cuts on a sphere.', 'junior flower copter plus'),
       entry('Flower Copter Plus', 'flower-copter-plus/', 'Extra splits let formerly fused petals move apart during jumbles.', 'flower cube copter plus'),
       entry('Little Chop Master Fused', 'little-chop-master-fused/', 'Four rotors can jumble below a stationary fused top.', 'master little chop fused'),
       entry('Little Chop Fused', 'little-chop-fused/', 'Four edge cuts jumble twenty movable wedges around a fused body.', 'little chop bandaged'),
