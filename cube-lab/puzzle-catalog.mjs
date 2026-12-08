@@ -9,6 +9,7 @@ export const catalogSections = [
     puzzles: [
       entry('Mirror Cube', 'mirror-cube/', 'Uneven piece thicknesses make the cube change shape. Choose your own size.', 'mirror blocks', 'bump cube', 'nxn mirror', 'n by n', '3x3'),
       entry('Barrel Cube', 'barrel/', 'A barrel-shaped puzzle that changes outline as you turn its layers.', 'octagonal barrel', '3x3 barrel'),
+      entry('Staircase Cube', 'staircase-cube/', 'Eight turning blocks form stepped or crossed shapes. Includes Master and Linked Trominoes.', 'staircase cube master', 'linked trominoes'),
       entry('Mastermorphix', 'mastermorphix/', 'A tetrahedral shape mod with layers that turn across its silhouette.', 'master morphix', 'master pyramorphix', 'tetrahedron'),
       entry('Ghost Cube', 'shape-mods/?puzzle=ghost', 'Align the offset layers before making a turn across them.', 'offset', 'ghost 3x3'),
       entry('Fisher Cube', 'shape-mods/?puzzle=fisher', 'Diagonal cuts make familiar turns break the cube’s outline.', 'fisher 3x3'),
