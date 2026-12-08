@@ -69,6 +69,7 @@ export const catalogSections = [
       entry('Fused Junior Cubes', 'fused-junior-cubes/', 'A smaller 3×3 is fused into a larger pocket-cube chamber, each with three free faces.', 'junior fused cubes'),
       entry('Fused Keychain Cube', 'fused-keychain-cube/', 'Two unequal 3×3 chambers share a joint; the larger admits three middle turns.', 'keychain fused cube'),
       entry('Siamese 2×2×2 Fully Functional', 'siamese-2x2-fully-functional/', 'Shared half-turns transfer corners between two fused pocket-cube chambers.', 'siamese pocket cube armbrust'),
+      entry('Siamese 2×3×3 Fully Functional', 'siamese-2x3x3-fully-functional/', 'Shared sheets transfer pieces between rectangular arms whose turns are half-turns.', 'fully functional siamese 2x3x3'),
       entry('Triple Fused Domino', 'triple-fused-domino/', 'A shared turning hub transfers pieces between three Domino arms.', 'three fused dominoes'),
       entry('Triple Fused Domino Master', 'triple-fused-domino-master/', 'Six additional middle cuts move centers between the three coupled arms.', 'master triple fused domino'),
     ],

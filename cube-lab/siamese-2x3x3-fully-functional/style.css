@@ -1,0 +1,45 @@
+#siamese-domino-workbench #view b { display: none; }
+#siamese-domino-workbench #light-scramble,
+#siamese-domino-workbench #reverse-scramble {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--control);
+  color: var(--text);
+  min-height: 38px;
+  font: 650 12px "Segoe UI", sans-serif;
+}
+#siamese-domino-workbench :is(#light-scramble,#reverse-scramble):disabled { opacity: .5; }
+#siamese-domino-workbench #slices { grid-template-columns: repeat(4,minmax(0,1fr)); }
+@media (max-width: 680px) {
+  #siamese-domino-workbench .playground-controls {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 6px;
+  }
+  #siamese-domino-workbench .playground-controls > :is(#instant,.playground-rate) { grid-column: 1 / -1; }
+  #siamese-domino-workbench .playground-row:has(#scramble) { grid-column: 1 / -1; }
+  #siamese-domino-workbench .playground-controls > :is(#solve,#reverse-scramble) { width: 100%; }
+  #siamese-domino-workbench .playground-row:has(#stop) { grid-column: 2; }
+  #siamese-domino-workbench .playground-row:has(#stop) button:only-child { grid-column: 1 / -1; }
+}
+@media (max-width: 360px) {
+  #siamese-domino-workbench #view b { display: inline; }
+  #siamese-domino-workbench .brand { font-size: 16px; }
+  #siamese-domino-workbench .identity { gap: 6px; }
+}
+@media (max-width: 680px) {
+  #siamese-domino-workbench .playground-controls > .center-buttons { display: grid; margin: 0; }
+  #siamese-domino-workbench .playground-controls #solve { width: 100%; }
+  #siamese-domino-workbench .playground-row:has(#pause[hidden]) #stop { grid-column: 1 / -1; }
+}
+@media (max-width: 430px) {
+  #siamese-domino-workbench .playground-home { font-size: 0; }
+  #siamese-domino-workbench .playground-home::after { content: "⌂"; font-size: 15px; }
+}
+#siamese-domino-workbench #cube-canvas { touch-action: none; }
+#siamese-domino-workbench #state-json { box-sizing: border-box; width: 100%; }
+
+#siamese-domino-workbench #toggle-solution { display:none; }
+@media (max-width: 680px) {
+  #siamese-domino-workbench #toggle-solution:not([hidden]) { display:block; }
+  #siamese-domino-workbench .solution-panel:not(.fused-visible-on-mobile) { display:none; }
+}
