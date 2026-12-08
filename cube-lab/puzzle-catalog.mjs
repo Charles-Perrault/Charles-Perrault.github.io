@@ -74,6 +74,7 @@ export const catalogSections = [
       entry('Curvy Copter', 'curvy-copter/', 'Curved edge cuts allow irregular shapes when jumbling is on.', 'original curvy copter', 'jumbling', 'edge turning'),
       entry('Curvy Copter Octahedron', 'curvy-copter-octahedron/', 'An octahedron with twelve edge rotors that can jumble its shape.', 'octahedral curvy copter'),
       entry('Flower Copter', 'flower-copter/', 'Edge and corner turns can jumble the shape and lock neighboring cuts.', 'flower cube copter'),
+      entry('Flower Copter Plus', 'flower-copter-plus/', 'Extra splits let formerly fused petals move apart during jumbles.', 'flower cube copter plus'),
       entry('4-Leaf Clover Cube', 'clover-cube/', 'Petal-shaped edge pieces and its own set of jumbling moves.', '4 leaf clover', 'four leaf clover', 'clover cube', 'edge turning'),
       entry('Trifurcation Cube', 'trifurcation-cube/', 'A pillowed clover puzzle with 24 offset turns and changing locks.', 'trifurcation clover', 'pillowed clover'),
       entry('Trifurcation Plus', 'trifurcation-plus/', 'Additional curved cuts split formerly fused pieces and unlock new turns.', 'trifurcation cube plus'),
