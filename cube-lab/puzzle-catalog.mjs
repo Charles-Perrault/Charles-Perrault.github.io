@@ -83,6 +83,7 @@ export const catalogSections = [
       entry('Dogic', 'dogic/', 'A 20-faced puzzle with independently turning tips and caps.', 'icosahedron', '12 colors'),
       entry('Rediminx', 'rediminx/', 'A raised dodecahedron whose pieces turn around twenty vertices.', 'redi minx', 'corner turning dodecahedron'),
       entry('Rediminx Master', 'rediminx-master/', 'Twenty vertex axes with separate inner rings and outer caps.', 'master rediminx', 'redi minx master'),
+      entry('Slice Kilominx', 'slice-kilominx/', 'Turn ten corners in the central sleeve while both outer caps stay fixed.', 'slice kilo minx'),
     ],
   },
   {
