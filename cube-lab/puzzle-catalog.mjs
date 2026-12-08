@@ -119,6 +119,7 @@ export const catalogSections = [
       entry('Pyraminx Crystal', 'pyraminx-crystal/', 'Deep cuts on a dodecahedron move both corners and edges.', 'crystal minx', 'dodecahedron'),
       entry('Circle Master Pyraminx', 'circle-master-pyraminx/', 'Four circular face inserts turn with and across its independent layers.', 'master pyraminx circles'),
       entry('Crazy Master Pyraminx', 'crazy-master-pyraminx/', 'Three lock patterns couple inset rings to different body layers.', 'crazy master pyraminx a b c'),
+      entry('Super Master Pyraminx', 'super-master-pyraminx/', 'A tetrahedral shell shape-shifts with both corner turns and cubical quarter turns.', 'master pyraminx mixed cuts'),
       entry('Tetrahedral Pyraminx Crystal', 'tetrahedral-pyraminx-crystal/', 'A virtual tetrahedron that shape-shifts around twelve dodecahedral axes.', 'tetrahedron crystal'),
       entry('Floppy Pyraminx Crystal', 'floppy-pyraminx-crystal/', 'Ten wedges in a flat pentagonal puzzle turn in half-caps.', 'floppy crystal pyraminx'),
       entry('Skewb Ultimate', 'skewb-ultimate/', 'Turn half a dodecahedron at a time and solve its two-way center orientations.', 'pyraminx ball', 'ultimate skewb', '12-sided skewb', 'dodecahedron'),
