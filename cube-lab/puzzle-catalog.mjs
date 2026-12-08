@@ -89,6 +89,7 @@ export const catalogSections = [
       entry('Latch Compy Cube', 'latch-compy-cube/', 'Colored edge arrows constrain the rounded corner circles.', 'one-way corner locks', 'latch compy'),
       entry('Compy Cube', 'compy-cube/', 'Shallow corner cuts expose a fixed core and eight independently orientable tips.', 'shallow dino', 'sausages cube'),
       entry('Skewb Compy', 'skewb-compy/', 'Compy caps and middle slices, with separate pCubes and physical rules.', 'compy skewb', 'tom van der zanden'),
+      entry('Spherical Tetrahexaminx', 'spherical-tetrahexaminx/', 'A rounded puzzle with six face turns, eight diagonal turns, and locked middles.', 'compy ball plus'),
       entry('Curvy Mosaic Cube', 'curvy-mosaic-cube/', 'A corner-turning cube with independent tip and inner layers.', 'curved mosaic', 'vertex turning'),
       entry('Dino Star Plus', 'dino-star-plus/', 'A four-color star with independent corner cuts and six turning hemispheres.', 'dino star +', 'corner turning'),
       entry('8 Birdies Bandaged Snub Cube', 'eight-birdies-snub-cube/', 'Twenty-four rotors share locking edge bands on a chiral snub cube.', 'eight birdies bandaged'),
