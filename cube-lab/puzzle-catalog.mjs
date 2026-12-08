@@ -79,6 +79,7 @@ export const catalogSections = [
       entry('Master Skewb', 'master-skewb/', 'Eight deep corner cuts move more pieces than a standard Skewb.', 'vertex cut 150', 'c150'),
       entry('Helicopter Cube', 'helicopter-cube/', 'Turn around the edges, with optional jumbling turns.', 'helicopter classic', 'edge turning'),
       entry('Curvy Copter', 'curvy-copter/', 'Curved edge cuts allow irregular shapes when jumbling is on.', 'original curvy copter', 'jumbling', 'edge turning'),
+      entry('Curvy Copter II', 'curvy-copter-ii/', 'Deeper edge cuts hide the rotors and add pieces that move during a jumble.', 'curvy copter 2 deeper cut'),
       entry('Curvy Copter Octahedron', 'curvy-copter-octahedron/', 'An octahedron with twelve edge rotors that can jumble its shape.', 'octahedral curvy copter'),
       entry('Flower Copter', 'flower-copter/', 'Edge and corner turns can jumble the shape and lock neighboring cuts.', 'flower cube copter'),
       entry('Flower Copter Plus', 'flower-copter-plus/', 'Extra splits let formerly fused petals move apart during jumbles.', 'flower cube copter plus'),
