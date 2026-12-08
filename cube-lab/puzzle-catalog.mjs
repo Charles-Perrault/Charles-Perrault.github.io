@@ -29,6 +29,7 @@ export const catalogSections = [
       entry('Irreversible 2×2×2', 'irreversible-2x2/', 'Clockwise-only turns latch both faces on the axis you just used.', 'irreversible pocket cube'),
       entry('Super Bandaged 2×2×2', 'super-bandaged-2x2/', 'An off-center bridge locks turns as it moves, and six directional center badges must be restored.', 'super 2x2x2 bandaged'),
       entry('Bump and Grind 2×2×2', 'bump-and-grind/', 'An offset box hides seams that open only after the right 45-degree turn.', 'bump grind pocket cube'),
+      entry('Pyracue', 'pyracue/', 'Four offset caps shift the silhouette with every turn.', 'skewb x cube ishino'),
       entry('Alternating 2×2×2', 'alternating-2x2/', 'Clockwise and counterclockwise turns must alternate, even on the same face.', 'alternating pocket cube'),
       entry('BiCube', 'bicube/', 'A bandaged cube whose glued pairs change which faces are free to turn.', 'bi cube', 'bandaged'),
       entry('BiCopter', 'bicopter/', 'Two offset rotors let a planar puzzle jumble and block turns.', 'two rotor planar puzzle'),
