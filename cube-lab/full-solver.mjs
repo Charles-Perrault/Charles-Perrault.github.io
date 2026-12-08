@@ -1,6 +1,6 @@
 import { parseMoves, solvedColors } from './cube.mjs?v=14';
 import { planEdgesInPlace } from './edge-solver.mjs?v=15';
-import { planFastCentersInPlace, planWeightedCentersInPlace } from './solver.mjs?v=weighted-1';
+import { planFastCentersInPlace, planWeightedCentersInPlace } from './solver.mjs?v=ccm-1';
 import { maxPackedSize } from './packed-turns.mjs';
 import ThreeByThree from './vendor/cubejs/solve.mjs';
 
@@ -38,6 +38,23 @@ export function solveCubeFast(source, report = () => {}, candidates, onMove) {
 export function solveCubeWeighted(source, report = () => {}) {
   if (source.size < 4 || source.size > maxPackedSize) throw new RangeError('Weighted centers needs at least four layers and packed-move support.');
   return solveReducedCube(source, report, undefined, planWeightedCentersInPlace);
+}
+
+// Supply structured center operations, then the unchanged physical reduction
+// tail. Trace mode does not retain the original center move tape.
+export function traceCubeWeightedPlan(source, report, onCenterOp, onTailMove) {
+  let centerPhase;
+  const progress = (phase, fraction) => {
+    centerPhase = phase;
+    report(phase, fraction);
+  };
+  const planCenters = (cube, onProgress, candidates) =>
+    planWeightedCentersInPlace(cube, onProgress, candidates, undefined, (word, addresses) => {
+      if (!word.length) return;
+      const cycle = addresses?.map(([face, row, col]) => (face * cube.size + row) * cube.size + col);
+      onCenterOp({ word, cycle, phase: centerPhase });
+    });
+  solveReducedCube(source, progress, undefined, planCenters, onTailMove);
 }
 
 function solveReducedCube(source, report, candidates, planCenters, onMove = () => {}) {

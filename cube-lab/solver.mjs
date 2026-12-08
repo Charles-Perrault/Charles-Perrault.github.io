@@ -853,8 +853,9 @@ function fillSpot(cube, target, color, protectedFaces, emit, alignDonors, simula
     if (colorAt(cube, expand(point)) === color) {
       for (const { moves, cycle } of steps) {
         const applied = Boolean(simulateCycles && cycle);
-        if (applied) cube.cycleCenterStickers(cycle.map((p) => stickerAddress(expand(p), last)));
-        emit(moves.map((move) => ({ ...move, layer: layers[move.layer] })), applied);
+        const addresses = applied ? cycle.map((p) => stickerAddress(expand(p), last)) : undefined;
+        if (addresses) cube.cycleCenterStickers(addresses);
+        emit(moves.map((move) => ({ ...move, layer: layers[move.layer] })), applied, addresses);
       }
       return;
     }
@@ -1160,8 +1161,8 @@ const weightedCenterStrategy = {
   weighted: true,
 };
 
-export function planWeightedCentersInPlace(cube, onProgress, candidates, onMove) {
-  return solveCentersInPlace(cube, 'all', onProgress, undefined, weightedCenterStrategy, onMove);
+export function planWeightedCentersInPlace(cube, onProgress, candidates, onMove, trace) {
+  return solveCentersInPlace(cube, 'all', onProgress, undefined, weightedCenterStrategy, onMove, trace);
 }
 
 export function solveWhiteCenterFast(source, onProgress) {
@@ -1280,14 +1281,15 @@ function solveCenters(source, mode, onProgress, candidates, onMove) {
   return solveCentersInPlace(source.clone(), mode, onProgress, candidates, undefined, onMove);
 }
 
-function solveCentersInPlace(cube, mode, onProgress = () => {}, candidates, strategy, onMove = () => {}) {
+function solveCentersInPlace(cube, mode, onProgress = () => {}, candidates, strategy, onMove = () => {}, trace) {
   const { size } = cube;
   if (size === 2) return [];
   onProgress('white', 0);
   const packed = strategy && size <= maxPackedSize;
   const moves = packed ? new PackedTurns() : [];
-  const record = packed ? (move) => moves.append(move) : (move) => appendTurn(moves, move);
-  const emit = (sequence, alreadyApplied = false) => {
+  const record = trace ? () => {} : packed ? (move) => moves.append(move) : (move) => appendTurn(moves, move);
+  const emit = (sequence, alreadyApplied = false, addresses) => {
+    trace?.(sequence, addresses);
     for (const move of sequence) {
       if (!alreadyApplied) cube.apply(move);
       record(move);

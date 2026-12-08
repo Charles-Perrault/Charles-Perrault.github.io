@@ -156,6 +156,40 @@ self.onmessage = async ({ data: { size, faces, orientations, center, cuda, brobd
   const picturedGoalReached = Symbol();
   try {
     const cube = new Cube(size, faces, orientations);
+    if (center === 'ccm') {
+      if (picture || size < 4 || size > maxPackedSize) throw new RangeError('Combined center moves needs a color cube with at least four layers and packed-move support.');
+      let lastPhase, lastTime = -Infinity;
+      const report = (phase, fraction) => {
+        const now = performance.now();
+        if (phase === lastPhase && now - lastTime < 250 && fraction !== 1) return;
+        lastPhase = phase; lastTime = now;
+        self.postMessage({ progress: { phase, fraction } });
+      };
+      let packed, backend = 'Combined center moves (CCM)';
+      try {
+        const { solveCubeCombinedCenters } = await import('./ccm-solver.mjs?v=ccm-1');
+        packed = solveCubeCombinedCenters(cube.clone(), report).view();
+        if (!(packed instanceof Uint32Array)) throw new Error('Invalid CCM solution buffer.');
+      } catch {
+        backend = 'Weighted centers (CCM fallback)';
+        report('ccm-fallback', null);
+        try {
+          const { solveCubeWeighted } = await import('./full-solver.mjs?v=weighted-1');
+          const { compactWeightedPlan } = await import('./weighted-turns.mjs');
+          const sequence = compactWeightedPlan(solveCubeWeighted(cube), size, new PackedTurns());
+          const replay = cube.clone();
+          for (const move of sequence) replay.apply(move);
+          if (!replay.isSolved() || new Set(replay.faces.map(face => face[0])).size !== 6)
+            throw new Error('Weighted replay did not solve the cube.');
+          packed = sequence.view();
+        } catch {
+          throw new Error('Could not verify a combined center moves solution. Try Solve Cube.');
+        }
+      }
+      self.postMessage({ packed, backend }, [packed.buffer]);
+      return;
+    }
+    // Keep this message kind for old open tabs; only CCM is shown in the new UI.
     if (center === 'weighted') {
       if (picture || size < 4 || size > maxPackedSize) throw new RangeError('Weighted centers needs a color cube with at least four layers and packed-move support.');
       const { solveCubeWeighted, solveCubeFast } = await import('./full-solver.mjs?v=weighted-1');
