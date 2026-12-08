@@ -27,6 +27,7 @@ export const catalogSections = [
       entry('Devil’s Bandage Cube', 'devils-bandage-cube/', 'Five fixed center-edge pairs restrict face turns and unlock middle slices.', 'devils bandage cube'),
       entry('Latch Cube', 'latch-cube/', 'Edge arrows can allow one direction, both, or lock a face entirely.', 'okamoto latch', 'directional cube', 'ratchet cube'),
       entry('Irreversible 2×2×2', 'irreversible-2x2/', 'Clockwise-only turns latch both faces on the axis you just used.', 'irreversible pocket cube'),
+      entry('Bump and Grind 2×2×2', 'bump-and-grind/', 'An offset box hides seams that open only after the right 45-degree turn.', 'bump grind pocket cube'),
       entry('Alternating 2×2×2', 'alternating-2x2/', 'Clockwise and counterclockwise turns must alternate, even on the same face.', 'alternating pocket cube'),
       entry('BiCube', 'bicube/', 'A bandaged cube whose glued pairs change which faces are free to turn.', 'bi cube', 'bandaged'),
       entry('BiCopter', 'bicopter/', 'Two offset rotors let a planar puzzle jumble and block turns.', 'two rotor planar puzzle'),
