@@ -42,6 +42,7 @@ export const catalogSections = [
       entry('Super X-Cube', 'super-x-cube/', 'An X-shaped puzzle with a 3x3 core, bulky arms and split cylindrical caps.', 'super x cube', 'super x cuboid'),
       entry('Floppy Cube', 'floppy-cube/', 'The classic 1×3×3 with half-turn sides.', 'classic floppy', '3x3x1', '1x3x3'),
       entry('Sliced Floppy Cube', 'sliced-floppy-cube/', 'Diagonal flips and independent middle slices add turns to a flat cube.', 'sliced floppy'),
+      entry('Floppy Case Cube', 'floppy-case-cube/', 'Six diagonal strip turns change the outline of an asymmetric plate.', 'case floppy cube'),
       entry('Super Floppy', 'floppy-cube/?mode=super', 'Quarter turns let the same 1×3×3 puzzle leave its flat shape.', 'super floppy cube', 'shapeshifting floppy', '3x3x1', '1x3x3'),
       entry('Mixup Cube', 'mixup-cube/', 'Half-angle middle-slice turns let edges and centers trade places.', 'mixup 3x3x3', 'mix up', '45 degrees'),
       entry('Mixup Triangular Prism', 'mixup-triangular-prism/', 'A hexagonal outline hides side flips that unlock after outer layer turns.', 'mixup hexagonal prism'),
