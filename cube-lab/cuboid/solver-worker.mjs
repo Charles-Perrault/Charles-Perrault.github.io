@@ -1,10 +1,8 @@
 import { solveCuboid } from './solver.mjs?v=3';
-import { snapshotSolverPieceLimit } from './model.mjs?v=6';
-import { encodeCuboidTurn, mixedOrbitSupported, solveMixedShapeModel, solveMixedShapeSnapshot } from './mixed-orbit-solver.mjs?v=2';
-import { sameParityOrbitSupported, solveSameParityShapeModel } from './same-parity-orbit-solver.mjs?v=1';
-
-const unsupported = () => ({ status: 'unsupported', message:
-  'This large snapshot requires a supported stable-parity lattice. A geometry that can swap its singleton-layer parity has no large exact solve yet.' });
+import { encodeCuboidTurn, mixedOrbitSupported, solveMixedShapeModel } from './mixed-orbit-solver.mjs?v=4';
+import { sameParityOrbitSupported, solveSameParityShapeModel } from './same-parity-orbit-solver.mjs?v=3';
+import { isLineShape, solveShapeLine } from './line-shape-solver.mjs?v=3';
+import { isMixedThinPanel, solveThinMixedPanel } from './thin-mixed-shape-solver.mjs?v=2';
 
 function exactShortSolve(model, report, packed) {
   const moves=model.solved?[]:model.oneTurnSolution();
@@ -15,33 +13,28 @@ function exactShortSolve(model, report, packed) {
   return packed?{status:'solved',packedMoves:Uint32Array.from(moves,encodeCuboidTurn)}:{status:'solved',moves};
 }
 
-function solveLargeShape(model, report, packed) {
-  if(mixedOrbitSupported(model.dimensions))return solveMixedShapeModel(model,report,{packed});
-  if(sameParityOrbitSupported(model.dimensions))return solveSameParityShapeModel(model,report,{packed});
-  return unsupported();
+function solveShapeModel(model, report, packed) {
+  const direct=exactShortSolve(model,report,packed);
+  if(direct)return direct;
+  const opts={packed}, dims=model.dimensions;
+  if(isLineShape(dims))return solveShapeLine(model,report,opts);
+  if(isMixedThinPanel(dims))return solveThinMixedPanel(model,report,opts);
+  if(mixedOrbitSupported(dims))return solveMixedShapeModel(model,report,opts);
+  if(sameParityOrbitSupported(dims))return solveSameParityShapeModel(model,report,opts);
+  return {status:'unsupported',message:'This imported snapshot does not match a supported Cuboid model.'};
 }
 
 export async function planCuboidSnapshot(snapshot, report = () => {}) {
-  if (snapshot?.format === 'cubelab-cuboid-pose-transfer-v1') {
-    const { restoreShapeWorkerSnapshot } = await import('./shape-state-io.mjs?v=1');
+  const packed=snapshot?.format==='cubelab-cuboid-pose-transfer-v1';
+  if(packed || Array.isArray(snapshot?.pieces)){
+    const {readShapeState,restoreShapeWorkerSnapshot}=await import('./shape-state-io.mjs?v=1');
     let model;
-    try { model = restoreShapeWorkerSnapshot(snapshot); }
-    catch (error) { return {status:'invalid',message:error.message}; }
-    const direct=exactShortSolve(model,report,true);
-    if(direct)return direct;
-    if (model.pieceCount > snapshotSolverPieceLimit) return solveLargeShape(model,report,true);
-    const result = await solveCuboid(model.snapshot(), {report});
-    if (result.status !== 'solved') return result;
-    return {status:'solved', packedMoves:Uint32Array.from(result.moves, encodeCuboidTurn)};
-  }
-  if (Array.isArray(snapshot?.pieces) && Array.isArray(snapshot.dimensions) &&
-      snapshot.dimensions.reduce((a,b) => a*b,1) > snapshotSolverPieceLimit) {
-    if (mixedOrbitSupported(snapshot.dimensions)) return solveMixedShapeSnapshot(snapshot,report);
-    const { readShapeState } = await import('./shape-state-io.mjs?v=1');
-    let model;
-    try { model=readShapeState(JSON.stringify(snapshot)); }
-    catch(error){return {status:'invalid',message:error.message};}
-    return exactShortSolve(model,report,false)??solveLargeShape(model,report,false);
+    try { model=packed?restoreShapeWorkerSnapshot(snapshot):readShapeState(JSON.stringify(snapshot)); }
+    catch(error){
+      const message=error.message;
+      return {status:/too much estimated memory|up to 32 MiB/.test(message)?'limit':'invalid',message};
+    }
+    return solveShapeModel(model,report,packed);
   }
   return solveCuboid(snapshot,{report});
 }

@@ -5,7 +5,7 @@
 // commutators, then one synchronized linear system resolves all quotients.
 import { CompactShape } from './compact-shape.mjs?v=2';
 import { action, stabilizer, solvePermutation } from '../gear-cube/stabilizer.mjs';
-import { verifyStableShapeTurns } from './verify-virtual-shape.mjs?v=1';
+import { verifyStableShapeTurns } from './verify-virtual-shape.mjs?v=2';
 
 const axes=[0,1,2], coordKey=p=>p.join(',');
 const ident=n=>Uint16Array.from({length:n},(_,i)=>i);
@@ -188,18 +188,23 @@ function makePattern(equal,middle,zero=false) {
   return result;
 }
 
-function frameFor(dimensions){
+function frameFor(dimensions,normalizedThin=false){
   if(!Array.isArray(dimensions)||dimensions.length!==3||dimensions.some(n=>!Number.isSafeInteger(n)||n<1))return null;
   const odds=axes.filter(i=>odd(dimensions[i]));
   const volume=dimensions.reduce((a,b)=>a*b,1), order=Math.max(...dimensions);
   if(![1,2].includes(odds.length))return null;
   const y=odds.length===1?odds[0]:axes.find(i=>!odds.includes(i)), frame=[(y+2)%3,y,(y+1)%3];
-  // A parity-changing turn must rotate the only occupied level. This
-  // cannot happen when the volume exceeds a padded plane. It also cannot
-  // happen if each native coordinate has at least two distinct absolute
-  // magnitudes: |Y| is invariant, and for any proposed sole horizontal
-  // magnitude there is a home pair with neither magnitude equal to it.
-  if(volume<=order**2 && !dimensions.every(n=>n>=3))return null;
+  // A mixed-parity quarter must rotate the only occupied level.
+  // Choose the least *nonzero* magnitude shared by the two transverse
+  // dimensions (1 on an even pair, 2 on an odd pair). At a fixed |Y|,
+  // every signed slot of the equal-horizontal-magnitude block is filled
+  // at home. Until a parity change that block stays full, hence BOTH
+  // transverse axes always occupy both signs and cannot be sole-level.
+  // The odd-man-out axis has equal cross parity even when it is a sole
+  // level, so it never triggers parity swapping. This also covers a
+  // one-thick board with two even transverse dimensions.
+  const stableProbe=dimensions[frame[0]]>=2&&dimensions[frame[2]]>=2;
+  if(!stableProbe&&volume<=order**2&&!normalizedThin)return null;
   return {frame, reverse:axes.map(i=>frame.indexOf(i)), dims:frame.map(i=>dimensions[i])};
 }
 export const mixedOrbitSupported=dimensions=>Boolean(frameFor(dimensions));
@@ -240,7 +245,7 @@ export function importMixedCuboidSnapshot(snapshot) {
   return model;
 }
 
-function blocksFor(model,frame) {
+function blocksFor(model,frame,normalizedThin=false) {
   const {dims,frame:order,reverse}=frame, blocks=new Map();
   let axialFlip;
   const normalize=(axis,normal)=>2*axis[normal>>1]+(normal&1);
@@ -254,6 +259,10 @@ function blocksFor(model,frame) {
     const [m,n]=[Math.abs(p[0]),Math.abs(p[2])].sort((a,b)=>a-b);
     if(Math.abs(p[1])!==w||m!==u||n!==v)throw new Illegal('A cuboid piece left its signed coordinate orbit.');
     if(v===0){
+      if(normalizedThin){
+        if(!model.isAtHome(id))throw new Illegal('The thin Cuboid centerline does not match its normalized placement.');
+        continue;
+      }
       // A centerline cubie only has a possible Y-facing sticker. Turns
       // about Y are invisible there; X0 or Z0 swap its Y sign and that sticker.
       const swap=Number(home[1]!==p[1]);
@@ -471,6 +480,49 @@ function improveImported(model, quarterAxis, limit, report) {
   return result;
 }
 
+function restoreThinCenterline(model,setup){
+  const {frame}=setup, [x,y,z]=frame, center=[];
+  let flip;
+  const [nx,ny,nz]=model.dimensions;
+  let id=0;
+  for(let a=0;a<nx;a++)for(let b=0;b<ny;b++)for(let c=0;c<nz;c++,id++){
+    const home=[2*a-nx+1,2*b-ny+1,2*c-nz+1];
+    if(home[x]||home[z])continue;
+    const p=model.positions[y][id];
+    if(model.positions[x][id]||model.positions[z][id]||Math.abs(p)!==Math.abs(home[y]))
+      throw new Illegal('An imported thin Cuboid centerline cubie left its positional orbit.');
+    const swapped=Number(p!==home[y]);
+    if(flip!==undefined&&flip!==swapped)throw new Illegal('Imported thin Cuboid centerline has inconsistent sign flips.');
+    flip=swapped;center.push([id,home[y]]);
+  }
+  const result=[];
+  function turn(m,record=true){
+    if(!model.turn(m,true))throw Error('A thin Cuboid centerline move failed exact replay.');
+    if(record)result.push(m);
+  }
+  if(flip){
+    const levels=model.levels(x), layer=levels.indexOf(0), move={axis:x,layer,direction:1};
+    const amount=2/model.factor(x,levels);
+    for(let i=0;i<amount;i++)turn(move);
+  }
+  for(const [id,coordinate] of center){
+    if(model.isAtHome(id))continue;
+    const layer=model.levels(y).indexOf(coordinate);
+    let fixed=false;
+    for(const [direction,count] of [[1,1],[-1,1],[1,2]]){
+      const move={axis:y,layer,direction};
+      for(let i=0;i<count;i++)turn(move,false);
+      if(model.isAtHome(id)){
+        for(let i=0;i<count;i++)result.push(move);
+        fixed=true;break;
+      }
+      for(let i=0;i<count;i++)turn({...move,direction:-direction},false);
+    }
+    if(!fixed)throw new Illegal('An imported thin Cuboid centerline cubie has an impossible spin.');
+  }
+  return result;
+}
+
 export function solveMixedShapeSnapshot(snapshot,report=()=>{},options) {
   const dimensions=snapshot?.dimensions;
   if(!Array.isArray(dimensions)||dimensions.length!==3||dimensions.some(d=>!Number.isSafeInteger(d)||d<1))
@@ -488,8 +540,8 @@ export function solveMixedShapeSnapshot(snapshot,report=()=>{},options) {
 
 // This variant owns and consumes a model that was already validated and
 // reconstructed by the transferable-pose importer. Never pass a live UI model.
-export function solveMixedShapeModel(model,report=()=>{},{packed=false}={}) {
-  const setup=frameFor(model?.dimensions);
+export function solveMixedShapeModel(model,report=()=>{},{packed=false,normalizedThin=false}={}) {
+  const setup=frameFor(model?.dimensions,normalizedThin);
   if(!setup)return {status:'unsupported',message:'Requires mixed parity and a stable slice lattice.'};
   if(model.parity.some((p,i)=>p!==((model.dimensions[i]-1)&1)))
     return {status:'invalid',message:'This cuboid could not reach the imported slice parity.'};
@@ -505,13 +557,13 @@ export function solveMixedShapeModel(model,report=()=>{},{packed=false}={}) {
       report('Exact imported cuboid solution verified.',1);
       one.forEach(collect);return solved();
     }
-    const first=improveImported(model,setup.frame[1],Math.min(3*model.order,70),report);
+    const first=normalizedThin?restoreThinCenterline(model,setup):improveImported(model,setup.frame[1],Math.min(3*model.order,70),report);
     first.forEach(collect);
     if(model.solved){
       report('Exact imported cuboid solution verified.',1);
       return solved();
     }
-    const {blocks,axialFlip}=blocksFor(model,setup);
+    const {blocks,axialFlip}=blocksFor(model,setup,normalizedThin);
     report('Synchronizing legal slice parities…',.15);
     const correction=synchronize(blocks,setup.dims,axialFlip), all=new CoordinateBuilder(), earlier=new Map();
     correction.forEach(move=>all.append(move));
@@ -552,7 +604,7 @@ export function solveMixedShapeModel(model,report=()=>{},{packed=false}={}) {
     });
     report('Verifying every move against the imported cuboid…',.45);
     verifyStableShapeTurns(model,all.finish(),setup.frame,collect,fraction=>
-      report('Verifying every move against the imported cuboid…',.45+.54*fraction));
+      report('Verifying every move against the imported cuboid…',.45+.54*fraction),normalizedThin);
     report('Exact imported cuboid solution verified.',1);
     return solved();
   }catch(error){

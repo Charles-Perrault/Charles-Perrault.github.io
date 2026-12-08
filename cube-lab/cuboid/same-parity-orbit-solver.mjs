@@ -3,37 +3,15 @@
 // Kernel commutators are confined to their depth-key sets. Solve one-key,
 // two-key, and three-key coordinate blocks in that order, synchronizing
 // the finite parity quotients once before any supported correction.
-import { action, stabilizer } from '../gear-cube/stabilizer.mjs';
-import { encodeCuboidTurn } from './mixed-orbit-solver.mjs?v=2';
-import { verifyStableShapeTurns } from './verify-virtual-shape.mjs?v=1';
+import { encodeCuboidTurn } from './mixed-orbit-solver.mjs?v=4';
+import { verifyStableShapeTurns } from './verify-virtual-shape.mjs?v=2';
 
 const axes=[0,1,2], permutations=[[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
 const key=p=>p.join(','), ident=n=>Uint16Array.from({length:n},(_,i)=>i);
 const identity=p=>p.every((x,i)=>x===i), mul=(a,b)=>a.map(i=>b[i]);
 const inverse=a=>{const r=a.slice();a.forEach((v,i)=>r[v]=i);return r;};
 const reverse=word=>word.slice().reverse().map(i=>i^1);
-const groupOrder=t=>t?.levels.reduce((n,l)=>n*BigInt(l.paths.size),1n)??1n;
 class Illegal extends Error {}
-
-function chain(generators,base){
-  return stabilizer(generators.flatMap(({map,word},id)=>action(map,id).map(g=>{
-    g.word.length=word.length;return g;
-  })),base);
-}
-function fits(target,table,count=table?.base.length??0){
-  if(!table)return identity(target);
-  const draft=target.slice();
-  for(let i=0;i<count;i++){
-    const source=table.base[i],dest=draft[source];
-    if(source===dest)continue;
-    const move=table.levels[i].paths.get(dest);
-    if(!move)return false;
-    for(let j=i+1;j<count;j++){
-      const marker=table.base[j];draft[marker]=move.backward[draft[marker]];
-    }
-  }
-  return true;
-}
 
 function rotate(p,axis,direction){
   const a=(axis+1)%3,b=(axis+2)%3,r=p.slice();
@@ -105,7 +83,12 @@ function makeThreeCycles(p,primitive,candidates,comm,conjugate,depths){
     seeds[at]={...g,triple:[a,b,c]};
   }
   for(const g of depths===1?primitive:candidates)add(g);
-  if(depths!==1)for(const g of pool)check(g);
+  // [0,U,U] pair commutators can spin [0,0,U] centerline pieces on a
+  // thin panel. Each such commutator fixes their positions, so taking a
+  // commutator of two of them cancels these commuting axial spins.
+  // Only use those second-order seeds here so all later conjugates and
+  // paired flips also preserve any observed centerline stickers.
+  if(depths!==1&&!(depths===2&&p.tags[0]===0))for(const g of pool)check(g);
   function checkPairs(){
     for(const [i,a] of pool.entries())for(let j=i+1;j<pool.length;j++){
       const b=pool[j], overlap=a.mask&b.mask;
@@ -166,11 +149,11 @@ function makeThreeCycles(p,primitive,candidates,comm,conjugate,depths){
       return [normalsAfter];
     });
   }));
-  return {oriented,normals,cycle,components,group,orientationMaps};
+  return {oriented,normals,cycle,components,group,orientationMaps,turns};
 }
 
-function solveSupportedBlock(p,target,provided){
-  const {stride,positionMarker,fast}=p, {oriented,normals,cycle,components,group,orientationMaps}=fast;
+function completeBlock(p,target,provided){
+  const {stride,positionMarker,fast}=p, {oriented,normals,components,group,orientationMaps}=fast;
   const n=p.slots.length, homeTo=new Int16Array(n).fill(-1), twist=new Int8Array(n).fill(-1), occupant=new Int16Array(n).fill(-1);
   const observed=new Set(provided);
   for(let from=0;from<n;from++){
@@ -192,17 +175,6 @@ function solveSupportedBlock(p,target,provided){
     if(options.size===1)twist[from]=options.values().next().value;
   }
 
-  const result=[];
-  function apply(a,b,c){
-    result.push(...cycle(a,b,c));
-    const slots=[a,b,c].map(i=>Math.floor(i/oriented)), pieces=slots.map(i=>occupant[i]);
-    const marks=[a%oriented,b%oriented,c%oriented];
-    for(let i=0;i<3;i++){
-      const to=(i+1)%3,piece=pieces[i], dest=slots[to];
-      homeTo[piece]=dest;occupant[dest]=piece;
-      twist[piece]=(twist[piece]+marks[to]-marks[i]+oriented)%oriented;
-    }
-  }
   for(const set of components){
     const free=set.filter(p=>homeTo[p]<0), empty=set.filter(p=>occupant[p]<0);
     free.forEach((p,i)=>{homeTo[p]=empty[i];occupant[empty[i]]=p;});
@@ -221,6 +193,25 @@ function solveSupportedBlock(p,target,provided){
     const turnSum=set.reduce((s,i)=>s+Math.max(0,twist[i]),0), unknown=set.filter(i=>twist[i]<0);
     if(!unknown.length&&turnSum%oriented)throw new Illegal('Imported cuboid orientation total is impossible.');
     unknown.forEach((i,j)=>twist[i]=j?0:(oriented-turnSum%oriented)%oriented);
+  }
+  return {homeTo,twist,occupant};
+}
+
+function solveSupportedBlock(p,target,provided){
+  const {oriented,cycle,components}=p.fast;
+  const {homeTo,twist,occupant}=completeBlock(p,target,provided);
+  const result=[];
+  function apply(a,b,c){
+    result.push(...cycle(a,b,c));
+    const slots=[a,b,c].map(i=>Math.floor(i/oriented)), pieces=slots.map(i=>occupant[i]);
+    const marks=[a%oriented,b%oriented,c%oriented];
+    for(let i=0;i<3;i++){
+      const to=(i+1)%3,piece=pieces[i], dest=slots[to];
+      homeTo[piece]=dest;occupant[dest]=piece;
+      twist[piece]=(twist[piece]+marks[to]-marks[i]+oriented)%oriented;
+    }
+  }
+  for(const set of components){
     for(;;){
       const a=set.find(i=>occupant[i]!==i);
       if(a===undefined)break;
@@ -279,76 +270,51 @@ function pattern(depths,hasZero){
     word:[...reverse(b.word),...a.word,...b.word]});
 
   const candidates=[];
-  if(depths===1){
-    // Every singleton quarter turn is odd on its eight cubies. Keep only
-    // the even subgroup so these corrections preserve larger-block parity.
-    const r=primitive[0];
-    for(const p of primitive){
-      candidates.push({map:mul(r.map,p.map),word:[...r.word,...p.word]});
-      candidates.push({map:mul(p.map,inverse(r.map)),word:[...p.word,...reverse(r.word)]});
-    }
-  }else{
-    for(const a of primitive)for(const b of primitive)if(a.tag!==b.tag){
-      const pair=comm(a,b);
-      if(depths===2)candidates.push(pair);
-      else for(const c of primitive)if(c.tag!==a.tag&&c.tag!==b.tag)candidates.push(comm(pair,c));
-    }
+  if(depths!==1)for(const a of primitive)for(const b of primitive)if(a.tag!==b.tag){
+    const pair=comm(a,b);
+    if(depths===2)candidates.push(pair);
+    else for(const c of primitive)if(c.tag!==a.tag&&c.tag!==b.tag)candidates.push(comm(pair,c));
   }
-  const core=[], alternatives=new Map();
-  let subgroup;
-  function insert(g){
-    if(identity(g.map))return;
-    const k=key(g.map);
-    if(alternatives.has(k))return;
-    alternatives.set(k,g);
-    if(fits(g.map,subgroup))return;
-    core.push(g);
-    subgroup=chain(core,base);
-  }
-  for(const c of candidates)insert(c);
-  for(const a of core)for(const b of primitive)insert(conjugate(a,b));
-
-  const quotientReps=[I];
-  function quotient(map){return quotientReps.findIndex(r=>fits(mul(map,inverse(r)),subgroup));}
-  const size=depths===2&&!hasZero?4:2;
-  for(const r of quotientReps)for(const p of primitive){
-    const q=mul(r,p.map);
-    if(quotient(q)<0)quotientReps.push(q);
-    if(quotientReps.length>size)throw new Error('Unexpected same-parity coordinate quotient.');
-  }
-  const whole=chain(primitive,base);
-  if(quotientReps.length!==size||groupOrder(whole)!==groupOrder(subgroup)*BigInt(size))
-    throw new Error('Same-parity local coordinate census failed.');
-  const q=maps.map(quotient);
-  const bits=new Map(tags.map(tag=>[tag,q[moves.findIndex(m=>m.tag===tag)]]));
-  if(moves.some((m,i)=>q[i]!==bits.get(m.tag)))throw new Error('Same-parity coordinate sign quotient failed.');
-  const qReps=size===2?quotientReps:[quotientReps[0],quotientReps[1],quotientReps[2],
-    mul(quotientReps[1],quotientReps[2])];
-  for(let i=0;i<size;i++)for(let j=0;j<size;j++)if(!fits(mul(mul(qReps[i],qReps[j]),inverse(qReps[i^j])),subgroup))
-    throw new Error('Same-parity coordinate quotient is not elementary binary.');
-  if(size===4)for(const [t,x] of bits)bits.set(t,qReps.findIndex(r=>quotient(r)===x));
-  const inverseReps=qReps.map(inverse);
-  // Bound cache and retain a compact useful generator vocabulary. These
-  // extra supported words shorten transversals; they add no new actions.
-  const extra=Array.from(alternatives.values()).filter(g=>!core.includes(g)).slice(0,30);
-  const macros=[...core,...extra], layouts=new Map();
-  const forBase=markers=>{
-    const k=key(markers);
-    if(!layouts.has(k)){
-      if(layouts.size>=24)layouts.delete(layouts.keys().next().value);
-      layouts.set(k,chain(macros,markers));
+  const p={tags,slots,lookup,moves,indexed,maps,stride,positionMarker};
+  p.fast=makeThreeCycles(p,primitive,candidates,comm,conjugate,depths);
+  const {oriented,components,turns}=p.fast;
+  const sorted=components.map(c=>c.slice().sort((a,b)=>a-b));
+  // On each component, the certified ordered three-cycle orbit gives all
+  // even placements. Oppositely anchored cycles restore all orientations
+  // with zero sum. Every primitive preserves the sum (verified below),
+  // so the remaining quotient is precisely its image in component parities.
+  function componentParity(map){
+    let mask=0;
+    for(const [component,list] of sorted.entries()){
+      const pose=list.map(i=>map[i*oriented]);
+      if(pose.reduce((sum,d)=>sum+d%oriented,0)%oriented)
+        throw new Error('A Cuboid primitive failed the oriented orbit sum rule.');
+      let odd=0;
+      for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++)odd^=Number(pose[i]>pose[j]);
+      mask|=odd<<component;
     }
-    return layouts.get(k);
-  };
-  const result={tags,slots,lookup,moves,indexed,maps,bits,inverseReps,macros,forBase,stride,positionMarker};
-  result.fast=makeThreeCycles(result,primitive,candidates,comm,conjugate,depths);
+    return mask;
+  }
+  const effect=turns.map(componentParity), reps=new Map([[0,I]]);
+  for(const [q,r] of reps)for(const primitive of moves.keys()){
+    const next=q^effect[primitive];
+    if(!reps.has(next))reps.set(next,mul(r,maps[primitive]));
+  }
+  const keys=Array.from(reps.keys()).sort((a,b)=>a-b), size=depths===2&&!hasZero?4:2;
+  if(keys.length!==size)throw new Error('Same-parity coordinate quotient census failed.');
+  const bits=new Map(tags.map(tag=>[tag,keys.indexOf(effect[moves.findIndex(m=>m.tag===tag)])]));
+  if(moves.some((m,i)=>keys.indexOf(effect[i])!==bits.get(m.tag)))
+    throw new Error('Same-parity coordinate sign quotient failed.');
+  const inverseReps=keys.map(i=>inverse(reps.get(i)));
+  const result={...p,bits,inverseReps};
   tableCache.set(cacheKey,result);
   return result;
 }
 
 export function sameParityOrbitSupported(dimensions){
   return Array.isArray(dimensions)&&dimensions.length===3&&
-    dimensions.every(n=>Number.isSafeInteger(n)&&n>=2&&(n&1)===(dimensions[0]&1));
+    dimensions.filter(n=>n===1).length<=1&&
+    dimensions.every(n=>Number.isSafeInteger(n)&&n>=1&&(n&1)===(dimensions[0]&1));
 }
 
 const signedAxisCoordinates=[[1,0,0],[0,1,0],[0,0,1]];
@@ -397,18 +363,22 @@ function forPieces(model,visit){
   const {dimensions:[nx,ny,nz],positions,paint,homePaint}=model;
   let id=0;
   for(let x=0;x<nx;x++)for(let y=0;y<ny;y++)for(let z=0;z<nz;z++,id++)
-    visit([2*x-nx+1,2*y-ny+1,2*z-nz+1],positions.map(axis=>axis[id]),homePaint[id],paint[id]);
+    visit([2*x-nx+1,2*y-ny+1,2*z-nz+1],positions.map(axis=>axis[id]),homePaint[id],paint[id],id);
 }
 function restoreCenterLines(model,apply) {
   if(!(model.order&1))return;
-  const centers=[];
-  forPieces(model,(home,current,homePaint,paint)=>{
-    if(home.filter(Boolean).length<=1)centers.push({home,current,homePaint,paint});
+  const centers=[],thin=model.dimensions.includes(1);
+  forPieces(model,(home,current,homePaint,paint,id)=>{
+    const axis=home.findIndex(Boolean);
+    if(home.filter(Boolean).length<=1)centers.push({home,current,homePaint,paint,id,axis});
   });
   for(const {basis,word} of centerTurns()){
     const make=(v,i)=>v[0]*basis[0][i]+v[1]*basis[1][i]+v[2]*basis[2][i];
-    if(centers.every(({home,current,homePaint,paint})=>{
+    if(!centers.every(({home,current,homePaint,paint,axis})=>{
       if(!axes.every(i=>home[i]===make(current,i)))return false;
+      // A nonzero centerline position on a one-layer panel can have
+      // transverse painted normals. Its individual spin is checked next.
+      if(thin&&axis!==-1)return true;
       let result=0;
       for(let f=0;f<6;f++){
         const color=(paint>>(3*f))&7;
@@ -417,10 +387,25 @@ function restoreCenterLines(model,apply) {
         result|=color<<(3*(2*to+Number(basis[axis][to]*(f&1?-1:1)<0)));
       }
       return result===homePaint;
-    })){
-      for(const move of word)apply({...move,coordinate:0});
-      return;
+    }))continue;
+
+    for(const move of word)apply({...move,coordinate:0});
+    if(thin)for(const {home,axis,id} of centers){
+      if(axis<0||model.isAtHome(id))continue;
+      const coordinate=home[axis], layer=model.levels(axis).indexOf(coordinate);
+      let count=0;
+      // No other centerline piece resides in this one nonzero slice.
+      do{
+        if(!model.turn({axis,layer,direction:1},true))throw new Error('Cuboid thin centerline probe failed legality.');
+        count++;
+      }while(count<4&&!model.isAtHome(id));
+      if(count===4)throw new Illegal('A thin Cuboid centerline has an impossible spin.');
+      for(let i=0;i<count;i++)if(!model.turn({axis,layer,direction:-1},true))
+        throw new Error('Cuboid thin centerline probe did not undo exactly.');
+      if(count===3)apply({axis,coordinate,direction:-1});
+      else for(let i=0;i<count;i++)apply({axis,coordinate,direction:1});
     }
+    return;
   }
   throw new Illegal('The imported centerlines do not share one rigid rotation.');
 }
@@ -458,10 +443,10 @@ function readBlocks(model){
   for(const b of blocks.values()){
     const {stride,positionMarker}=b.p;
     b.provided.sort((a,c)=>Number(c%stride===positionMarker)-Number(a%stride===positionMarker)||a-c);
-    // Use the layout only during sifting. Keeping one table per orbit
-    // instead of per finite marker layout would multiply memory by volume.
-    const table=b.p.forBase(b.provided);
-    b.allowed=b.p.inverseReps.flatMap((r,i)=>fits(mul(b.target,r),table,b.provided.length)?[i]:[]);
+    b.allowed=b.p.inverseReps.flatMap((r,i)=>{
+      try{completeBlock(b.p,mul(b.target,r),b.provided);return [i];}
+      catch(error){if(error instanceof Illegal)return [];throw error;}
+    });
   }
   return {blocks:[...blocks.values()].sort((a,b)=>a.depths.length-b.depths.length),absKeys};
 }
@@ -497,7 +482,7 @@ class VirtualWords extends Codes {
 
 export function solveSameParityShapeModel(model,report=()=>{},{packed=false}={}){
   if(!sameParityOrbitSupported(model?.dimensions))return {status:'unsupported',
-    message:'This parity solver requires three dimensions of the same parity and no length-one axis.'};
+    message:'This parity solver requires three dimensions of the same parity and at most one length-one axis.'};
   if(model.parity.some((p,i)=>p!==((model.dimensions[i]-1)&1)))return {status:'invalid',message:'Impossible imported slice lattice.'};
   const output=packed?new Codes():[];
   const record=m=>packed?output.add(encodeCuboidTurn(m)):output.push(m);
@@ -526,6 +511,9 @@ export function solveSameParityShapeModel(model,report=()=>{},{packed=false}={})
     report('Building exact same-parity coordinate orbit tables…',.08);
     const {blocks,absKeys}=readBlocks(model);
     const parityWord=synchronize(blocks,absKeys), ordered=new VirtualWords(), earlier=new Map();
+    // Each occupied thin pair/triple is a strict partial assignment with
+    // enough unoccupied slots to absorb either labeled parity and twist.
+    if(model.dimensions.includes(1)&&parityWord.length)throw new Illegal('A thin Cuboid block has an impossible partial parity.');
     parityWord.forEach(move=>ordered.append(move));
     for(const [index,b] of blocks.entries()){
       const {depths,abstract,p,provided}=b;

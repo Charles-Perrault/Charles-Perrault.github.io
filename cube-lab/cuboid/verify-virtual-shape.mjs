@@ -89,7 +89,7 @@ function kernel(model,axis,turn) {
   };
 }
 
-export function verifyStableShapeTurns(model,words,frame,receive,onProgress=()=>{}){
+export function verifyStableShapeTurns(model,words,frame,receive,onProgress=()=>{},normalizeSole=false){
   const {bias,parity,dimensions,homePaint}=model;
   const grid=model.grid.slice(),paint=model.paint.slice(), counts=axes.map(a=>model.counts[a].slice());
   const replay=axes.map(axis=>{
@@ -108,10 +108,15 @@ export function verifyStableShapeTurns(model,words,frame,receive,onProgress=()=>
     for(let k=0;k<layers.length;k++)if(layers[k]){
       if(k<idx)layer++;levels++;
     }
-    if(levels===1 && parity[(axis+1)%3]!==parity[(axis+2)%3])
-      throw new Error('Virtual Cuboid word reached a parity-changing real slice.');
+    const sole=levels===1&&parity[(axis+1)%3]!==parity[(axis+2)%3];
+    if(sole&&!normalizeSole)throw new Error('Virtual Cuboid word reached a parity-changing real slice.');
     replay[axis][n](grid,paint,counts,coord);
-    receive({axis,layer,direction:n?-1:1});
+    const move={axis,layer,direction:n?-1:1};
+    receive(move);
+    // On a sole slice the physical rule is quarter/quarter. Their
+    // intermediate lattice is swapped, then the fixed parity returns,
+    // and their composed exact action is this virtual half-turn.
+    if(sole)receive(move);
     if(i%tick===0)onProgress(i/words.length);
   }
   let id=0;

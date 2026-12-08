@@ -68,3 +68,46 @@ test('individually rigid same-parity imports can still violate local permutation
   assert.equal(center.status,'invalid');
   assert.match(center.message,/centerlines/);
 });
+
+test('small worker imports no longer fall back to unbounded whole-puzzle search',async()=>{
+  const {decodeCuboidTurn}=await import('./mixed-orbit-solver.mjs');
+  for(const [dimensions,seed,length] of [[[1,1,1],43,2],[[2,2,2],775,73],
+    [[3,3,5],372,45],[[7,7,9],372,54],[[9,9,11],372,66],[[3,4,5],372,95]]){
+    const base=new CompactShape(dimensions);
+    for(const move of base.scramble(randomFor(seed),length))assert.ok(base.turn(move,true));
+    const input=shapeWorkerSnapshot(base).data, verify=restoreShapeWorkerSnapshot(input), phases=[];
+    const result=await planCuboidSnapshot(input,(name,progress)=>phases.push({name,progress}));
+    assert.equal(result.status,'solved',result.message);
+    assert.ok(result.packedMoves instanceof Uint32Array);
+    for(const word of result.packedMoves)assert.ok(verify.turn(decodeCuboidTurn(word),true));
+    assert.ok(verify.solved);
+    assert.ok(!phases.some(({name})=>/Searching full cuboid state|Restoring cuboid shape · step/.test(name)));
+  }
+});
+
+test('proper single corner twists and single edge-style flips are globally impossible in fully observed orbits',async()=>{
+  // A rigid cyclic reorientation fixing [7,7,7]. All eight cubies of
+  // this orbit are painted on at least two faces, so no hidden twist can
+  // compensate the single observed change.
+  const corner=new CompactShape([8,8,10]).snapshot();
+  const a=corner.pieces.find(p=>p.position.join()==='7,7,7');
+  [a.stickers[0],a.stickers[2],a.stickers[4]]=[a.stickers[4],a.stickers[0],a.stickers[2]];
+  const unsupportedCorner=await planCuboidSnapshot(corner);
+  assert.equal(unsupportedCorner.status,'invalid');
+  assert.match(unsupportedCorner.message,/coordinate orbit/);
+  // Swap the two nonzero normal labels and flip the invisible zero
+  // normal. This is one proper rigid orientation of an individual cubie,
+  // but all 12 members are visible, making a lone flip impossible.
+  const edge=new CompactShape([9,9,9]).snapshot();
+  const b=edge.pieces.find(p=>p.position.join()==='0,8,8');
+  [b.stickers[2],b.stickers[4]]=[b.stickers[4],b.stickers[2]];
+  const unsupportedEdge=await planCuboidSnapshot(edge);
+  assert.equal(unsupportedEdge.status,'invalid');
+  assert.match(unsupportedEdge.message,/coordinate orbit/);
+});
+
+test('resource-estimate rejection is not misreported as impossible geometry',async()=>{
+  const result=await planCuboidSnapshot({dimensions:[500,501,502],pieces:[]});
+  assert.equal(result.status,'limit');
+  assert.match(result.message,/estimated memory/);
+});

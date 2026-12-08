@@ -39,7 +39,7 @@ test('two-odd cuboids include zero coordinate bands and an oriented centerline',
 });
 test('guard distinguishes invalid snapshots from the intentionally unsupported geometry',()=>{
   assert.equal(mixedOrbitSupported([10,11,12]),true);
-  for(const dimensions of [[11,11,13],[10,12,14],[1,10,12],[1,12,13]]) {
+  for(const dimensions of [[11,11,13],[10,12,14],[1,10,11],[1,12,13]]) {
     assert.equal(mixedOrbitSupported(dimensions),false);
     assert.equal(solveMixedShapeSnapshot({dimensions}).status,'unsupported');
   }
@@ -80,7 +80,7 @@ test('worker adapter supports a new large shape import without changing rectangu
   for(const code of legacy.packedMoves)assert.ok(small.turn(decodeCuboidTurn(code),true));
   assert.ok(small.solved);
 
-  const even=new CompactShape([1,32,34]);
+  const even=new CompactShape([1,32,35]);
   assert.ok(even.turn({axis:0,layer:0,direction:1},true));
   const short=await planCuboidSnapshot(even.snapshot());
   assert.equal(short.status,'solved');assert.equal(short.moves.length,1);
@@ -91,8 +91,12 @@ test('worker adapter supports a new large shape import without changing rectangu
   assert.ok(even.turn({axis:0,layer:0,direction:1},true));
   assert.ok(even.turn({axis:1,layer:1,direction:1},true));
   assert.equal(even.oneTurnSolution(),null);
-  assert.equal((await planCuboidSnapshot(even.snapshot())).status,'unsupported');
-  assert.equal((await planCuboidSnapshot(shapeWorkerSnapshot(even).data)).status,'unsupported');
+  const more=await planCuboidSnapshot(shapeWorkerSnapshot(even).data);
+  assert.equal(more.status,'solved');
+  assert.ok(more.packedMoves.length>=2);
+  for(const code of more.packedMoves)assert.ok(even.turn(decodeCuboidTurn(code),true));
+  assert.ok(even.solved);
+
   const rectangular=new Cuboid([13,14,15],true);
   for(const move of rectangular.scramble(randomFor(67255),74))assert.ok(rectangular.turn(move));
   const result=await planCuboidSnapshot(structuredClone(rectangular));

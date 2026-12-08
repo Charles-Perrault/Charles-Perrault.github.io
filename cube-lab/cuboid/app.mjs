@@ -326,7 +326,7 @@ function adoptModel(replacement, share, fromFile = false) {
   note.hidden=!wantsShape;
   note.textContent=fromFile
     ? 'Imported local state. Solve uses the current pose; Undo starts at the imported position.'
-    : wantsShape ? 'Solve uses the current pose, not the move history. Some large layouts are not supported yet.' : '';
+    : wantsShape ? 'Solve uses the current pose, not the move history.' : '';
   zoom=1;
   updateControls();
   redraw();
@@ -371,7 +371,7 @@ function play(moves, solution = false, batch = false) {
 function solve() {
   if (planning || importing || tape.playing || model.solved) return;
   tape.clear();
-  const active=solverWorker ??= new Worker(new URL('./solver-worker.mjs?v=5',import.meta.url),{type:'module'});
+  const active=solverWorker ??= new Worker(new URL('./solver-worker.mjs?v=7',import.meta.url),{type:'module'});
   planning=true;
   updateControls();
   get('status').textContent='Finding a solution from the current state…';
