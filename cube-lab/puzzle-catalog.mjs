@@ -64,6 +64,7 @@ export const catalogSections = [
       entry('Triple Fused 3×3×3', 'triple-fused-3x3/', 'Three quarter-turn arms share a middle ring that transfers pieces between them.', 'triple fused 3x3'),
       entry('Triple Fused 3×3×3 Master', 'triple-fused-3x3-master/', 'Six extra slices move centers and flip edges across the coupled chambers.', 'master triple fused 3x3'),
       entry('Fused Cubes 2', 'fused-cubes-2/', 'Joined 2×2 and 3×3 chambers with nine axes, including three middle slices.', 'multicore fused cubes two'),
+      entry('Fused Junior Cubes', 'fused-junior-cubes/', 'A smaller 3×3 is fused into a larger pocket-cube chamber, each with three free faces.', 'junior fused cubes'),
       entry('Triple Fused Domino', 'triple-fused-domino/', 'A shared turning hub transfers pieces between three Domino arms.', 'three fused dominoes'),
       entry('Triple Fused Domino Master', 'triple-fused-domino-master/', 'Six additional middle cuts move centers between the three coupled arms.', 'master triple fused domino'),
     ],
