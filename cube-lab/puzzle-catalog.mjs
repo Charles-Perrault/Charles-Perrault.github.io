@@ -52,6 +52,7 @@ export const catalogSections = [
       entry('Skewb Compy', 'skewb-compy/', 'Compy caps and middle slices, with separate pCubes and physical rules.', 'compy skewb', 'tom van der zanden'),
       entry('Curvy Mosaic Cube', 'curvy-mosaic-cube/', 'A corner-turning cube with independent tip and inner layers.', 'curved mosaic', 'vertex turning'),
       entry('Dino Star Plus', 'dino-star-plus/', 'A four-color star with independent corner cuts and six turning hemispheres.', 'dino star +', 'corner turning'),
+      entry('8 Birdies Bandaged Snub Cube', 'eight-birdies-snub-cube/', 'Twenty-four rotors share locking edge bands on a chiral snub cube.', 'eight birdies bandaged'),
       entry('Ivy Cube', 'ivy-cube/', 'Four alternating corners turn with rounded, leaf-like cuts.', 'ivy skewb', 'vertex turning'),
       entry('Rex Cube', 'rex-cube/', 'Deep corner cuts move petals, centers, and edges.', 'rex', 'super ivy', 'vertex turning'),
       entry('Master Skewb', 'master-skewb/', 'Eight deep corner cuts move more pieces than a standard Skewb.', 'vertex cut 150', 'c150'),
