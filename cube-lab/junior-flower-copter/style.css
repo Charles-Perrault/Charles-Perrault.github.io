@@ -1,0 +1,10 @@
+.state-panel textarea { width: 100%; resize: vertical; color: inherit; background: var(--panel, #101722); border: 1px solid #526171; padding: .35rem; }
+#faces { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .25rem; }
+#faces button:disabled { opacity: .35; }
+@media (max-width: 680px) {
+  .locking-label { display:none; }
+  #cube-dimensions { white-space:nowrap; }
+}
+@media (max-width: 360px) {
+  #cube-dimensions { display:none; }
+}
