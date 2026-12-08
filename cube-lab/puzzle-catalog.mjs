@@ -142,6 +142,7 @@ export const catalogSections = [
       entry('Rediminx', 'rediminx/', 'A raised dodecahedron whose pieces turn around twenty vertices.', 'redi minx', 'corner turning dodecahedron'),
       entry('Rediminx Master', 'rediminx-master/', 'Twenty vertex axes with separate inner rings and outer caps.', 'master rediminx', 'redi minx master'),
       entry('Slice Kilominx', 'slice-kilominx/', 'Turn ten corners in the central sleeve while both outer caps stay fixed.', 'slice kilo minx'),
+      entry('Circle Master Kilominx', 'circle-master-kilominx/', 'Circular bands couple to the outer layers while intermediate rings can turn independently.', 'circle master kilo minx'),
       entry('Kilohexaminx', 'kilohexaminx/', 'A gapped six-color cube changes shape through twelve oblique turns.', 'kilo hexaminx'),
       entry('Hexaminx', 'hexaminx/', 'A cube-shaped Megaminx with twelve oblique turns and a hollow Void mode.', 'hexa minx void'),
       entry('Hexaminx Master', 'hexaminx-master/', 'Twelve oblique axes each have an independent inner slice and outer cap.', 'master hexaminx'),
