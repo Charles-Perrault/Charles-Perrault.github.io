@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Curvy Copter Octahedron · Cube Playground</title><link rel="stylesheet" href="../puzzle-switcher.css?v=10"><link rel="stylesheet" href="../square-1/style.css?v=20261206.2"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="../puzzle-shell.css?v=5">
+</head><body><main class="stage"><canvas id="puzzle" tabindex="0" aria-label="Curvy Copter Octahedron. Drag a piece to turn its nearest free edge. Drag the background, right-drag, or use arrow keys to orbit; scroll or press plus or minus to zoom."></canvas><header><h1>Curvy Copter Octahedron</h1></header><nav class="puzzle-switcher" aria-label="Puzzles">
+        <a href="../" aria-current="page">Cube</a>
+        <a href="../megaminx/">Minx family</a>
+        <a href="../curvy-copter-plus/">Curvy Copter Plus</a>
+        <a href="../fto/">FTO</a>
+        <a href="../pyraminx/">Pyraminx</a>
+        <a href="../square-1/">Square-1</a>
+        <a href="../square-1/?square2">Square-2</a>
+        <a href="../square-1/?square3">Square-3</a>
+        <a href="../square-1/?order=4">Square-N</a>
+        <a href="../more-puzzles/?puzzle=skewb">Skewb</a>
+        <a href="../more-puzzles/?puzzle=redi">Redi Cube</a>
+        <a href="../more-puzzles/?puzzle=dodecacopter">Dodecacopter</a>
+        <a href="../more-puzzles/?puzzle=tuttminx">Tuttminx</a>
+        <a href="../more-puzzles/?puzzle=hypercube" data-hypercubes>Hypercubes</a>
+        <a href="../clock/">Clock</a>
+        <a href="../gear-cube/">Gear Cube</a>
+        <a href="../radiolarian-3/">Radiolarian III</a>
+        <a href="../more-puzzles/" data-puzzle-catalog aria-current="location">More Puzzles</a>
+      </nav>
+      <nav class="cube-display-bar" aria-label="Cube variations">
+        <a href="../">Cube</a>
+        <a href="../cuboid/">Cuboid</a>
+        <a href="../?display=sphere">Spherical</a>
+        <a href="../?display=gurt">gurt</a>
+        <a href="../?display=picture">Picture cube</a>
+      </nav><button class="reset-view" id="view">Reset view</button><aside class="controls" aria-label="Curvy Copter Octahedron controls"><section><h2>Turns</h2><label>Axis <select id="axis"></select></label><label>Stop <select id="angle"></select></label><div class="row"><button id="turn">Turn to stop</button></div><p class="detail" id="axis-state"></p></section><section><h2>Puzzle</h2><div class="row"><button id="scramble">Scramble</button><button id="instant-scramble">Instant scramble</button><button id="undo">Undo</button></div><input id="turn-speed" type="number" min="1" max="1000" value="90" hidden><div class="row"><button id="solve" type="button" disabled>Solve</button><button id="stop" type="button" disabled>Stop</button><button id="reset">Reset puzzle</button></div><p class="detail">Twelve edge axes make 180° turns, with intermediate jumble stops. A piece crossing a cut plane blocks that edge.</p></section><section><h2>State</h2><div class="row"><button id="export-state" type="button">Export state</button><button id="import-state" type="button">Import state</button></div><input type="file" id="state-file" accept="application/json,.json" hidden></section></aside><p class="hint">Drag a piece to turn a free edge · Right-drag or drag the background to orbit · Scroll to zoom</p><div class="status"><span id="state" role="status">Solved</span><span id="moves">0 moves</span></div></main><script type="module" src="../puzzle-shell.mjs?v=4"></script>
+<script type="module" src="app.mjs?v=1"></script><script type="module" src="../puzzle-switcher.mjs?v=52"></script></body></html>
