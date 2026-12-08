@@ -61,6 +61,7 @@ export const catalogSections = [
       entry('Fused 3×3×3', 'fused-3x3/', 'Two overlapping 3×3 chambers share a fixed eight-piece joint.', 'fused 3x3 double cube'),
       entry('Fused Cubes 2', 'fused-cubes-2/', 'Joined 2×2 and 3×3 chambers with nine axes, including three middle slices.', 'multicore fused cubes two'),
       entry('Triple Fused Domino', 'triple-fused-domino/', 'A shared turning hub transfers pieces between three Domino arms.', 'three fused dominoes'),
+      entry('Triple Fused Domino Master', 'triple-fused-domino-master/', 'Six additional middle cuts move centers between the three coupled arms.', 'master triple fused domino'),
     ],
   },
   {
