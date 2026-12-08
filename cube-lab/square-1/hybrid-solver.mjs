@@ -1,5 +1,5 @@
-import { Square1 } from './puzzle.mjs?v=4';
-import { solveSquareStack } from './stack-solver.mjs?v=8';
+import { Square1 } from './puzzle.mjs?v=6';
+import { solveSquareStack } from './stack-solver.mjs?v=9';
 const shape = ring => ring.map((id,i)=>Number(id===ring[(i+1)%ring.length])).join('');
 const rotate = (s,n) => s.slice(s.length-n)+s.slice(0,s.length-n);
 function canonical(s) { let best=s; for(let i=1;i<s.length;i++){const t=rotate(s,i);if(t<best)best=t}return best; }

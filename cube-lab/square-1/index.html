@@ -60,6 +60,10 @@
           <button id="instant" type="button">Instant scramble</button>
           <button id="animate" type="button">Scramble</button>
         </div>
+        <div class="playground-row" id="light-scramble-form">
+          <button id="light-scramble" type="button">Light scramble</button>
+          <input id="light-scramble-count" type="number" min="1" max="100000" value="10" aria-label="Light scramble length">
+        </div>
         <div class="speed-row">
           <label for="speed" title="1 = 1 turn per second">Turn speed</label>
           <input id="speed" type="number" min="0" step="any" value="24" required aria-describedby="speed-rate">
@@ -76,6 +80,6 @@
     <progress id="progress" max="1" value="0" hidden aria-label="Turn progress"></progress>
   </main>
   <script type="module" src="../puzzle-shell.mjs?v=4"></script>
-<script type="module" src="app.mjs?v=direct-drag-1"></script>
+<script type="module" src="app.mjs?v=generated-square-1"></script>
 <script type="module" src="../puzzle-switcher.mjs?v=9"></script></body>
 </html>

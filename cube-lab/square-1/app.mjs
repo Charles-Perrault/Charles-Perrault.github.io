@@ -1,7 +1,7 @@
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { solutionPlayback } from '../solution-list.mjs?v=19';
 import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=5';
-import { Square1, readRing, sideColors, step, validOrder } from './puzzle.mjs?v=5';
+import { Square1, readRing, sideColors, step, validOrder } from './puzzle.mjs?v=6';
 import { depthRenderer } from './depth-renderer.mjs?v=2';
 import { maxSolvedOrder } from './square-solver.mjs?v=4';
 
@@ -33,7 +33,12 @@ const pointers = new Map();
 const getTop = find('top'), getBottom = find('bottom'), speed = find('speed');
 const order = find('order');
 order.value = variant;
-find('order-note').textContent = variant > maxSolvedOrder ? 'Solve uses a bounded search for this order.' : '';
+const generatedOrder = variant > 4;
+find('order-note').textContent = !generatedOrder ? '' : variant > maxSolvedOrder
+  ? 'Generated geometry. One-slice scrambles from solved have a direct solution; deeper positions use a bounded solver.'
+  : 'Generated geometry. One-slice scrambles from solved have a direct solution; deeper positions can need scramble history.';
+const lightCount = find('light-scramble-count');
+if (generatedOrder) lightCount.value = '1';
 const layers = find('layers'), selectedLayer = find('layer'), amount = find('amount');
 const progress = find('progress');
 const animationLimit = 100_000;
@@ -321,6 +326,7 @@ function update(message) {
   getTop.disabled = getBottom.disabled = busy() || model.ringCount > 2;
   selectedLayer.disabled = amount.disabled = busy() || model.ringCount === 2;
   find('slash').disabled = busy() || !model.canSlash;
+  find('light-scramble').disabled = busy();
   find('solve').disabled = busy() || model.solved;
   find('stop').disabled = !busy();
 }
@@ -361,7 +367,7 @@ function play(moves, message, forward = false, solution = false) {
 function solve() {
   if (busy() || model.solved) return;
   tape.clear();
-  const active = worker ??= new Worker(new URL('./worker.mjs?v=8', import.meta.url), { type: 'module' });
+  const active = worker ??= new Worker(new URL('./worker.mjs?v=9', import.meta.url), { type: 'module' });
   planning = true;
   progress.removeAttribute('value');
   progress.hidden = false;
@@ -400,9 +406,9 @@ function slash() {
   if (!busy() && model.canSlash) play([{ slash: true }], 'Turning the right half');
 }
 
-function scramble(animated) {
+function scramble(animated, length) {
   if (busy()) return;
-  const moves = model.planScramble(Number(find('animate').dataset.length) || (variant > 3 ? 300 : 12));
+  const moves = model.planScramble(length ?? (Number(find('animate').dataset.length) || (variant > 3 ? 300 : 12)));
   if (animated) play(moves, 'Scrambling');
   else { solutionMoves = null; solutionList.clear(); tape.start(moves, true); }
 }
@@ -438,6 +444,9 @@ find('slash').onclick = slash;
 find('stop').onclick = () => stop('Stopped');
 find('instant').onclick = () => scramble(false);
 find('animate').onclick = () => scramble(true);
+find('light-scramble').onclick = () => {
+  if (lightCount.reportValidity()) scramble(true, lightCount.valueAsNumber);
+};
 find('solve').onclick = solve;
 find('reset').onclick = () => { tape.clear(); model.reset(); reverseScramble.clear(); moveHistory.length = 0; applied = 0; stop(); };
 find('view').onclick = () => { yaw = 0.62; pitch = 0.49; zoom = 1; if (!tape.playing) draw(); };
@@ -512,7 +521,9 @@ function release(event) {
   const { project } = camera();
   const tangent = minus(project(rotateLayer(part.center, 0.02)), project(rotateLayer(part.center, -0.02)));
   const aligned = dot(drag, tangent);
-  const amount = clamp(Math.round(distance / 50), 1, 5) * (aligned < 0 ? -1 : 1);
+  const dragUnits = distance / 50;
+  const steps = generatedOrder ? Math.round(clamp(dragUnits, 1, 5) * model.slots / 12) : clamp(Math.round(dragUnits), 1, 5);
+  const amount = steps * (aligned < 0 ? -1 : 1);
   turnLayer(part.layer, amount);
 }
 for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(event, release);

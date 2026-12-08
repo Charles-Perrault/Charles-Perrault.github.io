@@ -1,4 +1,4 @@
-import { Square1, readRing, validOrder } from './puzzle.mjs?v=4';
+import { Square1, readRing, validOrder } from './puzzle.mjs?v=6';
 import { solveSquare1 } from './solver.mjs';
 import { solveSquare2 } from './square2-solver.mjs';
 import { solveSquare3 } from './square3-solver.mjs?v=5';
@@ -53,9 +53,52 @@ export function squareSnapshot({ variant, layers, rings, flipped }) {
   return draft;
 }
 
+// Zero or one slice can be solved by examining where wedges belong, no
+// shape-graph search required. A legal single slice moves exactly half of
+// each ring to its mirror ring. Thus the one entering/matching boundary
+// uniquely determines the slice setup, even when thousands of slots exist.
+function solveShortStack(draft) {
+  const slots = draft.slots, half = slots / 2;
+  const shift = (value) => shortestTurn(value, slots);
+  function homeRotations(rings) {
+    return rings.map((ring, index) => {
+      const home = draft.home[index];
+      const start = ring.findIndex((id, j) => id === home[0] && ring[(j + slots - 1) % slots] !== id);
+      if (start < 0 || !home.every((id, j) => ring[(j + start) % slots] === id)) return null;
+      return shift(-start);
+    });
+  }
+  if (!draft.flipped) {
+    const alignment = homeRotations(draft.rings);
+    if (!alignment.includes(null)) return alignment.some(Boolean) ? [{ turns: alignment }] : [];
+  }
+  if (draft.hasMiddle && !draft.flipped) return null;
+  const setup = draft.rings.map((ring, index) => {
+    const mirror = draft.ringCount - 1 - index;
+    const foreign = id => draft.pieces[id].layer === mirror;
+    const start = ring.findIndex((id, j) => foreign(id) && !foreign(ring[(j + slots - 1) % slots]));
+    if (start < 0) return null;
+    for (let j = 0; j < slots; j++) {
+      if (foreign(ring[(j + start) % slots]) !== (j < half)) return null;
+    }
+    return shift(-start);
+  });
+  if (setup.includes(null)) return null;
+  const trial = new Square1(draft.split, draft.layers, draft.variant);
+  trial.rings = draft.rings;
+  trial.flipped = draft.flipped;
+  if (!trial.turnLayers(setup) || !trial.slash()) return null;
+  const alignment = homeRotations(trial.rings);
+  if (alignment.includes(null) || !trial.turnLayers(alignment) || !trial.solved) return null;
+  return [...(setup.some(Boolean) ? [{ turns: setup }] : []), { slash: true },
+    ...(alignment.some(Boolean) ? [{ turns: alignment }] : [])];
+}
+
 export function solveSquareStack(state, report = () => {}, milliseconds) {
   const draft = squareSnapshot(state);
   if (draft.solved) return [];
+  const short = solveShortStack(draft);
+  if (short) return [{ name: 'Aligning the Square stack', moves: short }];
   let plans, parity, failure;
   for (const odd of draft.hasMiddle ? [draft.flipped] : [false, true]) {
     try {

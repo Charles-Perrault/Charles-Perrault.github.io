@@ -1,4 +1,3 @@
-const slots = 12;
 export const step = Math.PI / 6;
 export const sideColors = ['#43b76e', '#e9574e', '#5188e5', '#f08e42'];
 const faceColors = ['#f5d953', '#f5f2e8'];
@@ -18,28 +17,32 @@ export const pieces = Array.from({ length: 16 }, (_, id) => {
 const home = faceColors.map((_, layer) =>
   Array.from({ length: 8 }, (_, position) => Array(pieces[layer * 8 + position].width).fill(layer * 8 + position)).flat());
 // Continue the existing progression: alternate splitting the corner and edge
-// wedges. Orders above 3 are a geometric extrapolation, not a physical claim.
+// wedges. Generated orders above four are a geometric extrapolation, not a
+// claim about the mechanism of any physical puzzle with a similar name.
+function cutProfile(order) {
+  const corners = Math.floor(order / 2) + 1;
+  const edges = Math.ceil(order / 2);
+  const gcd = (a, b) => b ? gcd(b, a % b) : a;
+  const base = gcd(corners, 2 * edges);
+  const cornerWidth = 2 * edges / base;
+  const edgeWidth = corners / base;
+  return { corners, edges, cornerWidth, edgeWidth, slots: 12 * edges * edgeWidth };
+}
 export function validOrder(order, layers = 3) {
   if (!Number.isSafeInteger(order) || order < 1 || !Number.isSafeInteger(layers) || layers < 2) return false;
-  if (order === 1) return layers * 12 <= 250000;
-  const corners = Math.ceil((order + 1) / 2), edges = Math.ceil(order / 2);
-  const gcd = (a, b) => b ? gcd(b, a % b) : a;
-  const slots = 12 * corners * edges / gcd(corners, 2 * edges);
+  const { slots } = cutProfile(order);
   return Number.isSafeInteger(slots) && slots <= 8192 && slots * layers <= 250000;
 }
 
-function cutWidths(order) {
-  if (order === 1) return [2, 1];
-  const corners = Math.ceil((order + 1) / 2), edges = Math.ceil(order / 2);
-  const gcd = (a, b) => b ? gcd(b, a % b) : a;
-  const quarter = 3 * corners * edges / gcd(corners, 2 * edges);
-  return [...Array(corners).fill(quarter * 2 / (3 * corners)),
-    ...Array(edges).fill(quarter / (3 * edges))];
+function cutWidths({ corners, edges, cornerWidth, edgeWidth }) {
+  return [...Array(corners).fill(cornerWidth), ...Array(edges).fill(edgeWidth)];
 }
 const modulo = (value, slots) => ((value % slots) + slots) % slots;
+const signedTurn = (value, slots) => modulo(value + slots / 2 - 1, slots) - slots / 2 + 1;
 
 function turnRing(ring, steps) {
-  return ring.map((_, i) => ring[modulo(i - steps, ring.length)]);
+  const split = modulo(-steps, ring.length);
+  return split ? ring.slice(split).concat(ring.slice(0, split)) : ring;
 }
 
 function atCut(ring, shift = 0) {
@@ -47,6 +50,23 @@ function atCut(ring, shift = 0) {
   const opposite = (start + half) % ring.length;
   return ring[modulo(start - 1, ring.length)] !== ring[start] &&
     ring[modulo(opposite - 1, ring.length)] !== ring[opposite];
+}
+
+// A legal alignment has two opposed wedge boundaries. Inspect them in the
+// signed turn order without doing a modulo or allocating a new ring per slot.
+export function legalCutTurns(ring) {
+  const half = ring.length / 2, result = [];
+  for (let i = half - 1; i >= 0; i--) {
+    const previous = (i || ring.length) - 1, opposite = i + half;
+    if (ring[previous] === ring[i] || ring[opposite - 1] === ring[opposite]) continue;
+    if (i) result.push(-i);
+    else result.push(0);
+  }
+  for (let i = half - 1; i >= 0; i--) {
+    const previous = (i || ring.length) - 1, opposite = i + half;
+    if (ring[previous] !== ring[i] && ring[opposite - 1] !== ring[opposite]) result.push(half - i);
+  }
+  return result;
 }
 
 export function readRing(ring) {
@@ -58,8 +78,8 @@ export function readRing(ring) {
   });
 }
 
-function stackGeometry(variant, layers) {
-  const widths = cutWidths(variant);
+function stackGeometry(profile, layers) {
+  const widths = cutWidths(profile);
   const quarter = widths.reduce((sum, width) => sum + width, 0);
   const corner = quarter / 3;
   const pieces = [];
@@ -91,13 +111,14 @@ export class Square1 {
     this.variant = variant;
     this.layers = layers;
     this.hasMiddle = layers % 2 !== 0;
-    this.slots = 4 * cutWidths(variant).reduce((sum, width) => sum + width, 0);
+    const profile = cutProfile(variant);
+    this.slots = profile.slots;
     this.ringCount = layers - Number(this.hasMiddle);
     if (variant === 1 && this.ringCount === 2) {
       this.home = home;
       this.pieces = pieces;
     } else {
-      Object.assign(this, stackGeometry(variant, this.ringCount));
+      Object.assign(this, stackGeometry(profile, this.ringCount));
     }
     this.reset();
   }
@@ -123,14 +144,14 @@ export class Square1 {
   }
 
   turn(top, bottom) {
-    if (!Number.isInteger(top) || !Number.isInteger(bottom)) return false;
+    if (!Number.isSafeInteger(top) || !Number.isSafeInteger(bottom)) return false;
     this.top = turnRing(this.top, top);
     this.bottom = turnRing(this.bottom, -bottom);
     return true;
   }
 
   turnLayers(turns) {
-    if (turns.length !== this.ringCount || !turns.every(Number.isInteger)) return false;
+    if (turns.length !== this.ringCount || !turns.every(Number.isSafeInteger)) return false;
     this.rings = this.rings.map((ring, index) => turns[index] ? turnRing(ring, turns[index]) : ring);
     return true;
   }
@@ -148,12 +169,13 @@ export class Square1 {
     draft.rings = this.rings.map(ring => ring.slice());
     draft.flipped = this.flipped;
     const sequence = [];
-    const offsets = Array.from({ length: this.slots }, (_, i) => i + 1 - this.slots / 2);
     for (let i = 0; i < length; i++) {
       let move;
       if (this.ringCount === 2) {
-        const top = offsets.filter(step => atCut(draft.top, step));
-        const bottom = offsets.filter(step => atCut(draft.bottom, -step));
+        const top = legalCutTurns(draft.top);
+        const bottom = legalCutTurns(draft.bottom).reverse().map(step => signedTurn(-step, this.slots));
+        // The negative of the half-turn is represented by the positive half-turn.
+        if (bottom[0] === this.slots / 2) bottom.push(bottom.shift());
         const zeroTop = top.indexOf(0), zeroBottom = bottom.indexOf(0);
         const skip = zeroTop < 0 || zeroBottom < 0 ? Infinity : zeroTop * bottom.length + zeroBottom;
         const count = top.length * bottom.length - Number(Number.isFinite(skip));
@@ -163,14 +185,20 @@ export class Square1 {
           : { top: 0, bottom: 0 };
         draft.turn(move.top, move.bottom);
       } else {
-        const turns = draft.rings.map(ring => {
-          const available = offsets.filter(step => atCut(ring, step));
-          return available[Math.floor(random() * available.length)];
-        });
+        const cuts = draft.rings.map(legalCutTurns);
+        if (cuts.some(available => !available.length)) throw new Error('A Square ring has no legal slice alignment.');
+        const turns = cuts.map(available => available[Math.floor(random() * available.length)]);
+        // Avoid a no-op setup that simply undoes the previous slice. This also
+        // terminates for a deterministic random source that always picks zero.
+        if (!turns.some(Boolean)) {
+          const ring = Math.floor(random() * cuts.length);
+          const nonzero = cuts[ring].filter(Boolean);
+          turns[ring] = nonzero[Math.floor(random() * nonzero.length)];
+        }
         move = { turns };
         draft.turnLayers(turns);
       }
-      draft.slash();
+      if (!draft.slash()) throw new Error('Generated Square scramble contains a blocked slice.');
       sequence.push(move, { slash: true });
     }
     return sequence;

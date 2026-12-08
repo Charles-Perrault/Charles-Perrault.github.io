@@ -1,7 +1,7 @@
 import { solveSquare1 } from './solver.mjs';
 import { solveSquare2 } from './square2-solver.mjs';
-import { solveSquareStack, squareSnapshot } from './stack-solver.mjs?v=8';
-import { solveHybridSquare } from './hybrid-solver.mjs?v=3';
+import { solveSquareStack, squareSnapshot } from './stack-solver.mjs?v=9';
+import { solveHybridSquare } from './hybrid-solver.mjs?v=4';
 
 self.onmessage = ({ data: state }) => {
   try {
