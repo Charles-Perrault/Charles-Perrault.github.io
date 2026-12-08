@@ -44,6 +44,7 @@ export const catalogSections = [
       entry('Floppy Cube', 'floppy-cube/', 'The classic 1×3×3 with half-turn sides.', 'classic floppy', '3x3x1', '1x3x3'),
       entry('Sliced Floppy Cube', 'sliced-floppy-cube/', 'Diagonal flips and independent middle slices add turns to a flat cube.', 'sliced floppy'),
       entry('Dual Fold Floppy Cube', 'dual-fold-floppy/', 'Two adjacent full faces turn on a fixed L-shaped shell.', 'dual fold floppy'),
+      entry('Floppy Vacancy Cubes', 'floppy-2x3x3/', 'Three sizes keep a fixed 3×3 turn grid with pieces missing.', 'floppy 2x3x3 2x2x3 2x2x2 vacancy'),
       entry('Floppy Case Cube', 'floppy-case-cube/', 'Six diagonal strip turns change the outline of an asymmetric plate.', 'case floppy cube'),
       entry('Super Floppy', 'floppy-cube/?mode=super', 'Quarter turns let the same 1×3×3 puzzle leave its flat shape.', 'super floppy cube', 'shapeshifting floppy', '3x3x1', '1x3x3'),
       entry('Mixup Cube', 'mixup-cube/', 'Half-angle middle-slice turns let edges and centers trade places.', 'mixup 3x3x3', 'mix up', '45 degrees'),
