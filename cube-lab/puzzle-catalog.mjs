@@ -40,6 +40,8 @@ export const catalogSections = [
       entry('Mixup Triangular Prism', 'mixup-triangular-prism/', 'A hexagonal outline hides side flips that unlock after outer layer turns.', 'mixup hexagonal prism'),
       entry('Trimixup Prism', 'trimixup-prism/', 'A triangular prism whose outer twists change shape and block the side flips.', 'triangular trimixup'),
       entry('Fused Clock', 'fused-clock/', 'A bandaged 3×3 with a fixed block and fused dominoes that restrict which faces can turn.', 'fused clock cube', 'bandaged 3x3'),
+      entry('Fused Fork', 'fused-fork/', 'A fork-shaped fused block restricts which faces can turn.', 'bandaged fork cube'),
+      entry('Fused Twist', 'fused-twist/', 'An asymmetric fusion pattern initially allows only one face to turn.', 'bandaged twist cube'),
       entry('Fused 2×2×2', 'fused-2x2/', 'Two pocket cubes share one rigid corner.', 'fused 2x2', 'double fused', 'two cores'),
     ],
   },
