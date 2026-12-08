@@ -1,5 +1,6 @@
 import { createSolutionProgress } from '../solution-progress.mjs';
-import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=5';
+import { recordedTurns, scramblePlayback } from '../reverse-scramble.mjs?v=7';
+import { solutionFrame } from './solution-playback.mjs?v=2';
 import { Cuboid, faces, faceColors, snapshotSolverPieceLimit } from './model.mjs?v=6';
 import { CompactShape } from './compact-shape.mjs?v=2';
 import { shapeRenderer, pickShape } from './shape-renderer.mjs?v=1';
@@ -253,23 +254,24 @@ const tape = scramblePlayback({
   apply(token) {
     let move=unpackMove(token);
     if (model instanceof CompactShape) move=model.levelMoves(move);
-    if (!model.turn(move, fastPlayback && usingLargeShape())) return false;
+    const deferred = fastPlayback && usingLargeShape();
+    if (!model.turn(move, deferred)) return false;
     reverseScramble.record(typeof token==='number' ? token : move);
     colorsDirty = true;
   },
   invert,
   render() {
-    // Large instant/reconstruction runs update status and stay cancellable,
-    // but submit one completed surface instead of flooding the graphics queue.
-    if (tape.playing && fastPlayback && model.pieceCount > 70_000) return;
-    if (!tape.playing || !fastPlayback || performance.now() - lastDraw > 125)
-      redraw(previewMove, previewProgress);
+    // Explicitly instant actions still avoid repeated huge surface uploads.
+    if (tape.playing && fastPlayback && model.pieceCount>70_000) return;
+    if (!tape.playing || !fastPlayback || performance.now()-lastDraw>125)
+      redraw(previewMove,previewProgress);
   },
   preview(move, fraction) {
     previewMove = unpackMove(move);
-    previewProgress = reducedMotion.matches || fastPlayback || rate > 100_000 ? 0 : fraction;
+    previewProgress = reducedMotion.matches || fastPlayback ? 0 : fraction;
   },
   speed: () => fastPlayback ? 1_000_000 : rate,
+  framePolicy: frame => solutionPlaybackActive ? solutionFrame(frame) : undefined,
   update({ cursor, total, playing }) {
     progress.hidden = !playing || total <= 1;
     progress.max = Math.max(1, total);
@@ -362,9 +364,9 @@ let solutionPlaybackActive = false;
 function play(moves, solution = false, batch = false) {
   if (moves.length && !tape.playing && !planning && !importing) {
     solutionPlaybackActive = solution;
-    fastPlayback = batch;
-    if (batch) window.dispatchEvent(new CustomEvent('playback-rate', {detail:null}));
-    tape.start(moves, false, batch);
+    fastPlayback = batch && !solution;
+    if (solution || fastPlayback) window.dispatchEvent(new CustomEvent('playback-rate', {detail:null}));
+    tape.start(moves, false, solution || fastPlayback);
   }
 }
 
@@ -387,7 +389,7 @@ function solve() {
     planning=false;
     updateControls();
     if (data.status==='solved' && moves?.length) {
-      play(moves,true,moves.length>400 || usingLargeShape() && moves.length>12);
+      play(moves,true);
     } else {
       solveProgress.hide();
       get('status').textContent=data.message || 'No state-only solution was returned.';

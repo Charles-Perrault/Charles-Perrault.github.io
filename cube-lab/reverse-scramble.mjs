@@ -42,7 +42,7 @@ export function recordedTurns(anchor, invert, play) {
   };
 }
 
-export function scramblePlayback({apply, invert, render, update, speed, preview, trackHistory = false}) {
+export function scramblePlayback({apply, invert, render, update, speed, preview, framePolicy, trackHistory = false}) {
   let moves = [], cursor = 0, frame = 0, previous = 0, credit = 0;
   let lowerBound = 0;
   const committed = trackHistory ? [] : null;
@@ -63,8 +63,8 @@ export function scramblePlayback({apply, invert, render, update, speed, preview,
   const canMove = dir => Boolean(dir < 0 ? cursor > lowerBound : cursor < moves.length);
   const next = dir => dir < 0 ? invert(moves[cursor - 1]) : moves[cursor];
   function tick(now) {
-    const rate = signedRate ?? Math.max(0.001, Number(speed()) || 24);
-    const dir = forcedDirection || Math.sign(rate);
+    const selectedRate = signedRate ?? Math.max(0.001, Number(speed()) || 24);
+    const dir = forcedDirection || Math.sign(selectedRate);
     if (!dir || paused) {
       previous = now;
       frame = requestAnimationFrame(tick);
@@ -75,11 +75,15 @@ export function scramblePlayback({apply, invert, render, update, speed, preview,
       credit = 0;
       preview?.(null, 0);
     }
+    const policy = framePolicy?.({cursor,total:moves.length,direction:dir,rate:selectedRate});
+    const rate=policy?.rate ?? selectedRate;
     credit += Math.min(100, previous ? now - previous : 0) * Math.abs(rate || (forcedDirection ? speed() || 24 : 0)) / 1000;
+    credit = Math.min(credit, policy?.maxCredit ?? Infinity);
     previous = now;
     const deadline = performance.now() + 7;
     let changed = false;
-    while (credit >= 1 && canMove(dir)) {
+    let allowance = policy?.maxMoves ?? Infinity;
+    while (credit >= 1 && canMove(dir) && allowance-- > 0) {
       const move = next(dir);
       if (apply(move, dir) === false) { stop(); render(); return; }
       if (dir > 0) committed?.push(move);
