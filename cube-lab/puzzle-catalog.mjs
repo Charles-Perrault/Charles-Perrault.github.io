@@ -54,6 +54,7 @@ export const catalogSections = [
       entry('Helicopter Cube', 'helicopter-cube/', 'Turn around the edges, with optional jumbling turns.', 'helicopter classic', 'edge turning'),
       entry('Curvy Copter', 'curvy-copter/', 'Curved edge cuts allow irregular shapes when jumbling is on.', 'original curvy copter', 'jumbling', 'edge turning'),
       entry('4-Leaf Clover Cube', 'clover-cube/', 'Petal-shaped edge pieces and its own set of jumbling moves.', '4 leaf clover', 'four leaf clover', 'clover cube', 'edge turning'),
+      entry('Trifurcation Cube', 'trifurcation-cube/', 'A pillowed clover puzzle with 24 offset turns and changing locks.', 'trifurcation clover', 'pillowed clover'),
     ],
   },
   {
