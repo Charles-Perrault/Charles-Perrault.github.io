@@ -110,6 +110,7 @@ export const catalogSections = [
       entry('Pyraminx Duo Ultimate', 'pyraminx-duo-ultimate/', 'Marked centers add an orientation challenge. Includes II and III.', 'duo ultimate ii iii'),
       entry('Jing’s Pyraminx', 'jing-pyraminx/', 'A tetrahedron with both movable edges and face centers.', 'jing pyraminx', 'jings pyraminx', 'tetrahedron'),
       entry('Pyraminx Crystal', 'pyraminx-crystal/', 'Deep cuts on a dodecahedron move both corners and edges.', 'crystal minx', 'dodecahedron'),
+      entry('Tetrahedral Pyraminx Crystal', 'tetrahedral-pyraminx-crystal/', 'A virtual tetrahedron that shape-shifts around twelve dodecahedral axes.', 'tetrahedron crystal'),
       entry('Floppy Pyraminx Crystal', 'floppy-pyraminx-crystal/', 'Ten wedges in a flat pentagonal puzzle turn in half-caps.', 'floppy crystal pyraminx'),
       entry('Skewb Ultimate', 'skewb-ultimate/', 'Turn half a dodecahedron at a time and solve its two-way center orientations.', 'pyraminx ball', 'ultimate skewb', '12-sided skewb', 'dodecahedron'),
       entry('Skewb Diamond', 'skewb-diamond/', 'An octahedral Skewb relative with triangular faces.', 'diamond', 'octahedron'),

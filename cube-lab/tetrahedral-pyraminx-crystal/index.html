@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Tetrahedral Pyraminx Crystal · Cube Playground</title>
+  <link rel="icon" href="../cube-lab-icon.png">
+  <link rel="stylesheet" href="../styles.css?v=24">
+  <link rel="stylesheet" href="../puzzle-switcher.css?v=10">
+  <link rel="stylesheet" href="../puzzle-shell.css?v=5">
+</head>
+<body>
+  <main class="workbench">
+    <canvas id="cube-canvas" tabindex="0" aria-label="Tetrahedral Pyraminx Crystal. Drag a piece to turn. Drag the background or right-drag to orbit; scroll to zoom."></canvas>
+    <header class="identity">
+      <h1 class="brand"><span class="brand-mark" aria-hidden="true"></span>Cube Playground</h1>
+      <strong id="cube-dimensions">Tetrahedral Pyraminx Crystal</strong>
+    </header>
+    <nav class="puzzle-switcher" aria-label="Puzzles">
+        <a href="../">Cube</a>
+        <a href="../megaminx/">Minx family</a>
+        <a href="../curvy-copter-plus/">Curvy Copter Plus</a>
+        <a href="../fto/">FTO</a>
+        <a href="../pyraminx/">Pyraminx</a>
+        <a href="../square-1/">Square-1</a>
+        <a href="../square-1/?square2">Square-2</a>
+        <a href="../square-1/?square3">Square-3</a>
+        <a href="../square-1/?order=4">Square-N</a>
+        <a href="../more-puzzles/?puzzle=skewb">Skewb</a>
+        <a href="../more-puzzles/?puzzle=redi">Redi Cube</a>
+        <a href="../more-puzzles/?puzzle=dodecacopter">Dodecacopter</a>
+        <a href="../more-puzzles/?puzzle=tuttminx">Tuttminx</a>
+        <a href="../more-puzzles/?puzzle=hypercube" data-hypercubes>Hypercubes</a>
+        <a href="../clock/">Clock</a>
+        <a href="../gear-cube/">Gear Cube</a>
+        <a href="../radiolarian-3/">Radiolarian III</a>
+        <a href="../more-puzzles/" data-puzzle-catalog aria-current="location">More Puzzles</a>
+      </nav>
+    <button class="button reset-view" id="view">Reset view</button>
+    <aside class="controls" aria-label="Tetrahedral Pyraminx Crystal controls">
+      <div class="setup-dock">
+        <div class="speed-row">
+          <label for="turn-speed">Turn speed</label>
+          <input id="turn-speed" type="number" min="0" step="any" value="24" required aria-describedby="speed-rate">
+          <span id="speed-rate">24 turns/sec</span>
+        </div>
+      </div>
+      <div class="action-dock">
+        <section class="scramble-controls" aria-labelledby="scramble-heading">
+          <div class="section-heading">
+            <h2 id="scramble-heading">Scramble</h2>
+            <span class="section-meta">25 moves</span>
+          </div>
+          <button class="button button-primary" id="instant" type="button">Instant scramble</button>
+          <div class="button-row turn-controls">
+            <button class="button" id="scramble" type="button">Scramble</button>
+            <button class="button" id="stop" type="button" disabled>Stop</button>
+            <button class="button" id="pause" type="button" hidden>Pause</button>
+            <button class="button" id="reset" type="button">Reset puzzle</button>
+          </div>
+          <div class="center-buttons" role="group" aria-label="Solvers">
+            <button class="button" id="solve" type="button">Solve Tetrahedral Pyraminx Crystal</button>
+          </div>
+        </section>
+        <details class="moves-dock">
+          <summary class="button">Manual moves</summary>
+          <div class="moves-panel">
+            <div class="face-buttons" role="group" aria-label="Face turns">
+            </div>
+            <p class="notation-hint">Drag a piece to turn. Drag the background or right-drag to orbit. Hold Shift for the inverse turn.</p>
+            <p class="notation-hint">This virtual tetrahedral design has twelve 72° axes and changes shape during turns. Drag a moving piece, or hold Shift for an inverse button turn.</p>
+          </div>
+        </details>
+      </div>
+    </aside>
+    <div class="status-dock">
+      <div class="status-line">
+        <span class="status-dot" aria-hidden="true"></span>
+        <strong id="cube-status">Solved</strong>
+        <span class="move-stat">Moves <strong id="moves-applied">0</strong></span>
+      </div>
+      <div class="status-detail"><div id="status-message" role="status" aria-live="polite">Ready to turn</div></div>
+      <progress id="turn-progress" max="100" value="0" hidden aria-label="Turn progress"></progress>
+    </div>
+  </main>
+  <script type="module" src="../puzzle-shell.mjs?v=4"></script>
+  <script type="module" src="./app.mjs?v=1"></script>
+  <script type="module" src="../puzzle-switcher.mjs?v=77"></script>
+</body>
+</html>
