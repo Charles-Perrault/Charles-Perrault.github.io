@@ -30,6 +30,7 @@ export const catalogSections = [
       entry('Floppy Cube', 'floppy-cube/', 'The classic 1×3×3 with half-turn sides.', 'classic floppy', '3x3x1', '1x3x3'),
       entry('Super Floppy', 'floppy-cube/?mode=super', 'Quarter turns let the same 1×3×3 puzzle leave its flat shape.', 'super floppy cube', 'shapeshifting floppy', '3x3x1', '1x3x3'),
       entry('Mixup Cube', 'mixup-cube/', 'Half-angle middle-slice turns let edges and centers trade places.', 'mixup 3x3x3', 'mix up', '45 degrees'),
+      entry('Fused Clock', 'fused-clock/', 'A bandaged 3×3 with a fixed block and fused dominoes that restrict which faces can turn.', 'fused clock cube', 'bandaged 3x3'),
       entry('Fused 2×2×2', 'fused-2x2/', 'Two pocket cubes share one rigid corner.', 'fused 2x2', 'double fused', 'two cores'),
     ],
   },

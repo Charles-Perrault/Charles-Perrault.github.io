@@ -1,0 +1,17 @@
+#fused-clock-workbench #cube-canvas { touch-action: none; }
+#fused-clock-workbench #state-json { box-sizing: border-box; width: 100%; }
+#fused-clock-workbench #faces { grid-template-columns: repeat(3,minmax(0,1fr)); }
+#fused-clock-workbench #faces button:disabled { opacity: .43; }
+#fused-clock-workbench #light-scramble,
+#fused-clock-workbench #reverse-scramble {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--control);
+  color: var(--text);
+  min-height: 38px;
+  font: 650 12px "Segoe UI", sans-serif;
+}
+@media (max-width: 680px) {
+  #fused-clock-workbench .playground-controls > .center-buttons { display: grid; margin: 0; }
+  #fused-clock-workbench .playground-controls #solve { width: 100%; }
+}
