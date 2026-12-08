@@ -54,6 +54,7 @@ export const catalogSections = [
       entry('Fused, 3 Stripes', 'fused-3-stripes/', 'Three fused stripes restrict the legal faces in changing combinations.', 'fused three stripes'),
       entry('Fused 2×2×2', 'fused-2x2/', 'Two pocket cubes share one rigid corner.', 'fused 2x2', 'double fused', 'two cores'),
       entry('Fused 3×3×3', 'fused-3x3/', 'Two overlapping 3×3 chambers share a fixed eight-piece joint.', 'fused 3x3 double cube'),
+      entry('Fused Cubes 2', 'fused-cubes-2/', 'Joined 2×2 and 3×3 chambers with nine axes, including three middle slices.', 'multicore fused cubes two'),
     ],
   },
   {
