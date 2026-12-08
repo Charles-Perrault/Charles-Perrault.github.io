@@ -86,6 +86,7 @@ export const catalogSections = [
       entry('Curvy Copter', 'curvy-copter/', 'Curved edge cuts allow irregular shapes when jumbling is on.', 'original curvy copter', 'jumbling', 'edge turning'),
       entry('Curvy Copter II', 'curvy-copter-ii/', 'Deeper edge cuts hide the rotors and add pieces that move during a jumble.', 'curvy copter 2 deeper cut'),
       entry('Curvy Copter III', 'curvy-copter-iii/', 'Exposed rotors add orientation goals to the deeper-cut jumbling puzzle.', 'curvy copter 3'),
+      entry('Curvy Copter Times', 'curvy-copter-times/', 'Independent corner thirds join twelve jumbling edge rotors.', 'curvy copter times overhang bandaging'),
       entry('Curvy Copter Octahedron', 'curvy-copter-octahedron/', 'An octahedron with twelve edge rotors that can jumble its shape.', 'octahedral curvy copter'),
       entry('Flower Copter', 'flower-copter/', 'Edge and corner turns can jumble the shape and lock neighboring cuts.', 'flower cube copter'),
       entry('Junior Flower Copter', 'junior-flower-copter/', 'A sphere with twenty independent caps and lens pieces that cycle between them.', 'junior flower'),
