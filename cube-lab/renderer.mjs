@@ -43,23 +43,28 @@ uniform float uSize, uLight;
 uniform int uFaceRotation;
 uniform bool uCap;
 out vec4 color;
+ivec2 storedTexel(vec2 cell) {
+  int last=int(uSize)-1;
+  ivec2 texel=ivec2(clamp(cell,vec2(0.0),vec2(float(last))));
+  if(uFaceRotation==1) return ivec2(texel.y,last-texel.x);
+  if(uFaceRotation==2) return ivec2(last)-texel;
+  if(uFaceRotation==3) return ivec2(last-texel.y,texel.x);
+  return texel;
+}
+uint stickerColor(vec2 cell) {
+  return min(texelFetch(uTexture,storedTexel(cell),0).r,5u);
+}
 void main(){
   if(uCap){ color=vec4(vec3(0.035,0.042,0.052)*uLight,1.0); return; }
   float light=uShape==2 ? 0.68+0.32*max(dot(normalize(vShapeNormal),normalize(vec3(-0.3,0.8,0.55))),0.0) : uLight;
   vec2 cell=clamp(vUV,vec2(0.0),vec2(0.999999))*uSize;
-  ivec2 texel=ivec2(cell);
-  int last=int(uSize)-1;
-  if(uFaceRotation==1) texel=ivec2(texel.y,last-texel.x);
-  else if(uFaceRotation==2) texel=ivec2(last)-texel;
-  else if(uFaceRotation==3) texel=ivec2(last-texel.y,texel.x);
-  uint id=texelFetch(uTexture,texel,0).r;
   vec3 palette[6]=vec3[6](vec3(.94,.94,.90),vec3(.79,.13,.13),vec3(.08,.60,.34),vec3(.96,.78,.14),vec3(.96,.40,.10),vec3(.10,.30,.75));
   vec2 f=fract(cell);
   float edge=min(min(f.x,1.0-f.x),min(f.y,1.0-f.y));
   float aa=max(fwidth(edge),0.002);
   float sticker=smoothstep(0.045-aa,0.045+aa,edge);
   if(uPicture) {
-    uvec4 identity=texelFetch(uPictureState,texel,0);
+    uvec4 identity=texelFetch(uPictureState,storedTexel(cell),0);
     vec2 local=fract(cell);
     if(uFaceRotation==1) local=vec2(local.y,1.0-local.x);
     else if(uFaceRotation==2) local=1.0-local;
@@ -76,7 +81,20 @@ void main(){
     color=vec4(mix(vec3(.035,.040,.048),picture*light,sticker),1.0); return;
   }
   vec3 ink=vec3(.035,.040,.048);
-  color=vec4(mix(ink,palette[min(id,5u)]*light,sticker),1.0);
+  vec3 surface=palette[stickerColor(cell)];
+  vec2 dx=dFdx(cell), dy=dFdy(cell);
+  float minified=smoothstep(0.75,1.6,max(length(dx),length(dy)));
+  if (minified>0.0) {
+    // Average actual stickers across the pixel when they become subpixel.
+    // Their seams contribute their area coverage rather than a moire pattern.
+    dx*=0.34;
+    dy*=0.34;
+    vec3 filtered=(surface + palette[stickerColor(cell+dx+dy)] + palette[stickerColor(cell+dx-dy)]
+      + palette[stickerColor(cell-dx+dy)] + palette[stickerColor(cell-dx-dy)])*0.2;
+    surface=mix(surface,filtered,minified);
+    sticker=mix(sticker,0.91*0.91,minified);
+  }
+  color=vec4(mix(ink,surface*light,sticker),1.0);
 }`;
 
 const FACES = [
@@ -175,6 +193,7 @@ export class CubeRenderer {
     this.turnVertices = new Float32Array(22 * 30 * 144);
     this.turnGeometry = geometry(this.turnVertices, gl.DYNAMIC_DRAW);
     this.dirtySpans = new Int32Array(24);
+    this.dirtyStrips = [];
     this.textures = [];
     this.pictureTextures = [];
     this.displayShape = 0;
@@ -418,7 +437,7 @@ export class CubeRenderer {
     if (cube.revision === this.uploadedRevision) {
       this.trackedRevision = cube.revision;
       this.trackedFaces = 0;
-      this.trackedTurns = 0;
+      for (const strips of this.dirtyStrips) strips.fill(0);
       for (let i = 0; i < 24; i += 2) {
         this.dirtySpans[i] = cube.size;
         this.dirtySpans[i + 1] = -1;
@@ -428,7 +447,7 @@ export class CubeRenderer {
     this.trackedRevision++;
     const { strips, mask } = cube.cycles[axis];
     this.trackedFaces |= mask;
-    if (++this.trackedTurns > 16 || cube.size < 24) return;
+    if (cube.size < 24) return;
     const n = cube.size;
     for (const { face, byOrientation } of strips) {
       const { base, layerStride, stripStride } = byOrientation[cube.orientations[face]];
@@ -437,7 +456,9 @@ export class CubeRenderer {
       const horizontal = Math.abs(stripStride) === 1;
       const first = horizontal ? Math.floor(a / n) : a % n;
       const last = horizontal ? Math.floor(b / n) : b % n;
-      const slot = face * 4 + (horizontal ? 0 : 2);
+      const stripIndex = face * 2 + (horizontal ? 0 : 1);
+      const slot = stripIndex * 2;
+      this.dirtyStrips[stripIndex].fill(1, Math.min(first, last), Math.max(first, last) + 1);
       this.dirtySpans[slot] = Math.min(this.dirtySpans[slot], first, last);
       this.dirtySpans[slot + 1] = Math.max(this.dirtySpans[slot + 1], first, last);
     }
@@ -465,10 +486,11 @@ export class CubeRenderer {
       this.textures.forEach((texture) => gl.deleteTexture(texture));
       this.textures = textures;
       this.uploadedSize = n;
+      this.dirtyStrips = n >= 24 ? Array.from({ length: 12 }, () => new Uint8Array(n)) : [];
     } else {
       const sameCube = this.uploadedCube === cube;
       const tracked = sameCube && this.trackedRevision === cube.revision;
-      const detailed = tracked && this.trackedTurns <= 16 && n >= 24;
+      const detailed = tracked && n >= 24;
       const mask = tracked ? this.trackedFaces
         : sameCube && cube.revision === this.uploadedRevision + 1 ? cube.dirtyFaces : 63;
       if (detailed) gl.pixelStorei(gl.UNPACK_ROW_LENGTH, n);
@@ -476,13 +498,7 @@ export class CubeRenderer {
         if (!(mask & (1 << i))) continue;
         gl.bindTexture(gl.TEXTURE_2D, this.textures[i]);
         const face = cube.faces[i];
-        const row = this.dirtySpans[i * 4], col = this.dirtySpans[i * 4 + 2];
-        const rows = Math.max(0, this.dirtySpans[i * 4 + 1] - row + 1);
-        const cols = Math.max(0, this.dirtySpans[i * 4 + 3] - col + 1);
-        if (detailed && rows + cols < n * 0.65) {
-          if (rows) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, row, n, rows, gl.RED_INTEGER, gl.UNSIGNED_BYTE, face, row * n);
-          if (cols) gl.texSubImage2D(gl.TEXTURE_2D, 0, col, 0, cols, n, gl.RED_INTEGER, gl.UNSIGNED_BYTE, face, col);
-        } else {
+        if (!detailed || !this.uploadStrips(i, face, n)) {
           gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, n, gl.RED_INTEGER, gl.UNSIGNED_BYTE, face);
         }
       }
@@ -492,6 +508,39 @@ export class CubeRenderer {
     this.uploadedRevision = cube.revision;
     this.trackedRevision = undefined;
   }
+  uploadStrips(faceIndex, face, n) {
+    const runs = [];
+    let length = 0;
+    for (let direction = 0; direction < 2; direction++) {
+      const index = faceIndex * 2 + direction;
+      const marks = this.dirtyStrips[index];
+      const end = this.dirtySpans[index * 2 + 1];
+      for (let start = this.dirtySpans[index * 2]; start <= end;) {
+        if (!marks[start]) {
+          start++;
+          continue;
+        }
+        let stop = start + 1;
+        while (stop <= end && marks[stop]) stop++;
+        length += stop - start;
+        // A dense batch is cheaper as one upload. Check the total before
+        // uploading any part of this face.
+        if (length >= n * 0.65 || runs.length === 256) return false;
+        runs.push([direction, start, stop - start]);
+        start = stop;
+      }
+    }
+    const gl = this.gl;
+    for (const [direction, start, width] of runs) {
+      if (direction === 0) {
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, start, n, width, gl.RED_INTEGER, gl.UNSIGNED_BYTE, face, start * n);
+      } else {
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, start, 0, width, n, gl.RED_INTEGER, gl.UNSIGNED_BYTE, face, start);
+      }
+    }
+    return true;
+  }
+
   setDisplay(shape, pictureState = null, atlas = null) {
     this.displayShape = shape; this.pictureState = pictureState;
     if (atlas) {

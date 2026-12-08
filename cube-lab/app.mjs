@@ -1,9 +1,9 @@
 import { OrbitTurns } from './orbit-turns.mjs';
 import { createSolutionProgress } from './solution-progress.mjs';
 import { Cube, formatTurn, parseMoves, scrambleLength, scrambleMoves, solvedColors } from './cube.mjs?v=18';
-import { CubeRenderer } from './renderer.mjs?v=21';
+import { CubeRenderer } from './renderer.mjs?v=sparse-1';
 import { greedyWhiteMoves } from './greedy-white.mjs?v=11';
-import { maxPackedSize, PackedTurns, unpackTurns } from './packed-turns.mjs?v=16';
+import { maxPackedSize, PackedTurns, unpackTurns } from './packed-turns.mjs?v=playback-1';
 import { SolutionList } from './solution-list.mjs?v=19';
 import { PictureState, pictureFaces } from './cube-display.mjs?v=2';
 import { pictureFaceGroups, isPictureSolved } from './picture-equivalence.mjs';
@@ -151,8 +151,10 @@ let playbackSession = null;
 const invertMove = (move) => ({ ...move, turns: move.turns === 2 ? 2 : -move.turns });
 
 function nextPlaybackMove(work) {
-  if (work.direction < 0) return work.cursor ? invertMove(work.history.at(work.cursor - 1)) : undefined;
-  if (work.cursor < work.history.length) return work.history.at(work.cursor);
+  work.pendingNew = false;
+  const played = work.sequence ?? work.history;
+  if (work.direction < 0) return work.cursor ? invertMove(played.at(work.cursor - 1)) : undefined;
+  if (work.cursor < work.sourceIndex) return played.at(work.cursor);
   const move = work.sequence ? work.sequence.at(work.sourceIndex) : work.moves.next().value;
   if (move) work.pendingNew = true;
   return move;
@@ -365,14 +367,15 @@ function updateSpeed() {
 function updatePlaybackDirection(direction, nextRate = rate) {
   rate = nextRate;
   if (!task) return;
+  cancelAnimationFrame(frame);
+  frame = 0;
   if (direction !== 0) task.direction = direction;
   task.move = nextPlaybackMove(task);
   task.progress = 0;
   task.lastTime = performance.now();
   if (direction === 0) {
     task.paused = true;
-    cancelAnimationFrame(frame);
-    frame = 0;
+    if (renderer.move) renderer.draw(cube);
     playbackButton.textContent = 'Resume';
     status.textContent = 'Paused';
     showMessage('Playback paused');
@@ -392,7 +395,7 @@ function animate(now) {
   let turnCredit = work.progress + (Math.min(Math.max(now - work.lastTime, 0), 100) / 1000) * rate;
   work.lastTime = now;
   const snap = rate > animationLimit;
-  const deadline = performance.now() + (snap ? 12 : 7);
+  const deadline = performance.now() + Math.max(2, (snap ? 12 : 7) - work.drawCost);
   let applied = 0;
   // Use the available frame time when the requested rate exceeds the refresh rate.
   while (turnCredit >= 1 && work.move) {
@@ -401,7 +404,7 @@ function animate(now) {
     work.pendingNew = false;
     const forwardMove = work.direction < 0 ? invertMove(move) : move;
     if (wasNew) {
-      work.history.append(forwardMove);
+      work.history?.appendExact(forwardMove);
       work.sourceIndex++;
     }
     renderer.recordTurn(cube, move);
@@ -420,6 +423,12 @@ function animate(now) {
       break;
     }
   }
+  // Present the committed stickers before publishing their move count.
+  if (applied || renderer.move || (!snap && work.move)) {
+    const drawStarted = performance.now();
+    renderer.draw(cube, !snap && turnCredit > 0 ? work.move : null, turnCredit);
+    work.drawCost = (work.drawCost + performance.now() - drawStarted) / 2;
+  }
   if (applied) {
     totalMoves += applied;
     updateMoves();
@@ -431,25 +440,18 @@ function animate(now) {
   if (work.sequence) solutionList.update(work, cube.size, { snap });
   if (work.move) {
     work.progress = turnCredit;
-    if (!snap) renderer.draw(cube, turnCredit > 0 ? work.move : null, turnCredit);
-    else if (now - work.lastDraw >= 32 || renderer.move) {
-      renderer.draw(cube);
-      work.lastDraw = now;
-    }
     frame = requestAnimationFrame(animate);
   } else if (work.direction < 0) {
     work.progress = 0;
-    renderer.draw(cube);
     showMessage('At beginning');
   } else if (work.live) {
     work.progress = 0;
-    renderer.draw(cube);
     showMessage('Waiting for more solution moves');
   } else finishPlayback(work);
 }
 
 function finishPlayback(work) {
-  playbackSession = { history: work.history, cursor: work.cursor };
+  playbackSession = { history: work.sequence ?? work.history, cursor: work.cursor };
   settle(work.greedy ? greedyWhiteResult() : work.center && !solveGoalReached(work.center) ? incompleteSolve : work.complete);
 }
 
@@ -461,7 +463,6 @@ function resumePlaybackSession(direction, nextRate) {
   if (!task) return;
   cancelAnimationFrame(frame);
   frame = 0;
-  task.history = session.history;
   task.cursor = session.cursor;
   task.done = session.cursor;
   task.sourceIndex = session.history.length;
@@ -531,12 +532,12 @@ function beginTurns(moves, count, { scramble = false, center = '', start = 0, gr
     done: 0,
     sourceIndex: 0,
     cursor: 0,
-    history: new PackedTurns(),
+    history: sequence ? null : new PackedTurns(),
     direction: undo || playbackOverride === null || playbackOverride === 0 ? 1 : Math.sign(playbackOverride),
     pendingNew: true,
     scramble,
     lastTime: performance.now(),
-    lastDraw: -Infinity,
+    drawCost: 0,
     complete: center
       ? center === 'ccm' && backend === 'Weighted centers (CCM fallback)'
         ? 'Cube solved with Weighted centers (CCM fallback)'
@@ -548,6 +549,7 @@ function beginTurns(moves, count, { scramble = false, center = '', start = 0, gr
           : 'Sequence complete',
   };
   task.paused = !undo && playbackOverride === 0;
+  if (task.direction < 0) task.move = undefined;
   if (playbackOverride) rate = Math.abs(playbackOverride);
   renderer.cancelDrag();
   setBusy(true, label);
@@ -589,8 +591,8 @@ function acceptSolutionBatch(batch, center, packed = true, backend = '', orbits 
   else task.sequence.push(...batch);
   task.count = task.sequence.length;
   if (!task.move) {
-    task.move = task.sequence.at(task.done);
-    if (!task.paused) {
+    task.move = nextPlaybackMove(task);
+    if (task.move && !task.paused) {
       task.lastTime = performance.now();
       showMessage(task.playingMessage);
       frame = requestAnimationFrame(animate);
@@ -604,7 +606,7 @@ function finishSolutionStream() {
   worker = null;
   const work = task;
   work.live = false;
-  if (!work.move) {
+  if (!work.move && work.direction > 0) {
     finishPlayback(work);
     return;
   }

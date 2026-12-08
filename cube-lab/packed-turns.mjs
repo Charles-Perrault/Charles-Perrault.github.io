@@ -34,6 +34,14 @@ export class PackedTurns {
       else this.length--;
       return;
     }
+    this.appendWord(word);
+  }
+
+  appendExact(move) {
+    this.appendWord(encode(move));
+  }
+
+  appendWord(word) {
     if (this.length === this.words.length) {
       const larger = new Uint32Array(this.words.length * 2);
       larger.set(this.words);
