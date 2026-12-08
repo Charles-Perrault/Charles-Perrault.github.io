@@ -92,6 +92,7 @@ export const catalogSections = [
       entry('Super Six Spot Cube Triangles', 'super-six-spot-cube-triangles/', 'Eight corner caps move the split, two-tone spots around a fixed middle.', 'david pitcher six spot cube'),
       entry('Skewb Compy', 'skewb-compy/', 'Compy caps and middle slices, with separate pCubes and physical rules.', 'compy skewb', 'tom van der zanden'),
       entry('Spherical Tetrahexaminx', 'spherical-tetrahexaminx/', 'A rounded puzzle with six face turns, eight diagonal turns, and locked middles.', 'compy ball plus'),
+      entry('Yeet Ball Plus', 'yeet-ball-plus/', 'Four diagonal caps and six half-turn face caps scramble a sphere.', 'yeet ball'),
       entry('Curvy Mosaic Cube', 'curvy-mosaic-cube/', 'A corner-turning cube with independent tip and inner layers.', 'curved mosaic', 'vertex turning'),
       entry('Dino Star Plus', 'dino-star-plus/', 'A four-color star with independent corner cuts and six turning hemispheres.', 'dino star +', 'corner turning'),
       entry('8 Birdies Bandaged Snub Cube', 'eight-birdies-snub-cube/', 'Twenty-four rotors share locking edge bands on a chiral snub cube.', 'eight birdies bandaged'),
