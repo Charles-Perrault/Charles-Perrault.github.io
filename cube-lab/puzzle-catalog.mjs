@@ -29,6 +29,7 @@ export const catalogSections = [
       entry('BiCopter', 'bicopter/', 'Two offset rotors let a planar puzzle jumble and block turns.', 'two rotor planar puzzle'),
       entry('Floppy Super Square-1', 'floppy-super-square-1/', 'Turn a single wedge ring and line up both gaps to flip the cap.', 'floppy square 1', 'cme super square'),
       entry('Penta Floppy', 'penta-floppy/', 'Five edge flips move three pieces at a time on a flat pentagon.', 'pentagonal floppy'),
+      entry('Triangular Circle Floppy Prism', 'triangular-circle-floppy-prism/', 'The triangular body rotates around fixed circles, which can also flip with a side turn.', 'circle floppy triangle'),
       entry('Floppy Pentagonal Super', 'floppy-pentagonal-super/', 'Quarter turns change the silhouette without locking any of the five caps.', 'super pentagonal floppy'),
       entry('Square-2 Shift', 'square-2-shift/', 'An archived Square-2 variant where a quarter slice parks and locks both rings.', 'square two shift'),
       entry('Floppy Comet', 'floppy-comet/', 'A six-sided puzzle whose offset half-turns can block neighboring turns.', 'comet', 'floppy prism'),
