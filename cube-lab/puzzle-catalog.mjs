@@ -83,6 +83,7 @@ export const catalogSections = [
       entry('Rex Cube', 'rex-cube/', 'Deep corner cuts move petals, centers, and edges.', 'rex', 'super ivy', 'vertex turning'),
       entry('Master Skewb', 'master-skewb/', 'Eight deep corner cuts move more pieces than a standard Skewb.', 'vertex cut 150', 'c150'),
       entry('Helicopter Cube', 'helicopter-cube/', 'Turn around the edges, with optional jumbling turns.', 'helicopter classic', 'edge turning'),
+      entry('Half Helicopter 2×2×2', 'half-helicopter-2x2x2/', 'Face turns shift the diagonal seams, opening and blocking edge flips.', 'half helicopter pocket cube'),
       entry('Curvy Copter', 'curvy-copter/', 'Curved edge cuts allow irregular shapes when jumbling is on.', 'original curvy copter', 'jumbling', 'edge turning'),
       entry('Curvy Copter II', 'curvy-copter-ii/', 'Deeper edge cuts hide the rotors and add pieces that move during a jumble.', 'curvy copter 2 deeper cut'),
       entry('Curvy Copter III', 'curvy-copter-iii/', 'Exposed rotors add orientation goals to the deeper-cut jumbling puzzle.', 'curvy copter 3'),
