@@ -25,6 +25,7 @@ export const catalogSections = [
       entry('Bandaged 3', 'bandaged-3/', 'Glued pieces have to move together, so not every face turn is legal.', 'bandaged 3x3', 'bandage'),
       entry('Devil’s Bandage Cube', 'devils-bandage-cube/', 'Five fixed center-edge pairs restrict face turns and unlock middle slices.', 'devils bandage cube'),
       entry('Latch Cube', 'latch-cube/', 'Edge arrows can allow one direction, both, or lock a face entirely.', 'okamoto latch', 'directional cube', 'ratchet cube'),
+      entry('Irreversible 2×2×2', 'irreversible-2x2/', 'Clockwise-only turns latch both faces on the axis you just used.', 'irreversible pocket cube'),
       entry('BiCube', 'bicube/', 'A bandaged cube whose glued pairs change which faces are free to turn.', 'bi cube', 'bandaged'),
       entry('BiCopter', 'bicopter/', 'Two offset rotors let a planar puzzle jumble and block turns.', 'two rotor planar puzzle'),
       entry('Floppy Super Square-1', 'floppy-super-square-1/', 'Turn a single wedge ring and line up both gaps to flip the cap.', 'floppy square 1', 'cme super square'),
