@@ -43,6 +43,7 @@ export const catalogSections = [
     description: 'The turns start at an edge or a corner instead of the middle of a face.',
     puzzles: [
       entry('Dino Cube', 'dino-cube/', 'Corner turns cycle the edge pieces.', 'vertex turning', 'dinosaur cube'),
+      entry('Redi Cube Plus', 'redi-cube-plus/', 'Corner twists and central face caps can turn independently.', 'redi plus'),
       entry('Latch Compy Cube', 'latch-compy-cube/', 'Colored edge arrows constrain the rounded corner circles.', 'one-way corner locks', 'latch compy'),
       entry('Compy Cube', 'compy-cube/', 'Shallow corner cuts expose a fixed core and eight independently orientable tips.', 'shallow dino', 'sausages cube'),
       entry('Skewb Compy', 'skewb-compy/', 'Compy caps and middle slices, with separate pCubes and physical rules.', 'compy skewb', 'tom van der zanden'),
