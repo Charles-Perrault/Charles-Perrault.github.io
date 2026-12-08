@@ -1,4 +1,4 @@
-import { catalogSections } from '../puzzle-catalog.mjs?v=5';
+import { catalogSections } from '../puzzle-catalog.mjs?v=6';
 
 const directory = document.querySelector('[data-puzzle-directory]');
 if (directory) {

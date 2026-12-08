@@ -24,6 +24,7 @@ export const catalogSections = [
       entry('Bandaged 3', 'bandaged-3/', 'Glued pieces have to move together, so not every face turn is legal.', 'bandaged 3x3', 'bandage'),
       entry('Latch Cube', 'latch-cube/', 'Edge arrows can allow one direction, both, or lock a face entirely.', 'okamoto latch', 'directional cube', 'ratchet cube'),
       entry('BiCube', 'bicube/', 'A bandaged cube whose glued pairs change which faces are free to turn.', 'bi cube', 'bandaged'),
+      entry('Super X-Cube', 'super-x-cube/', 'An X-shaped puzzle with a 3x3 core, bulky arms and split cylindrical caps.', 'super x cube', 'super x cuboid'),
       entry('Floppy Cube', 'floppy-cube/', 'The classic 1×3×3 with half-turn sides.', 'classic floppy', '3x3x1', '1x3x3'),
       entry('Super Floppy', 'floppy-cube/?mode=super', 'Quarter turns let the same 1×3×3 puzzle leave its flat shape.', 'super floppy cube', 'shapeshifting floppy', '3x3x1', '1x3x3'),
       entry('Mixup Cube', 'mixup-cube/', 'Half-angle middle-slice turns let edges and centers trade places.', 'mixup 3x3x3', 'mix up', '45 degrees'),
