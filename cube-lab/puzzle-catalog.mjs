@@ -47,6 +47,8 @@ export const catalogSections = [
       entry('Fused Twist', 'fused-twist/', 'An asymmetric fusion pattern initially allows only one face to turn.', 'bandaged twist cube'),
       entry('Fused Swing', 'fused-swing/', 'A fixed core and swinging fused blocks open and close faces.', 'bandaged swing'),
       entry('Fused Spindle', 'fused-spindle/', 'A spindle-shaped fusion changes which faces can turn.', 'bandaged spindle'),
+      entry('Fused Block', 'fused-block/', 'A large fused block leaves only a few ways to unlock the next face.', 'bandaged fused block'),
+      entry('Fused, 3 Stripes', 'fused-3-stripes/', 'Three fused stripes restrict the legal faces in changing combinations.', 'fused three stripes'),
       entry('Fused 2×2×2', 'fused-2x2/', 'Two pocket cubes share one rigid corner.', 'fused 2x2', 'double fused', 'two cores'),
     ],
   },
