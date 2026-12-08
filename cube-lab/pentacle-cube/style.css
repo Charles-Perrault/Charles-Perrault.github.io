@@ -1,0 +1,3 @@
+.state-panel textarea { width: 100%; resize: vertical; color: inherit; background: var(--panel, #101722); border: 1px solid #526171; padding: .35rem; }
+#faces,#discs,#align { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .25rem; }
+#faces button:disabled { opacity: .35; }

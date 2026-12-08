@@ -66,6 +66,7 @@ export const catalogSections = [
     title: 'Gears and circles',
     description: 'Extra moving parts change what a turn does.',
     puzzles: [
+      entry('Pentacle Cube', 'pentacle-cube/', 'Turn each star disc by 18 degrees and line up its slots to unlock a layer turn.', 'pentacle star', 'star disc', 'locking'),
       entry('Gear Shift', 'gear-shift/', 'Split the puzzle along an axis to turn either bank of gears.', 'oskar gear shift', 'gearshift', '2x2 gear'),
       entry('Crazy 2×2 (000)', 'crazy-2x2/', 'Circle sectors can move independently of the outer pocket-cube corners.', 'crazy 2x2x2', 'circle cube 2x2', 'crazy 000', 'crazy 2x2 000'),
     ],
