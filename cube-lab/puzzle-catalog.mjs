@@ -22,6 +22,7 @@ export const catalogSections = [
     description: 'Pieces can share a joint, change roles, or block the next turn.',
     puzzles: [
       entry('Bandaged 3', 'bandaged-3/', 'Glued pieces have to move together, so not every face turn is legal.', 'bandaged 3x3', 'bandage'),
+      entry('Latch Cube', 'latch-cube/', 'Edge arrows can allow one direction, both, or lock a face entirely.', 'okamoto latch', 'directional cube', 'ratchet cube'),
       entry('BiCube', 'bicube/', 'A bandaged cube whose glued pairs change which faces are free to turn.', 'bi cube', 'bandaged'),
       entry('Floppy Cube', 'floppy-cube/', 'The classic 1×3×3 with half-turn sides.', 'classic floppy', '3x3x1', '1x3x3'),
       entry('Super Floppy', 'floppy-cube/?mode=super', 'Quarter turns let the same 1×3×3 puzzle leave its flat shape.', 'super floppy cube', 'shapeshifting floppy', '3x3x1', '1x3x3'),
