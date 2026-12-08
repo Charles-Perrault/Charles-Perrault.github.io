@@ -74,6 +74,7 @@ export const catalogSections = [
       entry('Siamese 2×2×2 Fully Functional', 'siamese-2x2-fully-functional/', 'Shared half-turns transfer corners between two fused pocket-cube chambers.', 'siamese pocket cube armbrust'),
       entry('Siamese 2×3×3 Fully Functional', 'siamese-2x3x3-fully-functional/', 'Shared sheets transfer pieces between rectangular arms whose turns are half-turns.', 'fully functional siamese 2x3x3'),
       entry('Siamese 3×3×3 Fully Functional', 'siamese-3x3-fully-functional/', 'Two 3×3 arms with local quarter turns and a shared ring that exchanges pieces between them.', 'fully functional siamese 3x3x3'),
+      entry('Swap Cube', 'swap-cube/', 'Five pocket cubes share two 72-degree rings that swap twenty corners at once.', 'oskar swap cube'),
       entry('Triple Fused Domino', 'triple-fused-domino/', 'A shared turning hub transfers pieces between three Domino arms.', 'three fused dominoes'),
       entry('Triple Fused Domino Master', 'triple-fused-domino-master/', 'Six additional middle cuts move centers between the three coupled arms.', 'master triple fused domino'),
     ],
