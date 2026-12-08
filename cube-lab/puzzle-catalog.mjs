@@ -36,6 +36,7 @@ export const catalogSections = [
     description: 'The turns start at an edge or a corner instead of the middle of a face.',
     puzzles: [
       entry('Dino Cube', 'dino-cube/', 'Corner turns cycle the edge pieces.', 'vertex turning', 'dinosaur cube'),
+      entry('Compy Cube', 'compy-cube/', 'Shallow corner cuts expose a fixed core and eight independently orientable tips.', 'shallow dino', 'sausages cube'),
       entry('Ivy Cube', 'ivy-cube/', 'Four alternating corners turn with rounded, leaf-like cuts.', 'ivy skewb', 'vertex turning'),
       entry('Rex Cube', 'rex-cube/', 'Deep corner cuts move petals, centers, and edges.', 'rex', 'super ivy', 'vertex turning'),
       entry('Master Skewb', 'master-skewb/', 'Eight deep corner cuts move more pieces than a standard Skewb.', 'vertex cut 150', 'c150'),
