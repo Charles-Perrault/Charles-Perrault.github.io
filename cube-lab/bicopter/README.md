@@ -19,7 +19,7 @@ Production route: `/bicopter/`. Additional research paths below are deliberately
 
 These variants move the rigid pieces into the source-defined cut setups, place the extra cuts, and restore the frames. On this reconstructed envelope the base has 22 pieces, Ban1 25, Ban2 26, and Plus 29. The archived `(AC)` alternatives are not implemented.
 
-Base Node tests verify 45 state-only mixes from 15–191 turns. Each research variant also passed five fixed 10–45-turn state-only solves. For deeper checking, the fixed benchmark runs eight independent 60–200-turn mixes per variant (each exercises all 12 detent commands) with a 5-second benchmark limit. This limit is not used in the app.
+Base Node tests verify 45 state-only mixes from 15–191 turns. Each research variant also passed five fixed 10–45-turn state-only solves. For deeper checking, the fixed benchmark runs eight independent 60–200-turn mixes per variant (each exercises all 12 detent commands) with a 5-second benchmark limit. This limit is not used in the app. With exact pose keys, replay-verified solves completed within the budget for base 8/8 (slowest 654 ms), Ban1 6/8, Ban2 3/8, and Plus 0/8. This benchmark measures representative performance, not a coverage guarantee.
 
 ```sh
 node --test cube-lab/bicopter/{model,exact-poses,variants}.test.mjs

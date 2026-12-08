@@ -1,0 +1,46 @@
+#duo-ultimate-workbench #view b { display: none; }
+#duo-ultimate-workbench #light-scramble,
+#duo-ultimate-workbench #reverse-scramble {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--control);
+  color: var(--text);
+  min-height: 38px;
+  font: 650 12px "Segoe UI", sans-serif;
+}
+#duo-ultimate-workbench :is(#light-scramble,#reverse-scramble):disabled { opacity: .5; }
+#duo-ultimate-workbench #slices { grid-template-columns: repeat(4,minmax(0,1fr)); }
+@media (max-width: 680px) {
+  #duo-ultimate-workbench .playground-controls {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 6px;
+  }
+  #duo-ultimate-workbench .playground-controls > :is(#instant,.playground-rate) { grid-column: 1 / -1; }
+  #duo-ultimate-workbench .playground-row:has(#scramble) { grid-column: 1 / -1; }
+  #duo-ultimate-workbench .playground-controls > :is(#solve,#reverse-scramble) { width: 100%; }
+  #duo-ultimate-workbench .playground-row:has(#stop) { grid-column: 2; }
+  #duo-ultimate-workbench .playground-row:has(#stop) button:only-child { grid-column: 1 / -1; }
+}
+@media (max-width: 360px) {
+  #duo-ultimate-workbench #view b { display: inline; }
+  #duo-ultimate-workbench .brand { font-size: 16px; }
+  #duo-ultimate-workbench .identity { gap: 6px; }
+}
+@media (max-width: 680px) {
+  #duo-ultimate-workbench .playground-controls > .center-buttons { display: grid; margin: 0; }
+  #duo-ultimate-workbench .playground-controls #solve { width: 100%; }
+  #duo-ultimate-workbench .playground-row:has(#pause[hidden]) #stop { grid-column: 1 / -1; }
+}
+@media (max-width: 430px) {
+  #duo-ultimate-workbench .playground-home { font-size: 0; }
+  #duo-ultimate-workbench .playground-home::after { content: "⌂"; font-size: 15px; }
+}
+#duo-ultimate-workbench #cube-canvas { touch-action: none; }
+#duo-ultimate-workbench #state-json { box-sizing: border-box; width: 100%; }
+
+#duo-ultimate-workbench .duo-paint-modes { display:flex; flex-wrap:wrap; gap:5px; margin:0 0 8px; }
+#duo-ultimate-workbench .duo-paint-modes a {
+  border:1px solid var(--line); border-radius:4px; color:var(--text); background:var(--control);
+  padding:6px 9px; font-size:12px; text-decoration:none;
+}
+#duo-ultimate-workbench .duo-paint-modes a[aria-current="page"] { color:var(--accent, #c4f66b); border-color:currentColor; }

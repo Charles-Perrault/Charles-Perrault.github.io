@@ -67,6 +67,7 @@ export const catalogSections = [
       entry('Clover Pyraminx', 'clover-pyraminx/', 'A rounded tetrahedron whose six petal cuts turn around a hidden cube core.', 'leaf tetrahedron', 'reuleaux tetrahedron'),
       entry('Circle Pyramorphix Plus', 'circle-pyramorphix-plus/', 'A rounded tetrahedron with circles and edges that lock and unlock turns as it moves.', 'circle pyramorphix +', 'bandaged tetrahedron'),
       entry('Pyraminx Duo', 'pyraminx-duo/', 'A small tetrahedron where a corner turn cycles the adjacent centers.', 'tetrahedron', 'duo'),
+      entry('Pyraminx Duo Ultimate', 'pyraminx-duo-ultimate/', 'Marked centers add an orientation challenge. Includes II and III.', 'duo ultimate ii iii'),
       entry('Jing’s Pyraminx', 'jing-pyraminx/', 'A tetrahedron with both movable edges and face centers.', 'jing pyraminx', 'jings pyraminx', 'tetrahedron'),
       entry('Pyraminx Crystal', 'pyraminx-crystal/', 'Deep cuts on a dodecahedron move both corners and edges.', 'crystal minx', 'dodecahedron'),
       entry('Skewb Ultimate', 'skewb-ultimate/', 'Turn half a dodecahedron at a time and solve its two-way center orientations.', 'pyraminx ball', 'ultimate skewb', '12-sided skewb', 'dodecahedron'),
