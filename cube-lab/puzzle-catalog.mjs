@@ -148,6 +148,7 @@ export const catalogSections = [
       entry('Pentultimate', 'pentultimate/', 'Twelve hemisphere turns move all twenty corners and twelve face centers.', 'hemisphere turning dodecahedron'),
       entry('Pentultimate Super', 'pentultimate-super/', 'Five-colored moving caps make center orientation part of the solve.', 'super pentultimate'),
       entry('Pentultimate Master', 'pentultimate-master/', 'Twelve deep outer turns and six independently turning middle layers.', 'master pentultimate'),
+      entry('Pentultimate Master Ultimate', 'pentultimate-master-ultimate/', 'Sector-marked centers add independent orientation goals to all eighteen layers.', 'master ultimate pentultimate'),
       entry('Pentultimate Bandaged', 'pentultimate-bandaged/', 'Three zero-depth turns rotate around one bandaged rigid section.', 'bandaged pentultimate'),
       entry('Gear Shift', 'gear-shift/', 'Split the puzzle along an axis to turn either bank of gears.', 'oskar gear shift', 'gearshift', '2x2 gear'),
       entry('Crazy 3×3 (Center-Locking)', 'crazy-3x3-center-locking/', 'The six locked circles hold their orientation while the surrounding layers turn.', 'crazy 3x3x3', 'center-locking circles'),
