@@ -66,6 +66,7 @@ export const catalogSections = [
       entry('Master Skewb', 'master-skewb/', 'Eight deep corner cuts move more pieces than a standard Skewb.', 'vertex cut 150', 'c150'),
       entry('Helicopter Cube', 'helicopter-cube/', 'Turn around the edges, with optional jumbling turns.', 'helicopter classic', 'edge turning'),
       entry('Curvy Copter', 'curvy-copter/', 'Curved edge cuts allow irregular shapes when jumbling is on.', 'original curvy copter', 'jumbling', 'edge turning'),
+      entry('Flower Copter', 'flower-copter/', 'Edge and corner turns can jumble the shape and lock neighboring cuts.', 'flower cube copter'),
       entry('4-Leaf Clover Cube', 'clover-cube/', 'Petal-shaped edge pieces and its own set of jumbling moves.', '4 leaf clover', 'four leaf clover', 'clover cube', 'edge turning'),
       entry('Trifurcation Cube', 'trifurcation-cube/', 'A pillowed clover puzzle with 24 offset turns and changing locks.', 'trifurcation clover', 'pillowed clover'),
       entry('Trifurcation Plus', 'trifurcation-plus/', 'Additional curved cuts split formerly fused pieces and unlock new turns.', 'trifurcation cube plus'),
