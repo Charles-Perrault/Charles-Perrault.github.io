@@ -1,0 +1,17 @@
+#devils-bandage-workbench #cube-canvas { touch-action: none; }
+#devils-bandage-workbench #state-json { box-sizing: border-box; width: 100%; }
+#devils-bandage-workbench #faces { grid-template-columns: repeat(3,minmax(0,1fr)); }
+#devils-bandage-workbench #faces button:disabled { opacity: .43; }
+#devils-bandage-workbench #light-scramble,
+#devils-bandage-workbench #reverse-scramble {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--control);
+  color: var(--text);
+  min-height: 38px;
+  font: 650 12px "Segoe UI", sans-serif;
+}
+@media (max-width: 680px) {
+  #devils-bandage-workbench .playground-controls > .center-buttons { display: grid; margin: 0; }
+  #devils-bandage-workbench .playground-controls #solve { width: 100%; }
+}
