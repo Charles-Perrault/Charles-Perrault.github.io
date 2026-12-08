@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Leesho · Cube Playground</title>
+<link rel="icon" href="../cube-lab-icon.png">
+<link rel="stylesheet" href="../styles.css?v=24">
+<link rel="stylesheet" href="../puzzle-switcher.css?v=10">
+<link rel="stylesheet" href="../puzzle-shell.css?v=5">
+<style>@media(max-width:680px){#view{width:36px;padding:0;justify-content:center}#view span{display:none}}</style>
+</head>
+<body>
+<main class="workbench">
+  <canvas id="cube-canvas" tabindex="0" aria-label="Leesho. Drag a patch to turn the corresponding region. Drag outside the puzzle to orbit."></canvas>
+  <header class="identity">
+    <h1 class="brand"><span class="brand-mark" aria-hidden="true"></span>Cube Playground</h1>
+    <strong id="cube-dimensions">Leesho</strong>
+  </header>
+  <nav class="puzzle-switcher" aria-label="Puzzles">
+    <a href="../">Cube</a>
+    <a href="../square-1/">Square-1</a>
+    <a href="../more-puzzles/" data-puzzle-catalog aria-current="location">More Puzzles</a>
+  </nav>
+  <button class="button reset-view" id="view" type="button" aria-label="Reset view" title="Reset view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 10a8 8 0 1 1 2 7m-2-7V5m0 5h5"/></svg><span>Reset view</span></button>
+  <aside class="controls" aria-label="Leesho controls">
+    <div class="setup-dock">
+      <div class="speed-row">
+        <label for="turn-speed">Turn speed</label>
+        <input id="turn-speed" type="number" min="0" step="any" value="24" aria-describedby="speed-rate">
+        <span id="speed-rate">24 turns/sec</span>
+      </div>
+    </div>
+    <div class="action-dock">
+      <section class="scramble-controls">
+        <button class="button button-primary" id="instant" type="button">Instant scramble</button>
+        <div class="button-row turn-controls">
+          <button class="button" id="scramble" type="button">Scramble</button>
+          <button class="button" id="stop" type="button" disabled>Stop</button>
+          <button class="button" id="reset" type="button">Reset puzzle</button>
+        </div>
+        <button class="button" id="solve" type="button">Solve</button>
+      </section>
+      <details class="moves-dock">
+        <summary class="button">Manual moves</summary>
+        <div class="moves-panel">
+          <div class="face-buttons" id="turns"></div>
+          <label for="state-input">State JSON</label>
+          <textarea id="state-input" rows="2" spellcheck="false" aria-label="State JSON"></textarea>
+          <div class="face-buttons">
+            <button id="export-state" type="button">Show state</button>
+            <button id="import-state" type="button">Import state</button>
+          </div>
+          <p class="notation-hint">Drag a marble along either track. The rings share two opposite marbles. Return all green marbles to the shorter ring.</p>
+        </div>
+      </details>
+    </div>
+  </aside>
+  <div class="status-dock">
+    <div class="status-line"><strong id="cube-status">Solved</strong><span class="move-stat">Moves <strong id="moves-applied">0</strong></span></div>
+    <div class="status-detail"><div id="status-message" role="status" aria-live="polite"></div></div>
+  </div>
+</main>
+<script type="module" src="../puzzle-shell.mjs?v=4"></script>
+<script type="module" src="app.mjs?v=1"></script>
+<script type="module" src="../puzzle-switcher.mjs?v=99"></script>
+</body>
+</html>
