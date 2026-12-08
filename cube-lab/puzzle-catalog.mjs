@@ -88,6 +88,7 @@ export const catalogSections = [
       entry('Redi Cube Plus', 'redi-cube-plus/', 'Corner twists and central face caps can turn independently.', 'redi plus'),
       entry('Latch Compy Cube', 'latch-compy-cube/', 'Colored edge arrows constrain the rounded corner circles.', 'one-way corner locks', 'latch compy'),
       entry('Compy Cube', 'compy-cube/', 'Shallow corner cuts expose a fixed core and eight independently orientable tips.', 'shallow dino', 'sausages cube'),
+      entry('Super Six Spot Cube Triangles', 'super-six-spot-cube-triangles/', 'Eight corner caps move the split, two-tone spots around a fixed middle.', 'david pitcher six spot cube'),
       entry('Skewb Compy', 'skewb-compy/', 'Compy caps and middle slices, with separate pCubes and physical rules.', 'compy skewb', 'tom van der zanden'),
       entry('Spherical Tetrahexaminx', 'spherical-tetrahexaminx/', 'A rounded puzzle with six face turns, eight diagonal turns, and locked middles.', 'compy ball plus'),
       entry('Curvy Mosaic Cube', 'curvy-mosaic-cube/', 'A corner-turning cube with independent tip and inner layers.', 'curved mosaic', 'vertex turning'),
