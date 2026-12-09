@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Door's Octahedron · Polyhedral variants · Cube Lab</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body data-puzzle="doors-octahedron" data-subroute="true">
+  <main class="workbench">
+    <canvas
+      id="puzzle-canvas"
+      tabindex="0"
+      aria-label="Door's Octahedron simulator. Drag a colored sticker to turn; Shift-drag reverses direction; drag background or right-drag to orbit; scroll to zoom."
+    ></canvas>
+
+    <header class="topbar">
+      <a class="brand-link" href="../../">← Cube Playground</a>
+      <span class="shard-badge">Polyhedral variants · #4443</span>
+      <h1 id="puzzle-title">Door's Octahedron</h1>
+    </header>
+
+    <div class="status-bar">
+      <div class="status-row">
+        <span id="status-dot" class="status-dot" aria-hidden="true"></span>
+        <strong id="puzzle-status">Solved</strong>
+        <span class="meta-pill">Moves: <strong id="moves-count">0</strong></span>
+        <span class="meta-pill" id="geometry-stats"></span>
+      </div>
+      <div id="status-detail" role="status" aria-live="polite">Ready. Drag any colored sticker to turn.</div>
+    </div>
+
+    <aside class="controls" aria-label="Simulator controls">
+      <section class="panel-section">
+        <h2>Polyhedral variants</h2>
+        <nav id="route-nav" class="route-nav" aria-label="Polyhedral variants"></nav>
+        <p class="hint" id="source-meta"></p>
+      </section>
+
+      <section class="panel-section">
+        <h2>Simulation Controls</h2>
+        <div class="btn-row">
+          <button id="btn-instant-scramble" class="primary" type="button">Instant scramble</button>
+          <button id="btn-scramble" type="button">Scramble</button>
+        </div>
+        <div class="btn-row">
+          <button id="btn-undo" type="button" disabled>Undo</button>
+          <button id="btn-reset" type="button">Reset puzzle</button>
+          <button id="btn-view" type="button">Reset view</button>
+        </div>
+        <div class="speed-line">
+          <label for="turn-speed">Turn speed (turns/sec)</label>
+          <input id="turn-speed" type="number" min="0.5" max="120" step="0.5" value="14">
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <h2>Legal Layer Turns (<span id="legal-count">0</span>)</h2>
+        <div id="move-buttons" class="move-grid" role="group" aria-label="Legal layer turns"></div>
+        <p class="hint">Click for CW (+), Shift-click for CCW (−). Blocked cuts update dynamically.</p>
+      </section>
+    </aside>
+  </main>
+  <script type="module" src="../app.mjs"></script>
+</body>
+</html>

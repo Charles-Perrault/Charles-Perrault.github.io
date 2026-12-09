@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hexagonal Prism Skewb 1 [4678] · Cube Lab</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <div class="layout">
+    <main class="viewport">
+      <canvas id="cube-canvas" tabindex="0" aria-label="Hexagonal Prism Skewb 1 3D simulator. Drag a piece to turn, drag background to orbit."></canvas>
+      <div class="hud-top">
+        <div class="hud-card">
+          <a class="back-link" href="../../more-puzzles/">← More Puzzles</a> · <a class="back-link" href="../../">Cube Lab</a>
+          <h1 id="puzzle-title">Hexagonal Prism Skewb 1</h1>
+          <div class="hud-sub" id="puzzle-meta">[4678] · Simulator only</div>
+        </div>
+        <div class="hud-card hud-stats">
+          <span id="cube-status" class="status-pill" data-scrambled="false">Solved</span>
+          <span>Moves: <strong id="moves-applied">0</strong></span>
+          <span>Pieces: <strong id="piece-count">14</strong></span>
+          <span>Legal: <strong id="legal-count">16</strong></span>
+        </div>
+      </div>
+    </main>
+    <aside class="sidebar">
+      <section class="panel-section">
+        <h2>Hexagonal Prism Variants</h2>
+        <nav class="route-nav">
+          <a href="../hexagonal-prism-junior/">[4676] Hexagonal Prism Junior</a>
+          <a href="../hexagonal-prism-skewb-1/" aria-current="page">[4678] Hexagonal Prism Skewb 1</a>
+        </nav>
+        <p class="detail mono" id="pinned-xml-path"></p>
+        <p class="detail mono" id="pinned-xml-sha"></p>
+      </section>
+      <section class="panel-section">
+        <h2>Controls (Simulator Only · No Solver)</h2>
+        <div class="btn-row">
+          <button type="button" id="scramble" data-length="18">Scramble</button>
+          <button type="button" id="instant">Instant scramble</button>
+          <button type="button" id="undo">Undo</button>
+          <button type="button" id="pause" hidden>Pause</button>
+          <button type="button" id="stop" disabled>Stop</button>
+        </div>
+        <div class="btn-row">
+          <button type="button" id="reset">Reset puzzle</button>
+          <button type="button" id="view">Reset view</button>
+        </div>
+        <div class="speed-row">
+          <span class="detail" style="margin:0">Speed</span>
+          <input type="range" id="turn-speed" min="2" max="60" value="18" aria-label="Turn speed">
+          <span id="speed-rate" class="detail" style="margin:0">18/s</span>
+        </div>
+        <p class="detail" id="status-message"></p>
+      </section>
+      <section class="panel-section">
+        <h2>Signed Layer Moves (Shift = Inverse)</h2>
+        <div class="face-buttons" id="face-buttons"></div>
+      </section>
+      <section class="panel-section">
+        <h2>Exact Frame State JSON</h2>
+        <textarea id="state-json" rows="2" placeholder="Array of 14 exact tetrahedral frame IDs (0..11)"></textarea>
+        <div class="btn-row">
+          <button type="button" id="export-state">Show state</button>
+          <button type="button" id="import-state">Import state</button>
+        </div>
+      </section>
+    </aside>
+  </div>
+  <script type="module">
+    import { puzzle } from './model.mjs';
+    import { mountShardPuzzleApp } from '../ui.mjs';
+    mountShardPuzzleApp(puzzle);
+  </script>
+</body>
+</html>

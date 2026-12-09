@@ -1,4 +1,4 @@
-import { catalogPuzzlePaths, morePuzzlesVariant } from './puzzle-catalog.mjs?v=101';
+import { catalogPuzzlePaths, morePuzzlesVariant } from './puzzle-catalog.mjs?v=102';
 
 // One source of truth for the puzzle strip. Keep the static links as a
 // no-script fallback and retain any per-page IDs or attributes on matching links.
