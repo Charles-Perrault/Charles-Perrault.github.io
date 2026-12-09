@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Polyhedral Puzzles · Cube Lab</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div class="layout">
+    <main class="viewport-pane">
+      <canvas id="cube-canvas" tabindex="0" aria-label="Planar 3D polyhedral twisty puzzle simulator. Drag a painted sticker to turn its layer, or drag empty background to orbit."></canvas>
+
+      <div class="hud-top">
+        <div class="title-card">
+          <div class="shard-tag"><a href="../more-puzzles/">Cube Lab · More Puzzles</a></div>
+          <h1 id="puzzle-title">DaYan Gem 5</h1>
+          <p class="subtitle" id="puzzle-meta">Loading exact planar polyhedral simulator…</p>
+          <p class="subtitle geometry-line" id="geometry-info"></p>
+        </div>
+        <button type="button" id="reset-view" class="pointer-auto">Reset view</button>
+      </div>
+
+      <div class="hud-bottom">
+        <div class="status-pill">
+          <span id="cube-status" data-solved="true">Solved</span>
+          <span>·</span>
+          <span><strong id="moves-applied">0</strong> moves</span>
+          <span>·</span>
+          <span id="status-message">Ready to turn</span>
+        </div>
+      </div>
+    </main>
+
+    <aside class="sidebar" aria-label="Simulator Controls">
+      <section class="card">
+        <h2>Puzzle</h2>
+        <label for="puzzle-select">Choose a puzzle</label>
+        <select id="puzzle-select"></select>
+        <p class="hint" id="pinned-source-info"></p>
+      </section>
+
+      <section class="card">
+        <h2>Scramble &amp; History</h2>
+        <div class="btn-row">
+          <button type="button" id="instant-scramble" class="primary">Instant scramble</button>
+          <button type="button" id="animate-scramble">Animate scramble</button>
+          <button type="button" id="undo-move" disabled>Undo</button>
+          <button type="button" id="reset-puzzle">Reset</button>
+        </div>
+        <div class="inline-row">
+          <label for="turn-speed" style="margin:0">Turn speed (turns/s)</label>
+          <input type="number" id="turn-speed" min="0.5" max="200" step="0.5" value="8" style="width:90px">
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Signed Layer Moves <span id="legal-count" style="font-weight:400"></span></h2>
+        <p class="hint" style="margin-top:0;margin-bottom:6px">Drag a painted polygon on the canvas, or click a signed move below (Shift+Click for inverse). Simulator only; no solver.</p>
+        <div class="face-buttons" id="face-buttons"></div>
+      </section>
+
+    </aside>
+  </div>
+
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>
