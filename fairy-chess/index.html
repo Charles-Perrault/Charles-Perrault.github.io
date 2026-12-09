@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Fairy Chess Engine</title>
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="neural-weights.js"></script>
+  <script defer src="neural-rect-weights.js"></script>
+  <script defer src="neural-rect-base-weights.js"></script>
+  <script defer src="neural-trained-weights.js?v=1"></script>
+  <script defer src="engine.js?v=model-1"></script>
+  <script defer src="eval-display-model.js?v=1"></script>
+  <script defer src="eval-display.js?v=1"></script>
+  <script defer src="app.js?v=eval-1"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand-icon" aria-hidden="true"></div>
+    <h1>Fairy Chess Engine</h1>
+    <span id="board-size" class="size-tag"></span>
+  </header>
+  <main class="workspace">
+    <section class="table" aria-label="Chess table">
+      <div class="player" id="black-player"></div>
+        <div class="board-row" id="board-row">
+        <div id="evaluation" class="evaluation" role="img" aria-label="Engine evaluation: even">
+          <span class="eval-fill"></span>
+          <span id="eval-score" class="eval-score">0.0</span>
+        </div>
+        <div id="board" aria-label="Chessboard"></div>
+      </div>
+      <div class="player" id="white-player"></div>
+    </section>
+    <aside class="panel" aria-label="Game controls">
+      <div class="tabs">
+        <button id="play-tab" aria-pressed="true">Play</button>
+        <button id="setup-tab" aria-pressed="false">Setup</button>
+      </div>
+      <section class="panel-body" id="play-panel">
+        <div class="turn-card">
+          <span id="status-icon" class="turn-dot"></span>
+          <div>
+            <h2 id="status" aria-live="polite">White to move</h2>
+            <p id="status-detail">Select a piece to see its legal moves.</p>
+          </div>
+        </div>
+        <label class="field">Play mode
+          <select id="opponent">
+            <option value="black">Computer plays Black</option>
+            <option value="white">Computer plays White</option>
+            <option value="none">Two players</option>
+            <option value="both">Engine vs. engine</option>
+          </select>
+        </label>
+        <div id="engine-settings" class="engine-settings">
+          <label class="field" id="white-skill-field">White engine
+            <select id="white-skill">
+              <option value="beginner">Beginner</option><option value="quick">Neural Quick</option><option value="club" selected>Club</option><option value="strong">Strong</option><option value="deep">Deep</option>
+            </select>
+          </label>
+          <label class="field" id="black-skill-field">Black engine
+            <select id="black-skill">
+              <option value="beginner">Beginner</option><option value="quick">Neural Quick</option><option value="club" selected>Club</option><option value="strong">Strong</option><option value="deep">Deep</option>
+            </select>
+          </label>
+          <label class="field">Engine model
+            <select id="engine-model">
+              <option value="trained" selected>Trained (new)</option>
+              <option value="original">Original</option>
+            </select>
+          </label>
+          <label class="field" id="speed-field">Engine pace
+            <select id="engine-speed">
+              <option value="600">Fast · 0.6 s</option>
+              <option value="2000" selected>Relaxed · 2 s</option>
+              <option value="4000">Slow · 4 s</option>
+              <option value="7000">Very slow · 7 s</option>
+            </select>
+          </label>
+        </div>
+        <div class="actions">
+          <button id="undo">Undo</button>
+          <button id="restart">Restart game</button>
+          <button id="pause" hidden>Pause engines</button>
+        </div>
+        <section class="moves">
+          <h3>Moves</h3>
+          <p id="empty-moves">Your moves will appear here.</p>
+          <ol id="move-list"></ol>
+        </section>
+        <details class="guide">
+          <summary>Fairy pieces &amp; rules</summary>
+          <div id="fairy-legend"></div>
+          <p>To castle, select the king and choose the highlighted square. In Chess960 and Fairy Random, choose the highlighted rook. Pawns can advance two squares from their starting rank, then one at a time. En passant is available immediately after a double step.</p>
+          <p>In Grand Chess, pawns may promote to a previously lost piece on the eighth or ninth rank and must promote on the final rank.</p>
+          <p>Maharaja &amp; Sepoys pits a lone royal piece against Black's army. Maharaja Duel gives White a pawn and reduces Black's army on a 6×6 board. In both, Black's pawns stay pawns on the last rank. In Twin Maharajas, White wins by taking both Maharajas and Black wins by taking the White king.</p>
+          <p>The selected engine ranks moves for both sides. The eval bar can use a separate model on supported positions. You can switch models without restarting the game. Neural Quick thinks for about a tenth of a second. Deep splits the search across up to four workers for ten seconds. Pace sets the minimum time between moves. A third repetition ends the game in a draw.</p>
+        </details>
+      </section>
+      <section class="panel-body" id="setup-panel" hidden>
+        <div class="setup-fields">
+          <form id="resize-form" class="resize">
+            <label class="field">Width<input id="size" type="number" min="4" max="24" required></label>
+            <label class="field">Height<input id="height" type="number" min="4" max="24" required></label>
+            <button type="submit">Resize</button>
+          </form>
+          <label class="field">First move
+            <select id="first-turn"><option value="white">White</option><option value="black">Black</option></select>
+          </label>
+        </div>
+        <div class="palette-heading">
+          <h3>Place pieces</h3>
+          <div class="segmented" aria-label="Piece color">
+            <button id="white-palette" aria-pressed="true">White</button>
+            <button id="black-palette" aria-pressed="false">Black</button>
+          </div>
+        </div>
+        <div id="palette" aria-label="Piece palette"></div>
+        <p id="placement-hint" class="hint"></p>
+        <div class="actions">
+          <button id="custom">+ Custom piece</button>
+          <button id="edit-piece" hidden>Edit piece</button>
+        </div>
+        <div class="setup-presets">
+          <label class="field">Layout
+            <select id="layout">
+              <option value="fairy">Fairy Chess · 12×12</option>
+              <option value="classic">Classic · 8×8</option>
+              <option value="960">Chess960 · 8×8</option>
+              <option value="fairy960">Fairy Random · any size</option>
+              <option value="duel">Maharaja Duel · 6×6</option>
+              <option value="maharaja">Maharaja &amp; Sepoys · 8×8</option>
+              <option value="twins">Twin Maharajas · 8×8</option>
+              <option value="almost">Almost Chess · 8×8</option>
+              <option value="grand">Grand Chess · 10×10</option>
+              <option value="big">Chess on a Really Big Board · 16×16</option>
+              <option value="crossing">Riders’ Crossing · 8×8</option>
+              <option value="citadel">Citadel · 24×24</option>
+            </select>
+          </label>
+          <div class="actions">
+            <button id="load-starter">Load layout</button>
+            <button id="clear">Clear board</button>
+          </div>
+          <p id="layout-hint" class="hint"></p>
+        </div>
+        <p id="setup-message" class="hint" aria-live="polite" tabindex="-1"></p>
+        <button id="play-position" class="primary">Play this position</button>
+      </section>
+    </aside>
+  </main>
+  <dialog id="promotion-dialog" aria-labelledby="promotion-title">
+    <h2 id="promotion-title">Choose what your pawn becomes</h2>
+    <div id="promotion-choices"></div>
+  </dialog>
+  <dialog id="piece-dialog" aria-labelledby="piece-title">
+    <form id="piece-form">
+      <div class="dialog-head">
+        <h2 id="piece-title">Custom piece</h2>
+        <button type="button" id="close-dialog" aria-label="Close">×</button>
+      </div>
+      <div class="piece-fields">
+        <label class="field">Name <input id="piece-name" required maxlength="28" placeholder="e.g. Wazir"></label>
+        <label class="field">Symbol <input id="piece-mark" required maxlength="2" pattern="[A-Za-z]{1,2}" placeholder="W"></label>
+        <label class="field">Value <input id="piece-value" type="number" required min="1" max="100" value="3"></label>
+      </div>
+      <p class="hint">Value is measured in pawns and guides the computer. Positive offsets go right on the board or forward toward the opponent.</p>
+      <div class="rule-labels" aria-hidden="true"><span>Movement</span><span>Right</span><span>Forward</span><span>Use for</span><span></span></div>
+      <div id="rules"></div>
+      <button type="button" id="add-rule">+ Add rule</button>
+      <p class="hint">Leaps jump blockers. Slides repeat an offset until a landing square is blocked. Hops travel along a straight line and land one square past the first piece. Use a separate rule for each direction.</p>
+      <p id="piece-error" aria-live="polite"></p>
+      <button class="primary">Save piece</button>
+    </form>
+  </dialog>
+</body>
+</html>
