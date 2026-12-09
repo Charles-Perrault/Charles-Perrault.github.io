@@ -1,8 +1,8 @@
 import { bindCanvasTurns, dragDirection } from '../canvas-turn-gesture.mjs?v=2';
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { reverseButton, scramblePlayback } from '../reverse-scramble.mjs?v=5';
-import { isSolved, surfaceCount } from './model.mjs?v=4';
-import { mirrorRenderer, sizeIssue } from './surface-renderer.mjs?v=4';
+import { isSolved } from './model.mjs?v=4';
+import { mirrorRenderer, sizeIssue } from './surface-renderer.mjs?v=5';
 import { pickMirrorFace } from './pointer-hit.mjs?v=1';
 import { Cube, scrambleMoves } from '../cube.mjs';
 import { SolutionList } from '../solution-list.mjs?v=19';
@@ -12,13 +12,13 @@ let size=3,state=new Cube(size),yaw=.7,pitch=.35,distance=5.6,worker=null,rate=2
 const speed=document.getElementById("turn-speed"),pause=document.getElementById("pause"),progressBar=document.getElementById("turn-progress");
 const get = id => document.getElementById(id);
 const solutionMeter = createSolutionProgress();
-let atHome = true, fastQueue = false;
+let atHome = true, fastQueue = false, signedRate = null;
 const list = new SolutionList(get('solution-panel'));
 let listWork = null, mode = '', appliedMoves = 0;
 const actions = ['instant', 'scramble', 'solve', 'resize'].map(get);
 const sizeInput = get('mirror-size'), layerInput = get('mirror-layer');
 
-const undoScramble = reverseButton(get('scramble'), () => { mode = 'undo'; listWork = null; list.clear(); tape.undo(); });
+const undoScramble = reverseButton(get('scramble'), () => { fastQueue = false; mode = 'undo'; listWork = null; list.clear(); tape.undo(); });
 let scramblePreview = null;
 const tape = scramblePlayback({
   trackHistory: true,
@@ -26,8 +26,9 @@ const tape = scramblePlayback({
     state.apply(move);
     appliedMoves++;
   },
-  invert: move => ({ ...move, turns: -move.turns }),
-  render: draw,
+  invert: move => ({ ...move, turns: move.turns === 2 ? 2 : -move.turns }),
+  render: renderFrame,
+  framePolicy: ({rate}) => !fastQueue && Math.abs(rate) <= 30 ? { maxMoves: 1, maxCredit: 1.99 } : undefined,
   preview(move, progress) { scramblePreview = move && { ...move, progress }; },
   speed: () => fastQueue ? Math.max(100_000,rate) : rate,
   update({ historyLength, cursor, total, playing, paused }) {
@@ -42,50 +43,45 @@ const tape = scramblePlayback({
     get('stop').disabled = !playing && !worker;
     pause.hidden = !playing;
     pause.textContent = paused ? 'Resume' : 'Pause';
-    const finished = mode === 'solve' && cursor === total && total > 0;
+    const finished = mode === 'solve' && !playing && cursor === total && total > 0;
     get('cube-status').textContent = worker ? 'Planning' : paused ? 'Paused' :
       playing ? (mode === 'solve' ? 'Solving' : 'Turning') : atHome ? 'Solved' : 'Scrambled';
     get('solve').disabled = atHome || playing || Boolean(worker);
     get('moves-applied').textContent = appliedMoves.toLocaleString();
-    if (!playing && cursor===total) fastQueue=false;
     if (total) {
-      status.textContent=finished?'Solved':fastQueue&&mode==='solve'
-        ? `Applying solution in batches · ${cursor.toLocaleString()}/${total.toLocaleString()}`
-        : `Move ${cursor}/${total}`;
+      if (!playing && cursor === total) fastQueue = false;
+      status.textContent = finished ? (atHome ? 'Solved' : 'Solution did not restore the shape') : `Move ${cursor}/${total}`;
       if (listWork) {
         listWork.done = cursor;
         listWork.move = scramblePreview;
-        list.update(listWork, size, { ended: finished });
+        list.update(listWork, size, { ended: finished, force: finished });
       }
     }
   },
 });
-let lastRenderedState=null,lastRevision=-1,drawPending=0,lastDrawTime=-Infinity;
-function draw(){
-  if(drawPending)return;
-  drawPending=requestAnimationFrame(()=>{
-    drawPending=0;
-    // On a very dense surface, render exact completed turns without filling
-    // the GPU queue with intermediate poses. Drag/orbit still redraws normally.
-    const large=surfaceCount(size)*36>1_500_000;
-    const preview=!fastQueue&&rate<=100_000&&!large?scramblePreview:null;
-    if(fastQueue&&tape.playing&&(large||performance.now()-lastDrawTime<140))return;
-    if(large&&tape.playing&&state===lastRenderedState&&state.revision===lastRevision)return;
-    lastDrawTime=performance.now();
-    renderer.draw(state,preview,{yaw,pitch,distance});
-    lastRenderedState=state;lastRevision=state.revision;
-  });
+let drawPending = 0;
+function renderFrame() {
+  cancelAnimationFrame(drawPending);
+  drawPending = 0;
+  const animated = !fastQueue && Math.abs(signedRate ?? rate) <= 100_000;
+  renderer.draw(state, animated ? scramblePreview : null, { yaw, pitch, distance });
 }
+function draw() {
+  if (!drawPending) drawPending = requestAnimationFrame(renderFrame);
+}
+window.addEventListener('playback-rate', ({ detail }) => { signedRate = detail; });
 const moves={R:[0,2,-1],L:[0,0,1],U:[1,2,-1],D:[1,0,1],F:[2,2,-1],B:[2,0,1]};
 function play(sequence, kind, immediate = false, heavy = false) {
   tape.clear();
-  const batch=immediate&&heavy || kind==='solve'&&sequence.length>1500;
-  if(batch)window.dispatchEvent(new CustomEvent('playback-rate',{detail:null}));
+  // A new scramble or solve starts forward. The slider can reverse it once running.
+  if (signedRate !== null && (signedRate <= 0 || immediate && heavy)) {
+    speed.dispatchEvent(new Event('input'));
+  }
+  fastQueue = immediate && heavy;
   mode = kind;
   list.clear();
   listWork = kind === 'solve' ? { sequence, done: 0, started: true, move: sequence[0] } : null;
-  tape.start(sequence,immediate&&!batch,batch);
-  fastQueue=batch;
+  tape.start(sequence, immediate && !fastQueue, fastQueue);
 }
 function turn(name, inverse = false) {
   if (worker || tape.playing) return;
@@ -143,6 +139,7 @@ get('solve').onclick = () => {
 function stop() {
   worker?.terminate();
   worker = null;
+  fastQueue = false;
   tape.clear();
   progressBar.hidden = true;
   solutionMeter.hide();

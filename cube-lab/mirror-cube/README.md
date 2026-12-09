@@ -17,12 +17,10 @@ Actual play stores only six exact sticker arrays and derives every surface
 box from its live sticker colors, which encode the thickness of each of its
 outer sides. Symmetric internal cuts supply the remaining dimensions. WebGL
 instancing draws those exact boxes without allocating cubie objects or
-rebuilding/uploading a triangle mesh on each frame. Very dense surfaces draw
-exact committed positions, skipping intermediate rotation poses to avoid
-flooding the graphics queue. Solver paths over 1,500 moves automatically replay
-in interruptible batches with UI progress. For very dense cubes, rapid
-playback keeps the viewport still until the final or stopped state,
-while the progress indicator updates. No solve relies on move history.
+rebuilding/uploading a triangle mesh on each frame. Solutions play at the
+selected speed, with intermediate rotation poses at watchable speeds.
+A very large instant scramble runs in interruptible batches.
+No solve relies on move history.
 
 The state-only reduction solves the sticker projection and restores the
 original frame. Representative large regression snapshots include orders

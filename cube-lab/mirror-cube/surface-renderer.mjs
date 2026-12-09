@@ -144,7 +144,9 @@ export function mirrorRenderer(canvas){
     gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     if(state!==uploadedState||state.revision!==revision){
       gl.bindTexture(gl.TEXTURE_2D_ARRAY,tex);
-      const dirty=state===uploadedState?state.dirtyFaces:63;
+      // The cube mask describes its latest turn only. If several turns
+      // committed since the last upload, refresh every face.
+      const dirty = state === uploadedState && state.revision === revision + 1 ? state.dirtyFaces : 63;
       for(let f=0;f<6;f++)if(dirty&(1<<f)){
         gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,f,size,size,1,gl.RED_INTEGER,gl.UNSIGNED_BYTE,state.faces[f]);
       }
