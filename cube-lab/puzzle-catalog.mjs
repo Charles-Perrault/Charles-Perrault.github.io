@@ -149,6 +149,8 @@ export const catalogSections = [
       entry('Tetrahedral Pyraminx Crystal', 'tetrahedral-pyraminx-crystal/', 'A virtual tetrahedron that shape-shifts around twelve dodecahedral axes.', 'tetrahedron crystal'),
       entry('Floppy Pyraminx Crystal', 'floppy-pyraminx-crystal/', 'Ten wedges in a flat pentagonal puzzle turn in half-caps.', 'floppy crystal pyraminx'),
       entry('Skewb Ultimate', 'skewb-ultimate/', 'Turn half a dodecahedron at a time and solve its two-way center orientations.', 'pyraminx ball', 'ultimate skewb', '12-sided skewb', 'dodecahedron'),
+      entry('Octahedron 3×3×5', 'bandaged-polyhedra/octahedron-3x3x5/', 'Quarter-turns can merge layers on the other axes. Simulator only.', 'octahedron 3x3x5 bandage shapeshift'),
+      entry('Bermuda Tetrahedral 2', 'bandaged-polyhedra/bermuda-tetrahedral-2/', 'A 60-degree rotary gate changes which axes can turn. Simulator only.', 'bermuda tetrahedron two bandage'),
       entry('Cutter Diamond', 'polyhedra/cutter-diamond/', 'A diamond-shaped puzzle whose 60-degree slices unlock new turns. Simulator only.', 'cutter diamond shape shifting'),
       entry('Pyraquarter', 'polyhedra/pyraquarter/', 'A four-piece tetrahedral puzzle with 180-degree layer turns. Simulator only.', 'pyra quarter tetrahedron'),
       entry('Void Triangular Prism', 'prism-and-windmill-variants/?puzzle=void-triangular-prism', 'Hollow triangular prism with 120-degree axial turns and 180-degree side flips. Simulator only.', 'hollow prism'),
