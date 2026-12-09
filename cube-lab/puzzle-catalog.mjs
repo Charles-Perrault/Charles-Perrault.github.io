@@ -149,6 +149,7 @@ export const catalogSections = [
       entry('Tetrahedral Pyraminx Crystal', 'tetrahedral-pyraminx-crystal/', 'A virtual tetrahedron that shape-shifts around twelve dodecahedral axes.', 'tetrahedron crystal'),
       entry('Floppy Pyraminx Crystal', 'floppy-pyraminx-crystal/', 'Ten wedges in a flat pentagonal puzzle turn in half-caps.', 'floppy crystal pyraminx'),
       entry('Skewb Ultimate', 'skewb-ultimate/', 'Turn half a dodecahedron at a time and solve its two-way center orientations.', 'pyraminx ball', 'ultimate skewb', '12-sided skewb', 'dodecahedron'),
+      entry('Cuboctahedron 2×3×3 Extended', 'bandaged-polyhedra/cuboctahedron-2x3x3-extended/', 'Half-turn the side slices or quarter-turn the two unequal caps. Simulator only.', 'cuboctahedron 2x3x3 extended', 'arno brugger'),
       entry('Octahedron Axis', 'octahedron-axis/', 'Tilted 3×3×3 quarter-turn cuts make this octahedron shape-shift. Simulator only.', 'axis octahedral shape shifting'),
       entry('Octahedron 3×3×5', 'bandaged-polyhedra/octahedron-3x3x5/', 'Quarter-turns can merge layers on the other axes. Simulator only.', 'octahedron 3x3x5 bandage shapeshift'),
       entry('Bermuda Tetrahedral 2', 'bandaged-polyhedra/bermuda-tetrahedral-2/', 'A 60-degree rotary gate changes which axes can turn. Simulator only.', 'bermuda tetrahedron two bandage'),

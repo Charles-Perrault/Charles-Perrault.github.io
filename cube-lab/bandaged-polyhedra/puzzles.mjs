@@ -6,6 +6,10 @@
 
 import { createPuzzleDefinition } from './engine.mjs';
 import {
+  createPartFromFaces,
+  makeFace,
+  vecCross,
+  vecSub,
   createStandardOctahedron,
   createStandardTetrahedron,
   partHasStickers,
@@ -174,6 +178,62 @@ export function buildBermudaTetrahedral2() {
   });
 }
 
+// Cuboctahedron 2x3x3 Extended, Arno Brugger. Use a mathematical hull,
+// rather than embedding XML faces or meshes: vertices are the permutations
+// of (±1/2, ±1/2, 0), shifted up 1/6 before applying the cuts.
+export function buildExtendedCuboctahedron() {
+  const center = [0, 0, 1/6];
+  const vertices = [];
+  const supports = [];
+  const squareColors = ['#ffff00', '#ff800a', '#c80000'];
+  for (let axis = 0; axis < 3; axis++) {
+    for (const a of [-1, 1]) {
+      const n = [0,0,0]; n[axis] = a;
+      supports.push([n, 1/2, squareColors[axis]]);
+      for (const b of [-1, 1]) {
+        const v = center.slice();
+        v[(axis + 1) % 3] += a/2;
+        v[(axis + 2) % 3] += b/2;
+        vertices.push(v);
+      }
+    }
+  }
+  const oppositePair = {'1,1':'#ffffff','-1,1':'#0000c8','1,-1':'#964b00','-1,-1':'#009600'};
+  for (const a of [-1, 1]) for (const b of [-1, 1]) for (const c of [-1, 1]) {
+    supports.push([[a,b,c], 1, oppositePair[[a*b,a*c]]]);
+  }
+  const faces = supports.map(([n,d,color]) => {
+    const on = vertices.filter(v => Math.abs(vecDot(vecSub(v, center), n)-d) < 1e-9);
+    const middle = center.map((_,k) => on.reduce((s,v)=>s+v[k],0)/on.length);
+    const e = vecUnit(vecSub(on[0],middle));
+    const f = vecUnit(vecCross(n,e));
+    const phase = v => Math.atan2(vecDot(vecSub(v,middle),f),vecDot(vecSub(v,middle),e));
+    return makeFace(on.sort((u,v)=>phase(u)-phase(v)),color,true,center);
+  });
+  const axes = [
+    {label:'X',normal:[1,0,0],planeDistances:[-1/6,1/6],layerAngles:[Math.PI]},
+    {label:'Y',normal:[0,1,0],planeDistances:[-1/6,1/6],layerAngles:[Math.PI]},
+    {label:'Z',normal:[0,0,1],planeDistances:[0],layerAngles:[Math.PI/2]},
+  ];
+  let parts = [createPartFromFaces(faces)];
+  // The last plane is a piece cut, not an extra turn layer.
+  for (const {normal, planeDistances} of [...axes,{normal:[0,0,1],planeDistances:[1/3]}]) {
+    for (const distance of planeDistances) {
+      parts = parts.flatMap(part => {
+        const {lower,upper}=splitPartByPlane(part,normal,distance);
+        return [lower,upper].filter(p=>p&&partHasStickers(p));
+      });
+    }
+  }
+  return createPuzzleDefinition({
+    id:'cuboctahedron-2x3x3-extended',name:'Cuboctahedron 2×3×3 Extended',
+    shardIndex:2580,archivePath:'Puzzles/Other forms/Archimedean Solids/Cuboctahedron/Cuboctahedron 2x3x3 Extended.xml',
+    xmlSha256:'70ed6efaec6cd59d8ef82fe1b236b1f05474eec3980729a57550d6c6b4f6114d',
+    inventor:'Arno Brugger',museumUrl:'https://twistypuzzles.com/app/museum/museum_showitem.php?pkey=3193',
+    oppositeColorNormals:true,axes,parts,
+  });
+}
+
 export const STATIC_PUZZLES = Object.freeze([
   {
     id: 'octahedron-3x3x5',
@@ -193,6 +253,8 @@ export const STATIC_PUZZLES = Object.freeze([
     xmlSha256: '7515f34d0b554d9eda77c6e99911247dcb32df9ca42aa7d254f169cbdc6b15ca',
     build: buildBermudaTetrahedral2,
   },
+  { id:'cuboctahedron-2x3x3-extended',route:'cuboctahedron-2x3x3-extended/',
+    name:'Cuboctahedron 2×3×3 Extended',shardIndex:2580,build:buildExtendedCuboctahedron },
 ]);
 
 const builtCache = new Map();

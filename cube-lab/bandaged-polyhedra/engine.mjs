@@ -89,6 +89,7 @@ export function createPuzzleDefinition({
   inventor = null,
   museumUrl = null,
   dedupNote = '',
+  oppositeColorNormals = false,
   axes: rawAxes,
   parts,
 }) {
@@ -132,6 +133,7 @@ export function createPuzzleDefinition({
     inventor,
     museumUrl,
     dedupNote,
+    oppositeColorNormals,
     axes,
     pieces,
     totalStickers,
@@ -430,6 +432,14 @@ export function createSimulator(definition) {
 
   function isSolved() {
     const worldStickers = currentWorldStickers();
+    if (definition.oppositeColorNormals) {
+      const directions = new Map();
+      for (const {color, normal} of worldStickers) {
+        if (!directions.has(color)) directions.set(color, normal);
+        else if (Math.abs(vecDot(normal, directions.get(color))) < SOLVED_NORM_COS) return false;
+      }
+      return true;
+    }
     let Q = IDENTITY_MAT3;
 
     if (homeTriad) {
