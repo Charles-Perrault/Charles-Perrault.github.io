@@ -1,0 +1,192 @@
+.imported-playground:is(main, .layout) {
+  /* Keep these values aligned with the shared workbench. */
+  --edge: clamp(16px, 2.15vw, 34px);
+  --top: max(var(--edge), env(safe-area-inset-top));
+  --left: max(var(--edge), env(safe-area-inset-left));
+  --right: max(var(--edge), env(safe-area-inset-right));
+  --bottom: max(var(--edge), env(safe-area-inset-bottom));
+  --dock-width: clamp(220px, 19vw, 266px);
+  --field: #101821;
+  --control: #202b37;
+  --line: #3b4a57;
+  --text: #edf2f3;
+  --muted: #aab8c6;
+  height: 100dvh;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) calc(var(--dock-width) + var(--right));
+  grid-template-rows: minmax(0, 1fr);
+  overflow: clip;
+  color: var(--text);
+  font-family: "Segoe UI", Arial, sans-serif;
+  background: radial-gradient(ellipse at center, transparent 15%, #0b1017 85%),
+    radial-gradient(#31404e 1px, transparent 1px) center / 20px 20px, #121b25;
+}
+
+.imported-playground > .topbar,
+.imported-playground.layout .topbar {
+  top: var(--top);
+  left: var(--left);
+  right: calc(var(--right) + 108px);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  backdrop-filter: none;
+  pointer-events: none;
+}
+
+.imported-playground .lab-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  font: 700 21px "Segoe UI", Arial, sans-serif;
+  letter-spacing: -.03em;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.imported-playground #puzzle-title {
+  min-width: 0;
+  overflow: hidden;
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+  color: var(--muted);
+  font: 13px Consolas, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.imported-playground .shard-badge {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--field);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.imported-playground .playground-home { margin-left: auto; }
+.imported-playground > .reset-view {
+  position: absolute;
+  top: var(--top);
+  right: var(--right);
+  z-index: 5;
+}
+.imported-playground > :is(.controls, .sidebar) {
+  height: auto;
+  margin: calc(var(--top) + 68px) var(--right) var(--bottom) 0;
+  padding: 2px;
+  background: transparent;
+  border: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.imported-playground :is(.controls, .sidebar) > :is(.panel-section, .card):has(#btn-scramble, #scramble, #animate-scramble) { order: -2; }
+.imported-playground :is(.controls, .sidebar) > :is(.panel-section, .card):has(#move-buttons, #face-buttons) { order: -1; }
+.imported-playground :is(.panel-section, .card) { border-color: var(--line); }
+.imported-playground :is(.panel-section, .card) h2 {
+  color: var(--text);
+  font-size: 14px;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.imported-playground :is(button, input[type="number"], .route-link) {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--control);
+  color: var(--text);
+}
+.imported-playground input[type="number"], .imported-playground .route-link { background: var(--field); }
+.imported-playground :is(#btn-instant-scramble, #instant-scramble, #instant) {
+  min-height: 44px;
+  border-color: transparent;
+  background: var(--playground-yellow);
+  color: #101a0a;
+}
+.imported-playground .btn-row:has(#btn-instant-scramble) { display: grid; }
+.imported-playground :is(.route-link, .route-nav a)[aria-current="page"] {
+  background: var(--playground-yellow-soft);
+  border-color: var(--playground-yellow-line);
+  color: var(--playground-yellow);
+}
+.imported-playground :focus-visible {
+  outline: 2px solid var(--playground-yellow);
+  outline-offset: -2px;
+}
+.imported-playground > .status-bar {
+  left: var(--left);
+  bottom: var(--bottom);
+  max-width: calc(100% - var(--left) - var(--right) - var(--dock-width));
+  padding: 0;
+  border: 0;
+  background: none;
+  backdrop-filter: none;
+  pointer-events: none;
+}
+.imported-playground .status-row { flex-wrap: wrap; gap: 3px 10px; }
+@media (hover: hover) {
+  .imported-playground :is(button:not(:disabled), .route-link):hover { background: #2b3948; }
+  .imported-playground :is(#btn-instant-scramble, #instant-scramble, #instant):not(:disabled):hover { background: var(--playground-yellow-hover); }
+}
+@media (max-width: 820px) {
+  .imported-playground:is(main, .layout) {
+    --edge: 14px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) min(44dvh, 330px);
+  }
+  .imported-playground > .topbar, .imported-playground.layout .topbar { min-height: 32px; gap: 8px; }
+  .imported-playground .lab-brand { font-size: 16px; }
+  .imported-playground .shard-badge,
+  .imported-playground .playground-home { display: none; }
+  .imported-playground > :is(.controls, .sidebar) {
+    margin: 34px var(--right) var(--bottom) var(--left);
+  }
+  .imported-playground > .status-bar {
+    bottom: calc(min(44dvh, 330px) - 22px);
+    max-width: calc(100vw - var(--left) - var(--right));
+  }
+}
+
+/* The older imported templates keep the viewport and controls as siblings. */
+.imported-playground.layout > main {
+  min-height: 0;
+  background: transparent;
+  overflow: visible;
+}
+.imported-playground.layout :is(.hud-top, .hud-bottom) {
+  inset: auto auto var(--bottom) var(--left);
+  max-width: calc(100% - var(--left) - 10px);
+  pointer-events: none;
+}
+.imported-playground.layout :is(.hud-stats, .hud-bottom .status-pill) {
+  flex-wrap: wrap;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+.imported-playground.layout .sidebar :is(.card, .panel-section) {
+  background: transparent;
+  padding-inline: 0;
+  border-inline: 0;
+}
+.imported-playground.layout :is(#geometry-info, #puzzle-meta) {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.imported-playground.layout .sidebar {
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+}
+.imported-playground.layout .route-nav a {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+@media (max-width: 820px) {
+  .imported-playground.layout :is(.hud-top, .hud-bottom) {
+    bottom: 4px;
+  }
+}

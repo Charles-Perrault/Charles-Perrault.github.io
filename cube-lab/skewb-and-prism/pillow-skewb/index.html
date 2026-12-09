@@ -2,12 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Pillow Skewb [5016] · Cube Lab</title>
   <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../../puzzle-switcher.css?v=10">
+  <link rel="stylesheet" href="../../puzzle-shell.css?v=5">
+  <link rel="stylesheet" href="../../more-puzzles/imported-shell.css?v=1">
 </head>
 <body>
-  <div class="layout">
+  <div class="layout imported-playground">
     <main class="viewport">
       <canvas id="cube-canvas" tabindex="0" aria-label="Pillow Skewb 3D simulator. Drag a piece to turn, drag background to orbit."></canvas>
       <div class="hud-top">
@@ -73,5 +76,6 @@
     import { mountBatch2PuzzleApp } from '../ui.mjs';
     mountBatch2PuzzleApp(puzzle);
   </script>
+  <script type="module" src="../../more-puzzles/imported-shell.mjs?v=1"></script>
 </body>
 </html>

@@ -2,7 +2,7 @@ import { catalogSections } from '../puzzle-catalog.mjs?v=109';
 
 const directory = document.querySelector('[data-puzzle-directory]');
 if (directory) {
-  const { mountPuzzleCatalog } = await import('./catalog-view.mjs?v=2');
+  const { mountPuzzleCatalog } = await import('./catalog-view.mjs?v=3');
   const mount = new URL('../', import.meta.url);
   mountPuzzleCatalog(directory, catalogSections.map(section => ({
     ...section,

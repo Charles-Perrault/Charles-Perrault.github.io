@@ -2,12 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Polyhedral Puzzles · Cube Lab</title>
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="../puzzle-switcher.css?v=10">
+  <link rel="stylesheet" href="../puzzle-shell.css?v=5">
+  <link rel="stylesheet" href="../more-puzzles/imported-shell.css?v=1">
 </head>
 <body>
-  <div class="layout">
+  <div class="layout imported-playground">
     <main class="viewport-pane">
       <canvas id="cube-canvas" tabindex="0" aria-label="Planar 3D polyhedral twisty puzzle simulator. Drag a painted sticker to turn its layer, or drag empty background to orbit."></canvas>
 
@@ -64,5 +67,6 @@
   </div>
 
   <script type="module" src="./app.mjs"></script>
+  <script type="module" src="../more-puzzles/imported-shell.mjs?v=1"></script>
 </body>
 </html>

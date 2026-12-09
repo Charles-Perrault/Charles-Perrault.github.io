@@ -1,10 +1,11 @@
-.catalog-page {
+main.lab-puzzle.catalog-page {
   height: auto;
+  background-attachment: fixed, local, fixed;
   min-height: 100dvh;
   overflow: visible;
   padding: var(--edge) var(--edge) 44px;
 }
-.catalog-page > header {
+.lab-puzzle.catalog-page > header {
   position: static;
   display: flex;
   align-items: center;

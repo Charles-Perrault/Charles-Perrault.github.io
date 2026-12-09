@@ -33,9 +33,8 @@ export function mountPuzzleCatalog(container, sections, { query = "", onQueryCha
   };
   const view = node('div', 'catalog-view');
   const intro = node('div', 'catalog-intro');
-  const eyebrow = node('p', 'catalog-eyebrow', 'Cube Lab / Puzzle library');
   const title = node('h1', 'catalog-heading', 'More Puzzles');
-  intro.append(eyebrow, title, node('p', 'catalog-subtitle', 'Find your next twisty puzzle and open it to scramble or solve.'));
+  intro.append(title);
   const search = node('form', 'catalog-search');
   search.setAttribute('role', 'search');
   search.setAttribute('aria-label', 'Search puzzles');
