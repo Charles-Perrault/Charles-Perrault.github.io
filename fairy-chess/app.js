@@ -8,7 +8,6 @@ try {
   if (localStorage.getItem(modelPreference) === "original") model = "original";
 } catch {}
 let activeEngine = model === "trained" ? trained : chess;
-const displayEvaluator = globalThis.FairyEvalDisplay?.create(globalThis.FairyDisplayModel, chess, trained);
 const $ = id => document.getElementById(id);
 const board = $("board");
 const history = [];
@@ -26,6 +25,7 @@ let workerUrl;
 let workerUnavailable = false;
 let engineDepth = null;
 let evaluation = null;
+let evalUnavailable = false;
 let enginesPaused = false;
 let paletteSide = "white";
 let paletteType = "pawn";
@@ -147,25 +147,52 @@ function coordinate(axis, value) {
 
 function renderEvaluation(result = evaluation, terminal = false) {
   const bar = $("evaluation");
-  const shown = displayEvaluator?.display(game, result, () => activeEngine.evaluate(game), terminal)
-    || result || { score: activeEngine.evaluate(game), winner: null };
-  const { score, winner, mate } = shown;
-  bar.dataset.source = shown.displayModel || "engine";
-  const whiteShare = winner ? (winner === "white" ? 100 : 0) :
-    50 + 50 * Math.tanh(score / 650);
-  const label = Math.abs(score / 100).toFixed(1);
-  const leader = winner || (score < -4 ? "black" : score > 4 ? "white" : null);
-  const side = leader === "white" ? "White" : "Black";
+  const label = $("eval-score");
   bar.classList.toggle("inactive", Boolean(draft));
   bar.setAttribute("aria-hidden", String(Boolean(draft)));
+  const pending = !result && !enginesPaused && !evalUnavailable;
+  bar.classList.toggle("pending", !result);
+  bar.setAttribute("aria-busy", String(pending));
+  if (!result) {
+    const description = enginesPaused ? "Analysis paused" : evalUnavailable ?
+      "No completed analysis" : "Analyzing current position";
+    bar.dataset.source = pending ? "pending" : "unavailable";
+    label.textContent = pending ? "…" : "–";
+    bar.setAttribute("aria-label", "Engine evaluation: " + description);
+    bar.title = description;
+    return;
+  }
+  const { score, winner, mate, depth } = result;
+  bar.dataset.source = terminal ? "result" : "search";
+  // Keep a visible band for a large estimated edge; only a found win fills it.
+  const whiteShare = winner ? (winner === "white" ? 100 : 0) :
+    50 + 46 * Math.tanh(score / 650);
+  const magnitude = Math.abs(score / 100).toFixed(1);
+  const leader = winner || (score <= -5 ? "black" : score >= 5 ? "white" : null);
+  const side = leader === "white" ? "White" : "Black";
+  const scoreText = winner ? (terminal ? "M" : "M" + (mate ?? "")) :
+    (leader === "white" ? "+" : leader === "black" ? "−" : "") + magnitude;
   bar.style.setProperty("--white-share", whiteShare + "%");
   bar.classList.toggle("white-leads", leader === "white");
-  bar.classList.toggle("large-score", !winner && label.length > 3);
-  const description = winner ? terminal ? side + " wins" : side + (game.captureRoyals ? " has a forced capture win" : " has mate") + (mate ? " in " + mate : "") :
-    leader ? side + " leads by " + label + " pawns" : "Even position";
+  bar.classList.toggle("large-score", scoreText.length > 4);
+  const outcome = winner ? terminal ? side + " wins" :
+    side + (game.captureRoyals ? " has a forced capture win" : " has mate") + (mate ? " in " + mate : "") :
+    terminal ? "Draw" : leader ? side + " leads by " + magnitude + " pawns" : "Even position";
+  const description = outcome + (depth ? " · " + depth + (depth === 1 ? " ply" : " plies") : "");
   bar.setAttribute("aria-label", "Engine evaluation: " + description);
   bar.title = description;
-  $("eval-score").textContent = winner ? (terminal ? "M" : "M" + (mate ?? "")) : label;
+  label.textContent = scoreText;
+}
+
+function acceptEvaluation(result) {
+  if (!result?.depth || !Number.isFinite(result.score)) return;
+  // Do not replace completed deeper work or a known forced line with a shallower estimate.
+  if (evaluation && (evaluation.winner && !result.winner ||
+      !result.winner && result.depth < evaluation.depth)) return;
+  if (evaluation?.winner === result.winner && result.winner &&
+      (evaluation.matePlies ?? Infinity) < (result.matePlies ?? Infinity)) return;
+  evaluation = result;
+  renderEvaluation();
 }
 
 function render() {
@@ -257,20 +284,23 @@ function stopComputer() {
   }
 }
 
-function scheduleComputer() {
+function scheduleComputer(turnStart) {
   stopComputer();
   if (draft || enginesPaused || repeatCount() >= 3) return;
   const computerTurn = isComputer(game.turn);
-  if (!computerTurn && evaluation) return;
-  const started = performance.now();
+  if (!computerTurn && evaluation?.depth >= 4 && !evaluation.winner) return;
+  const started = typeof turnStart === "number" ? turnStart : performance.now();
   const fallbackMove = chess.legalMoves(game, null, undefined, true)[0];
   if (!fallbackMove) return;
   const position = game;
   const engine = activeEngine;
-  const options = computerTurn ? { skill: $(game.turn + "-skill").value, reportMate: true } :
-    { maxDepth: 4, milliseconds: 390, quietDepth: 0 };
+  const options = computerTurn ? { skill: $(game.turn + "-skill").value, reportEvaluation: true } :
+    { maxDepth: 7, milliseconds: 675, quietDepth: 1, reportEvaluation: true };
   options.repeatedPositions = [...positions].filter(([, count]) => count >= 2).map(([key]) => key);
+  evalUnavailable = false;
+  if (!evaluation) renderEvaluation();
   let settled = false;
+  let bestSoFar = null;
   cancelComputer = () => { settled = true; };
   const finish = (result, emergency = false) => {
     if (settled || engine !== activeEngine || position !== game) return;
@@ -280,6 +310,7 @@ function scheduleComputer() {
       computerWorker.terminate();
       computerWorker = null;
     }
+    acceptEvaluation(result);
     if (computerTurn) {
       const chosen = result?.move ? result : { move: fallbackMove, depth: 0 };
       const apply = () => {
@@ -289,9 +320,9 @@ function scheduleComputer() {
       const delay = pace - (performance.now() - started);
       if (delay > 0) computerTimer = setTimeout(apply, delay);
       else apply();
-    } else if (result) {
-      evaluation = { ...result, analysis: engine === trained && result.depth < 2 };
-      renderEvaluation(evaluation);
+    } else if (!evaluation) {
+      evalUnavailable = true;
+      renderEvaluation();
     }
   };
   const recover = () => {
@@ -305,7 +336,10 @@ function scheduleComputer() {
       const worker = computerWorker;
       worker.onmessage = event => {
         if (event.data.progress) {
-          if (!settled && position === game && engine === activeEngine) renderEvaluation(event.data.progress);
+          if (!settled && position === game && engine === activeEngine) {
+            bestSoFar = event.data.progress;
+            acceptEvaluation(bestSoFar);
+          }
           return;
         }
         worker.onmessage = null;
@@ -313,8 +347,8 @@ function scheduleComputer() {
         finish(event.data);
       };
       worker.onerror = recover;
-      const msLeft = Math.max(0, (computerTurn ? 885 : 470) - (performance.now() - started));
-      computerWatchdog = setTimeout(() => finish(null, true), msLeft);
+      const msLeft = Math.max(0, (computerTurn ? 810 : 775) - (performance.now() - started));
+      computerWatchdog = setTimeout(() => finish(bestSoFar, true), msLeft);
       worker.postMessage({ position, options });
       return;
     } catch {
@@ -326,8 +360,11 @@ function scheduleComputer() {
 }
 
 function play(move, result = null) {
-  // Search scores describe the position before the move, not the new board.
-  evaluation = null;
+  const turnStart = performance.now();
+  // Only carry a known mate line forward, and count a ply off that exact move.
+  const matePlies = result?.winner && result.matePlies > 1 ? result.matePlies - 1 : 0;
+  evaluation = matePlies ? { ...result, matePlies, mate: Math.ceil(matePlies / 2), depth: Math.max(1, result.depth - 1) } : null;
+  evalUnavailable = false;
   engineDepth = result?.depth ?? null;
   const undo = chess.make(game, move);
   recordPosition(1);
@@ -344,7 +381,7 @@ function play(move, result = null) {
   history.push({ move, undo, notation });
   clearSelection();
   render();
-  scheduleComputer();
+  scheduleComputer(turnStart);
 }
 
 function newGame(position) {
@@ -355,6 +392,7 @@ function newGame(position) {
   $("move-list").replaceChildren();
   engineDepth = null;
   evaluation = null;
+  evalUnavailable = false;
   draft = null;
   clearSelection();
   render();
@@ -419,10 +457,11 @@ board.addEventListener("keydown", event => {
 });
 
 $("opponent").addEventListener("change", () => {
+  const turnStart = performance.now();
   enginesPaused = false;
   clearSelection();
   render();
-  scheduleComputer();
+  scheduleComputer(turnStart);
 });
 const modelControl = $("engine-model");
 modelControl.value = model;
@@ -441,6 +480,7 @@ modelControl.addEventListener("change", () => {
   try { localStorage.setItem(modelPreference, model); } catch {}
   engineDepth = null;
   evaluation = null;
+  evalUnavailable = false;
   render();
   scheduleComputer();
 });
@@ -466,6 +506,7 @@ $("undo").addEventListener("click", () => {
   }
   engineDepth = null;
   evaluation = null;
+  evalUnavailable = false;
   clearSelection();
   render();
   scheduleComputer();

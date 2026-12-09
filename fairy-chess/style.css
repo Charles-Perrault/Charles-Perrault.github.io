@@ -54,8 +54,8 @@ h1 { font-size: 1.65rem; letter-spacing: -.045em; line-height: 1.1; }
 .player strong { color: #f5f2e9; font-size: .95rem; }
 .player span { font-size: .78rem; margin-top: 1px; }
 
-.board-row { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 7px; }
-.board-row.tall { width: min(100%, calc(82svh * var(--files) / var(--ranks) + 29px)); }
+.board-row { display: grid; grid-template-columns: 29px minmax(0, 1fr); gap: 7px; }
+.board-row.tall { width: min(100%, calc(82svh * var(--files) / var(--ranks) + 36px)); }
 .evaluation {
   --white-share: 50%;
   position: relative;
@@ -83,6 +83,8 @@ h1 { font-size: 1.65rem; letter-spacing: -.045em; line-height: 1.1; }
 }
 .evaluation.white-leads .eval-score { inset: auto 0 5px; color: #272a21; }
 .evaluation.large-score .eval-score { font-size: .54rem; }
+.evaluation.pending .eval-fill { opacity: .42; }
+.evaluation.pending .eval-score { color: #fff; text-shadow: 0 1px 2px #111, 0 0 2px #111; }
 
 #board {
   display: grid;

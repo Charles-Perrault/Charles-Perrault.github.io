@@ -717,8 +717,8 @@
     beginner: { milliseconds: 70, maxDepth: 1, variation: 550 },
     quick: { milliseconds: 125, maxDepth: 2, quietDepth: 1 },
     club: { milliseconds: 420, maxDepth: 6, quietDepth: 2, prune: true },
-    strong: { milliseconds: 745, maxDepth: 10, quietDepth: 3, prune: true },
-    deep: { milliseconds: 760, maxDepth: 16, quietDepth: 3, prune: true }
+    strong: { milliseconds: 700, maxDepth: 10, quietDepth: 3, prune: true },
+    deep: { milliseconds: 725, maxDepth: 16, quietDepth: 3, prune: true }
   };
 
   // The persistent worker uses 18 bytes per slot. Checks include both 26-bit hash halves.
@@ -1013,9 +1013,9 @@
         const mateThreshold = MATE - depth - quietDepth;
         const winner = Math.abs(whiteScore) >= mateThreshold ? (whiteScore > 0 ? "white" : "black") : null;
         result = { move: bestMove, depth, score: whiteScore, winner,
-          ...(winner && { mate: Math.ceil((MATE - Math.abs(whiteScore)) / 2) }) };
+          ...(winner && { mate: Math.ceil((MATE - Math.abs(whiteScore)) / 2), matePlies: MATE - Math.abs(whiteScore) }) };
         if (iterations) iterations.push(result);
-        if (winner) onIteration?.(result);
+        onIteration?.(result);
         if (bestRaw >= mateThreshold) break;
       }
     } catch (error) {
@@ -1049,8 +1049,14 @@
           const { size, height = size } = data.position;
           if (size * height >= 256) data.options.quietDepth ??= 1;
         }
-        if (data.options.reportMate) {
-          data.options.onIteration = result => self.postMessage({ progress: result });
+        if (data.options.reportEvaluation) {
+          let last = -Infinity;
+          data.options.onIteration = result => {
+            const now = performance.now();
+            if (!result.winner && (now - last < 140 || (!data.options.skill && result.depth < 2))) return;
+            last = now;
+            self.postMessage({ progress: result });
+          };
         }
         self.postMessage(engine.search(data.position, data.options));
       };` });
