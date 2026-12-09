@@ -185,6 +185,7 @@ function renderEvaluation(result = evaluation, terminal = false) {
 }
 
 function acceptEvaluation(result) {
+  result = result?.positionEvaluation ?? result;
   if (!result?.depth || !Number.isFinite(result.score)) return;
   // Do not replace completed deeper work or a known forced line with a shallower estimate.
   if (evaluation && (evaluation.winner && !result.winner ||

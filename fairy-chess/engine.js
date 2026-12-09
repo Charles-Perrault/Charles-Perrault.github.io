@@ -983,10 +983,19 @@
     let result = { move: ordered[0], depth: 0,
       score: preliminary ?? evaluateFeatures(position, features(position, ranged, false), model), winner: null };
     const iterations = options.rootPart ? [result] : null;
+    const reportPosition = variation && options.reportEvaluation;
+    const whiteSign = turn === "white" ? 1 : -1;
+    function evaluation(raw, depth) {
+      const score = whiteSign * raw;
+      const matePlies = MATE - Math.abs(score);
+      const winner = matePlies <= depth + quietDepth ? (score > 0 ? "white" : "black") : null;
+      return { depth, score, winner, ...(winner && { mate: Math.ceil(matePlies / 2), matePlies }) };
+    }
     try {
       for (let depth = 1; depth <= maxDepth; depth++) {
         let bestScore = -Infinity;
         let bestRaw = -Infinity;
+        let positionRaw = -Infinity;
         let bestMove = result.move;
         for (const move of [result.move, ...ordered.filter(move => move !== result.move)]) {
           const undo = make(position, move);
@@ -998,25 +1007,26 @@
               next = -score(depth - 1, -bestScore - 1, -bestScore, 1);
               if (next > bestScore) next = -score(depth - 1, -Infinity, -bestScore, 1);
             } else {
-              next = -score(depth - 1, -Infinity, -bestScore + bias.get(move), 1);
+              const choiceThreshold = bestScore - bias.get(move);
+              // A fail-low can be discarded only if it beats neither incumbent.
+              const threshold = reportPosition ? Math.min(choiceThreshold, positionRaw) : choiceThreshold;
+              next = -score(depth - 1, -Infinity, -threshold, 1);
             }
           } finally {
             unmake(position, move, undo);
           }
+          if (reportPosition && next > positionRaw) positionRaw = next;
           if (next + bias.get(move) > bestScore) {
             bestScore = next + bias.get(move);
             bestRaw = next;
             bestMove = move;
           }
         }
-        const whiteScore = turn === "white" ? bestRaw : -bestRaw;
-        const mateThreshold = MATE - depth - quietDepth;
-        const winner = Math.abs(whiteScore) >= mateThreshold ? (whiteScore > 0 ? "white" : "black") : null;
-        result = { move: bestMove, depth, score: whiteScore, winner,
-          ...(winner && { mate: Math.ceil((MATE - Math.abs(whiteScore)) / 2), matePlies: MATE - Math.abs(whiteScore) }) };
+        result = { move: bestMove, ...evaluation(bestRaw, depth),
+          ...(reportPosition && { positionEvaluation: evaluation(positionRaw, depth) }) };
         if (iterations) iterations.push(result);
         onIteration?.(result);
-        if (bestRaw >= mateThreshold) break;
+        if (result.winner === turn) break;
       }
     } catch (error) {
       if (error !== expired) throw error;
@@ -1053,7 +1063,7 @@
           let last = -Infinity;
           data.options.onIteration = result => {
             const now = performance.now();
-            if (!result.winner && (now - last < 140 || (!data.options.skill && result.depth < 2))) return;
+            if (!(result.positionEvaluation ?? result).winner && (now - last < 140 || (!data.options.skill && result.depth < 2))) return;
             last = now;
             self.postMessage({ progress: result });
           };

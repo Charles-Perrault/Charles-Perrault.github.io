@@ -43,7 +43,7 @@ with sync_playwright() as p:
     page.locator('#undo').click()
     assert label.inner_text() == '…'
     page.locator('#opponent').select_option('white')
-    page.evaluate("""() => requests.at(-1).worker.onmessage({data:{progress:{score:87, depth:2, winner:null}}})""")
+    page.evaluate("""() => requests.at(-1).worker.onmessage({data:{progress:{score:-9, depth:2, winner:null, positionEvaluation:{score:87, depth:2, winner:null}}}})""")
     assert label.inner_text() == '+0.9'
     assert '2 plies' in bar.get_attribute('aria-label')
     page.evaluate("""() => {
