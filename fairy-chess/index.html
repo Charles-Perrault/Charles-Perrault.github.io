@@ -7,14 +7,15 @@
   <title>Fairy Chess Engine</title>
   <link rel="icon" type="image/png" href="icon.png">
   <link rel="stylesheet" href="style.css">
+  <script defer src="piece-art.js"></script>
   <script defer src="neural-weights.js"></script>
   <script defer src="neural-rect-weights.js"></script>
   <script defer src="neural-rect-base-weights.js"></script>
   <script defer src="neural-trained-weights.js?v=1"></script>
-  <script defer src="engine.js?v=model-1"></script>
+  <script defer src="engine.js?v=seconds-1"></script>
   <script defer src="eval-display-model.js?v=1"></script>
   <script defer src="eval-display.js?v=1"></script>
-  <script defer src="app.js?v=eval-1"></script>
+  <script defer src="app.js?v=seconds-1"></script>
 </head>
 <body>
   <header class="masthead">
@@ -74,10 +75,9 @@
           </label>
           <label class="field" id="speed-field">Engine pace
             <select id="engine-speed">
-              <option value="600">Fast · 0.6 s</option>
-              <option value="2000" selected>Relaxed · 2 s</option>
-              <option value="4000">Slow · 4 s</option>
-              <option value="7000">Very slow · 7 s</option>
+              <option value="0" selected>As fast as possible</option>
+              <option value="300">Steady · 0.3 s minimum</option>
+              <option value="600">Relaxed · 0.6 s minimum</option>
             </select>
           </label>
         </div>
@@ -97,7 +97,7 @@
           <p>To castle, select the king and choose the highlighted square. In Chess960 and Fairy Random, choose the highlighted rook. Pawns can advance two squares from their starting rank, then one at a time. En passant is available immediately after a double step.</p>
           <p>In Grand Chess, pawns may promote to a previously lost piece on the eighth or ninth rank and must promote on the final rank.</p>
           <p>Maharaja &amp; Sepoys pits a lone royal piece against Black's army. Maharaja Duel gives White a pawn and reduces Black's army on a 6×6 board. In both, Black's pawns stay pawns on the last rank. In Twin Maharajas, White wins by taking both Maharajas and Black wins by taking the White king.</p>
-          <p>The selected engine ranks moves for both sides. The eval bar can use a separate model on supported positions. You can switch models without restarting the game. Neural Quick thinks for about a tenth of a second. Deep splits the search across up to four workers for ten seconds. Pace sets the minimum time between moves. A third repetition ends the game in a draw.</p>
+          <p>The selected engine ranks moves for both sides. The eval bar can use a separate model on supported positions. You can switch models without restarting the game. Neural Quick thinks for about a tenth of a second. Every computer turn has a one-second response target, even on Deep. If the engine stalls, it plays a legal fallback. Pace sets a minimum delay for completed searches. A third repetition ends the game in a draw.</p>
         </details>
       </section>
       <section class="panel-body" id="setup-panel" hidden>

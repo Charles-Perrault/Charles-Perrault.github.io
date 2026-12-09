@@ -317,13 +317,15 @@
     return cells;
   }
 
-  function attacked(position, square, by) {
+  function attacked(position, square, by, attackers = null) {
     if (square < 0) return false;
     const { board, size, pieces } = position;
     const targetX = square % size;
     const targetY = Math.floor(square / size);
     const forward = by === "white" ? -1 : 1;
-    for (let from = 0; from < board.length; from++) {
+    const count = attackers ? attackers.length : board.length;
+    for (let i = 0; i < count; i++) {
+      const from = attackers ? attackers[i] : i;
       const piece = board[from];
       if (piece?.side !== by) continue;
       if (piece.type === "rose" && visit(position, from, true, to => to === square)) return true;
@@ -457,6 +459,13 @@
     const enemy = opposite(turn);
     const moves = [];
     if (position.captureRoyals ? goalWinner(position) : king < 0) return moves;
+    // Legal probing moves only this side's pieces. Enemy candidates can lose an
+    // occupant through capture (checked in attacked), but cannot gain any here.
+    let attackers = null;
+    if (!position.captureRoyals && !first && board.length >= 144) {
+      attackers = [];
+      for (let i = 0; i < board.length; i++) if (board[i]?.side === enemy) attackers.push(i);
+    }
     const collect = from => {
       const piece = board[from];
       if (piece?.side !== turn) return;
@@ -488,7 +497,7 @@
           let safe = true;
           if (!position.captureRoyals) {
             const undo = make(position, move);
-            safe = !attacked(position, from === king ? to : king, enemy);
+            safe = !attacked(position, from === king ? to : king, enemy, attackers);
             unmake(position, move, undo);
           }
           if (safe) {
@@ -708,8 +717,8 @@
     beginner: { milliseconds: 70, maxDepth: 1, variation: 550 },
     quick: { milliseconds: 125, maxDepth: 2, quietDepth: 1 },
     club: { milliseconds: 420, maxDepth: 6, quietDepth: 2, prune: true },
-    strong: { milliseconds: 2200, maxDepth: 10, quietDepth: 3, prune: true },
-    deep: { milliseconds: 10000, maxDepth: 16, quietDepth: 3, prune: true }
+    strong: { milliseconds: 745, maxDepth: 10, quietDepth: 3, prune: true },
+    deep: { milliseconds: 760, maxDepth: 16, quietDepth: 3, prune: true }
   };
 
   // The persistent worker uses 18 bytes per slot. Checks include both 26-bit hash halves.
@@ -786,14 +795,14 @@
   function search(position, options = {}) {
     const { milliseconds = 350, maxDepth = 3, quietDepth = 0, variation = 0, maxNodes = Infinity,
       random = Math.random, neural = true, repeatedPositions = [], prune = false,
-      neuralOrder = Boolean(options.skill), cache } = { ...levels[options.skill], ...options };
+      neuralOrder = Boolean(options.skill), cache, onIteration } = { ...levels[options.skill], ...options };
+    const deadline = performance.now() + milliseconds;
     const root = options.rootPart ?
       legalMoves(position).filter((_, i) => i % options.rootPart.count === options.rootPart.index) :
       legalMoves(position);
     if (!root.length) return { move: null, depth: 0, score: 0,
       winner: goalWinner(position) || (inCheck(position) ? opposite(position.turn) : null) };
     const expired = Symbol("search deadline");
-    const deadline = performance.now() + milliseconds;
     let nodes = 0;
     let cacheHits = 0;
     let reductions = 0;
@@ -1002,9 +1011,11 @@
         }
         const whiteScore = turn === "white" ? bestRaw : -bestRaw;
         const mateThreshold = MATE - depth - quietDepth;
-        result = { move: bestMove, depth, score: whiteScore,
-          winner: Math.abs(whiteScore) >= mateThreshold ? (whiteScore > 0 ? "white" : "black") : null };
+        const winner = Math.abs(whiteScore) >= mateThreshold ? (whiteScore > 0 ? "white" : "black") : null;
+        result = { move: bestMove, depth, score: whiteScore, winner,
+          ...(winner && { mate: Math.ceil((MATE - Math.abs(whiteScore)) / 2) }) };
         if (iterations) iterations.push(result);
+        if (winner) onIteration?.(result);
         if (bestRaw >= mateThreshold) break;
       }
     } catch (error) {
@@ -1034,7 +1045,12 @@
       let cache;
       self.onmessage = ({ data }) => {
         if (data.options.skill === "strong" || data.options.skill === "deep") {
-          data.options.cache = cache ||= engine.createSearchCache();
+          data.options.cache = cache ||= engine.createSearchCache(18);
+          const { size, height = size } = data.position;
+          if (size * height >= 256) data.options.quietDepth ??= 1;
+        }
+        if (data.options.reportMate) {
+          data.options.onIteration = result => self.postMessage({ progress: result });
         }
         self.postMessage(engine.search(data.position, data.options));
       };` });

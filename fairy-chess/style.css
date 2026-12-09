@@ -112,7 +112,7 @@ h1 { font-size: 1.65rem; letter-spacing: -.045em; line-height: 1.1; }
 .square.in-check { background: #db8a76; }
 .square:focus-visible { outline: 2px solid #1c2a18; outline-offset: -2px; z-index: 1; }
 .piece { display: block; object-fit: contain; pointer-events: none; }
-.square .piece { width: 97%; height: 97%; filter: drop-shadow(0 1px 1px #10191485); }
+.square .piece { width: 100%; height: 100%; }
 .coordinate {
   position: absolute;
   font-size: clamp(5px, calc(25cqw / var(--size)), 13px);

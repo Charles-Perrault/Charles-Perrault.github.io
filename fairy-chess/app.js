@@ -12,7 +12,6 @@ const displayEvaluator = globalThis.FairyEvalDisplay?.create(globalThis.FairyDis
 const $ = id => document.getElementById(id);
 const board = $("board");
 const history = [];
-const art = new Map();
 let start = chess.starter();
 let game = structuredClone(start);
 let positions = new Map([[chess.positionKey(game), 1]]);
@@ -21,7 +20,8 @@ let selected = null;
 let targets = [];
 let computerTimer;
 let computerWorker;
-const deepWorkers = [];
+let computerWatchdog;
+let cancelComputer;
 let workerUrl;
 let workerUnavailable = false;
 let engineDepth = null;
@@ -43,115 +43,10 @@ const layoutHints = {
   citadel: "An original 24×24 layout with 96 pieces."
 };
 
-const silhouettes = {
-  pawn: "M22 43 Q25 36 25 29 L20 25 Q20 22 24 22 L24 20 A7 7 0 1 1 36 20 L36 22 Q40 22 40 25 L35 29 Q35 36 38 43 Z",
-  rook: "M15 43 L20 37 L22 25 L16 21 L16 9 H23 V15 H27 V9 H33 V15 H37 V9 H44 V21 L38 25 L40 37 L45 43 Z",
-  bishop: "M18 43 Q24 39 25 30 L20 26 Q18 20 23 15 L30 7 Q45 20 40 26 L35 30 Q36 39 42 43 Z",
-  knight: "M14 43 Q13 33 24 25 L17 28 L9 24 L14 19 L23 12 L24 6 L31 10 Q47 13 48 43 Z",
-  queen: "M16 43 L19 35 L12 16 L22 24 L23 10 L30 22 L37 10 L38 24 L48 16 L41 35 L44 43 Z",
-  king: "M16 43 L20 36 L15 27 Q11 21 16 17 Q22 13 27 19 L28 13 H23 V9 H28 V4 H32 V9 H37 V13 H32 L33 19 Q38 13 44 17 Q49 21 45 27 L40 36 L44 43 Z",
-  camel: "M13 43 Q15 32 23 32 Q28 32 30 37 Q34 33 38 33 Q35 24 37 16 L32 16 Q26 16 27 11 L35 9 L37 5 L41 8 Q46 8 47 14 L48 29 Q53 35 49 43 Z",
-  amazon: "M15 43 L21 33 L16 16 L24 20 L30 8 L36 20 L44 16 L39 33 L45 43 Z",
-  maharaja: "M15 43 L20 31 Q10 27 16 18 Q21 10 29 12 L32 5 Q40 7 39 14 Q51 18 46 27 L40 31 L45 43 Z",
-  zebra: "M13 43 Q14 33 24 25 L16 27 L10 23 L15 18 L23 12 L23 6 L29 10 L32 6 L37 12 Q48 18 48 43 Z",
-  nightrider: "M13 43 Q13 33 24 25 L17 27 L10 24 L15 18 L24 12 L25 5 L33 10 Q49 14 49 43 Z",
-  grasshopper: "M13 43 L20 34 L29 28 L20 23 L15 30 L10 27 L18 16 L29 22 L38 14 L40 6 L42 6 L42 13 L47 8 L49 10 L45 18 L41 25 L30 36 L45 43 Z",
-  wazir: "M16 43 L22 33 L17 26 L21 15 L30 8 L39 15 L43 26 L38 33 L44 43 Z",
-  ferz: "M16 43 L22 33 L16 24 L30 8 L44 24 L38 33 L44 43 Z",
-  dabbaba: "M14 43 L18 34 L15 24 L17 12 H43 L45 24 L42 34 L46 43 Z",
-  alfil: "M14 43 L20 36 L14 28 L16 17 L25 10 L35 10 L44 17 L46 28 L40 36 L46 43 Z",
-  commoner: "M16 43 L22 35 L21 27 Q17 24 19 20 Q21 16 26 17 Q23 9 30 7 Q37 9 34 17 Q39 16 41 20 Q43 24 39 27 L38 35 L44 43 Z",
-  rose: "M15 43 L24 34 L24 27 C10 27 11 14 21 14 C21 4 38 4 38 14 C49 14 49 27 36 27 L36 34 L45 43 Z",
-  wizard: "M14 43 L21 36 L20 30 H12 L19 25 L23 15 L35 6 L39 22 L48 29 L40 31 L39 36 L46 43 Z",
-  custom: "M16 43 L20 36 L17 32 L17 14 L30 7 L43 14 V32 L40 36 L44 43 Z"
-};
-const details = {
-  pawn: "M25 29 H35", rook: "M22 25 H38 M20 37 H40",
-  bishop: "M31 15 L26 22 M23 30 H37", knight: "M26 18 H27 M25 25 Q36 25 37 35",
-  queen: "M19 34 H41", king: "M20 35 H40 M30 20 V29", camel: "M40 13 H41 M37 18 L43 19 M37 22 L44 24 M26 36 L37 40",
-  zebra: "M27 18 H28 M37 18 L40 22 M32 23 L44 29 M27 29 L45 36 M25 36 L37 41",
-  nightrider: "M29 17 H30 M39 20 Q45 29 43 40 M26 30 Q28 38 37 37 Q32 35 33 29 Q29 32 26 30 Z",
-  amazon: "M30 19 L35 25 L30 31 L25 25 Z M21 33 H39",
-  maharaja: "M16 22 Q29 27 44 17 M18 28 Q31 32 46 23 M30 17 L33 13 L36 16 L33 20 Z M23 36 H37",
-  grasshopper: "M39 17 L40 18 M25 33 L34 25 M18 39 H40",
-  wazir: "M30 17 V31 M23 24 H37",
-  ferz: "M30 17 L37 24 L30 31 L23 24 Z",
-  dabbaba: "M23 17 H37 V27 H23 Z M21 34 H39",
-  alfil: "M20 20 L27 17 L34 24 L40 19 M30 24 L25 31 L30 35 L34 31",
-  commoner: "M23 27 H37 M24 34 H36",
-  rose: "M30 10 Q38 16 34 21 Q29 27 24 20 Q22 16 27 14 Q33 12 33 18 Q31 21 28 19 M24 34 H36",
-  wizard: "M19 25 H43 M25 21 L32 19 M25 34 H35"
-};
-
-const sculptedFairies = new Set(["camel", "marshal", "archbishop", "amazon", "maharaja", "zebra",
-  "nightrider", "grasshopper", "wazir", "ferz", "dabbaba", "alfil", "commoner",
-  "twin", "wizard", "champion", "buffalo", "rose"]);
-
 function icon(position, type, side) {
-  const definition = position.pieces[type];
-  const key = [type, side, definition.mark].join("/");
-  if (!art.has(key)) {
-    const canvas = document.createElement("canvas");
-    canvas.width = 120;
-    canvas.height = 120;
-    const pen = canvas.getContext("2d");
-    pen.scale(2, 2);
-    pen.translate(0, 3);
-    const white = side === "white";
-    const fill = white ? "#fff8e5" : "#20282a";
-    const edge = white ? "#29251e" : "#111719";
-    const textured = sculptedFairies.has(type);
-    const detail = textured ? (white ? "#6d502c" : "#eed094") : (white ? "#746750" : "#b3bfbd");
-    const shape = type === "marshal" ? "rook" : type === "archbishop" ? "bishop" : type;
-    pen.lineJoin = pen.lineCap = "round";
-    const body = new Path2D(silhouettes[shape] || silhouettes.custom);
-    const base = new Path2D("M18 42 H42 Q48 43 49 47 L50 50 Q50 52 47 52 H13 Q10 52 10 50 L11 47 Q12 43 18 42 Z");
-    const material = pen.createLinearGradient(13, 12, 48, 45);
-    material.addColorStop(0, white ? "#fffdf0" : "#485659");
-    material.addColorStop(.48, white ? "#f7e7bb" : "#243033");
-    material.addColorStop(1, white ? "#dcc188" : "#161e22");
-    if (!white) {
-      pen.lineWidth = 5.3;
-      pen.strokeStyle = "#f1e5c6";
-      pen.stroke(body);
-      pen.stroke(base);
-    }
-    for (const path of [body, base]) {
-      pen.fillStyle = textured ? material : fill;
-      pen.fill(path);
-      if (textured) {
-        pen.save();
-        pen.clip(path);
-        pen.strokeStyle = white ? "#fff8dd70" : "#cbd5a836";
-        pen.lineWidth = .45;
-        for (let grain = -15; grain < 45; grain += 3) {
-          pen.stroke(new Path2D("M11 " + grain + " Q26 " + (grain + 14) + " 53 " + (grain + 18)));
-        }
-        pen.restore();
-      }
-      pen.strokeStyle = edge;
-      pen.lineWidth = white ? 3.15 : 2.35;
-      pen.stroke(path);
-    }
-    pen.strokeStyle = detail;
-    pen.lineWidth = 1.75;
-    if (details[shape]) pen.stroke(new Path2D(details[shape]));
-    if (textured) pen.stroke(new Path2D("M16 47 H44"));
-    if (!silhouettes[type]) {
-      pen.fillStyle = white ? "#4c473b" : "#eee8d2";
-      if (type === "marshal" || type === "archbishop") {
-        pen.fill(new Path2D("M21 31 H39 V42 H21 Z"));
-      }
-      pen.font = type === "marshal" || type === "archbishop" ? "bold 8.5px sans-serif" : "bold 12px sans-serif";
-      pen.textAlign = "center";
-      if (type === "marshal" || type === "archbishop") pen.fillStyle = fill;
-      pen.fillText(definition.mark, 30, type === "marshal" || type === "archbishop" ? 39.5 : 29);
-    }
-    art.set(key, canvas.toDataURL());
-  }
   const img = document.createElement("img");
   img.className = "piece";
-  img.src = art.get(key);
+  img.src = globalThis.FairyPieceArt.source(type, side, position.pieces[type].mark);
   img.alt = "";
   img.draggable = false;
   return img;
@@ -254,7 +149,7 @@ function renderEvaluation(result = evaluation, terminal = false) {
   const bar = $("evaluation");
   const shown = displayEvaluator?.display(game, result, () => activeEngine.evaluate(game), terminal)
     || result || { score: activeEngine.evaluate(game), winner: null };
-  const { score, winner } = shown;
+  const { score, winner, mate } = shown;
   bar.dataset.source = shown.displayModel || "engine";
   const whiteShare = winner ? (winner === "white" ? 100 : 0) :
     50 + 50 * Math.tanh(score / 650);
@@ -266,11 +161,11 @@ function renderEvaluation(result = evaluation, terminal = false) {
   bar.style.setProperty("--white-share", whiteShare + "%");
   bar.classList.toggle("white-leads", leader === "white");
   bar.classList.toggle("large-score", !winner && label.length > 3);
-  const description = winner ? side + " has mate" :
+  const description = winner ? terminal ? side + " wins" : side + (game.captureRoyals ? " has a forced capture win" : " has mate") + (mate ? " in " + mate : "") :
     leader ? side + " leads by " + label + " pawns" : "Even position";
   bar.setAttribute("aria-label", "Engine evaluation: " + description);
   bar.title = description;
-  $("eval-score").textContent = winner ? "M" : label;
+  $("eval-score").textContent = winner ? (terminal ? "M" : "M" + (mate ?? "")) : label;
 }
 
 function render() {
@@ -299,6 +194,7 @@ function render() {
   $("status-detail").textContent = !canMove ? "Both sides can review the move list." :
     both && enginesPaused ? "Engines paused." : check ? side + " is in check." :
     engineDepth === null ? "Select a piece to see its legal moves." :
+      engineDepth === 0 ? "Computer played a legal fallback." :
       "Computer searched " + engineDepth + (engineDepth === 1 ? " ply." : " plies.");
   $("undo").disabled = history.length === 0;
   $("pause").hidden = !both;
@@ -352,86 +248,86 @@ function clearSelection() {
 
 function stopComputer() {
   clearTimeout(computerTimer);
+  clearTimeout(computerWatchdog);
+  cancelComputer?.();
+  cancelComputer = undefined;
   if (computerWorker?.onmessage) {
     computerWorker.terminate();
     computerWorker = null;
   }
-  const deepSelected = ["white", "black"].some(side => isComputer(side) && $(side + "-skill").value === "deep");
-  deepWorkers.forEach((worker, index) => {
-    if (worker?.onmessage || (worker && !deepSelected)) {
-      worker.terminate();
-      deepWorkers[index] = null;
-    }
-  });
 }
 
 function scheduleComputer() {
   stopComputer();
-  if (draft || enginesPaused || repeatCount() >= 3 || !chess.legalMoves(game, null, undefined, true).length) return;
+  if (draft || enginesPaused || repeatCount() >= 3) return;
   const computerTurn = isComputer(game.turn);
   if (!computerTurn && evaluation) return;
   const started = performance.now();
+  const fallbackMove = chess.legalMoves(game, null, undefined, true)[0];
+  if (!fallbackMove) return;
   const position = game;
   const engine = activeEngine;
-  const options = computerTurn ? { skill: $(game.turn + "-skill").value } :
-    { maxDepth: 3, milliseconds: 190, quietDepth: 1 };
-  const rootCount = options.skill === "deep" ? chess.legalMoves(position).length : null;
-  if (rootCount === 1) options.skill = "quick";
+  const options = computerTurn ? { skill: $(game.turn + "-skill").value, reportMate: true } :
+    { maxDepth: 4, milliseconds: 390, quietDepth: 0 };
   options.repeatedPositions = [...positions].filter(([, count]) => count >= 2).map(([key]) => key);
-  const finish = result => {
-    if (engine !== activeEngine || position !== game) return;
-    if (computerTurn && result.move) {
-      const delay = Number($("engine-speed").value) - (performance.now() - started);
-      computerTimer = setTimeout(() => play(result.move, result), Math.max(0, delay));
-    } else {
-      evaluation = { ...result, analysis: !computerTurn && engine === trained };
+  let settled = false;
+  cancelComputer = () => { settled = true; };
+  const finish = (result, emergency = false) => {
+    if (settled || engine !== activeEngine || position !== game) return;
+    settled = true;
+    clearTimeout(computerWatchdog);
+    if (emergency && computerWorker) {
+      computerWorker.terminate();
+      computerWorker = null;
+    }
+    if (computerTurn) {
+      const chosen = result?.move ? result : { move: fallbackMove, depth: 0 };
+      const apply = () => {
+        if (cancelComputer && position === game && engine === activeEngine) play(chosen.move, chosen);
+      };
+      const pace = emergency ? 0 : Math.min(850, Number($("engine-speed").value) || 0);
+      const delay = pace - (performance.now() - started);
+      if (delay > 0) computerTimer = setTimeout(apply, delay);
+      else apply();
+    } else if (result) {
+      evaluation = { ...result, analysis: engine === trained && result.depth < 2 };
       renderEvaluation(evaluation);
     }
   };
-  const fallback = () => engine.search(position, options.skill === "deep" ? { ...options, skill: "strong" } : options);
   const recover = () => {
-    if (workerUnavailable) return;
     workerUnavailable = true;
-    stopComputer();
-    finish(fallback());
+    finish(null, true);
   };
   if (!workerUnavailable) {
     try {
       workerUrl ||= URL.createObjectURL(new Blob([engine.workerSource()], { type: "text/javascript" }));
-      if (options.skill === "deep") {
-        const count = Math.min(4, Math.max(1, Math.floor((navigator.hardwareConcurrency || 4) / 2)), rootCount);
-        const results = Array(count);
-        let complete = 0;
-        for (let index = 0; index < count; index++) {
-          const worker = deepWorkers[index] ||= new Worker(workerUrl);
-          worker.onmessage = event => {
-            worker.onmessage = null;
-            results[index] = event.data;
-            if (++complete === count) finish(engine.selectRootResult(results, position.turn));
-          };
-          worker.onerror = recover;
-          worker.postMessage({ position, options: { ...options, rootPart: { index, count } } });
-        }
-        return;
-      }
       computerWorker ||= new Worker(workerUrl);
-      computerWorker.onmessage = event => {
-        computerWorker.onmessage = null;
+      const worker = computerWorker;
+      worker.onmessage = event => {
+        if (event.data.progress) {
+          if (!settled && position === game && engine === activeEngine) renderEvaluation(event.data.progress);
+          return;
+        }
+        worker.onmessage = null;
+        worker.onerror = null;
         finish(event.data);
       };
-      computerWorker.onerror = recover;
-      computerWorker.postMessage({ position, options });
+      worker.onerror = recover;
+      const msLeft = Math.max(0, (computerTurn ? 885 : 470) - (performance.now() - started));
+      computerWatchdog = setTimeout(() => finish(null, true), msLeft);
+      worker.postMessage({ position, options });
       return;
     } catch {
-      workerUnavailable = true;
-      stopComputer();
+      recover();
+      return;
     }
   }
-  computerTimer = setTimeout(() => finish(fallback()), 25);
+  computerTimer = setTimeout(() => finish(null, true), 0);
 }
 
 function play(move, result = null) {
-  evaluation = result?.depth ? result : null;
+  // Search scores describe the position before the move, not the new board.
+  evaluation = null;
   engineDepth = result?.depth ?? null;
   const undo = chess.make(game, move);
   recordPosition(1);
@@ -537,8 +433,6 @@ modelControl.addEventListener("change", () => {
   stopComputer();
   computerWorker?.terminate();
   computerWorker = null;
-  deepWorkers.forEach(worker => worker?.terminate());
-  deepWorkers.length = 0;
   if (workerUrl) URL.revokeObjectURL(workerUrl);
   workerUrl = undefined;
   workerUnavailable = false;
