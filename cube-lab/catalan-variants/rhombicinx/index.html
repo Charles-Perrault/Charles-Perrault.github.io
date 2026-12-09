@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rhombicinx · Cube Lab</title>
+  <link rel="stylesheet" href="../shared/puzzle-ui.css">
+</head>
+<body>
+  <main class="workbench">
+    <section class="stage-pane">
+      <header class="stage-header">
+        <div class="brand-card">
+          <a class="brand-nav" href="../../more-puzzles/">Cube Lab</a>
+          <h1 id="puzzle-title">Rhombicinx</h1>
+        </div>
+        <div class="hud-pills">
+          <span class="pill" id="puzzle-status" data-solved="true">Solved</span>
+          <span class="pill">Moves: <strong id="move-count">0</strong></span>
+        </div>
+      </header>
+      <canvas id="sim-canvas" tabindex="0" aria-label="Rhombicinx 3D simulator canvas"></canvas>
+      <div class="stage-hint">
+        Drag a colored piece along a cut to turn its layer · Drag background or right-drag to orbit · Scroll to zoom
+      </div>
+    </section>
+
+    <aside class="control-pane" aria-label="Puzzle controls">
+      <section class="card">
+        <h2>Puzzle</h2>
+        <div class="meta-grid">
+          <div class="meta-cell"><strong id="stat-parts">0</strong>Painted</div>
+          <div class="meta-cell"><strong id="stat-axes">0</strong>Axes</div>
+          <div class="meta-cell"><strong id="stat-moves">0</strong>Signed Moves</div>
+        </div>
+        <p class="source-meta" id="source-note"></p>
+      </section>
+
+      <section class="card">
+        <h2>Simulator Controls</h2>
+        <div class="btn-row-2">
+          <button type="button" class="primary" id="btn-scramble">Scramble (18)</button>
+          <button type="button" id="btn-reset">Reset Solved</button>
+        </div>
+        <div class="btn-row-3">
+          <button type="button" id="btn-undo" disabled>Undo</button>
+          <button type="button" id="btn-redo" disabled>Redo</button>
+          <button type="button" id="btn-view">Reset View</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Signed Rotor Turns</h2>
+        <div class="rotor-grid" id="rotor-grid"></div>
+      </section>
+    </aside>
+  </main>
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>

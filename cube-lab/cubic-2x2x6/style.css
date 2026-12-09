@@ -1,0 +1,20 @@
+.import-meta {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.35;
+  opacity: 0.86;
+}
+
+.faces.move-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.32rem;
+  max-height: 9.5rem;
+  overflow-y: auto;
+}
+
+.faces.move-grid button {
+  padding: 0.28rem 0.52rem;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}

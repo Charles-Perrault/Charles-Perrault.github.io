@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>2×2×6 Cubic · Cube Lab</title>
+  <link rel="stylesheet" href="../square-1/style.css?v=20261206.2">
+  <link rel="stylesheet" href="../puzzle-switcher.css?v=10">
+  <link rel="stylesheet" href="../puzzle-shell.css?v=5">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="stage">
+    <canvas id="puzzle" tabindex="0" aria-label="2×2×6 Cubic interactive model. Drag a piece to turn its layer, drag the background or right-drag to orbit, scroll to zoom."></canvas>
+    <header>
+      <h1 id="puzzle-title">2×2×6 Cubic</h1>
+      <a href="../">← Cube Playground</a>
+    </header>
+    <nav class="puzzle-switcher" aria-label="Puzzles">
+      <a href="../">Cube</a>
+      <a href="../megaminx/">Minx family</a>
+      <a href="../curvy-copter-plus/">Curvy Copter Plus</a>
+      <a href="../fto/">FTO</a>
+      <a href="../pyraminx/">Pyraminx</a>
+      <a href="../square-1/">Square-1</a>
+      <a href="../more-puzzles/" data-puzzle-catalog>More Puzzles</a>
+      <a href="./" aria-current="page">2×2×6 Cubic</a>
+    </nav>
+    <button class="reset-view" id="view" type="button">Reset view</button>
+
+    <aside class="controls" aria-label="Simulator controls">
+      <p class="import-meta" id="source-meta"></p>
+
+      <section>
+        <h2>Legal turns</h2>
+        <p class="detail" id="puzzle-detail">Drag a visible piece to turn its layer, or click a currently legal move below (Shift-click to invert).</p>
+        <div id="faces" class="faces move-grid"></div>
+      </section>
+
+      <section>
+        <div class="row">
+          <button type="button" id="instant">Instant scramble</button>
+          <button type="button" id="scramble">Scramble</button>
+          <button type="button" id="undo">Undo</button>
+        </div>
+        <div class="row">
+          <button type="button" id="reset">Reset puzzle</button>
+        </div>
+        <div class="speed-row">
+          <label for="speed">Turn speed</label>
+          <input id="speed" type="number" min="0.1" step="any" value="18">
+        </div>
+      </section>
+    </aside>
+
+    <div class="status">
+      <span id="state" role="status">Solved</span>
+      <span id="moves">0 moves</span>
+    </div>
+  </main>
+
+  <script type="module" src="../puzzle-shell.mjs?v=4"></script>
+  <script type="module" src="app.mjs"></script>
+  <script type="module" src="../puzzle-switcher.mjs?v=9"></script>
+</body>
+</html>
