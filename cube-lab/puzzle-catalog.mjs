@@ -47,6 +47,8 @@ export const catalogSections = [
       entry('Penta Mixup Wall', 'penta-mixup-wall/', 'An 18-degree middle-ring turn unlocks the side pivots.', 'pentagonal mixup wall'),
       entry('Penta Mixup Gimmick', 'penta-mixup-gimmick/', 'The center ring unlocks shallow side caps that move two equator pieces.', 'pentagonal mixup gimmick'),
       entry('Dreidel Cube', 'dreidel-cube/', 'Twist the corner caps or turn the faces to change the cube outline.', 'dreidel 3x3x3', 'face and vertex turning'),
+      entry('Fisher Mental Block', 'static-variants/?puzzle=fisher-mental-block', 'Diagonal third-turns change the silhouette of a shallow block. Simulator only.', 'fisher mental block solborg'),
+      entry('Mental Flop Junior', 'static-variants/?puzzle=mental-flop-junior', 'Three quarter-turn axes reshape a thin rectangular block. Simulator only.', 'mental flop junior pfennig'),
       entry('X-Block', 'static-variants/?puzzle=x-block', 'An elongated block shape-shifts around four diagonal axes. Simulator only.', 'x block ryan thompson'),
       entry('Super X-Cube', 'super-x-cube/', 'An X-shaped puzzle with a 3x3 core, bulky arms and split cylindrical caps.', 'super x cube', 'super x cuboid'),
       entry('Cross Cube Master', 'cross-cube-master/', 'Six 3×3 arms surround an empty core, with twenty-one turnable slices.', 'master cross cube'),

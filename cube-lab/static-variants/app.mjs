@@ -3,12 +3,16 @@
 import { bindCanvasTurns, dragDirection, projectedTurnTangent, canvasHitTest } from '../canvas-turn-gesture.mjs';
 import { StaticAxisPuzzle, mat3Vec, mat3Mul, rotationMatrix } from './static-engine.mjs';
 import { PUZZLES, PUZZLE_BY_ID, ARCHIVE } from './puzzles.mjs';
+import { PUZZLE_BY_ID as SHAPE_VARIANTS } from './shape-variants.mjs?v=1';
+import { Batch2Puzzle } from './shape-frame-engine.mjs?v=1';
 
 const params = new URLSearchParams(location.search);
 const requested = params.get('puzzle');
-const known = Object.hasOwn(PUZZLE_BY_ID, requested);
-const def = known ? PUZZLE_BY_ID[requested] : PUZZLES[0];
-const engine = new StaticAxisPuzzle(def);
+const isShapeVariant = Object.hasOwn(SHAPE_VARIANTS, requested);
+const known = isShapeVariant || Object.hasOwn(PUZZLE_BY_ID, requested);
+const def = isShapeVariant ? SHAPE_VARIANTS[requested] : known ? PUZZLE_BY_ID[requested] : PUZZLES[0];
+const Engine = isShapeVariant ? Batch2Puzzle : StaticAxisPuzzle;
+const engine = new Engine(def);
 
 const canvas = document.getElementById('cube-canvas');
 const ctx = canvas.getContext('2d');
