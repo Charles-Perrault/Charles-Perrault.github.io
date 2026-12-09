@@ -507,7 +507,7 @@ get('instant').onclick = () => tape.start(randomMoves(), true);
 get('solve').onclick = () => {
   if (solverWorker || playback || tape.playing || isSolved(state)) return;
   tape.clear();
-  const job = new Worker(new URL('./solve-worker.mjs', import.meta.url), { type: 'module' });
+  const job = new Worker(new URL('./solve-worker.mjs?v=shorter-1', import.meta.url), { type: 'module' });
   solverWorker = job;
   solveProgress.plan();
   draw();

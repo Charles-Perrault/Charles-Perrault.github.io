@@ -228,7 +228,7 @@ function solvePuzzle() {
   scrambleTape.clear();
   solutionList.clear();
   if (!puzzle || working || puzzle.solved) return;
-  const worker = new Worker(new URL('./worker.mjs?v=3', import.meta.url), { type: 'module' });
+  const worker = new Worker(new URL('./worker.mjs?v=shorter-1', import.meta.url), { type: 'module' });
   const run = { worker, moves: [], index: 0, credit: 0, last: performance.now(), finished: false };
   solution = run;
   lock(true);

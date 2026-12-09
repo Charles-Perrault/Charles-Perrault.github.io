@@ -237,8 +237,16 @@ function corePattern(slots, model) {
   return { ids, slots, distance, next };
 }
 
+// The pattern tables only depend on the geometry, so keep them with the
+// (cached) core group instead of rebuilding them for every position.
+const corePatterns = new WeakMap();
+
 function coreWord(model, state, core) {
-  const patterns = core.map(orbit => corePattern(orbit.pieces.flatMap(piece => model.pieces[piece]), model));
+  let patterns = corePatterns.get(core);
+  if (!patterns) {
+    patterns = core.map(orbit => corePattern(orbit.pieces.flatMap(piece => model.pieces[piece]), model));
+    corePatterns.set(core, patterns);
+  }
   const start = patterns.map(({ ids, slots }) => ids.get(textKey(slots.map(id => state[id]))));
   const word = [], h = nodes => Math.max(...nodes.map((id,i) => patterns[i].distance[id]));
   function find(nodes, depth, previous) {
@@ -344,6 +352,10 @@ function cycleWords(orbit, model, state) {
   }
   return result;
 }
+
+// Shared with the commutator planner, which reuses the piece model and the
+// small exact search for the core orbits.
+export { commutator, geometry, coreWord, independentCoreGroups };
 
 let cachedPlanGeometry;
 

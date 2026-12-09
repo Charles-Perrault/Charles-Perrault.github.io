@@ -1,4 +1,4 @@
-import { solve, solveLargeClock } from './puzzle.mjs?v=5';
+import { solve, solveLargeClock } from './solver.mjs?v=1';
 
 self.onmessage = ({ data: { size, state } }) => {
   try {

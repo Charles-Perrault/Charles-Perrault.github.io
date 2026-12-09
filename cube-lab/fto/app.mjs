@@ -149,7 +149,7 @@ const play = move => playTurns([move]);
 function solve() {
   scrambleTape.clear();
   if (!puzzle || puzzle.size < 3 || working || puzzle.solved) return;
-  const worker = solverWorker ??= new Worker(new URL('./solve-worker.mjs?v=8', import.meta.url), { type: 'module' });
+  const worker = solverWorker ??= new Worker(new URL('./solve-worker.mjs?v=shorter-1', import.meta.url), { type: 'module' });
   solving = true;
   planningSolve = true;
   lock(true);

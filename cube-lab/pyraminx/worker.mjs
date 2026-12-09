@@ -1,4 +1,4 @@
-import { solve } from './solver.mjs?v=3';
+import { solve } from './solver.mjs?v=shorter-1';
 
 self.onmessage = ({ data: { size, state } }) => {
   try {

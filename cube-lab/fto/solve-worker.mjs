@@ -1,11 +1,12 @@
-import { constructiveSolution } from './constructive-solver.mjs?v=6';
+import { constructiveSolution } from './constructive-solver.mjs?v=shorter-1';
+import { plannedSolution, simplifyMoves } from './commutator-planner.mjs';
 import { completeSolution } from './complete-solver.mjs';
 import { reduceInnerSlices, isOuterReduced } from './reduction.mjs';
 import { standardHold, toPattern, verifiedSolution } from './omelettehedron-adapter.mjs';
 import { Octahedron } from './puzzle.mjs?v=2';
 import { outerProjection } from './outer-projection.mjs';
 import { orientationCorrection } from './orientation-solver.mjs';
-import { shortSolution } from './short-solve.mjs';
+import { shortSolution } from './short-solve.mjs?v=shorter-1';
 
 const origin = 'https://omelettehedron.arhan.sh';
 let instance;
@@ -113,9 +114,14 @@ export async function solvePosition(size, state, report = () => {}) {
   function verified(plan) {
     if (!plan) return null;
     replay.state.set(state);
-    for (const { axis, layer, direction } of plan) replay.turn(axis, layer, direction);
+    try {
+      for (const { axis, layer, direction } of plan) replay.turn(axis, layer, direction);
+    } catch {
+      return null;
+    }
     return replay.solved ? plan : null;
   }
+  const attempt = solve => { try { return solve(); } catch { return null; } };
 
   const short = shortSolution(size, state);
   if (short) return short;
@@ -123,8 +129,14 @@ export async function solvePosition(size, state, report = () => {}) {
   // Use the local piece-orbit solver for 3-layer positions too. It doesn't
   // spend a cold start downloading tables or finding an optimal solution.
   report('Preparing the FTO piece orbits…');
-  const direct = verified(constructiveSolution(size, state, (completed, total) =>
-    report('Planning the FTO solution…', completed / total)));
+  // Commutator planner first (much shorter plans); the upstream constructive
+  // solver stays as the verified fallback.
+  const planned = verified(attempt(() => plannedSolution(size, state, (completed, total) =>
+    report('Planning the FTO solution…', completed / total))));
+  if (planned) return planned;
+  const constructive = constructiveSolution(size, state, (completed, total) =>
+    report('Planning the FTO solution…', completed / total));
+  const direct = verified(constructive && attempt(() => simplifyMoves(constructive))) ?? verified(constructive);
   if (direct) return direct;
 
   // Reduction and the hosted outer solver are optional accelerators, not

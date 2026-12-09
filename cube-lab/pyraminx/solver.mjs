@@ -2,6 +2,9 @@ import { forEachTransfer, Pyraminx } from './puzzle.mjs?v=2';
 import { solveCenters } from './center-solver.mjs';
 import { solveCore } from './core-solver.mjs';
 import { solveWings } from './wing-solver.mjs';
+import { solveWingsParallel } from './parallel-wings.mjs';
+import { solveCentersParallel } from './parallel-centers.mjs';
+import { finishCenters, finishWings } from './finish.mjs';
 
 const inverse = move => ({ ...move, direction: -move.direction });
 let mainSearch;
@@ -111,78 +114,50 @@ export function countMisplaced(puzzle) {
   return count;
 }
 
-// A generated cut only touches O(size) stickers. Score the changed band
-// directly, and accept a two-turn setup only if it improves the state.
-function improve(puzzle, misplaced, report) {
-  const { size, depth, faceArea, state } = puzzle;
-  const cacheBands = size <= 180;
-  const choices = [];
-  for (let axis = 0; axis < 4; axis++) for (let layer = 2; layer <= depth; layer++) {
-    for (const direction of [1, -1]) {
-      const move = { axis, layer, direction };
-      if (!cacheBands) { choices.push({ move }); continue; }
-      const from = [], to = [];
-      forEachTransfer(size, axis, layer, direction, (source, target) => {
-        from.push(source);
-        to.push(target);
-      });
-      choices.push({
-        move, from: Uint32Array.from(from), to: Uint32Array.from(to),
-        start: Uint8Array.from(from, id => Math.floor(id / faceArea)),
-        end: Uint8Array.from(to, id => Math.floor(id / faceArea)),
-      });
+// Collects the solution, merging consecutive turns on the same axis (slices
+// of one axis commute, and three quarter turns cancel), and streams it to
+// `report` in batches. Only the newest run of same-axis turns can still
+// change, so everything before it is safe to send.
+function createCompactor(report) {
+  const runs = [];
+  let total = 0;
+  const emit = list => {
+    const moves = [];
+    for (const { axis, powers } of list) for (const [layer, power] of powers) {
+      moves.push({ axis, layer, direction: power === 1 ? 1 : -1 });
     }
-  }
-  const gain = ({ move, from, start, end }) => {
-    let total = 0;
-    if (!from) {
-      forEachTransfer(size, move.axis, move.layer, move.direction, (a, b) => {
-        const color = state[a];
-        total += Number(color === Math.floor(b / faceArea)) - Number(color === Math.floor(a / faceArea));
-      });
-      return total;
-    }
-    for (let i = 0; i < from.length; i++) {
-      const color = state[from[i]];
-      total += Number(color === end[i]) - Number(color === start[i]);
-    }
-    return total;
+    total += moves.length;
+    return moves;
   };
-  const scratch = new Uint8Array(6 * size);
-  const apply = (entry, undo = false) => {
-    if (!entry.from) {
-      const { axis, layer, direction } = entry.move;
-      puzzle.turn(axis, layer, undo ? -direction : direction);
-      return;
-    }
-    const from = undo ? entry.to : entry.from, to = undo ? entry.from : entry.to;
-    for (let i = 0; i < from.length; i++) scratch[i] = state[from[i]];
-    for (let i = 0; i < to.length; i++) state[to[i]] = scratch[i];
-  };
-  const deadline = performance.now() + 2500;
-  while (misplaced && performance.now() < deadline) {
-    const ranked = choices.map(entry => ({ entry, score: gain(entry) })).sort((a, b) => b.score - a.score);
-    let best = ranked[0].score > 0 ? [ranked[0].entry] : null;
-    let score = Math.max(0, ranked[0].score);
-    if (!best) {
-      for (const first of ranked.slice(0, size < 64 ? 16 : 6)) {
-        apply(first.entry);
-        for (const second of choices) {
-          const total = first.score + gain(second);
-          if (total <= score) continue;
-          best = [first.entry, second];
-          score = total;
-        }
-        apply(first.entry, true);
-        if (performance.now() >= deadline) break;
+  return {
+    push(moves) {
+      for (const { axis, layer, direction } of moves) {
+        let run = runs.at(-1);
+        if (run?.axis !== axis) runs.push(run = { axis, powers: new Map() });
+        const power = ((run.powers.get(layer) ?? 0) + (direction > 0 ? 1 : 2)) % 3;
+        if (power) run.powers.set(layer, power);
+        else run.powers.delete(layer);
+        if (!run.powers.size) runs.pop();
       }
-    }
-    if (!best) return misplaced;
-    for (const entry of best) apply(entry);
-    misplaced -= score;
-    report(best.map(entry => entry.move), misplaced);
-  }
-  return misplaced;
+    },
+    // Send everything except the newest run (or everything when final).
+    flush(misplaced, final = false) {
+      const keep = final ? 0 : Math.min(1, runs.length);
+      const ready = runs.splice(0, runs.length - keep);
+      const moves = emit(ready);
+      if (moves.length || final) report(moves, misplaced);
+    },
+    get total() { return total; },
+  };
+}
+
+// Single-move-at-a-time guard for the legacy phases: they report batches of
+// moves they have already applied to the puzzle.
+function legacyFinish(puzzle, push) {
+  if (puzzle.solved) return;
+  solveCore(puzzle, push);
+  if (!puzzle.solved) solveWings(puzzle, push);
+  if (!puzzle.solved) solveCenters(puzzle, push);
 }
 
 export function solve(size, state, report = () => {}) {
@@ -191,27 +166,41 @@ export function solve(size, state, report = () => {}) {
   puzzle.state.set(state);
   const tipMoves = solveTips(puzzle);
   let misplaced = countMisplaced(puzzle);
-  if (tipMoves.length) report(tipMoves, misplaced);
   if (size <= 3) {
+    if (tipMoves.length) report(tipMoves, misplaced);
     const moves = size === 3 ? mainSolution(puzzle.state) : [];
     for (const { axis, layer, direction } of moves) puzzle.turn(axis, layer, direction);
     if (!puzzle.solved) throw new Error('The planned moves did not solve the puzzle.');
     if (moves.length) report(moves, 0);
     return 0;
   }
-  if (misplaced) misplaced = improve(puzzle, misplaced, report);
-  if (misplaced) {
-    solveCore(puzzle, moves => report(moves));
-    if (!puzzle.solved) solveWings(puzzle, moves => report(moves));
-    misplaced = countMisplaced(puzzle);
+  const out = createCompactor(report);
+  const push = moves => out.push(moves);
+  out.push(tipMoves);
+  out.flush(misplaced);
+  if (!puzzle.solved) {
+    // 1. Core: axial pieces, middle edges and face centers (tiny BFS per depth).
+    solveCore(puzzle, push);
+    out.flush(countMisplaced(puzzle));
+    // 2. Wings: parallel commutators [X, M] (may scramble ordinary centers),
+    //    then per-orbit conjugated 3-cycles for what is left.
+    solveWingsParallel(puzzle, push);
+    out.flush(countMisplaced(puzzle));
+    finishWings(puzzle, push);
+    out.flush(countMisplaced(puzzle));
+    // 3. Centers: parallel commutators [X, B Z B'] (touch centers only),
+    //    then per-orbit conjugated 3-cycles.
+    solveCentersParallel(puzzle, push);
+    out.flush(countMisplaced(puzzle));
+    finishCenters(puzzle, push);
+    // 4. Safety net: the original phase solvers, then one more finishing pass.
+    if (!puzzle.solved) {
+      legacyFinish(puzzle, push);
+      finishWings(puzzle, push);
+      finishCenters(puzzle, push);
+    }
   }
-  if (misplaced) {
-    solveCenters(puzzle, moves => {
-      // The generated commutator touches one center orbit, but its setup
-      // can make the intermediate states look much further from solved.
-      report(moves);
-    });
-    misplaced = countMisplaced(puzzle);
-  }
+  misplaced = countMisplaced(puzzle);
+  out.flush(misplaced, true);
   return misplaced;
 }
