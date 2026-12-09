@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Static variants · Cube Playground</title>
+  <link rel="icon" href="../cube-lab-icon.png">
+  <link rel="stylesheet" href="../styles.css?v=24">
+  <link rel="stylesheet" href="../puzzle-switcher.css?v=10">
+  <link rel="stylesheet" href="../puzzle-shell.css?v=5">
+  <style>
+    .shard-picker { display: flex; gap: .4rem; flex-wrap: wrap; }
+    .shard-picker a[aria-current="page"] { font-weight: 700; text-decoration: underline; }
+    #cube-canvas { touch-action: none; }
+    .shard-source { font-size: .8rem; opacity: .8; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <main class="workbench">
+    <canvas id="cube-canvas" tabindex="0" aria-label="Drag a piece to turn it. Drag the background or right-drag to orbit."></canvas>
+    <header class="identity">
+      <h1 class="brand"><span class="brand-mark" aria-hidden="true"></span>Cube Playground</h1>
+      <strong id="cube-dimensions">Puzzle</strong>
+    </header>
+    <nav class="puzzle-switcher shard-picker" aria-label="Static puzzle variants">
+      <a href="../more-puzzles/">More Puzzles</a>
+      <a href="?puzzle=four-corners">4 Corners</a>
+      <a href="?puzzle=alpha-cube">Alpha cube</a>
+      <a href="?puzzle=x-block">X-Block</a>
+    </nav>
+    <button class="button reset-view" id="view" type="button">Reset view</button>
+    <aside class="controls" aria-label="Puzzle controls">
+      <div class="action-dock">
+        <section class="scramble-controls" aria-labelledby="scramble-heading">
+          <div class="section-heading">
+            <h2 id="scramble-heading">Scramble</h2>
+            <span class="section-meta">25 random legal moves</span>
+          </div>
+          <button class="button button-primary" id="instant" type="button">Instant scramble</button>
+          <div class="button-row turn-controls">
+            <button class="button" id="undo" type="button">Undo</button>
+            <button class="button" id="reset" type="button">Reset puzzle</button>
+          </div>
+        </section>
+        <p class="shard-source" id="shard-source"></p>
+        <p class="shard-source">Simulator only. Drag to turn, then use Undo or Reset to start over.</p>
+      </div>
+    </aside>
+    <div class="status-dock">
+      <div class="status-line">
+        <span class="status-dot" aria-hidden="true"></span>
+        <strong id="cube-status">Solved</strong>
+        <span class="move-stat">Moves <strong id="moves-applied">0</strong></span>
+      </div>
+      <div class="status-detail"><div id="status-message" role="status" aria-live="polite">Ready to turn</div></div>
+    </div>
+  </main>
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>

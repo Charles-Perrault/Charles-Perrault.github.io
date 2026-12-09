@@ -15,6 +15,7 @@ export const catalogSections = [
       entry('Ghost Cube', 'shape-mods/?puzzle=ghost', 'Align the offset layers before making a turn across them.', 'offset', 'ghost 3x3'),
       entry('Fisher Cube', 'shape-mods/?puzzle=fisher', 'Diagonal cuts make familiar turns break the cube’s outline.', 'fisher 3x3'),
       entry('Axis Cube', 'shape-mods/?puzzle=axis', 'Skewed cuts turn a plain-looking cube into irregular pieces.', 'axis 3x3', 'axel cube'),
+      entry('Alpha Cube', 'static-variants/?puzzle=alpha-cube', 'A cube with 60-degree diagonal slices and perpendicular half-turns. Simulator only.', 'alpha twisty cube'),
       entry('Void Cube', 'void-cube/', 'An open 3×3 with no face centers.', 'void 3x3', 'hollow cube'),
     ],
   },
@@ -46,6 +47,7 @@ export const catalogSections = [
       entry('Penta Mixup Wall', 'penta-mixup-wall/', 'An 18-degree middle-ring turn unlocks the side pivots.', 'pentagonal mixup wall'),
       entry('Penta Mixup Gimmick', 'penta-mixup-gimmick/', 'The center ring unlocks shallow side caps that move two equator pieces.', 'pentagonal mixup gimmick'),
       entry('Dreidel Cube', 'dreidel-cube/', 'Twist the corner caps or turn the faces to change the cube outline.', 'dreidel 3x3x3', 'face and vertex turning'),
+      entry('X-Block', 'static-variants/?puzzle=x-block', 'An elongated block shape-shifts around four diagonal axes. Simulator only.', 'x block ryan thompson'),
       entry('Super X-Cube', 'super-x-cube/', 'An X-shaped puzzle with a 3x3 core, bulky arms and split cylindrical caps.', 'super x cube', 'super x cuboid'),
       entry('Cross Cube Master', 'cross-cube-master/', 'Six 3×3 arms surround an empty core, with twenty-one turnable slices.', 'master cross cube'),
       entry('Floppy Cube', 'floppy-cube/', 'The classic 1×3×3 with half-turn sides.', 'classic floppy', '3x3x1', '1x3x3'),
@@ -86,6 +88,7 @@ export const catalogSections = [
     title: 'Corner and edge turning',
     description: 'The turns start at an edge or a corner instead of the middle of a face.',
     puzzles: [
+      entry('4 Corners', 'static-variants/?puzzle=four-corners', 'Four alternate corner tips twist around a fixed body. Simulator only.', 'four corners sigurd wedel'),
       entry('Dino Cube', 'dino-cube/', 'Corner turns cycle the edge pieces.', 'vertex turning', 'dinosaur cube'),
       entry('Redi Cube Plus', 'redi-cube-plus/', 'Corner twists and central face caps can turn independently.', 'redi plus'),
       entry('Latch Compy Cube', 'latch-compy-cube/', 'Colored edge arrows constrain the rounded corner circles.', 'one-way corner locks', 'latch compy'),
