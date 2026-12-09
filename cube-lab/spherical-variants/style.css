@@ -1,0 +1,39 @@
+.round-setup {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.round-field {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.82rem;
+}
+
+.round-field select {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 0.82rem;
+}
+
+.round-meta-badge {
+  font-size: 0.75rem;
+  line-height: 1.38;
+  padding: 0.4rem 0.55rem;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  word-break: break-word;
+}
+
+.face-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.state-io-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.45rem;
+}

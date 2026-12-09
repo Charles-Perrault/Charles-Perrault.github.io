@@ -147,6 +147,8 @@ export const catalogSections = [
       entry('Cheesectrahedron', 'polyhedral-variants/cheesectrahedron/', 'An octahedron with 60-degree slices and 180-degree flips. Simulator only.', 'cheese octahedron'),
       entry("Door’s Octahedron", 'polyhedral-variants/doors-octahedron/', 'An octahedron with 45-degree horizontal slices and four flip axes. Simulator only.', 'doors octahedron'),
       entry('Bermuda Pyraminx Mercury', 'polyhedral-variants/bermuda-pyraminx-mercury/', 'A tetrahedral shape-shifter where a 60-degree turn unlocks six additional layer turns. Simulator only.', 'mercury bermuda pyraminx'),
+      entry('Octaball Plus', 'spherical-variants/?puzzle=octaball-plus', 'A sphere with eight diagonal caps and six shallower axial caps. Simulator only.', 'octa ball sphere'),
+      entry('Polarity Cube (Ball)', 'spherical-variants/?puzzle=polarity-cube-ball', 'A spherical Polarity variant with intersecting diagonal and axial caps. Simulator only.', 'polarity ball sphere'),
       entry('Magic Octahedron', 'corner-turning-octahedron/', 'Six corner caps and six independent tips can turn.', 'corner-turning octahedron', 'cto', 'corner turning octa'),
       entry('Dogic', 'dogic/', 'A 20-faced puzzle with independently turning tips and caps.', 'icosahedron', '12 colors'),
       entry('Dogic Ultimate', 'dogic-ultimate/', 'An icosahedron with separate vertex caps, middle belts, and hemisphere turns.', 'ultimate dogic'),
