@@ -133,7 +133,7 @@ window.addEventListener('message',e=>{if(e.source===window.parent&&e.origin===lo
 window.addEventListener('blur',()=>setPaused(true));document.addEventListener('visibilitychange',()=>{if(document.hidden)setPaused(true);});
 $('generation').onchange=()=>{restart();setPaused(false);};$('restart').onclick=$('spawn').onchange=()=>{randomSpot=null;restart();setPaused(false);};$('pause').onclick=()=>setPaused(!paused);
 try{
- [champions]=await Promise.all([read('./champions.json?v=5'),load()]);
+ [champions]=await Promise.all([read('./champions.json?v=6'),load()]);
  champions=champions.filter(c=>Array.isArray(c.weights)&&[WEIGHTS,1638].includes(c.weights.length)&&c.weights.every(x=>Number.isFinite(x)));
  if(!champions.length)throw Error('No trained skaters were saved.');
  for(let i=0;i<champions.length;i++){
