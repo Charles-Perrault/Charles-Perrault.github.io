@@ -105,7 +105,7 @@ test('More Puzzles replaces old chips without losing relative child URLs', () =>
     const catalog = links.filter(link => link.textContent === 'More Puzzles');
     assert.equal(catalog.length, 1);
     assert.equal(catalog[0].getAttribute('aria-current'), 'location');
-    assert.equal(links[links.indexOf(catalog[0]) - 1].textContent, 'Radiolarian III');
+    assert.equal(links[links.indexOf(catalog[0]) - 1].textContent, 'Wandering Tuttminx');
   }
   const catalog = rowAt('more-puzzles/index.html?q=gear');
   catalog.add('../more-puzzles/?puzzle=skewb', 'Skewb');
@@ -129,4 +129,14 @@ test('catalog links retain modes, families, and historical exclusions', () => {
   assert.ok(!catalogPuzzlePaths.has('cuboid/'));
   assert.ok(!catalogPuzzlePaths.has('gear-cube/'));
   assert.ok(!catalogPuzzlePaths.has('radiolarian-3/'));
+});
+
+test('Wandering is directly after Radiolarian III and active on its own page', () => {
+  const f = rowAt('more-puzzles/?puzzle=wandering-tuttminx&layers=2');
+  f.normalize();
+  const labels = f.row.children.map(link => link.textContent);
+  assert.equal(labels[labels.indexOf('Radiolarian III') + 1], 'Wandering Tuttminx');
+  const selected = f.row.children.find(link => link.getAttribute('aria-current') === 'page');
+  assert.equal(selected?.textContent, 'Wandering Tuttminx');
+  assert.ok(!catalogSections.flatMap(s=>s.puzzles).some(p=>p.href.includes('wandering-tuttminx')));
 });

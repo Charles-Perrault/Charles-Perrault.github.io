@@ -1,4 +1,4 @@
-import { catalogPuzzlePaths, morePuzzlesVariant } from './puzzle-catalog.mjs?v=wandering-1';
+import { catalogPuzzlePaths, morePuzzlesVariant } from './puzzle-catalog.mjs?v=wandering-main-1';
 
 // One source of truth for the puzzle strip. Keep the static links as a
 // no-script fallback and retain any per-page IDs or attributes on matching links.
@@ -20,6 +20,7 @@ const puzzles = [
   ['Clock','clock/'],
   ['Gear Cube','gear-cube/'],
   ['Radiolarian III','radiolarian-3/'],
+  ['Wandering Tuttminx','more-puzzles/?puzzle=wandering-tuttminx'],
   ['More Puzzles','more-puzzles/'],
 ];
 const base = new URL('./', import.meta.url);

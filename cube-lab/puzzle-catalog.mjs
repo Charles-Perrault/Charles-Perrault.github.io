@@ -198,7 +198,6 @@ export const catalogSections = [
       entry('Pentultimate Master', 'pentultimate-master/', 'Twelve deep outer turns and six independently turning middle layers.', 'master pentultimate'),
       entry('Pentultimate Master Ultimate', 'pentultimate-master-ultimate/', 'Sector-marked centers add independent orientation goals to all eighteen layers.', 'master ultimate pentultimate'),
       entry('Pentultimate Bandaged', 'pentultimate-bandaged/', 'Three zero-depth turns rotate around one bandaged rigid section.', 'bandaged pentultimate'),
-      entry('Wandering Tuttminx (Preview)', 'more-puzzles/?puzzle=wandering-tuttminx', 'Turn the 32-face shell or spin its meshed center gears. Simulator preview; no solver.', 'wandering tutt', 'vp3210', 'gear tuttminx'),
       entry('Gear Shift', 'gear-shift/', 'Split the puzzle along an axis to turn either bank of gears.', 'oskar gear shift', 'gearshift', '2x2 gear'),
       entry('Leesho', 'leesho/', 'Slide colored marbles along two circular tracks that share opposite slots.', 'leesho one layer sphere'),
       entry('Volleyball', 'volleyball/', 'Slide thirty tiles around three intersecting circular tracks.', 'volley ball puzzle'),
@@ -220,7 +219,7 @@ export const catalogSections = [
 // Routing for individual puzzles remains unchanged. This set only identifies
 // their parent tab, so all existing links, sizes and subvariants still work.
 export const catalogPuzzlePaths = new Set(catalogSections.flatMap(({ puzzles }) =>
-  puzzles.map(({ href }) => href === 'more-puzzles/?puzzle=wandering-tuttminx' ? href : href.split('?')[0])));
+  puzzles.map(({ href }) => href.split('?')[0])));
 
 const variants = new Set(['skewb', 'redi', 'dodecacopter', 'tuttminx', 'wandering-tuttminx', 'hypercube']);
 export function morePuzzlesVariant(url) {
