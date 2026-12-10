@@ -159,7 +159,23 @@ function shapeId(top, bottom, index) {
 
 let shape, square;
 
-export function searchSquare1(top, bottom, middle, report = () => {}) {
+const slashCount = word => word.reduce((sum, turn) => sum + Number(turn === 0), 0);
+function entryCount(word) {
+  let entries = 0, open = false;
+  for (const turn of word) {
+    if (turn === 0) { entries++; open = false; } else if (!open) { entries++; open = true; }
+  }
+  return entries;
+}
+export class SearchLimit extends Error {
+  constructor() { super('The Square-1 search reached its time limit.'); this.code = 'LIMIT'; }
+}
+
+// options.improveMs: after the first solution keep searching longer phase-1
+// prefixes for strictly shorter totals for this long and keep the best in the
+// slash (twist) metric, then entries. options.deadline: absolute hard limit
+// (performance.now()) for finding a first solution; throws SearchLimit.
+export function searchSquare1(top, bottom, middle, report = () => {}, options = {}) {
   if (!shape || !square) {
     report('Building search tables');
     shape ??= shapeTables();
@@ -169,9 +185,25 @@ export function searchSquare1(top, bottom, middle, report = () => {}) {
   if (start < 0 || shape.distance[start] < 0) throw new Error('The Square-1 shape is invalid.');
   const word = [];
   let split = 0, length = 0, maxFinish = 0;
+  const improveMs = options.improveMs ?? 0, hard = options.deadline ?? Infinity;
+  let best = null, bestLength = Infinity, stopAt = hard, ticks = 0;
+  const tick = () => {
+    if ((++ticks & 1023) === 0 && performance.now() > stopAt) throw stopSignal;
+  };
+  const stopSignal = {};
+  function record(offset, depth) {
+    const candidate = { shape: word.slice(0, offset), finish: word.slice(offset, offset + depth) };
+    const all = candidate.shape.concat(candidate.finish);
+    candidate.metric = [slashCount(all), entryCount(all)];
+    if (!best || candidate.metric[0] < best.metric[0] ||
+        (candidate.metric[0] === best.metric[0] && candidate.metric[1] < best.metric[1])) best = candidate;
+    if (offset + depth < bestLength) bestLength = offset + depth;
+    if (best && improveMs > 0 && stopAt === hard) stopAt = Math.min(hard, performance.now() + improveMs);
+  }
 
   function phase2(edge, corner, topEdge, bottomEdge, flip, depth, offset, last) {
     if (!depth) return !topEdge && bottomEdge && edge === 0 && corner === 0 && flip === 0;
+    tick();
     const cost = (permutation, equator = flip) => square.distance[2 * permutation + equator];
     if (last !== 0 && topEdge === bottomEdge) {
       const e = square.slash[edge], c = square.slash[corner];
@@ -215,16 +247,19 @@ export function searchSquare1(top, bottom, middle, report = () => {}) {
     });
     const edge = rank(edges), corner = rank(corners), flip = state.middle;
     const minimum = Math.max(square.distance[edge * 2 + flip], square.distance[corner * 2 + flip]);
-    for (let depth = minimum; depth < maxFinish; depth++) {
+    const limit = Math.min(maxFinish, bestLength - offset);
+    for (let depth = minimum; depth < limit; depth++) {
       if (!phase2(edge, corner, state.top[0] === state.top[1], state.bottom[0] === state.bottom[1], flip, depth, offset, 0)) continue;
       split = offset;
       length = offset + depth;
+      if (improveMs > 0) { record(offset, depth); return false; }
       return true;
     }
     return false;
   }
 
   function phase1(id, depth, offset, last) {
+    tick();
     if (shape.distance[id] === 0 && depth < 4) return depth === 0 && finish(offset);
     if (last !== 0 && shape.distance[shape.next[id][0]] < depth) {
       word[offset] = 0;
@@ -247,9 +282,16 @@ export function searchSquare1(top, bottom, middle, report = () => {}) {
   }
 
   report('Searching shape and permutation');
-  for (let depth = shape.distance[start]; depth < 31; depth++) {
-    maxFinish = Math.min(31 - depth, 17);
-    if (phase1(start, depth, 0, -1)) return { shape: word.slice(0, split), finish: word.slice(split, length) };
+  try {
+    for (let depth = shape.distance[start]; depth < 31; depth++) {
+      if (depth >= bestLength) break;
+      maxFinish = Math.min(31 - depth, 17);
+      if (phase1(start, depth, 0, -1)) return { shape: word.slice(0, split), finish: word.slice(split, length) };
+    }
+  } catch (error) {
+    if (error !== stopSignal) throw error;
+    if (!best) throw new SearchLimit();
   }
+  if (best) return { shape: best.shape, finish: best.finish };
   throw new Error('The Square-1 search could not find a solution.');
 }

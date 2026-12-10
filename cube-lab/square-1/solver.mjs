@@ -1,5 +1,5 @@
 import { Square1, pieces } from './puzzle.mjs';
-import { searchSquare1 } from './sq12phase.mjs';
+import { searchSquare1 } from './sq12phase.mjs?v=sq2-short-1';
 
 const solvedWire = Array.from('011233455677998bbaddcffe', token => parseInt(token, 16));
 const home = new Square1();
@@ -54,13 +54,14 @@ function translate(word) {
   return moves;
 }
 
-export function solveSquare1(snapshot, report = () => {}) {
+// Callers may opt in to searching briefly for a shorter first solution.
+export function solveSquare1(snapshot, report = () => {}, options = {}) {
   const draft = fromSnapshot(snapshot);
   if (draft.solved) return [];
   const setup = align(draft);
   draft.turn(setup.top, setup.bottom);
   const positions = wireToLocal(draft.top, draft.bottom).map(id => wirePiece.get(id));
-  const { shape, finish } = searchSquare1(positions.slice(0, 12), positions.slice(12), Number(draft.flipped), report);
+  const { shape, finish } = searchSquare1(positions.slice(0, 12), positions.slice(12), Number(draft.flipped), report, options);
   const stages = [
     { name: 'Aligning the layers', moves: setup.top || setup.bottom ? [setup] : [] },
     { name: 'Restoring cube shape', moves: translate(shape) },

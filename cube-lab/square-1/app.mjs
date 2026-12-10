@@ -15,7 +15,6 @@ const params = new URLSearchParams(location.search);
 const requestedOrder = Number(params.get('order'));
 const variant = validOrder(requestedOrder) ? requestedOrder : params.has('square3') ? 3 : params.has('square2') ? 2 : 1;
 const split = variant === 2;
-const moveHistory = [];
 const initialLayers = Number(new URLSearchParams(location.hash.slice(1)).get('layers'));
 const validLayers = n => Number.isSafeInteger(n) && n >= 2;
 let model = new Square1(split, validLayers(initialLayers) && validOrder(variant, initialLayers) ? initialLayers : 3, variant);
@@ -36,7 +35,7 @@ order.value = variant;
 const generatedOrder = variant > 4;
 find('order-note').textContent = !generatedOrder ? '' : variant > maxSolvedOrder
   ? 'Generated geometry. One-slice scrambles from solved have a direct solution; deeper positions use a bounded solver.'
-  : 'Generated geometry. One-slice scrambles from solved have a direct solution; deeper positions can need scramble history.';
+  : 'Generated geometry. Deep positions can reach the state-only search limit.';
 const lightCount = find('light-scramble-count');
 if (generatedOrder) lightCount.value = '1';
 const layers = find('layers'), selectedLayer = find('layer'), amount = find('amount');
@@ -336,8 +335,6 @@ function apply(move) {
   if (changed && (move.slash || move.turns?.some(Boolean) || move.top || move.bottom)) {
     applied++;
     reverseScramble.record(move);
-    if (variant >= 5 && variant <= maxSolvedOrder) moveHistory.push(move);
-    if (model.solved) moveHistory.length = 0;
   }
 }
 
@@ -367,7 +364,7 @@ function play(moves, message, forward = false, solution = false) {
 function solve() {
   if (busy() || model.solved) return;
   tape.clear();
-  const active = worker ??= new Worker(new URL('./worker.mjs?v=9', import.meta.url), { type: 'module' });
+  const active = worker ??= new Worker(new URL('./worker.mjs?v=sq2-short-1', import.meta.url), { type: 'module' });
   planning = true;
   progress.removeAttribute('value');
   progress.hidden = false;
@@ -388,7 +385,7 @@ function solve() {
     else stop();
   };
   active.onerror = () => { if (worker === active) stop('Could not load the solver'); };
-  active.postMessage({ rings: model.rings, flipped: model.flipped, layers: model.layers, variant, history: moveHistory });
+  active.postMessage({ rings: model.rings, flipped: model.flipped, layers: model.layers, variant });
 }
 
 function turn(top, bottom) {
@@ -431,7 +428,6 @@ layers.onchange = () => {
     return;
   }
   model = new Square1(split, next, variant);
-  moveHistory.length = 0;
   tape.clear();
   reverseScramble.clear();
   applied = 0;
@@ -448,7 +444,7 @@ find('light-scramble').onclick = () => {
   if (lightCount.reportValidity()) scramble(true, lightCount.valueAsNumber);
 };
 find('solve').onclick = solve;
-find('reset').onclick = () => { tape.clear(); model.reset(); reverseScramble.clear(); moveHistory.length = 0; applied = 0; stop(); };
+find('reset').onclick = () => { tape.clear(); model.reset(); reverseScramble.clear(); applied = 0; stop(); };
 find('view').onclick = () => { yaw = 0.62; pitch = 0.49; zoom = 1; if (!tape.playing) draw(); };
 speed.oninput = () => {
   const next = speed.valueAsNumber;
