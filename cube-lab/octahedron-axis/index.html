@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Octahedron Axis · Cube Lab</title>
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=state-solve-1">
   <link rel="stylesheet" href="../puzzle-switcher.css?v=10">
   <link rel="stylesheet" href="../puzzle-shell.css?v=5">
   <link rel="stylesheet" href="../more-puzzles/imported-shell.css?v=1">
@@ -43,6 +43,8 @@
       <section class="panel-section">
         <h2>Simulation Controls</h2>
         <div class="btn-row">
+          <button id="btn-solve" class="solve-main" type="button">Solve</button>
+          <progress id="solve-progress" aria-label="Solution progress" hidden></progress>
           <button id="btn-instant-scramble" class="primary" type="button">Instant scramble</button>
           <button id="btn-scramble" type="button">Scramble</button>
         </div>
@@ -64,7 +66,7 @@
       </section>
     </aside>
   </main>
-  <script type="module" src="./app.mjs"></script>
+  <script type="module" src="./app.mjs?v=state-solve-1"></script>
   <script type="module" src="../more-puzzles/imported-shell.mjs?v=1"></script>
 </body>
 </html>

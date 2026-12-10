@@ -282,3 +282,6 @@ button.primary {
     max-width: calc(100vw - 36px);
   }
 }
+
+#btn-solve{flex:1 0 100%; min-height:44px; background:#246d42;color:#fff;font-weight:700}
+#solve-progress{width:100%;accent-color:#358654}

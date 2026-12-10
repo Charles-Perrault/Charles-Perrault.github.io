@@ -24,6 +24,10 @@ const btnScramble = $('btn-scramble');
 const btnUndo = $('btn-undo');
 const btnReset = $('btn-reset');
 const btnView = $('btn-view');
+const btnSolve = $('btn-solve');
+const solveProgress = $('solve-progress');
+let planner = null;
+let replayLength = 0;
 const speedInput = $('turn-speed');
 
 let simulator = null;
@@ -32,7 +36,7 @@ let lastAppliedMove = null;
 const moveQueue = [];
 
 const renderer = createPuzzleRenderer(canvas, {
-  canInteract: () => !animating && moveQueue.length === 0,
+  canInteract: () => !planner && !animating && moveQueue.length === 0,
   onHoverChange: (hovering) => {
     canvas.classList.toggle('hover-piece', hovering && !animating);
   },
@@ -75,7 +79,14 @@ function refreshUi(detailMsg = null) {
   movesCountEl.textContent = String(simulator.moveCount);
   geoStatsEl.textContent = `${def.pieces.length} pieces · ${def.totalStickers} stickers · ${def.axes.length} axes`;
 
-  const busy = animating || moveQueue.length > 0;
+  const busy = !!planner || animating || moveQueue.length > 0;
+  if (btnSolve) {
+    btnSolve.disabled = !planner && (busy || solved);
+    btnSolve.textContent = planner ? 'Cancel solve' : 'Solve';
+    solveProgress.hidden = !planner && !replayLength;
+    if (planner) solveProgress.removeAttribute('value');
+    else if (replayLength) { solveProgress.max = replayLength; solveProgress.value = replayLength - moveQueue.length; }
+  }
   btnInstant.disabled = busy;
   btnScramble.disabled = busy;
   btnUndo.disabled = busy || simulator.moveCount === 0;
@@ -111,6 +122,7 @@ function processQueue() {
   const info = simulator.evaluateLayer(next.axis, next.layer, { allowFusedMember: true });
   if (!info.legal) {
     moveQueue.length = 0;
+    replayLength = 0;
     refreshUi(`Blocked cut (${info.reason})`);
     return;
   }
@@ -143,10 +155,15 @@ function processQueue() {
     animating = false;
     renderer.draw();
     if (moveQueue.length > 0) {
+      if (replayLength) solveProgress.value = replayLength - moveQueue.length;
       movesCountEl.textContent = String(simulator.moveCount);
       processQueue();
     } else {
-      refreshUi(`${next.sourceLabel}: ${applied.label}`);
+      if (replayLength) {
+        const n = replayLength;
+        replayLength = 0;
+        refreshUi(simulator.isSolved() ? `Solved in ${n} turns.` : 'Solution did not finish on the displayed board.');
+      } else refreshUi(`${next.sourceLabel}: ${applied.label}`);
     }
   }
 
@@ -154,6 +171,7 @@ function processQueue() {
 }
 
 function enqueueAnimatedMove(move, sourceLabel = 'Turn') {
+  if (planner) return;
   moveQueue.push({ ...move, sourceLabel, recordHistory: true });
   refreshUi();
   processQueue();
@@ -176,7 +194,7 @@ function mountDefinition(def) {
 
 
 btnInstant.addEventListener('click', () => {
-  if (!simulator || animating) return;
+  if (!simulator || planner || animating) return;
   const applied = simulator.scramble(16);
   lastAppliedMove = applied[applied.length - 1] ?? null;
   renderer.draw();
@@ -184,7 +202,7 @@ btnInstant.addEventListener('click', () => {
 });
 
 btnScramble.addEventListener('click', () => {
-  if (!simulator || animating) return;
+  if (!simulator || planner || animating) return;
   const shadow = createSimulator(simulator.definition);
   for (let i = 0; i < simulator.poses.length; i++) shadow.poses[i] = [...simulator.poses[i]];
   const planned = shadow.scramble(8);
@@ -196,18 +214,63 @@ btnScramble.addEventListener('click', () => {
 });
 
 btnUndo.addEventListener('click', () => {
-  if (!simulator || animating || simulator.moveCount === 0) return;
+  if (!simulator || planner || animating || simulator.moveCount === 0) return;
   const undone = simulator.undo();
   renderer.draw();
   refreshUi(undone ? `Undid ${undone.label}` : 'Nothing to undo.');
 });
 
 btnReset.addEventListener('click', () => {
-  if (!simulator || animating) return;
+  if (!simulator || planner || animating) return;
   simulator.reset();
   lastAppliedMove = null;
   renderer.draw();
   refreshUi('Reset to solved state.');
+});
+
+btnSolve?.addEventListener('click', () => {
+  if (planner) {
+    planner.terminate();
+    planner = null;
+    refreshUi('Solve canceled. The puzzle was not moved.');
+    return;
+  }
+  if (!simulator || animating || moveQueue.length || simulator.isSolved()) return;
+  const poses = simulator.snapshotPoses();
+  let worker;
+  try { worker = new Worker(new URL('./cuboctahedron-2x3x3-extended/solve-worker.mjs', import.meta.url), { type: 'module' }); }
+  catch { refreshUi('This browser could not start the solver.'); return; }
+  planner = worker;
+  const fail = (msg) => {
+    if (planner !== worker) return;
+    worker.terminate();
+    planner = null;
+    refreshUi(msg);
+  };
+  worker.onerror = () => fail('The solver could not finish. The puzzle was not moved.');
+  worker.onmessage = ({data}) => {
+    if (planner !== worker) return;
+    if (!data || !Array.isArray(data.moves)) { fail(data?.error || 'No legal solution found.'); return; }
+    const shadow = createSimulator(simulator.definition);
+    for (let i = 0; i < poses.length; i++) shadow.poses[i] = poses[i].slice();
+    try {
+      for (const m of data.moves) {
+        if (!m || ![-1,1].includes(m.dir) || !shadow.evaluateLayer(m.axis,m.layer,{allowFusedMember:true}).legal) {
+          fail('The plan contained an illegal turn. The puzzle was not moved.'); return;
+        }
+        shadow.applyMove(m,{recordHistory:false});
+      }
+      if (!shadow.isSolved() || !data.moves.length) { fail('No verified solution. The puzzle was not moved.'); return; }
+    } catch { fail('Could not verify the plan. The puzzle was not moved.'); return; }
+    worker.terminate();
+    planner = null;
+    replayLength = data.moves.length;
+    moveQueue.push(...data.moves.map(m => ({...m,recordHistory:true,sourceLabel:'Solve'})));
+    refreshUi(`Showing all ${replayLength} solution turns…`);
+    processQueue();
+  };
+  worker.postMessage(poses);
+  refreshUi('Planning from the current piece positions…');
 });
 
 btnView.addEventListener('click', () => {
