@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.js';
 import {compileMap} from './map.mjs';
-import {newRun,policyStep,DT,WEIGHTS,NORMAL_START} from './style-sim.mjs';
+import {newRun,policyStep,DT,WEIGHTS,NORMAL_START} from './style-sim.mjs?v=2';
 const $=id=>document.getElementById(id);
 const read=async url=>{const res=await fetch(url);if(!res.ok)throw Error('Could not load '+url);return res.json();};
 let player,torso,torsoScale,worldNodes=new Map(),collisions=[],visuals=[],regions=[],run,map,champions,paused=false,hold=0,old=0,camYaw=0,lastEvent,frames=0;

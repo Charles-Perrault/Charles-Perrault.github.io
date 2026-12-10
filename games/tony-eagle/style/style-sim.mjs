@@ -83,7 +83,7 @@ export function move(s,map,action){
           s.carveTicks=sign===s.carveSign?s.carveTicks+1:1;s.carveSign=sign;
           if(s.carveTicks>=16 && s.frame-s.lastCarve>46) {
             const linked=s.frame-s.lastLedge<210&&s.frame-s.lastLedge>2;
-            const pts=(linked?90:32)*fresh(s.spotRepeat,cell+'|carve',1.4)*fresh(s.repeat,'carve',.045);
+            const pts=(linked?460:118)*fresh(s.spotRepeat,cell+'|carve',1.4)*fresh(s.repeat,'carve',.075);
             if(linked&&pts>16){s.counts.circuits++;s.lastLedge=-10000;}
             s.lastCarve=s.frame;s.carveTicks=0;s.counts.carves++;
             reward(s,linked?'Ledge-to-hills line':'Hill carve',pts);
