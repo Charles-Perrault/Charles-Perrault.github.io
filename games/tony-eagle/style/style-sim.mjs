@@ -1,10 +1,11 @@
+import { carveSample, ledgeJump, resetCarve, trickPayout } from './line.mjs';
 export const DT=.025, INPUTS=27, HIDDEN=24, OUTPUTS=6, WEIGHTS=(INPUTS+1)*HIDDEN+(HIDDEN+1)*OUTPUTS;
 const PI=Math.PI, TAU=2*PI, clamp=(x,a,b)=>Math.min(b,Math.max(a,x)), wrap=x=>Math.atan2(Math.sin(x),Math.cos(x)), id=(x,z)=>Math.floor(x/7)+','+Math.floor(z/7);
 export const NORMAL_START=[30,30,-PI/2];
 export function newRun(map,seed=29,at=NORMAL_START,collect=false) {
   const x=at[0]+((seed*17)%9-4)*.25,z=at[1]+((seed*13)%9-4)*.25;
   const ground={};map.floor(x,z,at[3]??4,ground);
-  return {x,z,y:ground.y,yaw:at[2]+((seed*7)%19-9)*.021,pitch:0,roll:0,v:0,vy:0,vx:0,vz:0,air:0,cool:0,score:0,frame:0,slope:0,grounded:true,ground,airSurface:{},modelIn:new Float64Array(INPUTS),action:new Float64Array(OUTPUTS),seen:new Set(),repeat:new Map(),spotRepeat:new Map(),events:collect?[]:null,lastEvent:null,streak:0,streakRegion:null,streakTime:0,lastLedge:-10000,lastCarve:-10000,counts:{tricks:0,ledges:0,carves:0,bails:0,circuits:0,gaps:0,distance:0},safe:[x,z,ground.y],hillBand:0,lastHill:0,carveTicks:0,carveSign:0,seed,at,origin:id(x,z)};
+  return {x,z,y:ground.y,yaw:at[2]+((seed*7)%19-9)*.021,pitch:0,roll:0,v:0,vy:0,vx:0,vz:0,air:0,cool:0,score:0,frame:0,slope:0,grounded:true,ground,airSurface:{},modelIn:new Float64Array(INPUTS),action:new Float64Array(OUTPUTS),seen:new Set(),repeat:new Map(),spotRepeat:new Map(),events:collect?[]:null,lastEvent:null,streak:0,streakRegion:null,streakTime:0,lastLedge:-10000,lastCarve:-10000,counts:{tricks:0,ledges:0,carves:0,bails:0,circuits:0,gaps:0,distance:0},safe:[x,z,ground.y],hillBand:0,lastHill:0,carveLine:{},seed,at,origin:id(x,z)};
 }
 function fresh(map,k,penalty=1) {
   const n=map.get(k)||0;map.set(k,n+1);
@@ -15,11 +16,11 @@ function reward(s,tag,pts){
   if(s.events)s.events.push(s.lastEvent);
 }
 function bail(s){
-  s.counts.bails++;s.cool=43;s.grounded=false;s.carveTicks=0;s.streak=0;
+  s.counts.bails++;s.cool=43;s.grounded=false;resetCarve(s.carveLine);s.lastLedge=-10000;s.streak=0;
   reward(s,'Bail',-55);
 }
 function launch(s,f,vertical,kind){
-  s.grounded=false;s.air=0;s.x0=s.x;s.y0=s.y;s.z0=s.z;s.yaw0=s.yaw;s.type0=s.ground.type;s.id0=s.ground.id;s.v0=s.v;s.vy=vertical;s.vx=f[0]*s.v;s.vz=f[1]*s.v;
+  resetCarve(s.carveLine);s.grounded=false;s.air=0;s.x0=s.x;s.y0=s.y;s.z0=s.z;s.yaw0=s.yaw;s.type0=s.ground.type;s.id0=s.ground.id;s.v0=s.v;s.vy=vertical;s.vx=f[0]*s.v;s.vz=f[1]*s.v;
   s.kind=kind;s.drop=0;s.rise=0;s.airAngle=0;s.angle0=0;s.pitch=0;s.roll=0;s.ollie=vertical>0;
 }
 const names=['Ollie','Frontside 180','Backside 180','Frontside 360','Backside 360','Front flip','Backflip','Corkscrew','Hardflip'];
@@ -33,10 +34,11 @@ function orientation(s,phase) {
 function landed(s){
   const d=Math.hypot(s.x-s.x0,s.z-s.z0),drop=s.y0-s.y, key=id(s.x0,s.z0);
   if(s.air<8||d<3||s.v0<5)return;
-  const ledge=drop>.65&&s.type0===1&&s.id0!==s.ground.id;
+  const ledge=ledgeJump({ollie:s.ollie,air:s.air,distance:d,rise:s.rise,drop,takeoffType:s.type0,takeoffId:s.id0,landingId:s.ground.id,speed:s.v0});
   const gap=d>10&&(s.rise>1.2||drop>.9)&&s.id0!==s.ground.id;
   if(!s.kind&&!ledge&&!gap)return;
-  const distinct=fresh(s.repeat,names[s.kind],.30), spot=fresh(s.spotRepeat,key+'|air',1.65);
+  const context=ledge?'ledge':gap?'gap':'flat';
+  const distinct=trickPayout(s.repeat,context,names[s.kind]), spot=fresh(s.spotRepeat,key+'|'+context,1.65);
   const region=id(s.x,s.z), prev=s.streakRegion;
   if (s.frame-s.streakTime>280) s.streak=0;
   if (prev!==region) s.streak=Math.min(4,s.streak+1);
@@ -45,7 +47,7 @@ function landed(s){
   if(ledge){s.counts.ledges++;s.lastLedge=s.frame;}
   if(gap)s.counts.gaps++;
   s.counts.tricks++;
-  reward(s,(ledge?'Ledge drop · ':gap?'Gap · ':'')+names[s.kind], values[s.kind]*factor*distinct*spot);
+  reward(s,(ledge?'Ledge jump · ':gap?'Gap · ':'')+names[s.kind], (values[s.kind]+(ledge?95:0))*factor*distinct*spot);
 }
 export function move(s,map,action){
   s.frame++;
@@ -56,7 +58,8 @@ export function move(s,map,action){
     return;
   }
   if(s.grounded){
-    s.yaw=wrap(s.yaw+turn*DT*(1.1+Math.min(s.v,12)*.16));
+    const yawDelta=turn*DT*(1.1+Math.min(s.v,12)*.16);
+    s.yaw=wrap(s.yaw+yawDelta);
     const fx=-Math.sin(s.yaw),fz=-Math.cos(s.yaw);
     s.v=clamp(s.v+(power*12-1.2-.33*s.v-(s.ground.gx*fx+s.ground.gz*fz)*9)*DT,0,20);
     if(s.chargeLock>0)s.chargeLock--;
@@ -70,7 +73,7 @@ export function move(s,map,action){
     } else {
       const dx=fx*s.v*DT,dz=fz*s.v*DT, x=s.x+dx,z=s.z+dz;
       const old=s.y, near=floor(x,z,s.y+3.0,s.airSurface);
-      if(near.y>s.y+.48){if(s.v>11.7)bail(s);s.v*=.37;s.carveTicks=0;return;}
+      if(near.y>s.y+.48){if(s.v>11.7)bail(s);s.v*=.37;resetCarve(s.carveLine);return;}
       if(near.y<old-.46){launch(s,[fx,fz],Math.max(0,(s.ground.gx*fx+s.ground.gz*fz)*s.v*.20),0);}
       else{
         s.x=x;s.z=z;s.y=near.y;[s.ground,s.airSurface]=[s.airSurface,s.ground];
@@ -78,17 +81,13 @@ export function move(s,map,action){
         const slope=Math.hypot(s.ground.gx,s.ground.gz),cell=id(x,z);
         s.slope=slope;
         if(s.v>4.5&&!s.seen.has(cell)){s.seen.add(cell);reward(s,'New spot',2.5);if(s.seen.size>8&&s.frame%3===0)s.safe=[x,z,s.y];}
-        const sign=Math.sign(turn);
-        if(Math.abs(turn)>.25&&s.v>5.8&&slope>.13&&slope<.92&&s.ground.type===0){
-          s.carveTicks=sign===s.carveSign?s.carveTicks+1:1;s.carveSign=sign;
-          if(s.carveTicks>=16 && s.frame-s.lastCarve>46) {
-            const linked=s.frame-s.lastLedge<210&&s.frame-s.lastLedge>2;
-            const pts=(linked?460:118)*fresh(s.spotRepeat,cell+'|carve',1.4)*fresh(s.repeat,'carve',.075);
-            if(linked&&pts>16){s.counts.circuits++;s.lastLedge=-10000;}
-            s.lastCarve=s.frame;s.carveTicks=0;s.counts.carves++;
-            reward(s,linked?'Ledge-to-hills line':'Hill carve',pts);
-          }
-        } else s.carveTicks=0;
+        if(carveSample(s.carveLine,{steer:turn,yawDelta,distance:Math.hypot(dx,dz),slope,type:s.ground.type,speed:s.v,y:s.y})){
+          const linked=s.frame-s.lastLedge<=300;
+          const pts=(linked?1600:350)*fresh(s.spotRepeat,cell+'|s-carve',1.4)*fresh(s.repeat,'carve',.075);
+          if(linked){s.counts.circuits++;s.lastLedge=-10000;}
+          s.lastCarve=s.frame;s.counts.carves++;
+          reward(s,linked?'Ledge jump → S-carve':'Downhill S-carve',pts);
+        }
         return;
       }
     }

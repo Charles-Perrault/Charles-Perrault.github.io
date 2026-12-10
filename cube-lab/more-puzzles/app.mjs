@@ -1,12 +1,13 @@
 import { createSolutionProgress } from '../solution-progress.mjs';
 import { solutionPlayback } from '../solution-list.mjs?v=19';
 import { countMove, reverseButton } from '../reverse-scramble.mjs?v=5';
-import { variants, skewbOrders, canPlanLargerHypercube, hypercube, inTurn, spatialPuzzle } from './model.mjs?v=10';
+import { variants, skewbOrders, canPlanLargerHypercube, hypercube, inTurn, spatialPuzzle } from './model.mjs?v=wandering-1';
 import { add, cross, dot, rotate, scale } from '../pyraminx/renderer.mjs';
 import { CellTextures } from './cell-textures.mjs';
 import { FaceTextures } from './face-textures.mjs';
 import { drawHypercube, hyperStickerAt } from './hyper-view.mjs?v=2';
 import { createHypercubeAtlas } from './hypercube-atlas.mjs';
+import { wanderingTuttminx } from './wandering-tuttminx.mjs';
 
 const solveProgress = createSolutionProgress();
 const get = id => document.getElementById(id);
@@ -44,7 +45,7 @@ const hyperBlocks = get('solve-hyper-blocks');
 const progress = get('turn-progress');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const animationLimit = 100_000;
-const affected = (tile, turn) => turn.edge === undefined ? inTurn(tile.center, turn) :
+const affected = (tile, turn) => puzzle?.affected ? puzzle.affected(tile, turn) : turn.edge === undefined ? inTurn(tile.center, turn) :
   turn.capture ? turn.capture.has(tile.part) : puzzle.prepare ? puzzle.prepare(turn)?.capture.has(tile.part) :
     tile.turns.includes(turn.edge);
 
@@ -163,13 +164,14 @@ function draw() {
     }
   }
   faceCanvas.hidden = true;
+  textureView = null;
   visible = [];
   const tiles = [];
   for (const [id, tile] of puzzle.stickers.entries()) {
     if (tile.hiddenSticker) continue;
     const angle = active && !puzzle.transformFor && affected(tile, active.turn)
       ? playback.fraction * active.direction * 2 * Math.PI / active.turn.order : 0;
-    const transform = puzzle.transformFor ? puzzle.transformFor(tile, active?.turn, playback?.fraction ?? 0) :
+    const transform = puzzle.transformFor ? puzzle.transformFor(tile, active?.turn, (playback?.fraction ?? 0) * (kind === 'wandering-tuttminx' ? active?.direction ?? 1 : 1)) :
       point => angle ? rotate(point, active.turn.normal, angle) : point;
     const outline = tile.polygons ?? [tile.renderPolygon ?? tile.polygon];
     const originalCenter = tile.renderCenter ?? tile.center;
@@ -179,11 +181,16 @@ function draw() {
     const screen = projectPolygons(outline);
     const sticker = tile.stickerPolygon ? [tile.stickerPolygon] : outline.map(polygon =>
       polygon.map(point => add(scale(point, .96), scale(originalCenter, .04))));
-    tiles.push({ id, tile, screen, center, sticker: projectPolygons(sticker),
-      depth: dot(center, forward), shade: .22 * (1 - Math.max(0, dot(normal, [.28, .74, .59]))) });
+    const peg = tile.peg ? {
+      base:projectPolygons([tile.peg.base]), top:projectPolygons([tile.peg.top]),
+      label:projectPolygons([tile.peg.label]), teeth:projectPolygons(tile.peg.teeth),
+    } : undefined;
+    if (peg) screen.push(...peg.top);
+    tiles.push({ id, tile, screen, center, peg, sticker: projectPolygons(sticker),
+      depth: dot(tile.rotor ? scale(normal,dot(center,normal)) : center, forward), shade: .22 * (1 - Math.max(0, dot(normal, [.28, .74, .59]))) });
   }
   if (active || puzzle.isJumbled?.()) tiles.sort((a, b) => a.depth - b.depth);
-  for (const { id, tile, screen, sticker, shade, center } of tiles) {
+  for (const { id, tile, screen, sticker, shade, center, peg } of tiles) {
     visible.push({ tile, screen, center });
     path(screen);
     ctx.fillStyle = '#14191f';
@@ -193,6 +200,13 @@ function draw() {
     ctx.fill();
     ctx.fillStyle = `rgba(4, 10, 20, ${shade})`;
     ctx.fill();
+    if (peg) {
+      const base=peg.base[0],top=peg.top[0];
+      path([...peg.teeth,peg.base[0],...base.map((p,i)=>[p,base[(i+1)%base.length],top[(i+1)%base.length],top[i]])]);
+      ctx.fillStyle='#111720';ctx.fill('nonzero');
+      path(peg.top);ctx.fillStyle='#27313e';ctx.fill();
+      path(peg.label);ctx.fillStyle=puzzle.palette[puzzle.state[id]];ctx.fill();
+    }
   }
 }
 
@@ -210,7 +224,7 @@ function renderState() {
   reverseScramble.sync(Boolean(playback || solverWorker));
   revision++;
   const jumbled = puzzle.isJumbled?.();
-  const solved = puzzle.state.every((value, i) => value === puzzle.home[i]);
+  const solved = puzzle.isSolved?.() ?? puzzle.state.every((value, i) => value === puzzle.home[i]);
   get('status').textContent = jumbled ? 'Jumbled' : solved ? 'Solved' : 'Scrambled';
   updateJumble();
   solveButton.disabled = !solveButton.hidden && (solved && !jumbled);
@@ -265,9 +279,11 @@ skewbVariant.onchange = () => resize('skewb', Number(skewbVariant.value));
 function resize(id, layers) {
   if (!Object.hasOwn(variants, id) || !Number.isSafeInteger(layers) || layers < (id === 'redi' ? 3 : 2)) return;
   try {
-    const next = id === 'hypercube' ? hypercube(layers) : spatialPuzzle(id, layers);
+    const wandering = id === 'wandering-tuttminx';
+    const next = wandering ? wanderingTuttminx() : id === 'hypercube' ? hypercube(layers) : spatialPuzzle(id, layers);
     if (id === 'tuttminx' && voidTutt) setTuttCenters(next);
-    if (next.stickers) configureFaceTextures(next);
+    if (wandering) { faceTextures = null; textureView = null; }
+    else if (next.stickers) configureFaceTextures(next);
     puzzle = next;
     reverseScramble.clear();
     cellTextures = null;
@@ -275,11 +291,12 @@ function resize(id, layers) {
     order = layers;
     const current = nav.querySelector(`[data-variant="${id}"]`);
     nav.querySelector('[aria-current]')?.removeAttribute('aria-current');
-    current.setAttribute('aria-current', 'page');
-    if (current.offsetLeft + current.offsetWidth > nav.clientWidth) nav.scrollLeft = current.offsetLeft;
+    current?.setAttribute('aria-current', 'page');
+    if (current && current.offsetLeft + current.offsetWidth > nav.clientWidth) nav.scrollLeft = current.offsetLeft;
     size.min = id === 'redi' ? 3 : 2;
     size.value = layers;
-    get('resize').hidden = id === 'skewb';
+    get('resize').hidden = id === 'skewb' || wandering;
+    get('wandering-hint').hidden = !wandering;
     get('skewb-control').hidden = id !== 'skewb';
     if (id === 'skewb') skewbVariant.value = layers;
     section.max = layers;
@@ -583,11 +600,23 @@ canvas.onpointerup = event => {
   const [x, y] = eventPoint(event), [a, b] = gesture.point;
   const dx = x - a, dy = y - b, length = Math.hypot(dx, dy);
   if (length < 8) {
+    if (kind === 'wandering-tuttminx') return;
     const id = puzzle.moves.findIndex(turn => affected(gesture.hit.tile, turn));
     if (id >= 0) { move.value = id; apply(event.shiftKey ? -1 : 1); }
     return;
   }
   const { center, tile } = gesture.hit, [cx, cy] = project(center);
+  if (kind === 'wandering-tuttminx' && tile.rotor) {
+    const id = puzzle.moves.findIndex(turn => turn.gear && turn.face === tile.face);
+    const [ox, oy] = project(scale(tile.normal,dot(tile.center,tile.normal)));
+    const [ax,ay] = [a-ox,b-oy];
+    if (id < 0) return;
+    move.value = id;
+    const [tx,ty] = project(rotate(center,tile.normal,.2));
+    const alignment = (tx-cx)*dx + (ty-cy)*dy;
+    apply(Math.hypot(ax,ay)>7 && Math.hypot(tx-cx,ty-cy)>.2 ? (alignment<0?-1:1) : (dx-dy>=0?1:-1));
+    return;
+  }
   let score = 0.35;
   let best;
   for (const [id, turn] of puzzle.moves.entries()) {
@@ -627,5 +656,5 @@ window.addEventListener('keydown', event => {
 const params = new URLSearchParams(location.search);
 const id = Object.hasOwn(variants, params.get('puzzle')) ? params.get('puzzle') : 'skewb';
 const layers = Number(params.get('layers'));
-const supported = id === 'skewb' ? skewbOrders.has(layers) : Number.isSafeInteger(layers) && layers >= (id === 'redi' ? 3 : 2);
+const supported = id === 'wandering-tuttminx' ? layers === 2 : id === 'skewb' ? skewbOrders.has(layers) : Number.isSafeInteger(layers) && layers >= (id === 'redi' ? 3 : 2);
 resize(id, supported ? layers : variants[id][1]);

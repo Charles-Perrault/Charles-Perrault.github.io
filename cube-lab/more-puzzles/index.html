@@ -45,6 +45,7 @@
       </form>
       <label class="row" id="hyper-view-control" hidden>View <select id="hyper-view"><option value="atlas">Boundary atlas</option><option value="projection">Exploded stickers</option><option value="slices">Cell slices</option></select></label>
       <label class="row" id="section-control" hidden>Cell slice <input id="section" type="number" min="1" value="1" step="1"></label>
+      <p id="wandering-hint" hidden><strong>Simulator preview</strong><br>Drag an outer piece to turn the shell, or drag a center gear to spin it separately. Pentagon turns are 72°; hexagon turns are 120°. Center drags use one marked sector. Finer detents and gear-dependent locks aren’t modeled.</p>
       <p id="hyper-hint" hidden>Drag a sticker to turn. In the atlas, choose a facet first. In the projection, drag the background to orbit.</p>
       <label class="row">Move <select id="move"></select></label>
       <div id="jumble-controls" hidden>
@@ -97,6 +98,6 @@
     }
   </script>
   <script type="module" src="../puzzle-shell.mjs?v=4"></script>
-<script type="module" src="catalog-entry.mjs?v=112"></script>
-<script type="module" src="../puzzle-switcher.mjs?v=117"></script></body>
+<script type="module" src="catalog-entry.mjs?v=wandering-1"></script>
+<script type="module" src="../puzzle-switcher.mjs?v=wandering-1"></script></body>
 </html>

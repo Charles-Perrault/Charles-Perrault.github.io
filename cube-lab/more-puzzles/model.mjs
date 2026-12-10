@@ -20,6 +20,7 @@ export const variants = {
   redi: ['Redi Cube', 3],
   dodecacopter: ['Dodecacopter', 3],
   tuttminx: ['Tuttminx', 2],
+  'wandering-tuttminx': ['Wandering Tuttminx', 2],
   hypercube: ['4D Cube', 3],
 };
 

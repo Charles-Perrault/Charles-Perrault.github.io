@@ -1,4 +1,4 @@
-import { catalogSections } from '../puzzle-catalog.mjs?v=109';
+import { catalogSections } from '../puzzle-catalog.mjs?v=wandering-1';
 
 const directory = document.querySelector('[data-puzzle-directory]');
 if (directory) {
@@ -17,5 +17,5 @@ if (directory) {
     },
   });
 } else {
-  await import('./app.mjs?v=skewb-optimal-1');
+  await import('./app.mjs?v=wandering-1');
 }

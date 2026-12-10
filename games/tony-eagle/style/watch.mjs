@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.js';
 import {compileMap} from './map.mjs';
-import {newRun,policyStep,DT,WEIGHTS,NORMAL_START} from './style-sim.mjs?v=3';
+import {newRun,policyStep,DT,WEIGHTS,NORMAL_START} from './style-sim.mjs?v=ledge-lines-1';
 const $=id=>document.getElementById(id);
 const read=async url=>{const res=await fetch(url);if(!res.ok)throw Error('Could not load '+url);return res.json();};
 let player,torso,torsoScale,worldNodes=new Map(),collisions=[],visuals=[],regions=[],run,map,champions,paused=false,hold=0,old=0,camYaw=0,lastEvent,frames=0;
@@ -35,10 +35,24 @@ async function load(){
    mats.set(id,new T.MeshLambertMaterial({color:new T.Color(...m.color.slice(0,3)),map:tx,vertexColors:!!m.vertexColors,side:T.DoubleSide}));
  }
  const fallback=new T.MeshLambertMaterial({color:0xeeeeea,side:T.DoubleSide});
+ const terrainMaterial=new T.MeshLambertMaterial({color:0x9caa7d,vertexColors:true,side:T.DoubleSide});
+ function visibleTerrain(g) {
+  const painted=g.clone(), vertices=painted.getAttribute('position'), rgb=[];
+  for(let i=0;i<vertices.count;i++){
+   const x=vertices.getX(i), y=vertices.getY(i), z=vertices.getZ(i);
+   const v=.88+.10*Math.sin(y*.82)+.035*Math.sin(x*.12+z*.11);
+   rgb.push(v,v,v);
+  }
+  painted.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+  const surface=new T.Mesh(painted,terrainMaterial);
+  surface.receiveShadow=true;return surface;
+ }
  for(const n of sceneData.nodes){const o=new T.Group();o.name=n.name;o.position.set(n.position[0],n.position[1],-n.position[2]);o.quaternion.set(-n.quaternion[0],-n.quaternion[1],n.quaternion[2],n.quaternion[3]);o.scale.fromArray(n.scale);o.userData.node=n;worldNodes.set(n.id,o);}
  for(const n of sceneData.nodes){const o=worldNodes.get(n.id);const par=worldNodes.get(n.parent);(par||scene).add(o);o.visible=n.activeInHierarchy!==false&&n.category!=='ui'&&n.category!=='trickHelper';
    if(n.mesh&&n.visible){const palette={'341':0xd8aa88,'380':0x237c80,'319':0xd8aa88,'464':0xd8aa88,'311':0x293b50,'414':0x293b50,'378':0x212c31,'324':0xe1ca82,'338':0xe1ca82,'396':0xe1ca82,'428':0xe1ca82};const material=n.category==='player'&&palette[n.id]?new T.MeshLambertMaterial({color:palette[n.id]}):(n.materials.length?n.materials.map(x=>mats.get(x)||fallback):fallback);const mesh=new T.Mesh(gs.get(n.mesh),material);mesh.castShadow=n.category==='player';mesh.receiveShadow=true;o.add(mesh);if(n.category==='level')visuals.push(mesh);}
-   if(n.category==='level')for(const c of n.colliders??[]){if(!c.enabled||c.trigger)continue;let cg;if(c.type==='mesh')cg=gs.get(c.mesh);else if(c.type==='box')cg=new T.BoxGeometry(...c.size);if(!cg)continue;const mesh=new T.Mesh(cg,fallback);if(c.center)mesh.position.set(c.center[0],c.center[1],-c.center[2]);mesh.visible=false;o.add(mesh);collisions.push(mesh);}
+   if(n.category==='level')for(const c of n.colliders??[]){if(!c.enabled||c.trigger)continue;let cg;if(c.type==='mesh')cg=gs.get(c.mesh);else if(c.type==='box')cg=new T.BoxGeometry(...c.size);if(!cg)continue;const mesh=new T.Mesh(cg,fallback);if(c.center)mesh.position.set(c.center[0],c.center[1],-c.center[2]);mesh.visible=false;o.add(mesh);collisions.push(mesh);
+     if(n.name==='Terrain'&&!n.visible){o.add(visibleTerrain(cg));document.body.dataset.terrainVisible='true';}
+   }
  }
  player=worldNodes.get('340');torso=worldNodes.get('364');torsoScale=torso.scale.clone();scene.updateMatrixWorld(true);
  const sphere=null;if(sphere){const inverse=sphere.matrixWorld.clone().invert();for(const n of sceneData.nodes.filter(n=>n.category==='trickHelper'&&(n.colliders??[]).length)){const o=worldNodes.get(n.id);const p=o.getWorldPosition(new T.Vector3()).applyMatrix4(inverse);if(p.length()>.01)regions.push({name:n.name,direction:p.normalize()});}}
@@ -81,14 +95,15 @@ function restart(){
  pos.set(run.x,run.y+.86,run.z);
  player.position.copy(pos);
  camera.position.set(run.x+Math.sin(camYaw)*6,run.y+4.1,run.z+Math.cos(camYaw)*6);
- document.title='Tony Eagle · Style Session';
+ document.title='Tony Eagle AI';
+ $('bot-gen').textContent='This is generation '+model.generation+'.';
  document.body.dataset.generation=model.run+':'+model.generation;
  $('move-list').replaceChildren();
  update();
 }
 function update(){
  $('score').textContent=Math.round(run.score).toLocaleString();
- $('counts').textContent=run.counts.ledges+' ledges · '+run.counts.carves+' carves · '+run.counts.bails+' bails';
+ $('counts').textContent=run.counts.ledges+' ledge jumps · '+run.counts.carves+' S-carves · '+run.counts.circuits+' linked · '+run.counts.bails+' bails';
  $('clock').textContent= Math.max(0,Math.ceil((roundTicks-run.frame)*DT))+'s';
  if(run.lastEvent&&lastEvent!==run.lastEvent&&run.lastEvent.tag!=='New spot'){
   lastEvent=run.lastEvent;
@@ -104,7 +119,7 @@ function draw(dt){
  if(run.grounded){n.set(-run.ground.gx,1,-run.ground.gz).normalize();tempQ.setFromUnitVectors(up,n).multiply(q);q.copy(tempQ);}
  player.quaternion.slerp(q,1-Math.exp(-dt*35));
  torso.scale.copy(torsoScale);if(run.grounded)torso.scale.y*=1-Math.min(5,run.charge||0)*.035;
- if(run.grounded)camYaw+=Math.atan2(Math.sin(run.yaw-camYaw),Math.cos(run.yaw-camYaw))*(1-Math.exp(-dt*5));
+ if(run.grounded)camYaw+=Math.atan2(Math.sin(run.yaw-camYaw),Math.cos(run.yaw-camYaw))*(1-Math.exp(-dt*2.6));
  const want=new T.Vector3(Math.sin(camYaw)*7,4.4,Math.cos(camYaw)*7).add(pos);
  focus.copy(pos).y+=.65;
  // Pull in the chase camera before it enters a ramp or a wall.
@@ -133,7 +148,7 @@ window.addEventListener('message',e=>{if(e.source===window.parent&&e.origin===lo
 window.addEventListener('blur',()=>setPaused(true));document.addEventListener('visibilitychange',()=>{if(document.hidden)setPaused(true);});
 $('generation').onchange=()=>{restart();setPaused(false);};$('restart').onclick=$('spawn').onchange=()=>{randomSpot=null;restart();setPaused(false);};$('pause').onclick=()=>setPaused(!paused);
 try{
- [champions]=await Promise.all([read('./champions.json?v=6'),load()]);
+ [champions]=await Promise.all([read('./champions.json?v=ledge-lines-1'),load()]);
  champions=champions.filter(c=>Array.isArray(c.weights)&&[WEIGHTS,1638].includes(c.weights.length)&&c.weights.every(x=>Number.isFinite(x)));
  if(!champions.length)throw Error('No trained skaters were saved.');
  for(let i=0;i<champions.length;i++){

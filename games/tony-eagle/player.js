@@ -136,7 +136,7 @@
       progress.hidden = true;
       pauseButton.disabled = false;
       setPaused(true);
-      status.textContent = 'Ready. Arrows / WASD to move; hold and release Space or B to jump. A then I: Style Session.';
+      status.textContent = 'Ready. Arrows / WASD to move; hold and release Space or B to jump. A then I: Watch the trained bot.';
       resume.textContent = 'Click to play';
       notifyHost('tony-eagle:ready');
     } catch (error) { fail(`${error.message || error} Reload to try again. If this persists, the game build may be incomplete.`); }
