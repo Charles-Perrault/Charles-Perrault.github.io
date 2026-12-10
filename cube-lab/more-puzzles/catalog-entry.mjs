@@ -17,5 +17,5 @@ if (directory) {
     },
   });
 } else {
-  await import('./app.mjs?v=wandering-occlusion-1');
+  await import('./app.mjs?v=wandering-scramble-1');
 }

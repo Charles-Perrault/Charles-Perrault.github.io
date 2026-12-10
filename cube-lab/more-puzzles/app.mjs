@@ -525,7 +525,7 @@ get('reset').onclick = () => {
   else puzzle.state.set(puzzle.home);
   renderState();
 };
-const scramble = (length = 20 * order) => Array.from({ length }, () => ({
+const scramble = (length = kind === 'wandering-tuttminx' ? 160 : 20 * order) => Array.from({ length }, () => ({
   turn: puzzle.moves[Math.floor(Math.random() * puzzle.moves.length)], direction: Math.random() < 0.5 ? 1 : -1,
 }));
 get('scramble').onclick = () => play(scramble(Number(get('scramble').dataset.length) || undefined), true);
