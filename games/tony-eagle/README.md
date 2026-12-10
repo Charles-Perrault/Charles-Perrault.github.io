@@ -44,3 +44,23 @@ are preserved. The Unity source patch is in `patches/first-trick-score.patch`.
 Copy `tests/*.cs` into the recovered project's `Assets/Editor/` and run
 `TonyEagleSingleTrickRegression.ValidateAndBuild` to verify first tricks, existing
 combos, repeated tricks, and real flip detection before rebuilding WebGL.
+
+### Style Session
+
+After Tony Eagle loads, press **A**, then **I**. Choose a saved generation, or
+restart the current bot's run. This is a separate unranked mode with no upgrades.
+The recovered Tony Eagle park and skater are rendered in Three.js. The bot trains
+and skates in the same deterministic alternate physics; the original Unity game
+and ranked leaderboard are unchanged.
+
+Land tricks while moving to score. Drops from ledges and gaps multiply the
+score. Different tricks and spots earn more, and a flowing downhill carve
+after a ledge drop earns a line bonus. Bails cost points. The same trick or
+spot loses value quickly, and stationary hops do not score.
+
+The 822-weight MLP observes speed, heading, local terrain, and spot novelty.
+It chooses ground inputs and air tricks; a fixed controller executes the
+chosen trick with landing checks. Train with Node:
+`node style/train.mjs ./checkpoints 1 50 2026-12-10T15:00:00Z 100`.
+Specify a future UTC deadline. The trainer saves each generation's best
+network; the site's dropdown exposes selected snapshots.

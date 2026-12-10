@@ -13,6 +13,7 @@
   let started = false;
   const cheatCode = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
   let cheatKeys = [];
+  let lastStyleA = -Infinity;
   const notifyHost = type => { if (window.parent !== window) window.parent.postMessage({ type }, window.location.origin); };
   function setPaused(value) {
     paused = value;
@@ -54,7 +55,19 @@
   window.addEventListener('keydown', event => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) {
       cheatKeys = [];
+      lastStyleA = -Infinity;
       return;
+    }
+    // A then I opens a separate, unranked game. This does not share the Unity run,
+    // upgrades, leaderboard client, or saved scores.
+    if (instance && !failed && !event.repeat && !event.isComposing && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      if (event.code === 'KeyI' && performance.now() - lastStyleA <= 2200) {
+        event.preventDefault();
+        lastStyleA = -Infinity;
+        location.assign(new URL('style/', document.baseURI));
+        return;
+      }
+      lastStyleA = event.code === 'KeyA' ? performance.now() : -Infinity;
     }
     if (instance && !failed && !event.repeat && !event.isComposing && !event.ctrlKey && !event.metaKey && !event.altKey && !['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) {
       const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
@@ -123,7 +136,7 @@
       progress.hidden = true;
       pauseButton.disabled = false;
       setPaused(true);
-      status.textContent = 'Ready. Arrows / WASD to move; hold and release Space or B to jump.';
+      status.textContent = 'Ready. Arrows / WASD to move; hold and release Space or B to jump. A then I: Style Session.';
       resume.textContent = 'Click to play';
       notifyHost('tony-eagle:ready');
     } catch (error) { fail(`${error.message || error} Reload to try again. If this persists, the game build may be incomplete.`); }
