@@ -17,5 +17,5 @@ if (directory) {
     },
   });
 } else {
-  await import('./app.mjs?v=wandering-hardware-2');
+  await import('./app.mjs?v=wandering-occlusion-1');
 }

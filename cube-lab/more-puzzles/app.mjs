@@ -167,6 +167,10 @@ function draw() {
   textureView = null;
   visible = [];
   const tiles = [], wandering = kind === 'wandering-tuttminx';
+  const shellPlanes = [];
+  if(wandering) for(const tile of puzzle.stickers) {
+    if(!tile.rotor) shellPlanes[tile.face] ??= dot(tile.center,tile.normal);
+  }
   for (const [id, tile] of puzzle.stickers.entries()) {
     if (tile.hiddenSticker) continue;
     const angle = active && !puzzle.transformFor && affected(tile, active.turn)
@@ -176,7 +180,10 @@ function draw() {
     const outline = tile.polygons ?? [tile.renderPolygon ?? tile.polygon];
     const originalCenter = tile.renderCenter ?? tile.center;
     const normal = transform(tile.normal), center = transform(originalCenter);
-    if (4 * dot(normal, forward) <= dot(center, normal)) continue;
+    // Cull flat shell faces only. Raised hardware on a rear-facing face can
+    // still extend beyond the silhouette, so keep it in the draw list.
+    const front = 4 * dot(normal, forward) > (tile.rotor ? shellPlanes[tile.face] : dot(center, normal));
+    if (!front && !(wandering && (tile.rotor || tile.peg))) continue;
     const projectPolygons = polygons => polygons.map(polygon => polygon.map(point => project(transform(point))));
     const screen = projectPolygons(outline);
     const sticker = tile.stickerPolygon ? [tile.stickerPolygon] : outline.map(polygon =>
@@ -186,11 +193,10 @@ function draw() {
       label:projectPolygons([tile.peg.label]), teeth:projectPolygons(tile.peg.teeth),
     } : undefined;
     const drum = tile.drum && projectPolygons(tile.drum);
-    tiles.push({ id, tile, screen, center, peg, drum, sticker: projectPolygons(sticker),
+    tiles.push({ id, tile, screen, center, peg, drum, front, sticker: projectPolygons(sticker),
       depth: dot(tile.rotor ? scale(normal,dot(center,normal)) : center, forward), shade: .22 * (1 - Math.max(0, dot(normal, [.28, .74, .59]))) });
   }
   if (active || puzzle.isJumbled?.() || wandering) tiles.sort((a, b) => a.depth - b.depth);
-  const hardware=[];
   const roundStickers=polygons=>{
     ctx.beginPath();
     for(const poly of polygons){
@@ -204,7 +210,7 @@ function draw() {
       ctx.closePath();
     }
   };
-  const ring=(discs,tone)=>{
+  const ring=(discs,tone,front)=>{
     const [base,top]=discs;
     // Apply a lighting ramp around the curved wall, plus a narrow molded rim.
     for(let i=0;i<base.length;i++){
@@ -215,11 +221,29 @@ function draw() {
       path([[base[i],base[j],top[j],top[i]]]);
       ctx.fillStyle=`rgb(${ink},${ink+2},${ink+6})`;ctx.fill();
     }
-    path([top]);ctx.fillStyle='#252830';ctx.fill();
+    path([front?top:base]);ctx.fillStyle=front?'#252830':'#15171d';ctx.fill();
     ctx.lineWidth=.65*dpr;ctx.strokeStyle='#555961';ctx.stroke();
   };
-  for (const { id, tile, screen, sticker, shade, center, peg, drum, depth } of tiles) {
-    if (wandering && tile.rotor) { hardware.push({tile,screen,center,shade,drum,depth,sticker,id}); continue; }
+  const drawHardware=({tile,screen,center,sticker,peg,drum,id,front})=>{
+    visible.push({tile,screen:peg?[peg.cap[1]]:drum?[...screen,drum[1]]:screen,center});
+    if(peg){
+      path(peg.teeth);ctx.fillStyle='#12151b';ctx.fill();
+      ring(peg.shaft,27,front);ring(peg.cap,52,front);
+      if(front){path(peg.label);ctx.fillStyle=puzzle.palette[puzzle.state[id]];ctx.fill();}
+    }else{
+      if(drum) ring(drum,48,front);
+      if(front || puzzle.state[id]===34){
+        path(sticker);ctx.fillStyle=puzzle.palette[puzzle.state[id]];ctx.fill();
+      }
+    }
+  };
+  // Paint rear hardware before the opaque front shell. That preserves the
+  // parts extending past the rim without letting hardware show through it.
+  if(wandering) for(const item of tiles) {
+    if(!item.front && (item.peg || item.tile.rotor)) drawHardware(item);
+  }
+  for (const { id, tile, screen, sticker, shade, center, front } of tiles) {
+    if (!front || wandering && tile.rotor) continue;
     visible.push({ tile, screen, center });
     path(screen);
     ctx.fillStyle = '#14191f';
@@ -231,19 +255,10 @@ function draw() {
     ctx.fill();
     if(wandering){
       ctx.lineWidth=1.7*dpr;ctx.strokeStyle='#111318';ctx.stroke();
-      if(peg) hardware.push({tile,screen:[peg.cap[1]],center,peg,depth,id});
     }
   }
-  for(const {tile,screen,center,sticker,peg,drum,id} of hardware){
-    visible.push({tile,screen:drum?[...screen,drum[1]]:screen,center});
-    if(peg){
-      path(peg.teeth);ctx.fillStyle='#12151b';ctx.fill();
-      ring(peg.shaft,27);ring(peg.cap,52);
-      path(peg.label);ctx.fillStyle=puzzle.palette[puzzle.state[id]];ctx.fill();
-    }else{
-      if(drum) ring(drum,48);
-      path(sticker);ctx.fillStyle=puzzle.palette[puzzle.state[id]];ctx.fill();
-    }
+  if(wandering) for(const item of tiles) {
+    if(item.front && (item.peg || item.tile.rotor)) drawHardware(item);
   }
 }
 
