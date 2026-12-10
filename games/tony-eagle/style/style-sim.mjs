@@ -3,7 +3,7 @@ const PI=Math.PI, TAU=2*PI, clamp=(x,a,b)=>Math.min(b,Math.max(a,x)), wrap=x=>Ma
 export const NORMAL_START=[30,30,-PI/2];
 export function newRun(map,seed=29,at=NORMAL_START,collect=false) {
   const x=at[0]+((seed*17)%9-4)*.25,z=at[1]+((seed*13)%9-4)*.25;
-  const ground={};map.floor(x,z,4,ground);
+  const ground={};map.floor(x,z,at[3]??4,ground);
   return {x,z,y:ground.y,yaw:at[2]+((seed*7)%19-9)*.021,pitch:0,roll:0,v:0,vy:0,vx:0,vz:0,air:0,cool:0,score:0,frame:0,slope:0,grounded:true,ground,airSurface:{},modelIn:new Float64Array(INPUTS),action:new Float64Array(OUTPUTS),seen:new Set(),repeat:new Map(),spotRepeat:new Map(),events:collect?[]:null,lastEvent:null,streak:0,streakRegion:null,streakTime:0,lastLedge:-10000,lastCarve:-10000,counts:{tricks:0,ledges:0,carves:0,bails:0,circuits:0,gaps:0,distance:0},safe:[x,z,ground.y],hillBand:0,lastHill:0,carveTicks:0,carveSign:0,seed,at,origin:id(x,z)};
 }
 function fresh(map,k,penalty=1) {
@@ -133,11 +133,11 @@ export function decide(s,map,w){
   o[23]=s.seen.has(id(s.x+8*fX+6*rX,s.z+8*fZ+6*rZ))?0:1;
   o[24]=s.seen.has(id(s.x+8*fX-6*rX,s.z+8*fZ-6*rZ))?0:1;
   o[25]=clamp(s.vy/14,-1,1);o[26]=s.chargeLock>0?1:0;
-  const off=HIDDEN*(INPUTS+1);
-  for(let k=0;k<OUTPUTS;k++)a[k]=w[off+k*(HIDDEN+1)+HIDDEN];
-  for(let h=0,i=0;h<HIDDEN;h++,i+=INPUTS+1){
+  const hidden=(w.length-OUTPUTS)/(INPUTS+OUTPUTS+1),off=hidden*(INPUTS+1);
+  for(let k=0;k<OUTPUTS;k++)a[k]=w[off+k*(hidden+1)+hidden];
+  for(let h=0,i=0;h<hidden;h++,i+=INPUTS+1){
     let y=w[i+INPUTS];for(let j=0;j<INPUTS;j++)y+=w[i+j]*o[j];y/=1+Math.abs(y);
-    for(let k=0;k<OUTPUTS;k++)a[k]+=w[off+k*(HIDDEN+1)+h]*y;
+    for(let k=0;k<OUTPUTS;k++)a[k]+=w[off+k*(hidden+1)+h]*y;
   }
   for(let k=0;k<OUTPUTS;k++)a[k]=clamp(a[k],-1,1);
   return a;

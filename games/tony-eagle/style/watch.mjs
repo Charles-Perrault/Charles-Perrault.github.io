@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.js';
 import {compileMap} from './map.mjs';
-import {newRun,policyStep,DT,WEIGHTS,NORMAL_START} from './style-sim.mjs?v=2';
+import {newRun,policyStep,DT,WEIGHTS,NORMAL_START} from './style-sim.mjs?v=3';
 const $=id=>document.getElementById(id);
 const read=async url=>{const res=await fetch(url);if(!res.ok)throw Error('Could not load '+url);return res.json();};
 let player,torso,torsoScale,worldNodes=new Map(),collisions=[],visuals=[],regions=[],run,map,champions,paused=false,hold=0,old=0,camYaw=0,lastEvent,frames=0;
@@ -47,9 +47,36 @@ async function load(){
 }
 
 const roundTicks=2200;
+let randomSpot=null, spawnBank;
+function parkSpot(){
+ const around=[[1,0],[-1,0],[0,1],[0,-1]];
+ spawnBank??=(()=>{
+  const bank=[[],[],[]];
+  for(let x=5.5;x<=109;x+=2)for(let z=-30.5;z<=74;z+=2){
+   const f={...map.floor(x,z,15)},g=Math.hypot(f.gx,f.gz);
+   if(f.y<-5||f.y>13||g>.73)continue;
+   if(!around.every(([a,b])=>Math.abs(map.floor(x+a*.9,z+b*.9,f.y+.8).y-f.y)<.7))continue;
+   const ledge=around.some(([a,b])=>{const y=map.floor(x+a*3.1,z+b*3.1,f.y+.8).y;return y>-9&&f.y-y>1&&f.y-y<8;});
+   const category=!f.type&&g>.18?0:f.type&&ledge&&f.y>.5?1:g<.25?2:-1;
+   if(category>=0)bank[category].push([x,z,f.y+.85]);
+  }
+  return bank;
+ })();
+ for(let i=0;i<40;i++){
+  const k=Math.floor(Math.random()*3),bank=spawnBank[k];if(!bank.length)continue;
+  const [x,z,h]=bank[Math.floor(Math.random()*bank.length)];
+  const seed=40000+Math.floor(Math.random()*50000),at=[x,z,Math.random()*2*Math.PI,h];
+  const p=newRun(map,seed,at);
+  if(p.y>-12&&p.y<=h&&Math.abs(p.y-(h-.85))<.85)return {seed,at,region:['hill','ledge','park'][k]};
+ }
+ return null;
+}
 function restart(){
  const model=champions[Number($('generation').value)];
- run=newRun(map,model.seed??97,NORMAL_START);
+ const spot=$('spawn').value==='random'?(randomSpot??=parkSpot()):null;
+ run=newRun(map,spot?.seed??model.seed??97,spot?.at??NORMAL_START);
+ document.body.dataset.spawn=spot?spot.region:'usual';
+ document.body.dataset.spawnSeed=String(run.seed);
  camYaw=run.yaw;hold=0;frames=0;lastEvent=null;
  pos.set(run.x,run.y+.86,run.z);
  player.position.copy(pos);
@@ -104,16 +131,16 @@ function setPaused(v){paused=v;$('pause').textContent=v?'Resume':'Pause';}
 window.addEventListener('keydown',e=>{if(e.code==='Escape'){e.preventDefault();setPaused(!paused);}});
 window.addEventListener('message',e=>{if(e.source===window.parent&&e.origin===location.origin&&e.data?.type==='tony-eagle:pause')setPaused(true);});
 window.addEventListener('blur',()=>setPaused(true));document.addEventListener('visibilitychange',()=>{if(document.hidden)setPaused(true);});
-$('generation').onchange=()=>{restart();setPaused(false);};$('restart').onclick=()=>{restart();setPaused(false);};$('pause').onclick=()=>setPaused(!paused);
+$('generation').onchange=()=>{restart();setPaused(false);};$('restart').onclick=$('spawn').onchange=()=>{randomSpot=null;restart();setPaused(false);};$('pause').onclick=()=>setPaused(!paused);
 try{
- [champions]=await Promise.all([read('./champions.json?v=3'),load()]);
- champions=champions.filter(c=>Array.isArray(c.weights)&&c.weights.length===WEIGHTS&&c.weights.every(x=>Number.isFinite(x)));
+ [champions]=await Promise.all([read('./champions.json?v=4'),load()]);
+ champions=champions.filter(c=>Array.isArray(c.weights)&&[WEIGHTS,1638].includes(c.weights.length)&&c.weights.every(x=>Number.isFinite(x)));
  if(!champions.length)throw Error('No trained skaters were saved.');
  for(let i=0;i<champions.length;i++){
   const c=champions[i],o=document.createElement('option');o.value=i;
-  o.textContent=(i===0?'Featured · ':'')+'Gen '+c.generation+' / Run '+c.run;$('generation').append(o);
+  o.textContent=(i===0?'Featured · ':'')+(c.name?c.name+' · ':'')+'Gen '+c.generation+' / Run '+c.run;$('generation').append(o);
  }
- $('generation').disabled=$('restart').disabled=$('pause').disabled=false;
+ $('generation').disabled=$('spawn').disabled=$('restart').disabled=$('pause').disabled=false;
  $('load').hidden=true;restart();
  if(window.parent!==window)window.parent.postMessage({type:'tony-eagle:ready'},location.origin);
  $('game').addEventListener('pointerdown',()=>{if(window.parent!==window)window.parent.postMessage({type:'tony-eagle:focus'},location.origin);});
