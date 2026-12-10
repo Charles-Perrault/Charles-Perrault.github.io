@@ -44,8 +44,9 @@
             <button class="button" id="reset" type="button">Reset puzzle</button>
           </div>
         </section>
+        <button class="button" id="solve-cube" type="button" style="width:100%;background:#20784b;color:white" hidden>Solve cube</button>
         <p class="shard-source" id="shard-source"></p>
-        <p class="shard-source">Simulator only. Drag to turn, then use Undo or Reset to start over.</p>
+        <p class="shard-source" id="simulator-only">Simulator only. Drag to turn, then use Undo or Reset to start over.</p>
       </div>
     </aside>
     <div class="status-dock">
@@ -57,6 +58,6 @@
       <div class="status-detail"><div id="status-message" role="status" aria-live="polite">Ready to turn</div></div>
     </div>
   </main>
-  <script type="module" src="./app.mjs?v=2"></script>
+  <script type="module" src="./app.mjs?v=3"></script>
 </body>
 </html>

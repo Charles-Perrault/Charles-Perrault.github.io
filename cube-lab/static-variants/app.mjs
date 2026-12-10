@@ -1,5 +1,5 @@
 // Browser route for shard 4/10 (k=3) static puzzles. Canvas 2D renderer with
-// drag-to-turn via the public cube-lab gesture helper. No solver.
+// drag-to-turn via the public cube-lab gesture helper.
 import { bindCanvasTurns, dragDirection, projectedTurnTangent, canvasHitTest } from '../canvas-turn-gesture.mjs';
 import { StaticAxisPuzzle, mat3Vec, mat3Mul, rotationMatrix } from './static-engine.mjs';
 import { PUZZLES, PUZZLE_BY_ID, ARCHIVE } from './puzzles.mjs';
@@ -34,6 +34,13 @@ let cssW = 1, cssH = 1, unitPx = 1;
 
 const history = [];
 let anim = null;
+let solving = false;
+let solverWorker;
+let currentRequest = 0;
+const canSolve = !isShapeVariant && ['four-corners', 'x-block'].includes(def.id);
+const solveButton = $('solve-cube');
+solveButton.hidden = !canSolve;
+$('simulator-only').hidden = canSolve;
 let lastMove = null;
 let hitTest = canvasHitTest(1, 1);
 
@@ -148,7 +155,7 @@ bindCanvasTurns(canvas, {
   pick: (x, y) => hitTest.hit(x, y) ?? null,
   turn: (target, drag) => {
     const choice = chooseTurn(target, drag);
-    if (anim) return;
+    if (anim || solving) return;
     if (!choice) { updateStatus('No legal turn for that drag'); return; }
     applyMove(choice.move);
   },
@@ -156,6 +163,7 @@ bindCanvasTurns(canvas, {
 });
 
 $('instant').addEventListener('click', () => {
+  if (solving) return;
   anim = null;
   for (let i = 0; i < 25; i++) {
     const legal = engine.legalMoves();
@@ -165,12 +173,66 @@ $('instant').addEventListener('click', () => {
   updateStatus('Scrambled with 25 random legal moves');
 });
 $('undo').addEventListener('click', () => {
+  if (solving) return;
   const m = history.pop();
   if (!m) return;
   applyMove(StaticAxisPuzzle.inverse(m), { record: false });
   updateStatus('Undid last move');
 });
-$('reset').addEventListener('click', () => { engine.reset(); history.length = 0; anim = null; draw(); updateStatus('Reset'); });
+$('reset').addEventListener('click', () => { if (solving) return; engine.reset(); history.length = 0; anim = null; draw(); updateStatus('Reset'); });
+async function solveCurrent() {
+  if (!canSolve || solving) return;
+  if (anim) { updateStatus('Wait for the current turn to finish'); return; }
+  if (engine.isSolved()) { updateStatus('Already solved'); return; }
+  solving = true;
+  const controls = [solveButton, $('instant'), $('undo'), $('reset')];
+  controls.forEach(button => { button.disabled = true; });
+  updateStatus('Finding a shortest solution…');
+  try {
+    solverWorker ??= new Worker(new URL('./static-solve-worker.mjs?v=1', import.meta.url), { type: 'module' });
+    const request = ++currentRequest;
+    const snapshot = engine.snapshot();
+    const moves = await new Promise((resolve, reject) => {
+      let timeout;
+      const cleanup = () => {
+        clearTimeout(timeout);
+        solverWorker.removeEventListener('message', message);
+        solverWorker.removeEventListener('error', failure);
+      };
+      const failure = () => { cleanup(); solverWorker.terminate(); solverWorker = undefined; reject(new Error('Solver worker failed')); };
+      const message = event => {
+        if (event.data.request !== request) return;
+        cleanup();
+        if (event.data.error) reject(new Error(event.data.error));
+        else resolve(event.data.moves);
+      };
+      solverWorker.addEventListener('message', message);
+      solverWorker.addEventListener('error', failure);
+      timeout = setTimeout(failure, 30000);
+      solverWorker.postMessage({ request, id: def.id, snapshot });
+    });
+    // Guard the exact state that is being shown before applying any move.
+    const shadow = new StaticAxisPuzzle(def);
+    shadow.restore(engine.snapshot());
+    if (!Array.isArray(moves) || !moves.every(move => shadow.turn(move)) || !shadow.isSolved()) {
+      throw new Error('The proposed solution did not solve this state');
+    }
+    for (const move of moves) {
+      if (!applyMove(move)) throw new Error('A playback turn was blocked');
+      await new Promise(resolve => {
+        const wait = () => anim ? requestAnimationFrame(wait) : resolve();
+        requestAnimationFrame(wait);
+      });
+    }
+    updateStatus('Solved optimally in ' + moves.length + (moves.length === 1 ? ' turn' : ' turns'));
+  } catch (error) {
+    updateStatus('Could not solve: ' + error.message);
+  } finally {
+    controls.forEach(button => { button.disabled = false; });
+    solving = false;
+  }
+}
+solveButton.addEventListener('click', solveCurrent);
 $('view').addEventListener('click', () => { view = HOME_VIEW.slice(); draw(); });
 window.addEventListener('resize', resize);
 resize();
