@@ -59,3 +59,27 @@ test('there is a movable three-tooth peg at each physical corner', async () => {
     assert.ok(p.moves.some(m => !m.gear && p.affected(t,m)));
   }
 });
+
+test('each center has a closed, raised pointer mesh and one raised mark per neighbor', async () => {
+  const p = await build();
+  const gears = p.stickers.filter(t => t.pointerMesh);
+  assert.equal(gears.length, 32, 'one solid gear outline per center, not a flat decal');
+  for (const t of gears) {
+    const {top, bottom, walls} = t.pointerMesh;
+    const n = p.gearTeeth[t.face];
+    assert.equal(top.length, 8 * n, 'each pointer has a rounded/chamfered tip');
+    assert.equal(bottom.length, top.length);
+    assert.equal(walls.length, 2 * top.length, 'both the vertical wall and bevel are closed');
+    assert.ok(top.every((v,i) => v.reduce((s,x,k) => s+(x-bottom[i][k])*t.normal[k],0) > .02));
+    const marks = p.stickers.filter(s => s.face === t.face && s.pointerMark);
+    assert.equal(marks.length,n/2);
+    assert.deepEqual(marks.map(m => p.home[p.stickers.indexOf(m)]).sort((a,b)=>a-b),
+      [...p.neighbors[t.face]].sort((a,b)=>a-b));
+    const move = p.moves.find(m => m.gear && m.face === t.face);
+    const atEnd = p.transformFor(t,move,1)(top[0]);
+    p.turn(move,1);
+    const next = p.transformFor(t)(top[0]);
+    assert.ok(Math.hypot(...atEnd.map((x,i)=>x-next[i])) < 1e-9);
+    p.turn(move,-1);
+  }
+});

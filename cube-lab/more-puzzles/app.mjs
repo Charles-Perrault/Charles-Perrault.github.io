@@ -7,7 +7,7 @@ import { CellTextures } from './cell-textures.mjs';
 import { FaceTextures } from './face-textures.mjs';
 import { drawHypercube, hyperStickerAt } from './hyper-view.mjs?v=2';
 import { createHypercubeAtlas } from './hypercube-atlas.mjs';
-import { wanderingTuttminx } from './wandering-tuttminx.mjs?v=hardware-2';
+import { wanderingTuttminx } from './wandering-tuttminx.mjs?v=solid-pointers-1';
 
 const solveProgress = createSolutionProgress();
 const get = id => document.getElementById(id);
@@ -193,7 +193,22 @@ function draw() {
       label:projectPolygons([tile.peg.label]), teeth:projectPolygons(tile.peg.teeth),
     } : undefined;
     const drum = tile.drum && projectPolygons(tile.drum);
-    tiles.push({ id, tile, screen, center, peg, drum, front, sticker: projectPolygons(sticker),
+    let pointers;
+    if(tile.pointerMesh){
+      const {top,bottom,walls}=tile.pointerMesh;
+      const eye=scale(forward,4);
+      pointers=[bottom.slice().reverse(),...walls,top].flatMap((poly,i)=>{
+        const pts=poly.map(transform);
+        const n=i===0 ? scale(normal,-1) : i===walls.length+1 ? normal :
+          cross(add(pts[1],scale(pts[0],-1)),add(pts[2],scale(pts[0],-1)));
+        if(dot(n,add(eye,scale(pts[0],-1))) <= 1e-10) return [];
+        const intensity=Math.max(0,dot(n,[.24,.85,.47])/Math.hypot(...n));
+        const tone=i===walls.length+1 ? 30+22*intensity : 14+28*intensity;
+        return [{screen:pts.map(project),depth:pts.reduce((z,p)=>z+dot(p,forward),0)/pts.length,ink:Math.round(tone)}];
+      }).sort((a,b)=>a.depth-b.depth);
+    }
+    const markerVisible=tile.pointerMark && 4*dot(normal,forward)>dot(center,normal);
+    tiles.push({ id, tile, screen, center, peg, drum, front, pointers, markerVisible, sticker: projectPolygons(sticker),
       depth: dot(tile.rotor ? scale(normal,dot(center,normal)) : center, forward), shade: .22 * (1 - Math.max(0, dot(normal, [.28, .74, .59]))) });
   }
   if (active || puzzle.isJumbled?.() || wandering) tiles.sort((a, b) => a.depth - b.depth);
@@ -224,7 +239,18 @@ function draw() {
     path([front?top:base]);ctx.fillStyle=front?'#252830':'#15171d';ctx.fill();
     ctx.lineWidth=.65*dpr;ctx.strokeStyle='#555961';ctx.stroke();
   };
-  const drawHardware=({tile,screen,center,sticker,peg,drum,id,front})=>{
+  const drawHardware=({tile,screen,center,sticker,peg,drum,id,front,pointers,markerVisible})=>{
+    if(pointers){
+      for(const face of pointers){
+        const {ink}=face;
+        path([face.screen]);ctx.fillStyle=`rgb(${ink},${ink+2},${ink+5})`;ctx.fill();
+        // Fill tiny antialias gaps along shared facets, not a view-facing outline.
+        ctx.lineWidth=.55*dpr;ctx.strokeStyle=ctx.fillStyle;ctx.stroke();
+      }
+      visible.push({tile,screen:pointers.map(face=>face.screen),center});
+      return;
+    }
+    if(tile.pointerMark && !markerVisible) return;
     visible.push({tile,screen:peg?[peg.cap[1]]:drum?[...screen,drum[1]]:screen,center});
     if(peg){
       path(peg.teeth);ctx.fillStyle='#12151b';ctx.fill();
@@ -232,8 +258,9 @@ function draw() {
       if(front){path(peg.label);ctx.fillStyle=puzzle.palette[puzzle.state[id]];ctx.fill();}
     }else{
       if(drum) ring(drum,48,front);
-      if(front || puzzle.state[id]===34){
-        path(sticker);ctx.fillStyle=puzzle.palette[puzzle.state[id]];ctx.fill();
+      if(front || markerVisible){
+        if(markerVisible) roundStickers(sticker); else path(sticker);
+        ctx.fillStyle=puzzle.palette[puzzle.state[id]];ctx.fill();
       }
     }
   };
