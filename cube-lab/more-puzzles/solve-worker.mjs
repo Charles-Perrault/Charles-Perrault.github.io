@@ -1,6 +1,6 @@
 import { canPlanLargerHypercube, hypercube, spatialPuzzle } from './model.mjs?v=10';
 import { solveRedi } from './redi-solver.mjs';
-import { solveSkewb } from './skewb-solver.mjs';
+import { solveSkewb } from './skewb-solver.mjs?v=2';
 import { solveTutt } from './tutt-solver.mjs?v=2';
 import { alignDodeca, solveDodeca } from './dodeca-solver.mjs?v=2';
 

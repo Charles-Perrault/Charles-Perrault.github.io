@@ -17,5 +17,5 @@ if (directory) {
     },
   });
 } else {
-  await import('./app.mjs?v=hypercube-atlas-2');
+  await import('./app.mjs?v=skewb-optimal-1');
 }

@@ -484,7 +484,7 @@ get('instant').onclick = () => {
 
 function startSolve(button, method) {
   if (playback || solverWorker || button.hidden || button.disabled) return;
-  const createWorker = () => new Worker(new URL('./solve-worker.mjs?v=13', import.meta.url), { type: 'module' });
+  const createWorker = () => new Worker(new URL('./solve-worker.mjs?v=14', import.meta.url), { type: 'module' });
   const worker = kind === 'skewb' && order > 2 ? (dayanWorker ??= createWorker()) : createWorker();
   solverWorker = worker;
   if (atlasHyper()) atlas?.update(puzzle,revision,false);

@@ -134,8 +134,79 @@ function simplify(word) {
   return output;
 }
 
+// Exact distances for the corner stickers and the centers under all eight
+// caps. Each bounds the full cap-turn distance, so their maximum drives an
+// optimal IDA* over every cap. A whole-puzzle reorientation costs two cap
+// turns here, which the framed base-cap plan pays up front; searching all
+// caps lets the reorientation hide inside the solve.
+function fullTables(actions, homeCorners, homeCenters) {
+  // Integer move tables keep the search free of string work.
+  const table = home => {
+    const states = [home], index = new Map([[home, 0]]), next = [];
+    const perms = actions.map(action => action[home === homeCorners ? 'corners' : 'centers']);
+    const codes = new Uint16Array(home.length), buffer = new Uint16Array(home.length);
+    for (let i = 0; i < states.length; i++) {
+      const current = states[i];
+      for (let j = 0; j < codes.length; j++) codes[j] = current.charCodeAt(j);
+      for (let move = 0; move < actions.length; move++) {
+        const perm = perms[move];
+        for (let j = 0; j < buffer.length; j++) buffer[j] = codes[perm[j]];
+        const state = String.fromCharCode.apply(null, buffer);
+        let id = index.get(state);
+        if (id === undefined) { id = states.length; index.set(state, id); states.push(state); }
+        next.push(id);
+      }
+    }
+    const moves = Int32Array.from(next), depth = new Uint8Array(states.length).fill(255);
+    depth[0] = 0;
+    for (let frontier = [0], d = 0; frontier.length; d++) {
+      const following = [];
+      for (const id of frontier) for (let move = 0; move < actions.length; move++) {
+        const to = moves[id * actions.length + move];
+        if (depth[to] === 255) { depth[to] = d + 1; following.push(to); }
+      }
+      frontier = following;
+    }
+    return { index, moves, depth };
+  };
+  return { corners: table(homeCorners), centers: table(homeCenters) };
+}
+
+const stop = Symbol('stop');
+function optimalWord(cornerState, centerState, actions, full, bound, deadline) {
+  const { corners, centers } = full, count = actions.length;
+  const a0 = corners.index.get(cornerState), b0 = centers.index.get(centerState);
+  if (a0 === undefined || b0 === undefined) return null;
+  const estimate = (a, b) => Math.max(corners.depth[a], centers.depth[b]);
+  const word = [];
+  let nodes = 0;
+  function search(a, b, remaining, last) {
+    const value = estimate(a, b);
+    if (value > remaining) return false;
+    if (!value) return true;
+    if ((++nodes & 4095) === 0 && performance.now() > deadline) throw stop;
+    for (let move = 0; move < count; move++) {
+      const turn = move >> 1;
+      // Same cap twice never helps; the two caps of one axis commute.
+      if (turn === last || ((turn ^ 1) === last && turn < last)) continue;
+      word.push(move);
+      if (search(corners.moves[a * count + move], centers.moves[b * count + move], remaining - 1, turn)) return true;
+      word.pop();
+    }
+    return false;
+  }
+  try {
+    for (let limit = estimate(a0, b0); limit < bound; limit++) {
+      if (search(a0, b0, limit, -1)) return word;
+    }
+  } catch (error) {
+    if (error !== stop) throw error;
+  }
+  return null;
+}
+
 let cached;
-export function solveSkewb(puzzle, state = puzzle.state) {
+export function solveSkewb(puzzle, state = puzzle.state, { milliseconds = 1_500 } = {}) {
   if (puzzle.home.length !== 30 || puzzle.moves.length !== 8 || state.length !== 30) {
     throw new RangeError('The Skewb solver needs a standard two-layer sticker snapshot.');
   }
@@ -170,5 +241,9 @@ export function solveSkewb(puzzle, state = puzzle.state) {
   if (!cached.kernels.has(center)) throw new Error('Invalid Skewb center arrangement.');
   const centerWord = inverseWord(pathTo(center, cached.kernels).flatMap(move => cached.macros[move]));
   const finish = shortFinish(framed.corners, framedCenter, actions, cached, simplify([...cornerWord, ...centerWord]));
-  return simplify([...framed.frame, ...finish]).map(move => ({ turn: puzzle.moves[move >> 1], direction: move & 1 ? -1 : 1 }));
+  const framedWord = simplify([...framed.frame, ...finish]);
+  cached.full ??= fullTables(actions, homeCorners, homeCenters);
+  const word = optimalWord(position, originalCenter, actions, cached.full, framedWord.length,
+    performance.now() + milliseconds) ?? framedWord;
+  return word.map(move => ({ turn: puzzle.moves[move >> 1], direction: move & 1 ? -1 : 1 }));
 }
