@@ -7,7 +7,7 @@ const sub = (a,b) => add(a,scale(b,-1));
 const unit = a => scale(a,1/Math.hypot(...a));
 const mod = (x,n) => ((x % n) + n) % n;
 const equal = (a,b) => Math.hypot(...sub(a,b)) < 1e-7;
-const paint = ['#f3f1ea','#e9c73e','#d54b49','#f08e39','#3da363','#4486ce','#9058ce','#ed85b7'];
+const paint = ['#f4f3ee','#ed344c','#ffd52f','#ff7727','#1aba65','#218ee8','#8647d9','#f850a5'];
 const palette = Array.from({length:32},(_,i) => paint[i] ?? `hsl(${i*137.508}, 58%, ${i%2?68:47}%)`);
 
 export function wanderingTuttminx() {
@@ -40,7 +40,7 @@ export function wanderingTuttminx() {
       const incident=faces.flatMap(([n, ,ps],i)=>ps.some(p=>equal(p,raw))?[i]:[]);
       const u=unit(sub(scale(normal,dot(corner.center,normal)),corner.center)), v=cross(normal,u);
       const base=add(corner.center,scale(normal,.005));
-      const top=add(base,scale(normal,.045));
+      const above=h=>add(base,scale(normal,h));
       const disc=(c,r)=>Array.from({length:16},(_,j)=>add(c,scale(add(scale(u,Math.cos(j*tau/16)),scale(v,Math.sin(j*tau/16))),r)));
       const teeth=incident.map((other,j)=>{
         const q=faces[other][0];
@@ -48,23 +48,27 @@ export function wanderingTuttminx() {
         const tip=add(base,scale(radial,.058)), tangent=scale(cross(normal,radial),.011);
         return [add(base,tangent),add(tip,tangent),sub(tip,tangent),sub(base,tangent)];
       });
-      corner.peg={base:disc(base,.039),top:disc(top,.037),label:disc(add(top,scale(normal,.001)),.029),teeth};
+      corner.peg={
+        shaft:[disc(base,.019),disc(above(.104),.019)],
+        cap:[disc(above(.104),.043),disc(above(.132),.041)],
+        label:disc(above(.133),.034),teeth,
+      };
     }
   });
-    const centers = new Map();
+  const centers = new Map();
   for (const tile of shell.stickers) {
     const offset = Math.hypot(...sub(tile.center,scale(tile.normal,dot(tile.center,tile.normal))));
     if (!centers.has(tile.face) || offset < centers.get(tile.face).offset) centers.set(tile.face,{tile,offset});
   }
   for (const [face,{tile}] of centers) {
     const { normal, polygon } = tile, n = gearTeeth[face];
-    const c = scale(normal,dot(tile.center,normal)+.009);
+    const c = scale(normal,dot(tile.center,normal)+.019);
     // On the real puzzle, the colored teeth point toward the neighboring
     // faces when solved, and the round center has the color of its own face.
     const v0 = faces[face][2];
     const u = unit(sub(scale(add(v0[0],v0[1]),.5),scale(normal,faces[face][1])));
     const v = cross(normal,u);
-    const r = .84*Math.min(...polygon.map((p,i) => {
+    const r = 1.04*Math.min(...polygon.map((p,i) => {
       const q = polygon[(i+1)%polygon.length];
       return Math.hypot(...cross(sub(q,p),sub(tile.center,p)))/Math.hypot(...sub(q,p));
     }));
@@ -72,18 +76,24 @@ export function wanderingTuttminx() {
     const disk = [];
     for (let j=0;j<n;j++) {
       const a = tau*j/n, d = tau/n;
-      for (const [k,t] of [[-.5,.72],[-.35,.72],[-.22,1],[.22,1],[.35,.72]]) disk.push(point(a+k*d,t));
+      for (const [k,t] of [[-.5,.31],[-.19,.36],[-.12,.95],[-.06,1],[.06,1],[.12,.95],[.19,.36]]) disk.push(point(a+k*d,t));
     }
     push(disk,c,normal,face,34);
     for (let j=0;j<n;j+=2) {
       const a = tau*j/n, d = tau/n;
-      const marker = [point(a-.20*d,.91),point(a+.20*d,.91),point(a+.19*d,.49),point(a-.19*d,.49)];
+      const marker = [point(a-.08*d,.91),point(a+.08*d,.91),point(a+.11*d,.58),point(a-.11*d,.58)];
       const radial = add(scale(u,Math.cos(a)),scale(v,Math.sin(a)));
       const neighbor = neighbors[face].reduce((best,i) =>
         dot(faces[i][0],radial)>dot(faces[best][0],radial) ? i : best);
       push(marker,point(a,.7),normal,face,neighbor);
     }
-    push(Array.from({length:16},(_,i)=>point(tau*i/16,.31)),c,normal,face,face);
+    // Hexagonal gears have a cylindrical drum; pentagonal gears keep a low pin.
+    const drumRadius=n===12?.38:.22, rise=n===12?.112:.027;
+    const circle=(factor,height)=>Array.from({length:20},(_,i)=>
+      add(point(tau*i/20,drumRadius*factor),scale(normal,height)));
+    const drum=[circle(1,0),circle(1,rise)];
+    push(circle(.83,rise+.001),add(c,scale(normal,rise)),normal,face,face);
+    stickers.at(-1).drum=drum;
   }
 
   const encodedHome = Uint8Array.from(home), state = encodedHome.slice();
@@ -95,7 +105,7 @@ export function wanderingTuttminx() {
   }
   return {
     stickers, state, home:encodedHome, moves:[...moves,...manual], gearPhases, gearTeeth, neighbors,
-    palette:[...palette,'#1a2331','#1a2331','#1a2331'],
+    palette:[...palette,'#101014','#101014','#101014'],
     affected(tile,turn) { return tile.rotor ? turn.gear && tile.face===turn.face : !turn.gear && inTurn(tile.center,turn); },
     transformFor(tile,turn,t) {
       if (tile.rotor) {

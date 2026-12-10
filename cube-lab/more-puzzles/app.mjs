@@ -7,7 +7,7 @@ import { CellTextures } from './cell-textures.mjs';
 import { FaceTextures } from './face-textures.mjs';
 import { drawHypercube, hyperStickerAt } from './hyper-view.mjs?v=2';
 import { createHypercubeAtlas } from './hypercube-atlas.mjs';
-import { wanderingTuttminx } from './wandering-tuttminx.mjs';
+import { wanderingTuttminx } from './wandering-tuttminx.mjs?v=hardware-2';
 
 const solveProgress = createSolutionProgress();
 const get = id => document.getElementById(id);
@@ -166,7 +166,7 @@ function draw() {
   faceCanvas.hidden = true;
   textureView = null;
   visible = [];
-  const tiles = [];
+  const tiles = [], wandering = kind === 'wandering-tuttminx';
   for (const [id, tile] of puzzle.stickers.entries()) {
     if (tile.hiddenSticker) continue;
     const angle = active && !puzzle.transformFor && affected(tile, active.turn)
@@ -182,30 +182,67 @@ function draw() {
     const sticker = tile.stickerPolygon ? [tile.stickerPolygon] : outline.map(polygon =>
       polygon.map(point => add(scale(point, .96), scale(originalCenter, .04))));
     const peg = tile.peg ? {
-      base:projectPolygons([tile.peg.base]), top:projectPolygons([tile.peg.top]),
+      shaft:projectPolygons(tile.peg.shaft), cap:projectPolygons(tile.peg.cap),
       label:projectPolygons([tile.peg.label]), teeth:projectPolygons(tile.peg.teeth),
     } : undefined;
-    if (peg) screen.push(...peg.top);
-    tiles.push({ id, tile, screen, center, peg, sticker: projectPolygons(sticker),
+    const drum = tile.drum && projectPolygons(tile.drum);
+    tiles.push({ id, tile, screen, center, peg, drum, sticker: projectPolygons(sticker),
       depth: dot(tile.rotor ? scale(normal,dot(center,normal)) : center, forward), shade: .22 * (1 - Math.max(0, dot(normal, [.28, .74, .59]))) });
   }
-  if (active || puzzle.isJumbled?.()) tiles.sort((a, b) => a.depth - b.depth);
-  for (const { id, tile, screen, sticker, shade, center, peg } of tiles) {
+  if (active || puzzle.isJumbled?.() || wandering) tiles.sort((a, b) => a.depth - b.depth);
+  const hardware=[];
+  const roundStickers=polygons=>{
+    ctx.beginPath();
+    for(const poly of polygons){
+      const toward=(p,q,f=.115)=>[p[0]+(q[0]-p[0])*f,p[1]+(q[1]-p[1])*f];
+      ctx.moveTo(...toward(poly[0],poly.at(-1)));
+      for(let i=0;i<poly.length;i++){
+        const p=poly[i],prev=poly[(i-1+poly.length)%poly.length],next=poly[(i+1)%poly.length];
+        ctx.lineTo(...toward(p,prev));
+        ctx.quadraticCurveTo(...p,...toward(p,next));
+      }
+      ctx.closePath();
+    }
+  };
+  const ring=(discs,tone)=>{
+    const [base,top]=discs;
+    // Apply a lighting ramp around the curved wall, plus a narrow molded rim.
+    for(let i=0;i<base.length;i++){
+      const j=(i+1)%base.length;
+      const a=(i+.5)*2*Math.PI/base.length;
+      const lit=Math.max(0,Math.cos(a+.7));
+      const ink=Math.round(13+tone*lit);
+      path([[base[i],base[j],top[j],top[i]]]);
+      ctx.fillStyle=`rgb(${ink},${ink+2},${ink+6})`;ctx.fill();
+    }
+    path([top]);ctx.fillStyle='#252830';ctx.fill();
+    ctx.lineWidth=.65*dpr;ctx.strokeStyle='#555961';ctx.stroke();
+  };
+  for (const { id, tile, screen, sticker, shade, center, peg, drum, depth } of tiles) {
+    if (wandering && tile.rotor) { hardware.push({tile,screen,center,shade,drum,depth,sticker,id}); continue; }
     visible.push({ tile, screen, center });
     path(screen);
     ctx.fillStyle = '#14191f';
     ctx.fill();
-    path(sticker);
+    if(wandering) roundStickers(sticker); else path(sticker);
     ctx.fillStyle = puzzle.palette?.[puzzle.state[id]] ?? color(puzzle.state[id]);
     ctx.fill();
     ctx.fillStyle = `rgba(4, 10, 20, ${shade})`;
     ctx.fill();
-    if (peg) {
-      const base=peg.base[0],top=peg.top[0];
-      path([...peg.teeth,peg.base[0],...base.map((p,i)=>[p,base[(i+1)%base.length],top[(i+1)%base.length],top[i]])]);
-      ctx.fillStyle='#111720';ctx.fill('nonzero');
-      path(peg.top);ctx.fillStyle='#27313e';ctx.fill();
+    if(wandering){
+      ctx.lineWidth=1.7*dpr;ctx.strokeStyle='#111318';ctx.stroke();
+      if(peg) hardware.push({tile,screen:[peg.cap[1]],center,peg,depth,id});
+    }
+  }
+  for(const {tile,screen,center,sticker,peg,drum,id} of hardware){
+    visible.push({tile,screen:drum?[...screen,drum[1]]:screen,center});
+    if(peg){
+      path(peg.teeth);ctx.fillStyle='#12151b';ctx.fill();
+      ring(peg.shaft,27);ring(peg.cap,52);
       path(peg.label);ctx.fillStyle=puzzle.palette[puzzle.state[id]];ctx.fill();
+    }else{
+      if(drum) ring(drum,48);
+      path(sticker);ctx.fillStyle=puzzle.palette[puzzle.state[id]];ctx.fill();
     }
   }
 }
@@ -282,7 +319,7 @@ function resize(id, layers) {
     const wandering = id === 'wandering-tuttminx';
     const next = wandering ? wanderingTuttminx() : id === 'hypercube' ? hypercube(layers) : spatialPuzzle(id, layers);
     if (id === 'tuttminx' && voidTutt) setTuttCenters(next);
-    if (wandering) { faceTextures = null; textureView = null; }
+    if (wandering) { faceTextures = null; textureView = null; if (kind !== id) { yaw = .11; pitch = .48; } }
     else if (next.stickers) configureFaceTextures(next);
     puzzle = next;
     reverseScramble.clear();
