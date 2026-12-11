@@ -25,7 +25,7 @@ export function buildProjectedTiles(sim, camera, animated = null, fraction = 0) 
   const lightDir = unit3([0.28, 0.74, 0.59]);
   const tiles = [];
 
-  for (const tile of sim.stickers) {
+  for (const tile of sim.bodyTiles ? [...sim.stickers, ...sim.bodyTiles] : sim.stickers) {
     const tfPt = sim.transformFor(tile, animated, fraction);
     const tfDir = sim.transformDirFor(tile, animated, fraction);
     const normal = tfDir(tile.normal);
@@ -69,7 +69,7 @@ export function pickTileAt(projectedTiles, x, y) {
   for (let i = projectedTiles.length - 1; i >= 0; i--) {
     const entry = projectedTiles[i];
     if (entry.screen.some(poly => pointInPolygon2D(x, y, poly))) {
-      return entry;
+      return entry.id < 0 ? null : entry;
     }
   }
   return null;

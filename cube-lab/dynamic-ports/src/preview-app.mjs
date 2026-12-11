@@ -1,6 +1,7 @@
-import { GUNNER_PORTS } from './gunner-ports.mjs?v=3';
+import { polygonNormal, polygonCentroid } from './math3d.mjs';
+import { GUNNER_PORTS } from './gunner-ports.mjs?v=hexa-ports-1';
 import { createDynamicSimulator } from './dynamic-simulator.mjs';
-import { buildProjectedTiles, createCameraBasis, handleCanvasDragTurn, pickTileAt } from './viewport-controller.mjs';
+import { buildProjectedTiles, createCameraBasis, handleCanvasDragTurn, pickTileAt } from './viewport-controller.mjs?v=hexa-ports-1';
 
 const get = id => document.getElementById(id);
 const canvas = get('puzzle');
@@ -25,6 +26,15 @@ let drag = null;
 let playback = null;
 let undoStack = [];
 
+function addDarkBodies(sim, spec) {
+  if (!spec.id.startsWith('hexa-')) return;
+  sim.bodyTiles = sim.parts.flatMap((part, index) => part.visible
+    ? part.faces.filter(f => f.color < 0).map(f => ({
+      id: -1, part: index, polygon: f.polygon,
+      normal: f.normal ?? polygonNormal(f.polygon), center: polygonCentroid(f.polygon),
+    }))
+    : []);
+}
 function drawPath(polygons) {
   ctx.beginPath();
   for (const poly of polygons) {
@@ -53,8 +63,9 @@ function draw() {
 
   for (const entry of projectedTiles) {
     drawPath(entry.screen);
-    ctx.fillStyle = '#14191f';
+    ctx.fillStyle = entry.id < 0 ? 'rgb(' + [46, 52, 63].map(c => Math.round(c * (1 - entry.shade))).join(',') + ')' : '#14191f';
     ctx.fill();
+    if (entry.id < 0) continue;
     drawPath(entry.sticker);
     ctx.fillStyle = colorAt(sim, sim.state[entry.id]);
     ctx.fill();
@@ -135,6 +146,7 @@ async function selectPuzzle(entryId) {
     entry.spec = spec;
   }
   sim = createDynamicSimulator(spec);
+  addDarkBodies(sim, spec);
   get('puzzle-title').textContent = entry.name; document.title = entry.name + ' | Cube Lab'; puzzleSelect.value = entry.id;
   undoStack = [];
   syncControls();
