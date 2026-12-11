@@ -1,3 +1,4 @@
+import { bandageCatalog } from './dynamic-ports/src/bandage-ports.mjs?v=1';
 // Catalog routes are relative to the Cube Lab mount (not to this page).
 const entry = (name, href, description, ...aliases) => ({ name, href, description, aliases });
 
@@ -77,6 +78,7 @@ export const catalogSections = [
       entry('Fused Swing', 'fused-swing/', 'A fixed core and swinging fused blocks open and close faces.', 'bandaged swing'),
       entry('Fused Spindle', 'fused-spindle/', 'A spindle-shaped fusion changes which faces can turn.', 'bandaged spindle'),
       entry('Fused Block', 'fused-block/', 'A large fused block leaves only a few ways to unlock the next face.', 'bandaged fused block'),
+      ...bandageCatalog.map(([id,name]) => entry(name, 'dynamic-ports/?puzzle=' + id, 'Glued blocks couple neighboring slices. Simulator only.', 'bandaged 3x3')),
       entry('Fused, 3 Stripes', 'fused-3-stripes/', 'Three fused stripes restrict the legal faces in changing combinations.', 'fused three stripes'),
       entry('Fused 2×2×2', 'fused-2x2/', 'Two pocket cubes share one rigid corner.', 'fused 2x2', 'double fused', 'two cores'),
       entry('Fused 3×3×3', 'fused-3x3/', 'Two overlapping 3×3 chambers share a fixed eight-piece joint.', 'fused 3x3 double cube'),

@@ -1,4 +1,5 @@
 import { polygonNormal, polygonCentroid } from './math3d.mjs';
+import { bandagePorts } from './bandage-ports.mjs?v=1';
 import { GUNNER_PORTS } from './gunner-ports.mjs?v=hexa-ports-1';
 import { createDynamicSimulator } from './dynamic-simulator.mjs';
 import { buildProjectedTiles, createCameraBasis, handleCanvasDragTurn, pickTileAt } from './viewport-controller.mjs?v=hexa-ports-1';
@@ -17,7 +18,7 @@ const historyEl = get('history');
 const defaultColors = ['#e94549', '#f08e39', '#4882d8', '#42ad68', '#e9d24c', '#f5f1e7', '#9058ce', '#ed85b7'];
 const colorAt = (sim, idx) => sim.palette?.[idx] ?? defaultColors[idx] ?? `hsl(${(idx * 137.508) % 360}, 58%, 55%)`;
 
-let allEntries = GUNNER_PORTS;
+const allEntries = [...GUNNER_PORTS, ...bandagePorts()];
 let sim = createDynamicSimulator(GUNNER_PORTS[0].spec);
 let yaw = 0.68, pitch = 0.48, zoom = 1.0;
 let projectedTiles = [];
@@ -27,7 +28,7 @@ let playback = null;
 let undoStack = [];
 
 function addDarkBodies(sim, spec) {
-  if (!spec.id.startsWith('hexa-')) return;
+  if (!/^(hexa|bandaged)-/.test(spec.id)) return;
   sim.bodyTiles = sim.parts.flatMap((part, index) => part.visible
     ? part.faces.filter(f => f.color < 0).map(f => ({
       id: -1, part: index, polygon: f.polygon,
@@ -169,7 +170,7 @@ get('reverse').onclick = () => {
 get('undo').onclick = () => {
   const last = undoStack.pop();
   if (!last) return;
-  animateTurn({ ...last, angle: -last.angle }, false);
+  animateTurn({ ...last, angle: Math.abs(Math.abs(last.angle) - Math.PI) < 1e-8 ? last.angle : -last.angle }, false);
 };
 get('reset').onclick = () => {
   if (playback) return;
