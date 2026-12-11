@@ -189,16 +189,42 @@ function draw() {
     const screen = projectPolygons(outline);
     const sticker = tile.stickerPolygon ? [tile.stickerPolygon] : outline.map(polygon =>
       polygon.map(point => add(scale(point, .96), scale(originalCenter, .04))));
-    const peg = tile.peg ? {
-      shaft:projectPolygons(tile.peg.shaft), cap:projectPolygons(tile.peg.cap),
-      label:projectPolygons([tile.peg.label]), teeth:tile.peg.teeth.map(projectPolygons),
-      front:dot(transform(tile.peg.axis),add(scale(forward,4),scale(transform(tile.peg.base),-1)))>0,
-    } : undefined;
-    const drum = tile.drum && projectPolygons(tile.drum);
+    const eye = scale(forward, 4);
+    const ringGeometry = ([low, high], tone) => {
+      const base = low.map(transform), top = high.map(transform);
+      const facets = [];
+      const addFacet = (points, ink, rim = false) => {
+        const origin = points[0];
+        const n = cross(add(points[1],scale(origin,-1)),add(points[2],scale(origin,-1)));
+        if (dot(n,add(eye,scale(origin,-1))) <= 1e-10) return false;
+        facets.push({ screen: points.map(project), ink, rim,
+          depth: points.reduce((sum,p) => sum + dot(p,forward),0) / points.length });
+        return true;
+      };
+      addFacet(base.slice().reverse(), '#15171d', true);
+      const topVisible = addFacet(top, '#252830', true);
+      for (let i=0;i<base.length;i++) {
+        const j = (i+1)%base.length, a = (i+.5)*2*Math.PI/base.length;
+        const ink = Math.round(13+tone*Math.max(0,Math.cos(a+.7)));
+        addFacet([base[i],base[j],top[j],top[i]], `rgb(${ink},${ink+2},${ink+6})`);
+      }
+      return { facets, topVisible };
+    };
+    let peg;
+    if (tile.peg) {
+      const cap = ringGeometry(tile.peg.cap,52);
+      const shaft = ringGeometry(tile.peg.shaft,27);
+      const teeth = tile.peg.teeth.flatMap(tooth => ringGeometry(tooth,19).facets);
+      peg = {
+        facets: [...teeth,...shaft.facets,...cap.facets],
+        label: cap.topVisible ? projectPolygons([tile.peg.label]) : null,
+        front: dot(transform(tile.peg.axis),add(eye,scale(transform(tile.peg.base),-1)))>0,
+      };
+    }
+    const drum = tile.drum && ringGeometry(tile.drum,48);
     let pointers;
     if(tile.pointerMesh){
       const {top,bottom,walls}=tile.pointerMesh;
-      const eye=scale(forward,4);
       pointers=[bottom.slice().reverse(),...walls,top].flatMap((poly,i)=>{
         const pts=poly.map(transform);
         const n=i===0 ? scale(normal,-1) : i===walls.length+1 ? normal :
@@ -227,19 +253,13 @@ function draw() {
       ctx.closePath();
     }
   };
-  const ring=(discs,tone,front)=>{
-    const [base,top]=discs;
-    // Apply a lighting ramp around the curved wall, plus a narrow molded rim.
-    for(let i=0;i<base.length;i++){
-      const j=(i+1)%base.length;
-      const a=(i+.5)*2*Math.PI/base.length;
-      const lit=Math.max(0,Math.cos(a+.7));
-      const ink=Math.round(13+tone*lit);
-      path([[base[i],base[j],top[j],top[i]]]);
-      ctx.fillStyle=`rgb(${ink},${ink+2},${ink+6})`;ctx.fill();
+  const paintFacets = facets => {
+    for (const {screen,ink,rim} of facets.sort((a,b) => a.depth-b.depth)) {
+      path([screen]);ctx.fillStyle=ink;ctx.fill();
+      ctx.lineWidth=(rim ? .65 : .45)*dpr;
+      ctx.strokeStyle=rim ? '#555961' : ink;
+      ctx.stroke();
     }
-    path([front?top:base]);ctx.fillStyle=front?'#252830':'#15171d';ctx.fill();
-    ctx.lineWidth=.65*dpr;ctx.strokeStyle='#555961';ctx.stroke();
   };
   const drawHardware=({tile,screen,center,sticker,peg,drum,id,front,pointers,markerVisible})=>{
     if(pointers){
@@ -253,14 +273,15 @@ function draw() {
       return;
     }
     if(tile.pointerMark && !markerVisible) return;
-    visible.push({tile,screen:peg?[peg.cap[1]]:drum?[...screen,drum[1]]:screen,center});
+    const facets = peg?.facets ?? drum?.facets;
+    const hit = facets?.map(facet => facet.screen) ?? screen;
+    visible.push({tile,screen:hit,center});
     if(peg){
-      for(const tooth of peg.teeth) ring(tooth,19,peg.front);
-      ring(peg.shaft,27,peg.front);ring(peg.cap,52,peg.front);
-      if(peg.front){path(peg.label);ctx.fillStyle=puzzle.palette[puzzle.state[id]];ctx.fill();}
+      paintFacets(facets);
+      if(peg.label){path(peg.label);ctx.fillStyle=puzzle.palette[puzzle.state[id]];ctx.fill();}
     }else{
-      if(drum) ring(drum,48,front);
-      if(front || markerVisible){
+      if(drum) paintFacets(facets);
+      if(drum ? drum.topVisible : front || markerVisible){
         if(markerVisible) roundStickers(sticker); else path(sticker);
         ctx.fillStyle=puzzle.palette[puzzle.state[id]];ctx.fill();
       }
