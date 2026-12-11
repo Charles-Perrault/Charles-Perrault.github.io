@@ -1,6 +1,7 @@
+import { canSolveBandage } from './bandaged-solver-scope.mjs?v=2';
 import { bandagePorts } from './bandage-ports.mjs?v=2';
 import { solveBandaged3State } from './bandaged-solver/index.mjs';
-const entries = new Map(bandagePorts().filter(e => [110, 135, 187].includes(e.sourceId)).map(e => [e.id,e.spec]));
+const entries = new Map(bandagePorts().filter(canSolveBandage).map(e => [e.id,e.spec]));
 self.onmessage = ({ data }) => {
   const { id, snapshot } = data;
   try {

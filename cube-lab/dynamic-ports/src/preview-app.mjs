@@ -1,3 +1,4 @@
+import { canSolveBandage } from './bandaged-solver-scope.mjs?v=2';
 import { polygonNormal, polygonCentroid } from './math3d.mjs';
 import { bandagePorts } from './bandage-ports.mjs?v=2';
 import { GUNNER_PORTS } from './gunner-ports.mjs?v=hexa-ports-1';
@@ -28,12 +29,12 @@ let playback = null;
 let undoStack = [];
 const solveButton = get('solve');
 const solveStatus = get('solve-status');
-const solveIds = new Set(allEntries.filter(e => [110, 135, 187].includes(e.sourceId)).map(e => e.id));
+const solveIds = new Set(allEntries.filter(canSolveBandage).map(e => e.id));
 let solving = false;
 
 function requestSolution(id, snapshot) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./bandaged-solve-worker.mjs', import.meta.url), { type: 'module' });
+    const worker = new Worker(new URL('./bandaged-solve-worker.mjs?v=2', import.meta.url), { type: 'module' });
     const finish = callback => value => {
       clearTimeout(timer);
       worker.terminate();
