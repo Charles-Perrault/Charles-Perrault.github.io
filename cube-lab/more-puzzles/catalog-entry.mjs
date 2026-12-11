@@ -17,5 +17,5 @@ if (directory) {
     },
   });
 } else {
-  await import('./app.mjs?v=wandering-pointers-1');
+  await import('./app.mjs?v=wandering-paddles-1');
 }

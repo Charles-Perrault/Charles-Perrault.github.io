@@ -70,9 +70,17 @@ test('each center has a closed, raised pointer mesh and one raised mark per neig
     assert.equal(top.length, 8 * n, 'each pointer has a rounded/chamfered tip');
     assert.equal(bottom.length, top.length);
     assert.equal(walls.length, 2 * top.length, 'both the vertical wall and bevel are closed');
-    assert.ok(top.every((v,i) => v.reduce((s,x,k) => s+(x-bottom[i][k])*t.normal[k],0) > .02));
+    assert.ok(top.every((v,i) => v.reduce((s,x,k) => s+(x-bottom[i][k])*t.normal[k],0) > .06));
     const marks = p.stickers.filter(s => s.face === t.face && s.pointerMark);
     assert.equal(marks.length,n/2);
+    const projection = point => point.reduce((sum, value, axis) => sum + value * t.normal[axis], 0);
+    const shell = p.stickers.find(s => s.face === t.face && !s.rotor);
+    const drum = p.stickers.find(s => s.face === t.face && s.drum);
+    assert.ok(projection(top[0]) - projection(shell.center) > .06);
+    assert.ok(projection(drum.center) > projection(top[0]));
+    for (const mark of marks) for (const point of mark.polygon) {
+      assert.ok(Math.abs(projection(point) - projection(top[0]) - .0005) < 1e-8);
+    }
     assert.deepEqual(marks.map(m => p.home[p.stickers.indexOf(m)]).sort((a,b)=>a-b),
       [...p.neighbors[t.face]].sort((a,b)=>a-b));
     const move = p.moves.find(m => m.gear && m.face === t.face);

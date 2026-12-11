@@ -78,7 +78,8 @@ export function wanderingTuttminx() {
     const profile = [[-.5,.43],[-.24,.49],[-.16,.86],[-.09,.98],[.09,.98],[.16,.86],[.24,.49],[.37,.44]];
     const outline = (size,height) => Array.from({length:n},(_,j) =>
       profile.map(([offset,t]) => add(point((j+offset)*tau/n,t*size),scale(normal,height)))).flat();
-    const bottom=outline(1,-.009), shoulder=outline(1,.013), top=outline(.955,.028);
+    const spokeHeight = .050, bevelHeight = .010;
+    const bottom=outline(1,-.012), shoulder=outline(1,spokeHeight-bevelHeight), top=outline(.97,spokeHeight);
     const walls=[bottom,shoulder].flatMap((lower,strip) =>
       lower.map((p,i) => {
         const upper=strip ? top:shoulder, j=(i+1)%lower.length;
@@ -88,17 +89,17 @@ export function wanderingTuttminx() {
     stickers.at(-1).pointerMesh={top,bottom,walls};
     for (let j=0;j<n;j+=2) {
       const a = tau*j/n, d = tau/n;
-      const mark=(k,t)=>add(point(a+k*d,t),scale(normal,.0285));
-      const marker=[mark(-.12,.59),mark(-.095,.80),mark(-.06,.87),
-        mark(.06,.87),mark(.095,.80),mark(.12,.59)];
+      const mark=(k,t)=>add(point(a+k*d,t),scale(normal,spokeHeight+.0005));
+      const marker=[mark(-.12,.61),mark(-.14,.70),mark(-.13,.83),mark(-.085,.91),
+        mark(.085,.91),mark(.13,.83),mark(.14,.70),mark(.12,.61)];
       const radial = add(scale(u,Math.cos(a)),scale(v,Math.sin(a)));
       const neighbor = neighbors[face].reduce((best,i) =>
         dot(faces[i][0],radial)>dot(faces[best][0],radial) ? i : best);
       push(marker,mark(0,.72),normal,face,neighbor);
       stickers.at(-1).pointerMark=true;
     }
-    // Hexagonal gears have a cylindrical drum; pentagonal gears keep a low pin.
-    const drumRadius=n===12?.38:.22, rise=n===12?.112:.029;
+    // Hexagonal drums are taller, but the pentagonal pin also clears the spokes.
+    const drumRadius=n===12?.38:.22, rise=n===12?.112:.075;
     const circle=(factor,height)=>Array.from({length:20},(_,i)=>
       add(point(tau*i/20,drumRadius*factor),scale(normal,height)));
     const drum=[circle(1,0),circle(1,rise)];

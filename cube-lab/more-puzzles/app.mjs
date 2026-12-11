@@ -7,7 +7,7 @@ import { CellTextures } from './cell-textures.mjs';
 import { FaceTextures } from './face-textures.mjs';
 import { drawHypercube, hyperStickerAt } from './hyper-view.mjs?v=2';
 import { createHypercubeAtlas } from './hypercube-atlas.mjs';
-import { wanderingTuttminx } from './wandering-tuttminx.mjs?v=solid-pointers-1';
+import { wanderingTuttminx } from './wandering-tuttminx.mjs?v=raised-paddles-1';
 
 const solveProgress = createSolutionProgress();
 const get = id => document.getElementById(id);
@@ -203,7 +203,7 @@ function draw() {
           cross(add(pts[1],scale(pts[0],-1)),add(pts[2],scale(pts[0],-1)));
         if(dot(n,add(eye,scale(pts[0],-1))) <= 1e-10) return [];
         const intensity=Math.max(0,dot(n,[.24,.85,.47])/Math.hypot(...n));
-        const tone=i===walls.length+1 ? 30+22*intensity : 14+28*intensity;
+        const tone=i===walls.length+1 ? 36+24*intensity : 16+30*intensity;
         return [{screen:pts.map(project),depth:pts.reduce((z,p)=>z+dot(p,forward),0)/pts.length,ink:Math.round(tone)}];
       }).sort((a,b)=>a.depth-b.depth);
     }
