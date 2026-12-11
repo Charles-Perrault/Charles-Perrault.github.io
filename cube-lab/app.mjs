@@ -1,7 +1,7 @@
 import { OrbitTurns } from './orbit-turns.mjs?v=turbo-1';
 import { createSolutionProgress } from './solution-progress.mjs';
 import { Cube, formatTurn, parseMoves, scrambleLength, scrambleMoves, solvedColors } from './cube.mjs?v=turbo-1';
-import { CubeRenderer } from './renderer.mjs?v=turbo-1';
+import { CubeRenderer } from './renderer.mjs?v=barrel-display-1';
 import { greedyWhiteMoves } from './greedy-white.mjs?v=11';
 import { maxPackedSize, PackedTurns, TurnTape, unpackTurns } from './packed-turns.mjs?v=turbo-1';
 import { SolutionList } from './solution-list.mjs?v=19';
@@ -125,7 +125,7 @@ async function chooseDisplay(mode, { images = pictureImages, key = sharedPicture
   displayMode = mode;
   for (const button of displayButtons) button.setAttribute('aria-pressed', String(button.dataset.display === mode));
   picturePanel.hidden = mode !== 'picture';
-  renderer.setDisplay(mode === 'sphere' ? 2 : 0,
+  renderer.setDisplay(({ barrel: 1, sphere: 2 })[mode] || 0,
     activePicture() || null, atlas);
   setBusy(false);
   return true;
@@ -1030,7 +1030,7 @@ function initialize() {
   useHash();
   if (sharedPictureKey === null) {
     const display = new URLSearchParams(location.search).get('display');
-    if (['sphere', 'gurt', 'picture'].includes(display)) chooseDisplay(display).catch(error => showMessage(error.message));
+    if (['barrel', 'sphere', 'gurt', 'picture'].includes(display)) chooseDisplay(display).catch(error => showMessage(error.message));
   }
 }
 

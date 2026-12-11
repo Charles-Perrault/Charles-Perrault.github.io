@@ -8,6 +8,7 @@ uniform vec3 uRight, uUp, uEye;
 uniform float uAspect, uZoom, uAngle;
 uniform int uAxis, uShape;
 vec3 shapePoint(vec3 p) {
+  if(uShape==1) { float m=max(abs(p.x),abs(p.z)); if(m>0.0001) { vec2 q=normalize(p.xz)*m; p.xz=mix(p.xz,q,0.72); } p.xz *= 0.82+0.18*(1.0-p.y*p.y); }
   if(uShape==2) p=normalize(p)*1.22;
   return p;
 }
