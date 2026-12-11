@@ -67,7 +67,7 @@ test('each center has a closed, raised pointer mesh and one raised mark per neig
   for (const t of gears) {
     const {top, bottom, walls} = t.pointerMesh;
     const n = p.gearTeeth[t.face];
-    assert.equal(top.length, 8 * n, 'each pointer has a rounded/chamfered tip');
+    assert.equal(top.length, 8 * n, 'each tooth has its molded outline');
     assert.equal(bottom.length, top.length);
     assert.equal(walls.length, 2 * top.length, 'both the vertical wall and bevel are closed');
     assert.ok(top.every((v,i) => v.reduce((s,x,k) => s+(x-bottom[i][k])*t.normal[k],0) > .06));
@@ -78,8 +78,17 @@ test('each center has a closed, raised pointer mesh and one raised mark per neig
     const drum = p.stickers.find(s => s.face === t.face && s.drum);
     assert.ok(projection(top[0]) - projection(shell.center) > .06);
     assert.ok(projection(drum.center) > projection(top[0]));
-    for (const mark of marks) for (const point of mark.polygon) {
-      assert.ok(Math.abs(projection(point) - projection(top[0]) - .0005) < 1e-8);
+    for (const mark of marks) {
+      assert.equal(mark.polygon.length, n === 12 ? 3 : 8);
+      for (const point of mark.polygon) {
+        assert.ok(Math.abs(projection(point) - projection(top[0]) - .0005) < 1e-8);
+      }
+      if (n === 12) {
+        const radius = point => Math.hypot(...point.map((value, axis) => value - projection(point) * t.normal[axis]));
+        const [left, tip, right] = mark.polygon;
+        assert.ok(Math.abs(radius(left) - radius(right)) < 1e-8);
+        assert.ok(radius(tip) > 1.45 * radius(left));
+      }
     }
     assert.deepEqual(marks.map(m => p.home[p.stickers.indexOf(m)]).sort((a,b)=>a-b),
       [...p.neighbors[t.face]].sort((a,b)=>a-b));

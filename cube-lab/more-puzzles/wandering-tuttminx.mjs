@@ -76,8 +76,14 @@ export function wanderingTuttminx() {
     // Molded spokes: deep vertical walls below a narrower, rounded bevel.
     // Keep them in local gear space so all surfaces follow the same phase.
     const profile = [[-.5,.43],[-.24,.49],[-.16,.86],[-.09,.98],[.09,.98],[.16,.86],[.24,.49],[.37,.44]];
-    const outline = (size,height) => Array.from({length:n},(_,j) =>
-      profile.map(([offset,t]) => add(point((j+offset)*tau/n,t*size),scale(normal,height)))).flat();
+    const hexagon = n === 12;
+    // The six colored hexagon teeth taper to a point. Their alternating
+    // black teeth and the pentagon teeth have round paddle tips.
+    const triangle = [[-.5,.43],[-.36,.53],[-.34,.64],[-.055,.99],[.055,.99],[.34,.64],[.36,.53],[.42,.44]];
+    const outline = (size,height) => Array.from({length:n},(_,j) => {
+      const tooth = hexagon && j % 2 === 0 ? triangle : profile;
+      return tooth.map(([offset,t]) => add(point((j+offset)*tau/n,t*size),scale(normal,height)));
+    }).flat();
     const spokeHeight = .050, bevelHeight = .010;
     const bottom=outline(1,-.012), shoulder=outline(1,spokeHeight-bevelHeight), top=outline(.97,spokeHeight);
     const walls=[bottom,shoulder].flatMap((lower,strip) =>
@@ -90,16 +96,17 @@ export function wanderingTuttminx() {
     for (let j=0;j<n;j+=2) {
       const a = tau*j/n, d = tau/n;
       const mark=(k,t)=>add(point(a+k*d,t),scale(normal,spokeHeight+.0005));
-      const marker=[mark(-.12,.61),mark(-.14,.70),mark(-.13,.83),mark(-.085,.91),
-        mark(.085,.91),mark(.13,.83),mark(.14,.70),mark(.12,.61)];
+      const marker = hexagon ? [mark(-.255,.62),mark(0,.928),mark(.255,.62)]
+        : [mark(-.12,.61),mark(-.14,.70),mark(-.13,.83),mark(-.085,.91),
+          mark(.085,.91),mark(.13,.83),mark(.14,.70),mark(.12,.61)];
       const radial = add(scale(u,Math.cos(a)),scale(v,Math.sin(a)));
       const neighbor = neighbors[face].reduce((best,i) =>
         dot(faces[i][0],radial)>dot(faces[best][0],radial) ? i : best);
-      push(marker,mark(0,.72),normal,face,neighbor);
+      push(marker,mark(0,hexagon?.725:.72),normal,face,neighbor);
       stickers.at(-1).pointerMark=true;
     }
     // Hexagonal drums are taller, but the pentagonal pin also clears the spokes.
-    const drumRadius=n===12?.38:.22, rise=n===12?.112:.075;
+    const drumRadius=hexagon?.38:.22, rise=hexagon?.112:.075;
     const circle=(factor,height)=>Array.from({length:20},(_,i)=>
       add(point(tau*i/20,drumRadius*factor),scale(normal,height)));
     const drum=[circle(1,0),circle(1,rise)];

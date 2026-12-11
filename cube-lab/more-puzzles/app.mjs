@@ -7,7 +7,7 @@ import { CellTextures } from './cell-textures.mjs';
 import { FaceTextures } from './face-textures.mjs';
 import { drawHypercube, hyperStickerAt } from './hyper-view.mjs?v=2';
 import { createHypercubeAtlas } from './hypercube-atlas.mjs';
-import { wanderingTuttminx } from './wandering-tuttminx.mjs?v=raised-paddles-1';
+import { wanderingTuttminx } from './wandering-tuttminx.mjs?v=hex-pointed-1';
 
 const solveProgress = createSolutionProgress();
 const get = id => document.getElementById(id);
