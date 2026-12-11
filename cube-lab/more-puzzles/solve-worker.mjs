@@ -23,7 +23,7 @@ async function finishHypercube(state, layers) {
   return solveHypercube(state, solveMoves, layers);
 }
 
-self.onmessage = async ({ data: { kind, state, layers, shape, method } }) => {
+self.onmessage = async ({ data: { kind, state, layers, shape, method, deadline = Date.now() + 9400, deviceMemory } }) => {
   try {
     if (kind === 'hypercube' && method === 'blocks') {
       const { planHyperBlocks } = await import('./hyper-blocks.mjs');
@@ -41,6 +41,33 @@ self.onmessage = async ({ data: { kind, state, layers, shape, method } }) => {
     }
     if (kind === 'hypercube' && layers >= 2 && (layers <= 3 || canPlanLargerHypercube(layers))) {
       postMessage({ moves: await finishHypercube(state, layers) });
+      return;
+    }
+    if (kind === 'wandering-tuttminx') {
+      if (!shape?.shell || !shape?.gear) {
+        throw new Error('Import the current shell and gear state before solving.');
+      }
+      const { solveWanderingTuttminx } = await import('./wandering-tuttminx-solver.mjs?v=2');
+      const workerDeadline = Math.min(deadline, Date.now() + 9400);
+      const result = solveWanderingTuttminx(shape, {
+        deadline: workerDeadline,
+        deviceMemory: deviceMemory ?? self.navigator?.deviceMemory,
+        onIncumbent(moves, search) {
+          postMessage({ incumbent: moves, search });
+        },
+      });
+      if (result.status !== 'solved') {
+        postMessage({ statusKind: result.status, error: 'No replay-verified solution within the 10-second budget.' });
+      } else {
+        postMessage({
+          moves: result.moves,
+          complete: true,
+          optimal: result.optimal,
+          lowerBound: result.lowerBound,
+          gap: result.gap,
+          nodes: result.nodes,
+        });
+      }
       return;
     }
     if (!Object.hasOwn(solvers, kind)) throw new Error('No solver for this puzzle.');

@@ -40,6 +40,7 @@ const atlasHyper = () => kind === 'hypercube' && hyperView.value === 'atlas';
 let faceTextures, textureView, textureRevision;
 let voidTutt = false;
 let solverWorker, dayanWorker;
+let solveDeadlineTimer, wanderingIncumbent = null;
 const solveButton = get('solve');
 const hyperBlocks = get('solve-hyper-blocks');
 const progress = get('turn-progress');
@@ -387,6 +388,7 @@ function resize(id, layers) {
     solveButton.hidden = !(
       id === 'skewb' ||
       id === 'redi' ||
+      id === 'wandering-tuttminx' ||
       id === 'tuttminx' && layers <= 5 ||
       id === 'hypercube' && (layers <= 3 || canPlanLargerHypercube(layers)) ||
       id === 'dodecacopter' && layers === 3
@@ -408,6 +410,9 @@ function resize(id, layers) {
 
 const inputs = [...controls.querySelectorAll('button, input, select')].filter(element => element !== stop && element !== speed);
 function finish(message) {
+  clearTimeout(solveDeadlineTimer);
+  solveDeadlineTimer = null;
+  wanderingIncumbent = null;
   solveProgress.hide();
   if (solverWorker && solverWorker === dayanWorker) dayanWorker = null;
   solverWorker?.terminate();
@@ -580,7 +585,9 @@ get('instant').onclick = () => {
 
 function startSolve(button, method) {
   if (playback || solverWorker || button.hidden || button.disabled) return;
-  const createWorker = () => new Worker(new URL('./solve-worker.mjs?v=14', import.meta.url), { type: 'module' });
+  const solveStarted = Date.now(), hardDeadline = solveStarted + 9650;
+  wanderingIncumbent = null;
+  const createWorker = () => new Worker(new URL('./solve-worker.mjs?v=15', import.meta.url), { type: 'module' });
   const worker = kind === 'skewb' && order > 2 ? (dayanWorker ??= createWorker()) : createWorker();
   solverWorker = worker;
   if (atlasHyper()) atlas?.update(puzzle,revision,false);
@@ -591,8 +598,24 @@ function startSolve(button, method) {
   progress.setAttribute('aria-label', 'Planning progress');
   progress.removeAttribute('value');
   progress.hidden = false;
+  const verifyComplete = moves => {
+    if (!Array.isArray(moves)) return false;
+    const check = wanderingTuttminx();
+    check.restore(puzzle.snapshot());
+    for (const { index, direction } of moves) {
+      if (!check.moves[index] || (direction !== 1 && direction !== -1)) return false;
+      check.turn(check.moves[index], direction);
+    }
+    return check.isSolved();
+  };
   worker.onmessage = ({ data }) => {
     if (solverWorker !== worker) return;
+    if (kind === 'wandering-tuttminx' && data.incumbent) {
+      if ((!wanderingIncumbent || data.incumbent.length < wanderingIncumbent.length) && verifyComplete(data.incumbent)) {
+        wanderingIncumbent = data.incumbent;
+      }
+      return;
+    }
     if (data.status) {
       solveProgress.plan(data.fraction, data.status);
       get('status').textContent = `Planning · ${data.status}`;
@@ -603,12 +626,42 @@ function startSolve(button, method) {
       return;
     }
     const completion = data.remaining > 0 ? `Search stopped · ${data.remaining} stickers remaining` : undefined;
-    if (data.error || !data.moves?.length) { finish(data.error ?? completion); return; }
+    if (data.error || (!data.moves?.length && !data.complete)) {
+      const saved = wanderingIncumbent;
+      finish(data.error ?? completion);
+      if (kind === 'wandering-tuttminx' && saved) {
+        play(saved.map(({ index, direction }) => ({ turn: puzzle.moves[index], direction })), false, 'Showing the best verified solution found before the deadline.', true);
+      }
+      return;
+    }
     if (worker === dayanWorker) solverWorker = null;
+    if (kind === 'wandering-tuttminx') {
+      clearTimeout(solveDeadlineTimer);
+      solveDeadlineTimer = null;
+      if (!data.moves.length) { finish('Already solved.'); return; }
+      const saved = wanderingIncumbent;
+      const candidate = saved && saved.length < data.moves.length ? saved : data.moves;
+      if (!verifyComplete(candidate)) { finish('No replay-verified solution within the 10-second budget.'); return; }
+      play(candidate.map(({ index, direction }) => ({ turn: puzzle.moves[index], direction })), false, undefined, true);
+      return;
+    }
     play(data.moves.map(({ index, direction, angle }) => ({ turn: angle === undefined ? puzzle.moves[index] : { ...puzzle.moves[index], angle }, direction })), false, completion, true);
   };
   worker.onerror = () => { if (solverWorker === worker) finish('Could not start the solver.'); };
-  worker.postMessage({ kind, layers: order, method, state: puzzle.state, shape: puzzle.isJumbled?.() ? puzzle.snapshot() : undefined });
+  worker.postMessage({
+    kind, layers: order, method, state: puzzle.state,
+    shape: kind === 'wandering-tuttminx' ? puzzle.snapshot() : puzzle.isJumbled?.() ? puzzle.snapshot() : undefined,
+    deadline: kind === 'wandering-tuttminx' ? solveStarted + 9400 : undefined,
+    deviceMemory: navigator.deviceMemory,
+  });
+  if (kind === 'wandering-tuttminx') {
+    solveDeadlineTimer = setTimeout(() => {
+      if (solverWorker !== worker) return;
+      const saved = wanderingIncumbent;
+      finish(saved ? 'Showing the best verified solution found before the 10-second deadline.' : 'No replay-verified solution within the 10-second budget.');
+      if (saved) play(saved.map(({ index, direction }) => ({ turn: puzzle.moves[index], direction })), false, undefined, true);
+    }, Math.max(0, hardDeadline - Date.now()));
+  }
 }
 solveButton.onclick = () => startSolve(solveButton);
 hyperBlocks.onclick = () => startSolve(hyperBlocks, 'blocks');
