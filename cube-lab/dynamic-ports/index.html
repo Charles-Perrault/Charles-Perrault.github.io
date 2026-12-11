@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Dynamic ports | Cube Lab</title>
+<link rel="stylesheet" href="../puzzle-switcher.css?v=10"><link rel="stylesheet" href="../puzzle-shell.css?v=5"><link rel="stylesheet" href="../more-puzzles/imported-shell.css?v=1">
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif}body{margin:0;background:#0b1119;color:#eef2f6}
+.imported-playground{min-height:100dvh;display:grid;grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:auto 1fr}
+.topbar{grid-column:1/-1;display:flex;gap:1rem;align-items:center;padding:.7rem 1rem}.topbar h1{font-size:1rem;margin:0}a{color:#a7caff}
+#puzzle{display:block;width:100%;height:max(68vh,430px);touch-action:none;cursor:grab;min-width:0}#puzzle:active{cursor:grabbing}
+.controls{grid-column:2;display:flex;flex-direction:column;gap:.8rem;padding:1rem;border-left:1px solid #25334a;background:#111a27}
+label{display:grid;gap:.3rem;font-size:.84rem}select,button,input{padding:.52rem;border:1px solid #30455f;border-radius:.38rem;color:inherit;background:#19283b;min-width:0}button:disabled{opacity:.5}.row{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}.hint{font-size:.82rem;color:#adbed3;margin:0}#status{font-weight:700}#reset{width:100%}
+@media(max-width:700px){.imported-playground{display:block}.controls{border-left:0;border-top:1px solid #25334a}#puzzle{height:54dvh;min-height:320px}}
+main.workbench.imported-playground{height:auto;min-height:100dvh;overflow:visible;grid-template-rows:auto auto 1fr}
+main.workbench.imported-playground>.topbar{position:static;padding:.7rem 1rem;grid-column:1/-1}
+main.workbench.imported-playground>.puzzle-switcher{grid-column:1/-1;position:relative;inset:auto;margin:0 1rem .4rem;z-index:5}
+main.workbench.imported-playground>.controls{position:static;grid-column:2;margin:0;padding:1rem;max-height:none;overflow:visible}
+@media(max-width:700px){main.workbench.imported-playground{display:block;min-height:100dvh}main.workbench.imported-playground>.controls{margin:0;padding:1rem}main.workbench.imported-playground>.puzzle-switcher{width:auto}}
+</style></head>
+<body><main class="workbench imported-playground">
+<header class="topbar"><a class="brand-link" href="../">Cube Playground</a><h1 id="puzzle-title">Dynamic ports</h1></header>
+<canvas id="puzzle" tabindex="0" aria-label="Puzzle simulator. Drag a sticker to turn or blank space to orbit."></canvas>
+<aside class="controls" aria-label="Simulation controls">
+<label>Puzzle<select id="puzzle-select"></select></label>
+<div><div id="status" role="status">Solved</div><div id="meta"></div><div id="history">Moves: 0</div></div>
+<p class="hint">Drag a sticker to turn. Drag the background to orbit. Some cuts only open after another turn.</p>
+<label>Layer<select id="move-select"></select></label><label>Angle<select id="angle-select"></select></label>
+<div class="row"><button id="reverse" type="button">Reverse</button><button id="turn" type="button">Turn</button></div>
+<div class="row"><button id="scramble" type="button">Instant scramble</button><button id="undo" type="button">Undo</button></div>
+<button id="reset" type="button">Reset puzzle</button>
+<label>Turn speed<input id="speed" type="number" min=".5" max="30" step=".5" value="10"></label>
+</aside></main>
+<script type="module" src="./src/preview-app.mjs"></script><script type="module" src="../more-puzzles/imported-shell.mjs?v=1"></script>
+</body></html>

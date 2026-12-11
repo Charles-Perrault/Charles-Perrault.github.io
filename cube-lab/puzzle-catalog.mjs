@@ -153,6 +153,8 @@ export const catalogSections = [
       entry('Octahedron Axis', 'octahedron-axis/', 'Tilted 3×3×3 quarter-turn cuts make this octahedron shape-shift. Simulator only.', 'axis octahedral shape shifting'),
       entry('Octahedron 3×3×5', 'bandaged-polyhedra/octahedron-3x3x5/', 'Quarter-turns can merge layers on the other axes. Simulator only.', 'octahedron 3x3x5 bandage shapeshift'),
       entry('Bermuda Tetrahedral 2', 'bandaged-polyhedra/bermuda-tetrahedral-2/', 'A 60-degree rotary gate changes which axes can turn. Simulator only.', 'bermuda tetrahedron two bandage'),
+      entry('Diamond Duet', 'dynamic-ports/?puzzle=diamond-duet', 'Twelve tilted axes use unusual angle stops on an octahedral shell. Simulator only.', 'diamond duet twisty puzzle'),
+      entry('4×4×4 Cylinder', 'dynamic-ports/?puzzle=4x4x4-cylinder', 'A 32-piece cylindrical puzzle with quarter-turn slices and moving axes. Simulator only.', '4x4x4 cylinder', '4x4 cylinder'),
       entry('Cutter Diamond', 'polyhedra/cutter-diamond/', 'A diamond-shaped puzzle whose 60-degree slices unlock new turns. Simulator only.', 'cutter diamond shape shifting'),
       entry('Pyraquarter', 'polyhedra/pyraquarter/', 'A four-piece tetrahedral puzzle with 180-degree layer turns. Simulator only.', 'pyra quarter tetrahedron'),
       entry('Void Triangular Prism', 'prism-and-windmill-variants/?puzzle=void-triangular-prism', 'Hollow triangular prism with 120-degree axial turns and 180-degree side flips. Simulator only.', 'hollow prism'),
