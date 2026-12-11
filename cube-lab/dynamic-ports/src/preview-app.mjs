@@ -1,4 +1,4 @@
-import { GUNNER_PORTS } from './gunner-ports.mjs?v=2';
+import { GUNNER_PORTS } from './gunner-ports.mjs?v=3';
 import { createDynamicSimulator } from './dynamic-simulator.mjs';
 import { buildProjectedTiles, createCameraBasis, handleCanvasDragTurn, pickTileAt } from './viewport-controller.mjs';
 
