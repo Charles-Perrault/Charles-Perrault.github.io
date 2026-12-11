@@ -1,5 +1,5 @@
 import { polygonNormal, polygonCentroid } from './math3d.mjs';
-import { bandagePorts } from './bandage-ports.mjs?v=1';
+import { bandagePorts } from './bandage-ports.mjs?v=2';
 import { GUNNER_PORTS } from './gunner-ports.mjs?v=hexa-ports-1';
 import { createDynamicSimulator } from './dynamic-simulator.mjs';
 import { buildProjectedTiles, createCameraBasis, handleCanvasDragTurn, pickTileAt } from './viewport-controller.mjs?v=hexa-ports-1';

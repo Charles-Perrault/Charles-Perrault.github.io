@@ -1,4 +1,4 @@
-import { bandageCatalog } from './dynamic-ports/src/bandage-ports.mjs?v=1';
+import { bandageCatalog } from './dynamic-ports/src/bandage-ports.mjs?v=2';
 // Catalog routes are relative to the Cube Lab mount (not to this page).
 const entry = (name, href, description, ...aliases) => ({ name, href, description, aliases });
 

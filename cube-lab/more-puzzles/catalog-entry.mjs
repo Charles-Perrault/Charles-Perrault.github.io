@@ -1,4 +1,4 @@
-import { catalogSections } from '../puzzle-catalog.mjs?v=bandage-ports-1';
+import { catalogSections } from '../puzzle-catalog.mjs?v=bandage-ports-2';
 
 const directory = document.querySelector('[data-puzzle-directory]');
 if (directory) {
