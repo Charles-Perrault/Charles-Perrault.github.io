@@ -26,6 +26,63 @@ let camera = null;
 let drag = null;
 let playback = null;
 let undoStack = [];
+const solveButton = get('solve');
+const solveStatus = get('solve-status');
+const solveIds = new Set(allEntries.filter(e => [110, 135, 187].includes(e.sourceId)).map(e => e.id));
+let solving = false;
+
+function requestSolution(id, snapshot) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./bandaged-solve-worker.mjs', import.meta.url), { type: 'module' });
+    const finish = callback => value => {
+      clearTimeout(timer);
+      worker.terminate();
+      callback(value);
+    };
+    const fail = finish(reject);
+    const timer = setTimeout(() => fail(new Error('Search budget exhausted')), 20000);
+    worker.onmessage = finish(event => resolve(event.data.moves));
+    worker.onerror = fail;
+    worker.onmessageerror = fail;
+    worker.postMessage({ id, snapshot });
+  });
+}
+
+solveButton.onclick = async () => {
+  if (solving || playback || !solveIds.has(puzzleSelect.value)) return;
+  if (sim.isSolved()) {
+    solveStatus.textContent = 'Already solved.';
+    return;
+  }
+  solving = true;
+  solveStatus.textContent = 'Finding a solution…';
+  syncControls();
+  try {
+    const snapshot = {
+      framePose: Array.from(sim.getFramePose()),
+      partPoses: sim.getPartPoses().map(p => Array.from(p)),
+    };
+    const moves = await requestSolution(puzzleSelect.value, snapshot);
+    if (!moves?.length) {
+      solveStatus.textContent = 'No verified solution found.';
+      return;
+    }
+    for (const [i, move] of moves.entries()) {
+      const legal = sim.legalMoves().find(m => m.axisNo === move.axisNo &&
+        m.layer === move.layer && Math.abs(m.angle - move.angle) < 1e-5);
+      if (!legal) throw new Error('Replay diverged');
+      solveStatus.textContent = 'Playing move ' + (i+1) + ' of ' + moves.length;
+      if (!await new Promise(resolve => animateTurn(legal, true, resolve))) throw new Error('Replay blocked');
+    }
+    solveStatus.textContent = sim.isSolved() ? 'Solved in ' + moves.length + ' moves.' : 'Replay did not solve this state.';
+  } catch {
+    solveStatus.textContent = 'Could not complete the solve.';
+  } finally {
+    solving = false;
+    syncControls();
+  }
+};
+
 
 function addDarkBodies(sim, spec) {
   if (!/^(hexa|bandaged)-/.test(spec.id)) return;
@@ -76,6 +133,11 @@ function draw() {
 }
 
 function syncControls() {
+  solveButton.hidden = !solveIds.has(puzzleSelect.value);
+  solveButton.disabled = solving || Boolean(playback);
+  puzzleSelect.disabled = solving || Boolean(playback);
+  get('reset').disabled = solving || Boolean(playback);
+  get('scramble').disabled = solving || Boolean(playback);
   const legal = sim.legalMoves();
   const prevIdx = Number(moveSelect.value) || 0;
   moveSelect.replaceChildren(...sim.moves.map((m, i) => {
@@ -90,7 +152,7 @@ function syncControls() {
   const jumbled = sim.isJumbled();
   statusEl.textContent = solved ? 'Solved' : jumbled ? 'Active / State-changed' : 'Scrambled';
   metaEl.textContent = `${sim.spec.family} · ${sim.parts.length} parts · ${sim.axes.length} axes · ${legal.length} legal stops`;
-  get('undo').disabled = undoStack.length === 0 || Boolean(playback);
+  get('undo').disabled = undoStack.length === 0 || solving || Boolean(playback);
   historyEl.textContent = `Moves: ${undoStack.length}`;
 }
 
@@ -102,23 +164,26 @@ function syncAngles() {
     return new Option(`${deg > 0 ? '+' : ''}${deg}°`, i);
   }));
   if (!opts.length) angleSelect.add(new Option('Blocked', -1));
-  const disabled = !opts.length || Boolean(playback);
+  const disabled = !opts.length || solving || Boolean(playback);
   angleSelect.disabled = disabled;
   get('turn').disabled = disabled;
   get('reverse').disabled = disabled;
 }
 
-function animateTurn(move, recordUndo = true) {
-  if (playback || !move) return;
+function animateTurn(move, recordUndo = true, complete = null) {
+  if (playback || !move || (solving && !complete)) { complete?.(false); return; }
   const prepared = sim.prepare(move, 1);
   if (!prepared) {
     statusEl.textContent = 'Blocked in current state';
+    complete?.(false);
     return;
   }
   const speed = Math.max(0.5, Number(speedInput.value) || 6);
   const duration = 1000 / speed;
   const start = performance.now();
+  if (!solving) solveStatus.textContent = '';
   playback = { current: prepared, fraction: 0 };
+  syncControls();
 
   function step(now) {
     const raw = Math.min(1, (now - start) / duration);
@@ -133,13 +198,15 @@ function animateTurn(move, recordUndo = true) {
     if (recordUndo) undoStack.push(prepared);
     syncControls();
     draw();
+    complete?.(true);
   }
   requestAnimationFrame(step);
 }
 
 async function selectPuzzle(entryId) {
   const entry = allEntries.find(e => e.id === entryId);
-  if (!entry) return;
+  if (!entry || solving || playback) return;
+  solveStatus.textContent = '';
   let spec = entry.spec;
   if (!spec && entry.url) {
     const res = await fetch(entry.url);
@@ -168,19 +235,22 @@ get('reverse').onclick = () => {
   if (prep) animateTurn(prep);
 };
 get('undo').onclick = () => {
+  if (solving || playback) return;
   const last = undoStack.pop();
   if (!last) return;
   animateTurn({ ...last, angle: Math.abs(Math.abs(last.angle) - Math.PI) < 1e-8 ? last.angle : -last.angle }, false);
 };
 get('reset').onclick = () => {
-  if (playback) return;
+  if (playback || solving) return;
+  solveStatus.textContent = '';
   sim.reset();
   undoStack = [];
   syncControls();
   draw();
 };
 get('scramble').onclick = () => {
-  if (playback) return;
+  if (playback || solving) return;
+  solveStatus.textContent = '';
   for (let i = 0; i < 15; i++) {
     const legal = sim.legalMoves();
     if (!legal.length) break;
@@ -198,7 +268,7 @@ const eventPt = e => {
 };
 
 canvas.onpointerdown = e => {
-  if (playback) return;
+  if (playback || solving) return;
   canvas.setPointerCapture(e.pointerId);
   const pt = eventPt(e);
   const hit = e.button === 0 ? pickTileAt(projectedTiles, pt[0], pt[1]) : null;
@@ -219,7 +289,7 @@ canvas.onpointerup = e => {
   const up = eventPt(e);
   const currentDrag = drag;
   drag = null;
-  if (!currentDrag.hit || playback) return;
+  if (!currentDrag.hit || playback || solving) return;
   const result = handleCanvasDragTurn(sim, projectedTiles, camera, currentDrag.start, up, e.shiftKey);
   if (result?.move) {
     const idx = sim.moves.findIndex(m => m.axisNo === result.move.axisNo && m.layer === result.move.layer);
