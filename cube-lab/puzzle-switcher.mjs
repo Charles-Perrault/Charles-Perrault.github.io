@@ -80,7 +80,18 @@ export function normalizePuzzleLinks(row, locationUrl, root = base) {
 
 function initPuzzleSwitcher(document, location, raf, MutationObserver) {
   for (const row of document.querySelectorAll('.puzzle-switcher')) {
+    if (row.hasAttribute('data-puzzle-split')) continue;
     normalizePuzzleLinks(row, location.href);
+    const catalog = row.querySelector(':scope > [data-puzzle-catalog]');
+    const first = row.firstElementChild;
+    if (!catalog || !first || first === catalog) continue;
+    const track = document.createElement('div');
+    track.className = 'puzzle-switcher-track';
+    for (const tab of [...row.children]) {
+      if (tab !== first && tab !== catalog) track.append(tab);
+    }
+    row.replaceChildren(first, track, catalog);
+    row.dataset.puzzleSplit = '';
   }
   for (const row of document.querySelectorAll('.puzzle-switcher')) {
     const hypercubes = row.querySelector('[data-hypercubes]');
@@ -111,23 +122,27 @@ function initPuzzleSwitcher(document, location, raf, MutationObserver) {
   }
 
   for (const row of document.querySelectorAll('.puzzle-switcher, .cube-display-bar')) {
-    const revealSelection = () => {
-      const selected = row.querySelector('[aria-current], [aria-pressed="true"]');
-      if (!selected || selected === row.firstElementChild || selected.hasAttribute('data-puzzle-catalog')) return;
-      const viewport = row.getBoundingClientRect(), tab = selected.getBoundingClientRect();
-      const pinned = row.classList.contains('puzzle-switcher') ? row.firstElementChild.offsetWidth : 0;
-      const catalog = row.querySelector('[data-puzzle-catalog]')?.offsetWidth ?? 0;
-      row.scrollLeft += Math.min(0, tab.left - viewport.left - pinned - 2)
-        || Math.max(0, tab.right - viewport.right + catalog + 2);
+    if (row.hasAttribute('data-scroll-hooks')) continue;
+    row.dataset.scrollHooks = '';
+    const scroller = row.querySelector(':scope > .puzzle-switcher-track') ?? row;
+    const reveal = (tab) => {
+      if (!tab || !scroller.contains(tab)) return;
+      const viewport = scroller.getBoundingClientRect(), box = tab.getBoundingClientRect();
+      scroller.scrollLeft += Math.min(0, box.left - viewport.left - 2)
+        || Math.max(0, box.right - viewport.right + 2);
     };
+    const revealSelection = () => reveal(scroller.querySelector('[aria-current], [aria-pressed="true"]'));
     raf(revealSelection);
-    new MutationObserver(revealSelection).observe(row, {
+    new MutationObserver(revealSelection).observe(scroller, {
       subtree: true, attributes: true, attributeFilter: ['aria-current', 'aria-pressed'],
     });
-    row.addEventListener('wheel', event => {
-      if (!event.deltaX && row.scrollWidth > row.clientWidth) {
-        row.scrollLeft += event.deltaY;
-        event.preventDefault();
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(revealSelection).observe(scroller);
+    scroller.addEventListener('focusin', event => reveal(event.target.closest('a,button')));
+    scroller.addEventListener('wheel', event => {
+      if (!event.deltaX && scroller.scrollWidth > scroller.clientWidth) {
+        const before = scroller.scrollLeft;
+        scroller.scrollLeft += event.deltaY;
+        if (scroller.scrollLeft !== before) event.preventDefault();
       }
     }, { passive: false });
   }

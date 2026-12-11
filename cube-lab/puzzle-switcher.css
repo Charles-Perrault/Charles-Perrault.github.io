@@ -33,7 +33,7 @@
   z-index: 1;
 }
 
-:is(.puzzle-switcher, .cube-display-bar) > :is(a, button, span) {
+:is(.puzzle-switcher, .puzzle-switcher-track, .cube-display-bar) > :is(a, button, span) {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -49,23 +49,23 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-:is(.puzzle-switcher, .cube-display-bar) > button:not(:disabled) {
+:is(.puzzle-switcher, .puzzle-switcher-track, .cube-display-bar) > button:not(:disabled) {
   cursor: pointer;
 }
 
-:is(.puzzle-switcher, .cube-display-bar) > :is([aria-current], [aria-pressed="true"]) {
+:is(.puzzle-switcher, .puzzle-switcher-track, .cube-display-bar) > :is([aria-current], [aria-pressed="true"]) {
   border-color: var(--line, #3b4a57);
   background: #202b37;
   color: var(--playground-yellow);
 }
 
 @media (hover: hover) {
-  :is(.puzzle-switcher, .cube-display-bar) > :is(a, button:not(:disabled)):hover {
+  :is(.puzzle-switcher, .puzzle-switcher-track, .cube-display-bar) > :is(a, button:not(:disabled)):hover {
     background: #293644;
   }
 }
 
-:is(.puzzle-switcher, .cube-display-bar) > :focus-visible {
+:is(.puzzle-switcher, .puzzle-switcher-track, .cube-display-bar) > :focus-visible {
   outline: 2px solid var(--playground-yellow);
   outline-offset: -2px;
 }
@@ -80,7 +80,7 @@
   :is(.puzzle-switcher, .cube-display-bar) { --nav-inset: var(--left, var(--edge, 14px)); }
   .puzzle-switcher { top: calc(var(--top, var(--edge, 14px)) + 38px); }
   .cube-display-bar { top: calc(var(--top, var(--edge, 14px)) + 75px); }
-  :is(.puzzle-switcher, .cube-display-bar) > :is(a, button, span) { min-height: 31px; padding-inline: 7px; }
+  :is(.puzzle-switcher, .puzzle-switcher-track, .cube-display-bar) > :is(a, button, span) { min-height: 31px; padding-inline: 7px; }
 }
 .playground-home {
   color: var(--muted, #aab8c6);
@@ -202,4 +202,23 @@
 }
 .puzzle-switcher > a[data-puzzle-catalog] {
   box-shadow: 3px 0 #111a23, -3px 0 #111a23;
+}
+
+/* The fixed links never share the scrollable clip with puzzle tabs. */
+.puzzle-switcher[data-puzzle-split] { overflow: hidden; }
+.puzzle-switcher[data-puzzle-split] > :is(a:first-child, a[data-puzzle-catalog]) {
+  position: static;
+  box-shadow: none;
+}
+.puzzle-switcher-track {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #576675 transparent;
 }

@@ -83,8 +83,8 @@
       </tbody>
     </table>
     <div class="study-results-layout">
-      <div class="study-chart"><img id="study-chart" src="https://docs.google.com/spreadsheets/d/1D7ep2dRfMzbV1DDvGQ7n3vDFC4zSjxMtq-fs5Fb24-0/embed/oimg?id=1D7ep2dRfMzbV1DDvGQ7n3vDFC4zSjxMtq-fs5Fb24-0&amp;oid=1117997804" alt="Bench Press One-Rep Max Over Time: Charlie and Lucas" width="600" height="371" loading="lazy"></div>
-      <div><div class="study-chart"><img id="study-calculated-chart" src="https://docs.google.com/spreadsheets/d/1D7ep2dRfMzbV1DDvGQ7n3vDFC4zSjxMtq-fs5Fb24-0/embed/oimg?id=1D7ep2dRfMzbV1DDvGQ7n3vDFC4zSjxMtq-fs5Fb24-0&amp;oid=1178532810" alt="Bench Press Calculated 1RMs Over Time: Charlie and Lucas" width="600" height="371" loading="lazy"></div><p>These values were derived using the highest number of reps we performed in the two volume sets after setting our one rep maxes. We then used the number of reps and the weight we used with the Brzycki formula to get an estimated 1RM.</p></div>
+      <div class="study-chart"><img id="study-chart" src="assets/bench-study-measured-1rm.png" alt="Bench Press One-Rep Max Over Time: Charlie and Lucas" width="600" height="371" loading="lazy"></div>
+      <div><div class="study-chart"><img id="study-calculated-chart" src="assets/bench-study-estimated-1rm.png" alt="Bench Press Calculated 1RMs Over Time: Charlie and Lucas" width="600" height="371" loading="lazy"></div><p>These values were derived using the highest number of reps we performed in the two volume sets after setting our one rep maxes. We then used the number of reps and the weight we used with the Brzycki formula to get an estimated 1RM.</p></div>
     </div>
   </section>`;
   const benchContent = benchSections.map(([numeral, title, bullets]) => title === 'Results' ? benchResults :

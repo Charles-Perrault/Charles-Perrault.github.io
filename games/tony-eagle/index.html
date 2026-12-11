@@ -31,6 +31,10 @@ footer button { font-size: 11px; padding: 3px 9px; }
 #ranked-submit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 #ranked-name { font: inherit; width: 150px; padding: 5px; }
 #ranked-submit button { padding: 4px 8px; }
+#keyboard-notice { display: none; }
+@media (pointer: coarse), (max-width: 600px) {
+  #cover:not([data-mode="paused"]) #keyboard-notice { display: block; color: #ffda6b; }
+}
 </style>
 </head>
 <body>
@@ -41,6 +45,7 @@ footer button { font-size: 11px; padding: 3px 9px; }
 <p id="status">Loading Amateur Skateboarding…</p>
 <progress id="progress" max="1" value="0" aria-label="Game download progress"></progress>
 <p id="error-help" hidden></p>
+<p id="keyboard-notice">A keyboard is needed to play. On a phone or tablet, connect a keyboard or switch to a computer.</p>
 <button type="button" id="resume" hidden>Click to play</button>
 </section>
 <p id="cheat-notice" role="status" hidden>UNLIMITED UPGRADE POINTS UNLOCKED</p>
@@ -48,7 +53,7 @@ footer button { font-size: 11px; padding: 3px 9px; }
 </main>
 <footer>
 <div><p>Original game by <a href="https://gamejolt.com/games/tony-eagle-amateur-skateboarding/24295" target="_blank" rel="noopener noreferrer">GloveGames</a>, this is just a preservation I did of a childhood favorite because you can't play it anywhere online in 2026</p><p id="controls">Arrows / WASD: move · Hold Space / B, release to jump <span id="style-hint"> / A then I: Watch the trained bot</span></p></div>
-<div class="actions"><button type="button" id="leaderboard-open">Leaderboard</button><button type="button" id="reset-upgrades" hidden>Reset upgrades</button><button type="button" id="pause" disabled>Pause</button><button type="button" id="fullscreen">Fullscreen</button></div>
+<div class="actions"><a href="/">Main site</a><button type="button" id="leaderboard-open">Leaderboard</button><button type="button" id="reset-upgrades" hidden>Reset upgrades</button><button type="button" id="pause" disabled>Pause</button><button type="button" id="fullscreen">Fullscreen</button></div>
 </footer>
 <script src="leaderboard.js?v=4"></script>
 <script src="player.js?v=10"></script>
