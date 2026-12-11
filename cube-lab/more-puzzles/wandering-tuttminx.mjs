@@ -28,30 +28,33 @@ export function wanderingTuttminx() {
     stickers.push({polygon,center,normal,face,rotor:true});
     home.push(color);
   };
-  // The VP3210 has one raised peg at each pentagon corner (60 total).
-  // It rides with the shell sticker; the three tips face its three gears.
+  // One assembly per P-H-H vertex. The pentagon sticker is only the
+  // color/motion carrier; it is not the base of the radial peg.
   const radius = Math.max(...faces.flatMap(([, ,points]) => points.map(p=>Math.hypot(...p))));
+  const disc = (c,axis,u,r,n=16) => {
+    const v=cross(axis,u);
+    return Array.from({length:n},(_,j)=>add(c,scale(add(scale(u,Math.cos(j*tau/n)),scale(v,Math.sin(j*tau/n))),r)));
+  };
   faces.forEach(([normal, ,verts],face) => {
     if (verts.length!==5) return;
     const onFace=stickers.filter(t=>t.face===face);
     for (const raw of verts) {
-      const point=scale(raw,1/radius);
-      const corner=onFace.reduce((a,b) => Math.hypot(...sub(a.center,point)) < Math.hypot(...sub(b.center,point)) ? a:b);
-      const incident=faces.flatMap(([n, ,ps],i)=>ps.some(p=>equal(p,raw))?[i]:[]);
-      const u=unit(sub(scale(normal,dot(corner.center,normal)),corner.center)), v=cross(normal,u);
-      const base=add(corner.center,scale(normal,.005));
-      const above=h=>add(base,scale(normal,h));
-      const disc=(c,r)=>Array.from({length:16},(_,j)=>add(c,scale(add(scale(u,Math.cos(j*tau/16)),scale(v,Math.sin(j*tau/16))),r)));
-      const teeth=incident.map((other,j)=>{
-        const q=faces[other][0];
-        const radial=other===face?u:unit(sub(q,scale(normal,dot(q,normal))));
-        const tip=add(base,scale(radial,.058)), tangent=scale(cross(normal,radial),.011);
-        return [add(base,tangent),add(tip,tangent),sub(tip,tangent),sub(base,tangent)];
+      const base=scale(raw,1/radius), axis=unit(base);
+      const corner=onFace.reduce((a,b) => Math.hypot(...sub(a.center,base)) < Math.hypot(...sub(b.center,base)) ? a:b);
+      const incident=faces.filter(([, ,ps]) => ps.some(p=>equal(p,raw)));
+      const u=unit(sub(normal,scale(axis,dot(normal,axis))));
+      const above=h=>add(base,scale(axis,h));
+      const capDisc=(h,r)=>disc(above(h),axis,u,r);
+      const teeth=incident.map(([faceAxis,height]) => {
+        const faceCenter=scale(faceAxis,height/radius);
+        const anchor=add(add(scale(base,.82),scale(faceCenter,.18)),scale(faceAxis,.004));
+        const side=unit(sub(faceCenter,base));
+        return [disc(anchor,faceAxis,side,.009,10),
+          disc(add(anchor,scale(faceAxis,.049)),faceAxis,side,.008,10)];
       });
       corner.peg={
-        shaft:[disc(base,.019),disc(above(.104),.019)],
-        cap:[disc(above(.104),.043),disc(above(.132),.041)],
-        label:disc(above(.133),.034),teeth,
+        axis, base, shaft:[capDisc(0,.019),capDisc(.104,.019)],
+        cap:[capDisc(.104,.043),capDisc(.132,.041)], label:capDisc(.133,.034), teeth,
       };
     }
   });

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import { spatialPuzzle } from './model.mjs';
+import solids from './solids.mjs';
 const build = async () => {
   const url = new URL('./wandering-tuttminx.mjs', import.meta.url);
   assert.ok(fs.existsSync(url), 'missing Wandering gear model');
@@ -49,14 +50,34 @@ test('shell sticker permutation matches native Tuttminx and both directions reve
   assert.deepEqual(p.snapshot(), baseline);
 });
 
-test('there is a movable three-tooth peg at each physical corner', async () => {
-  const p = await build();
-  const pegs = p.stickers.filter(t => t.peg);
+test('all 60 radial pegs are anchored at true vertices and move with the right shells', async () => {
+  const p = await build(), faces = solids.tuttminx, pegs = p.stickers.filter(t => t.peg);
+  const vertices = faces.flatMap(([, , verts]) => verts);
+  const radius = Math.max(...vertices.map(v => Math.hypot(...v)));
+  const norm = v => v.map(x => x / radius);
+  const key = v => v.map(x => Math.round(x * 1e7)).join(',');
+  const at = new Set(vertices.map(v => key(norm(v))));
+  const byFace = faces.map(([, , v]) => new Set(v.map(x => key(norm(x)))));
+  const centroid = points => points.reduce((a, v) => a.map((x, i) => x + v[i] / points.length), [0,0,0]);
+  const near = (a,b) => Math.hypot(...a.map((x,i) => x-b[i])) < 1e-8;
+  assert.equal(at.size,60);
   assert.equal(pegs.length,60);
+  const seen = new Set();
   for (const t of pegs) {
-    assert.equal(p.gearTeeth[t.face],10);
+    const base = centroid(t.peg.shaft[0]), tip = centroid(t.peg.shaft[1]);
+    const k = key(base);
+    assert.ok(at.has(k),'shaft must start at a three-face junction');
+    assert.ok(!seen.has(k),'exactly one stem per vertex'); seen.add(k);
+    assert.ok(near(tip,base.map(x => 1.104*x)),'stem points radially out');
     assert.equal(t.peg.teeth.length,3);
-    assert.ok(p.moves.some(m => !m.gear && p.affected(t,m)));
+    for (const [foot, top] of t.peg.teeth) {
+      assert.equal(foot.length,top.length);
+      assert.ok(Math.hypot(...centroid(top).map((x,i)=>x-centroid(foot)[i])) > .035);
+    }
+    for (const m of p.moves.filter(m => !m.gear)) {
+      assert.equal(p.affected(t,m),byFace[m.face].has(k),'shared peg follows all three incident layers');
+      assert.ok(at.has(key(p.transformFor(t,m,1)(base))), 'full turn lands on a physical vertex');
+    }
   }
 });
 

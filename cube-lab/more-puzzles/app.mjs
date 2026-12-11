@@ -7,7 +7,7 @@ import { CellTextures } from './cell-textures.mjs';
 import { FaceTextures } from './face-textures.mjs';
 import { drawHypercube, hyperStickerAt } from './hyper-view.mjs?v=2';
 import { createHypercubeAtlas } from './hypercube-atlas.mjs';
-import { wanderingTuttminx } from './wandering-tuttminx.mjs?v=hex-pointed-1';
+import { wanderingTuttminx } from './wandering-tuttminx.mjs?v=corner-pegs-1';
 
 const solveProgress = createSolutionProgress();
 const get = id => document.getElementById(id);
@@ -191,7 +191,8 @@ function draw() {
       polygon.map(point => add(scale(point, .96), scale(originalCenter, .04))));
     const peg = tile.peg ? {
       shaft:projectPolygons(tile.peg.shaft), cap:projectPolygons(tile.peg.cap),
-      label:projectPolygons([tile.peg.label]), teeth:projectPolygons(tile.peg.teeth),
+      label:projectPolygons([tile.peg.label]), teeth:tile.peg.teeth.map(projectPolygons),
+      front:dot(transform(tile.peg.axis),add(scale(forward,4),scale(transform(tile.peg.base),-1)))>0,
     } : undefined;
     const drum = tile.drum && projectPolygons(tile.drum);
     let pointers;
@@ -254,9 +255,9 @@ function draw() {
     if(tile.pointerMark && !markerVisible) return;
     visible.push({tile,screen:peg?[peg.cap[1]]:drum?[...screen,drum[1]]:screen,center});
     if(peg){
-      path(peg.teeth);ctx.fillStyle='#12151b';ctx.fill();
-      ring(peg.shaft,27,front);ring(peg.cap,52,front);
-      if(front){path(peg.label);ctx.fillStyle=puzzle.palette[puzzle.state[id]];ctx.fill();}
+      for(const tooth of peg.teeth) ring(tooth,19,peg.front);
+      ring(peg.shaft,27,peg.front);ring(peg.cap,52,peg.front);
+      if(peg.front){path(peg.label);ctx.fillStyle=puzzle.palette[puzzle.state[id]];ctx.fill();}
     }else{
       if(drum) ring(drum,48,front);
       if(front || markerVisible){
@@ -268,7 +269,7 @@ function draw() {
   // Paint rear hardware before the opaque front shell. That preserves the
   // parts extending past the rim without letting hardware show through it.
   if(wandering) for(const item of tiles) {
-    if(!item.front && (item.peg || item.tile.rotor)) drawHardware(item);
+    if(item.peg ? !item.peg.front : !item.front && item.tile.rotor) drawHardware(item);
   }
   for (const { id, tile, screen, sticker, shade, center, front } of tiles) {
     if (!front || wandering && tile.rotor) continue;
@@ -286,7 +287,7 @@ function draw() {
     }
   }
   if(wandering) for(const item of tiles) {
-    if(item.front && (item.peg || item.tile.rotor)) drawHardware(item);
+    if(item.peg ? item.peg.front : item.front && item.tile.rotor) drawHardware(item);
   }
 }
 

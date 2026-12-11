@@ -17,5 +17,5 @@ if (directory) {
     },
   });
 } else {
-  await import('./app.mjs?v=wandering-hex-pointed-1');
+  await import('./app.mjs?v=wandering-corner-pegs-1');
 }
