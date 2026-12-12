@@ -12,8 +12,9 @@
   <script defer src="neural-rect-weights.js"></script>
   <script defer src="neural-rect-base-weights.js"></script>
   <script defer src="neural-trained-weights.js?v=1"></script>
-  <script defer src="engine.js?v=bar-3"></script>
-  <script defer src="app.js?v=bar-3"></script>
+  <script defer src="neural-tier-models.js?v=1"></script>
+  <script defer src="engine.js?v=bar-4"></script>
+  <script defer src="app.js?v=bar-4"></script>
   <style>.masthead .main-site-link{color:inherit;white-space:nowrap;font-size:.8rem}.masthead .main-site-link:focus-visible{outline:2px solid currentColor;outline-offset:3px}@media(max-width:450px){.masthead{flex-wrap:wrap;gap:8px}.masthead .main-site-link{margin-left:auto}}</style>
 </head>
 <body>
@@ -70,6 +71,9 @@
           <label class="field">Engine model
             <select id="engine-model">
               <option value="trained" selected>Trained (new)</option>
+              <option value="0.1s">Fast · 0.1 s</option>
+              <option value="0.25s">Balanced · 0.25 s</option>
+              <option value="1.0s">Deep · 1.0 s</option>
               <option value="original">Original</option>
             </select>
           </label>

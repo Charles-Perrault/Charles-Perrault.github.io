@@ -2,12 +2,18 @@
 
 const chess = globalThis.FairyChess;
 const trained = globalThis.FairyTrainedWeights ? chess.withWeights(...globalThis.FairyTrainedWeights) : null;
+const tierEngines = globalThis.FairyTierModels ? chess.createTierEngines(globalThis.FairyTierModels) : null;
 const modelPreference = "fairy-chess-engine-model";
+function engineForModel(name) {
+  if (tierEngines?.[name]) return tierEngines[name];
+  return name === "trained" && trained ? trained : chess;
+}
 let model = trained ? "trained" : "original";
 try {
-  if (localStorage.getItem(modelPreference) === "original") model = "original";
+  const saved = localStorage.getItem(modelPreference);
+  if (saved === "original" || tierEngines?.[saved]) model = saved;
 } catch {}
-let activeEngine = model === "trained" ? trained : chess;
+let activeEngine = engineForModel(model);
 const $ = id => document.getElementById(id);
 const board = $("board");
 const history = [];
@@ -285,6 +291,16 @@ function stopComputer() {
   }
 }
 
+function prewarmWorker() {
+  if (workerUnavailable || computerWorker) return;
+  try {
+    workerUrl ||= URL.createObjectURL(new Blob([activeEngine.workerSource()], { type: "text/javascript" }));
+    computerWorker = new Worker(workerUrl);
+  } catch {
+    workerUnavailable = true;
+  }
+}
+
 function scheduleComputer(turnStart) {
   stopComputer();
   if (draft || enginesPaused || repeatCount() >= 3) return;
@@ -317,7 +333,9 @@ function scheduleComputer(turnStart) {
       const apply = () => {
         if (cancelComputer && position === game && engine === activeEngine) play(chosen.move, chosen);
       };
-      const pace = emergency ? 0 : Math.min(850, Number($("engine-speed").value) || 0);
+      const activeTier = engine.tierSpec;
+      const rawPace = Number($("engine-speed").value) || 0;
+      const pace = emergency ? 0 : Math.min(activeTier ? activeTier.budgetMs : 850, rawPace);
       const delay = pace - (performance.now() - started);
       if (delay > 0) computerTimer = setTimeout(apply, delay);
       else apply();
@@ -348,7 +366,8 @@ function scheduleComputer(turnStart) {
         finish(event.data);
       };
       worker.onerror = recover;
-      const msLeft = Math.max(0, (computerTurn ? 810 : 775) - (performance.now() - started));
+      const watchdogCap = engine.tierSpec?.watchdogMs ?? (computerTurn ? 810 : 775);
+      const msLeft = Math.max(0, watchdogCap - (performance.now() - started));
       computerWatchdog = setTimeout(() => finish(bestSoFar, true), msLeft);
       worker.postMessage({ position, options });
       return;
@@ -467,8 +486,13 @@ $("opponent").addEventListener("change", () => {
 const modelControl = $("engine-model");
 modelControl.value = model;
 modelControl.querySelector('option[value="trained"]').disabled = !trained;
+for (const tierKey of ["0.1s", "0.25s", "1.0s"]) {
+  const opt = modelControl.querySelector(`option[value="${tierKey}"]`);
+  if (opt) opt.disabled = !tierEngines?.[tierKey];
+}
 modelControl.addEventListener("change", () => {
-  const choice = modelControl.value === "trained" && trained ? "trained" : "original";
+  const val = modelControl.value;
+  const choice = tierEngines?.[val] ? val : (val === "trained" && trained ? "trained" : "original");
   if (choice === model) return;
   stopComputer();
   computerWorker?.terminate();
@@ -477,7 +501,8 @@ modelControl.addEventListener("change", () => {
   workerUrl = undefined;
   workerUnavailable = false;
   model = choice;
-  activeEngine = model === "trained" ? trained : chess;
+  activeEngine = engineForModel(model);
+  prewarmWorker();
   try { localStorage.setItem(modelPreference, model); } catch {}
   engineDepth = null;
   evaluation = null;
