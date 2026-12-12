@@ -58,9 +58,24 @@
       lastStyleA = -Infinity;
       return;
     }
-    // A then I opens a separate, unranked game. This does not share the Unity run,
-    // upgrades, leaderboard client, or saved scores.
+    // A then I opens spectator mode; K jumps straight into 2-controller bot takeover (carrying live Map coords if active).
     if (instance && !failed && !event.repeat && !event.isComposing && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      if (event.code === 'KeyK') {
+        event.preventDefault();
+        lastStyleA = -Infinity;
+        const target = new URL('style/', document.baseURI);
+        target.searchParams.set('mode', 'coop');
+        try {
+          const st = JSON.parse(canvas.getAttribute('data-game-state') || 'null');
+          if (st?.scene === 'Map' && st.playerPresent && st.position) {
+            target.searchParams.set('x', Number(st.position.x).toFixed(2));
+            target.searchParams.set('y', Number(st.position.y).toFixed(2));
+            target.searchParams.set('z', Number(-st.position.z).toFixed(2));
+          }
+        } catch {}
+        location.assign(target);
+        return;
+      }
       if (event.code === 'KeyI' && performance.now() - lastStyleA <= 2200) {
         event.preventDefault();
         lastStyleA = -Infinity;
@@ -136,7 +151,7 @@
       progress.hidden = true;
       pauseButton.disabled = false;
       setPaused(true);
-      status.textContent = 'Ready. Arrows / WASD to move; hold and release Space or B to jump. A then I: Watch the trained bot.';
+      status.textContent = 'Ready. Arrows / WASD to move; hold and release Space or B to jump. A then I: Watch bot · K: Bot takeover.';
       resume.textContent = 'Click to play';
       notifyHost('tony-eagle:ready');
     } catch (error) { fail(`${error.message || error} Reload to try again. If this persists, the game build may be incomplete.`); }

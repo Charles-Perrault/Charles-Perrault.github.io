@@ -5,7 +5,20 @@ export function ledgeJump({ollie,air,distance,rise,drop,takeoffType,takeoffId,la
     takeoffType===1 && takeoffId!==landingId && speed>=5;
 }
 
+// Cleanly hopping UP onto an elevated park ledge or platform (including high central pieces).
+export function ledgeMount({ollie,air,distance,rise,stepUp,landingType,takeoffId,landingId,landingSlope=0,speed}) {
+  return Boolean(ollie) && air>=10 && distance>=2.2 && stepUp>=.55 && rise>=stepUp+.10 &&
+    landingType===1 && takeoffId!==landingId && landingSlope<=.78 && speed>=4.2;
+}
+
+export function rampLaunch({ollie,air,distance,rise,drop,uphillSlope,takeoffSlope,takeoffType,speed}) {
+  const slope = uphillSlope ?? takeoffSlope ?? 0;
+  return ollie && air>=15 && distance>=4.2 && rise>=.95 && drop>=-3.0 &&
+    takeoffType===1 && slope>=.14 && speed>=7.5;
+}
+
 export function resetCarve(c) {
+  if (c.dir) c.lastDir = c.dir;
   c.dir=0;c.arcs=0;c.dist=0;c.arcDist=0;c.arcYaw=0;c.gap=0;
 }
 
@@ -35,9 +48,55 @@ export function carveSample(c,{steer,yawDelta,distance,slope,type,speed,y}) {
   return false;
 }
 
+// Rewards flowing 3-arc S-carves both climbing UP hills and carving DOWN hills.
+// When deep=true, requires wide 25deg+ sweeping arcs on real slopes rather than shallow wiggles.
+export function hillCarveSample(c,{steer,yawDelta,distance,slope,type,speed,y,deep=false}) {
+  const minSlope=deep?.11:.075, minSteer=deep?.34:.22, minArcDist=deep?2.15:1.15;
+  const minArcYaw=deep?.44:.24, minTotalDist=deep?8.4:6.5, minDy=deep?.62:.42;
+  const valid=type===0 && slope>=minSlope && slope<=.98 && speed>=5.2 && Math.abs(steer)>=minSteer;
+  if(!valid){
+    if((c.gap=(c.gap||0)+1)>12 || type!==0 || speed<3.5) resetCarve(c);
+    return null;
+  }
+  c.gap=0;
+  const dir=Math.sign(steer);
+  if(!c.dir || distance<=0){
+    if(distance<=0)return null;
+    c.dir=dir;c.arcs=0;c.dist=0;c.y0=y;c.arcDist=0;c.arcYaw=0;
+  }else if(c.dir!==dir){
+    if(c.arcDist<minArcDist || c.arcYaw<minArcYaw){
+      c.arcs=0;c.dist=0;c.y0=y;
+    }else c.arcs++;
+    c.dir=dir;c.arcDist=0;c.arcYaw=0;
+  }
+  c.dist+=distance;c.arcDist+=distance;c.arcYaw+=Math.abs(yawDelta);
+  const dy=y-c.y0;
+  if(c.arcs>=2 && c.dist>=minTotalDist && c.arcDist>=minArcDist && c.arcYaw>=minArcYaw && Math.abs(dy)>=minDy){
+    resetCarve(c);
+    return dy>0 ? 'uphill' : 'downhill';
+  }
+  if(c.arcs>6 || c.dist>32) resetCarve(c);
+  return null;
+}
+
 export function trickPayout(repeats, context, trick) {
   const key=context+'|'+trick;
   const n=repeats.get(key)??0;
   repeats.set(key,n+1);
   return context==='flat' ? Math.max(.0125,.22**n) : 1/(1+.30*n*n);
+}
+
+export function updateLoopMeter(loopYaw, yawDelta, speed) {
+  if (Math.abs(yawDelta) < 0.008 || speed < 1.5) {
+    return loopYaw * 0.94;
+  }
+  if (loopYaw !== 0 && Math.sign(yawDelta) !== Math.sign(loopYaw)) {
+    return (loopYaw + yawDelta * 1.8) * 0.88;
+  }
+  return loopYaw + yawDelta;
+}
+
+export function loopMultiplier(loopYaw) {
+  const excess = Math.max(0, Math.abs(loopYaw) - Math.PI * 1.65);
+  return excess <= 0 ? 1 : 1 / (1 + excess * excess * 1.8);
 }

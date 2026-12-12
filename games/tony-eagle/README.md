@@ -45,13 +45,25 @@ Copy `tests/*.cs` into the recovered project's `Assets/Editor/` and run
 `TonyEagleSingleTrickRegression.ValidateAndBuild` to verify first tricks, existing
 combos, repeated tricks, and real flip detection before rebuilding WebGL.
 
-### Style Session
+### Style Session & Bot Takeover
 
-After Tony Eagle loads, press **A**, then **I**. Choose a saved generation, or
-restart the current bot's run. This is a separate unranked mode with no upgrades.
-The recovered Tony Eagle park and skater are rendered in Three.js. The bot trains
-and skates in the same deterministic alternate physics; the original Unity game
-and ranked leaderboard are unchanged.
+After Tony Eagle loads, press **A** then **I** to watch the trained bot, or
+press **K** for instant two-controller bot takeover (carrying over your live
+`Map` position when active). Inside `style/`, your `WASD` / Arrow / `Space`
+inputs sum directly with the bot's controls so opposing inputs cancel out, and
+pressing **K** toggles the bot controller on and off in place without resetting
+your skater.
+
+Runs start in the real game's starting cove (`Usual spot (cove)`). The archive
+places the highest-fitness member of the most recent generation first, followed
+by generation-ordered overnight milestones (`[Foot-Brake]` and `[Carve]`
+handling tracks) and the preserved 124-bot Classic Archive. Modern skaters
+support foot-drag braking (`S` / `Down`), fast stationary kickturns, persistent
+switch stance on 180s, authentic GloveGames full-body tricks (zero kickflips or
+shuvits), clean step-up ledge and central high-platform hops, high-speed
+momentum consistency, ramp launches, and uphill/downhill green-hill S-carves.
+The original Unity game, human upgrades, and ranked leaderboard remain
+unchanged.
 
 Land tricks while moving to score. Drops from ledges and gaps multiply the
 score. Different tricks and spots earn more, and a flowing downhill carve

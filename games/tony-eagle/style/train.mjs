@@ -62,8 +62,9 @@ for(let g=first;g<cap&&Date.now()<limit;g++){
  const fname=path.join(dest,'gen-'+String(g).padStart(6,'0')+'.json');
  fs.writeFileSync(fname+'.tmp',JSON.stringify(record));fs.renameSync(fname+'.tmp',fname);
  console.log(JSON.stringify({g,score:record.score,training:record.training,hold:hold.map(r=>[r.score,r.tricks,r.ledges,r.carves,r.bails,r.spots,r.uniqueTricks,r.circuits])}));
- const top=rated.slice(0,Math.min(8,pop/2)), extra=[...archive.values()].sort((a,b)=>b.score-a.score).slice(0,20);
- group=[top[0].w,top[1].w];
+ const top=rated.slice(0,Math.min(8,Math.max(3,Math.floor(pop/2)))), extra=[...archive.values()].sort((a,b)=>b.score-a.score).slice(0,20);
+ // Preserve top 3 elite parents unchanged across generations.
+ group=rated.slice(0,Math.min(3,rated.length)).map(x=>x.w);
  while(group.length<pop){
   const n=group.length,foreign=extra.length&&n%8===0;
   const p=foreign?extra[Math.floor(rnd()*extra.length)]:top[Math.floor(rnd()*top.length)];

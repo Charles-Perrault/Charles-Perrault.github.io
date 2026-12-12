@@ -5,20 +5,23 @@
 *{box-sizing:border-box}[hidden]{display:none!important}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#222a29;color:#fff;font:13px/1.4 Tahoma,sans-serif}canvas{display:block;width:100%;height:100%;outline:none}
 #bar,#scoreboard,#moves,#load{position:absolute;background:#171e1de8;color:#f3eee0;border:1px solid #86968b;padding:10px 12px}
 #bar{right:12px;left:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-#scoreboard{top:12px;left:12px;width:min(288px,calc(100vw - 24px))}#moves{top:12px;right:12px;width:min(285px,42vw)}
+#scoreboard{top:12px;left:12px;width:min(306px,calc(100vw - 24px))}#moves{top:12px;right:12px;width:min(295px,44vw)}
 #load{left:50%;top:46%;width:min(360px,90%);transform:translate(-50%,-50%);text-align:center}
 h1,h2,p{margin:0}h1{font-size:13px;letter-spacing:.12em}#score{font:bold 32px/1.1 monospace;color:#ffdf6f;margin:3px 0 4px}
+#ctrl-mode{margin-top:4px;font-size:11.5px;color:#9fe6d1}
 #move-list{list-style:none;margin:5px 0 0;padding:0}#move-list li{padding:4px 0;border-top:1px solid #58615c;display:flex;justify-content:space-between;gap:6px}#move-list b{color:#ffdf6f}
 button,a,select{border:1px solid #b4c4b5;background:#d8e1ce;color:#15241d;padding:4px 9px;font:inherit;text-decoration:none;height:29px}
 button,a,select{cursor:pointer}:focus-visible{outline:2px solid #ffdf6f;outline-offset:2px}
-#about{margin-left:auto;color:#c2cdc3} @media(max-width:520px){#about{width:100%;margin:0}#moves{top:175px;left:12px;right:auto;width:min(256px,65vw)}#move-list li:nth-child(n+3){display:none}}
+#bot-toggle[data-active="false"]{background:#f2d29b;color:#23180a}
+#about{margin-left:auto;color:#c2cdc3} @media(max-width:520px){#about{width:100%;margin:0}#moves{top:190px;left:12px;right:auto;width:min(256px,65vw)}#move-list li:nth-child(n+3){display:none}}
 </style></head>
-<body><canvas id="game" aria-label="Tony Eagle skater riding the park"></canvas>
-<section id="scoreboard" aria-label="Bot and score"><h1>Tony Eagle AI</h1><p>I trained a bot to play Tony Eagle and changed the scoring to reward tricks that look cool.</p><p id="bot-gen"></p><p id="score">0</p><p id="counts">Loading skater</p><p id="clock"></p></section>
+<body><canvas id="game" tabindex="0" aria-label="Tony Eagle skater riding the park"></canvas>
+<section id="scoreboard" aria-label="Bot and score"><h1>Tony Eagle AI</h1><p>I trained a bot to play Tony Eagle and changed the scoring to reward tricks that look cool.</p><p id="bot-gen"></p><p id="score">0</p><p id="counts">Loading skater</p><p id="clock"></p><p id="ctrl-mode">Bot + You (WASD/Arrows blend · K toggles bot)</p></section>
 <section id="moves" aria-label="Scoring moves"><h2 style="font-size:13px">LINE LOG</h2><ol id="move-list"></ol></section>
 <footer id="bar"><label>Skater <select id="generation" disabled aria-label="Skater generation"></select></label>
-<label>Start <select id="spawn" disabled aria-label="Start location"><option value="home">Usual spot</option><option value="random">Random park spot</option></select></label>
-<button id="restart" disabled>Restart</button><button id="pause" disabled>Pause</button><a href="../" id="exit">Back to Tony Eagle</a>
-<span id="about">GloveGames park · Unranked · No upgrades</span></footer>
+<label>Start <select id="spawn" disabled aria-label="Start location"><option value="home">Usual spot (cove)</option><option value="plaza">Flat plaza</option><option value="random">Random park spot</option></select></label>
+<button id="bot-toggle" type="button" data-active="true" disabled title="Press K to toggle bot controller on/off">Bot: ON (K)</button>
+<button id="restart" type="button" disabled>Restart</button><button id="pause" type="button" disabled>Pause</button><a href="../" id="exit">Back to Tony Eagle</a>
+<span id="about">GloveGames park · Three.js sim · Unranked</span></footer>
 <p id="load" role="status">Loading the park and saved skaters…</p>
-<script type="module" src="./watch.mjs?v=tony-ai-3"></script></body></html>
+<script type="module" src="./watch.mjs?v=tony-ai-11"></script></body></html>
