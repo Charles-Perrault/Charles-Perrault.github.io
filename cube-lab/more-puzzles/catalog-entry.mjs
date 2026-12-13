@@ -1,4 +1,4 @@
-import { catalogSections } from '../puzzle-catalog.mjs?v=trajber-port-1';
+import { catalogSections } from '../puzzle-catalog.mjs?v=k-cube-port-1';
 
 const directory = document.querySelector('[data-puzzle-directory]');
 if (directory) {
