@@ -177,6 +177,7 @@ export const catalogSections = [
       entry("Melty D", "dynamic-ports/?puzzle=melty-d", "Oskar van Deventer’s shape-shifting puzzle with six skewed turn axes. Simulator only.", "melty shape shifting twisty puzzle"),
       entry("Mystruncated Cube", "dynamic-ports/?puzzle=mystruncated-cube", "A diagonally truncated, bandaged cube with shape-shifting quarter turns. Simulator only.", "dragan tutic bandaged truncated cube"),
       entry("Stickered Tripod", "dynamic-ports/?puzzle=stickered-tripod", "A clipped tetrahedral puzzle with four diagonal turn axes. Simulator only.", "platypus supreme corner turning tripod"),
+      entry("Triamond", "dynamic-ports/?puzzle=triamond", "A clipped cube with four diagonal turn axes and fixed outer layers. Simulator only.", "triamond corner turning"),
       entry("Comboctahedron", "dynamic-ports/?puzzle=comboctahedron", "An octahedron with face and vertex turns and fixed middle slices. Simulator only.", "mixed turning octahedron"),
       entry("Hexagram Octahedron", "dynamic-ports/?puzzle=hexagram-octahedron", "A chamfered mixed-turn octahedron with quarter turns, third turns, and free middle slices. Simulator only.", "mixed turning octahedron"),
       entry("Trajber’s 4×4×4", "dynamic-ports/?puzzle=trajbers-4x4x4", "A vertex-turning octahedron with four layers on each axis. Simulator only.", "trajber 4x4x4", "vertex turning octahedron"),
