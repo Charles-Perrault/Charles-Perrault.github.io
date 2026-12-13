@@ -10,6 +10,7 @@ import { meltyDPort } from './melty-d-port.mjs';
 import { mystruncatedCubePort } from './mystruncated-cube-port.mjs';
 import { stickeredTripodPort } from './stickered-tripod-port.mjs';
 import { triamondPort } from './triamond-port.mjs';
+import { pyraminxWithHexagonsPort } from './pyraminx-with-hexagons-port.mjs';
 import { GUNNER_PORTS } from './gunner-ports.mjs?v=hexa-ports-1';
 import { createDynamicSimulator } from './dynamic-simulator.mjs?v=lighthouse-port-1';
 import { buildProjectedTiles, createCameraBasis, handleCanvasDragTurn, pickTileAt } from './viewport-controller.mjs?v=hexa-ports-1';
@@ -28,7 +29,7 @@ const historyEl = get('history');
 const defaultColors = ['#e94549', '#f08e39', '#4882d8', '#42ad68', '#e9d24c', '#f5f1e7', '#9058ce', '#ed85b7'];
 const colorAt = (sim, idx) => sim.palette?.[idx] ?? defaultColors[idx] ?? `hsl(${(idx * 137.508) % 360}, 58%, 55%)`;
 
-const allEntries = [...GUNNER_PORTS, trajberPort, comboctahedronPort, hexagramOctahedronPort, kCubePort, lighthouseCubePort, meltyDPort, mystruncatedCubePort, stickeredTripodPort, triamondPort, ...bandagePorts()];
+const allEntries = [...GUNNER_PORTS, trajberPort, comboctahedronPort, hexagramOctahedronPort, kCubePort, lighthouseCubePort, meltyDPort, mystruncatedCubePort, stickeredTripodPort, triamondPort, pyraminxWithHexagonsPort, ...bandagePorts()];
 let sim = createDynamicSimulator(GUNNER_PORTS[0].spec);
 let yaw = 0.68, pitch = 0.48, zoom = 1.0;
 let projectedTiles = [];
