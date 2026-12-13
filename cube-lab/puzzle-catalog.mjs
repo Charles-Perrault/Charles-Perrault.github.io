@@ -173,6 +173,7 @@ export const catalogSections = [
       entry('Master Skewb Diamond', 'master-skewb-diamond/', 'An octahedron with face and middle cuts, plus a hollow Void variant.', 'skewb diamond master', 'master skewb diamond void'),
       entry('Cheesectrahedron', 'polyhedral-variants/cheesectrahedron/', 'An octahedron with 60-degree slices and 180-degree flips. Simulator only.', 'cheese octahedron'),
       entry("K-Cube", "dynamic-ports/?puzzle=k-cube", "A K-shaped puzzle with horizontal quarter-turns and side half-turns. Simulator only.", "letter k twisty puzzle"),
+      entry("Lighthouse Cube", "dynamic-ports/?puzzle=lighthouse-cube", "A shape-shifting puzzle with four 120-degree turn axes. Simulator only.", "lighthouse shape shifting twisty puzzle"),
       entry("Comboctahedron", "dynamic-ports/?puzzle=comboctahedron", "An octahedron with face and vertex turns and fixed middle slices. Simulator only.", "mixed turning octahedron"),
       entry("Hexagram Octahedron", "dynamic-ports/?puzzle=hexagram-octahedron", "A chamfered mixed-turn octahedron with quarter turns, third turns, and free middle slices. Simulator only.", "mixed turning octahedron"),
       entry("Trajber’s 4×4×4", "dynamic-ports/?puzzle=trajbers-4x4x4", "A vertex-turning octahedron with four layers on each axis. Simulator only.", "trajber 4x4x4", "vertex turning octahedron"),

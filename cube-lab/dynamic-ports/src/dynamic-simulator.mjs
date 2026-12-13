@@ -527,6 +527,19 @@ export function createDynamicSimulator(rawSpec) {
     : null;
 
   function isSolved() {
+    if (rawSpec.solvedRule === 'same-or-opposite-direction-per-color') {
+      const byColor = new Map();
+      for (const tile of stickers) {
+        const pose = worldPoseForPart(tile.part);
+        const normal = unit3(transformDirMat4(pose, tile.normal));
+        const color = state[tile.id];
+        const first = byColor.get(color);
+        if (!first) byColor.set(color, normal);
+        else if (Math.abs(dot3(first, normal)) < 1 - 1e-6) return false;
+      }
+      return byColor.size > 0;
+    }
+
     if (!isJumbled() && state.every((v, i) => v === home[i])) return true;
     const byPlane = new Map();
     for (const tile of stickers) {
