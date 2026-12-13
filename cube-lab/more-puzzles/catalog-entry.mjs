@@ -1,4 +1,4 @@
-import { catalogSections } from '../puzzle-catalog.mjs?v=lighthouse-port-1';
+import { catalogSections } from '../puzzle-catalog.mjs?v=melty-d-port-1';
 
 const directory = document.querySelector('[data-puzzle-directory]');
 if (directory) {
