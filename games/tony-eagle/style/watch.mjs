@@ -296,7 +296,7 @@ $('restart').onclick=$('spawn').onchange=()=>{randomSpot=null;restart(false);set
 $('pause').onclick=()=>setPaused(!paused);
 
 try{
- [champions]=await Promise.all([read('./champions.json?v=og-7',true),load()]);
+ [champions]=await Promise.all([read('./champions.json?v=og-8',true),load()]);
  champions=orderChampions(champions.filter(c=>Array.isArray(c.weights)&&[WEIGHTS,1094,1126,1638].includes(c.weights.length)&&c.weights.every(x=>Number.isFinite(x))));
  if(!champions.length)throw Error('No trained skaters were saved.');
  const defaultIdx=defaultChampionIndex(champions);

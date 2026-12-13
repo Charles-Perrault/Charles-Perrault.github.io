@@ -498,7 +498,7 @@ export function harvestChampions(checkpointRoot, classicList) {
   const dirs = fs.readdirSync(checkpointRoot, { withFileTypes: true }).filter(d => d.isDirectory() && d.name.startsWith('run-'));
   if (!dirs.length) return classicList;
 
-  const baseMilestones = [0, 5, 15, 30, 60, 100, 200, 350, 500, 750, 1000, 1500, 2000, 3000, 4000, 5000, 7500, 10000, 15000, 20000];
+  const baseMilestones = [0, 5, 15, 30, 60, 100, 165, 200, 350, 500, 750, 1000, 1500, 2000, 3000, 4000, 5000, 7500, 10000, 15000, 20000];
   const readValid = fp => {
     if (!fs.existsSync(fp)) return null;
     try {
@@ -548,9 +548,9 @@ export function harvestChampions(checkpointRoot, classicList) {
   const seenKeys = new Set(), seenWeightSigs = new Set();
   const weightSig = w => `${w[0]}:${w[17]}:${w[99]}:${w[333]}:${w[777]}:${w[1093]}`;
   const addRec = (r, extra = {}, allowDupWeights = false) => {
-    if (!r) return;
+    if (!r) return false;
     const key = `${r.run}:${r.generation}`, sig = `${r.physics}:${weightSig(r.weights)}`;
-    if (seenKeys.has(key) || (!allowDupWeights && seenWeightSigs.has(sig))) return;
+    if (seenKeys.has(key) || (!allowDupWeights && seenWeightSigs.has(sig))) return false;
     seenKeys.add(key);
     seenWeightSigs.add(sig);
     selected.push({
@@ -565,6 +565,7 @@ export function harvestChampions(checkpointRoot, classicList) {
       ...(extra.latestWinner ? { latestWinner: true } : {}),
       weights: r.weights
     });
+    return true;
   };
 
   const sortedLatest = [...latestRecords].sort((a, b) =>
@@ -587,10 +588,12 @@ export function harvestChampions(checkpointRoot, classicList) {
 
   for (const g of sortedMilestones) {
     for (const track of ['footbrake', 'carve']) {
-      const bestAtG = milestoneRecords
+      const candsAtG = milestoneRecords
         .filter(r => r.generation === g && r.physics === track)
-        .sort((a, b) => b.fitness - a.fitness)[0];
-      if (bestAtG) addRec(bestAtG);
+        .sort((a, b) => b.fitness - a.fitness);
+      for (const cand of candsAtG) {
+        if (addRec(cand)) break;
+      }
     }
   }
 
