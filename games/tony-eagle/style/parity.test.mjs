@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { compileMap } from './map.mjs';
 import { hillCarveSample, ledgeMount } from './line.mjs';
 import {
@@ -19,7 +22,7 @@ import {
   defaultChampionIndex,
   formatChampionLabel
 } from './style-sim.mjs';
-import { V2_WEIGHTS, ELITE_COUNT, preserveTopElites, episodeFitness } from './train-overnight.mjs';
+import { V2_WEIGHTS, ELITE_COUNT, ACTIVE_VERSION, preserveTopElites, episodeFitness, evaluateRollout, harvestChampions } from './train-overnight.mjs';
 
 const scene = JSON.parse(fs.readFileSync(new URL('./assets/scene.json', import.meta.url), 'utf8'));
 const champions = JSON.parse(fs.readFileSync(new URL('./champions.json', import.meta.url), 'utf8'));
@@ -225,6 +228,31 @@ test('trainer top-3 elitism preserves the top 3 parent weight vectors unchanged'
   assert.deepEqual(elites, [[1, 2, 3], [4, 5, 6], [7, 8, 9]]);
 });
 
+test('harvestChampions falls back to distinct-weight milestone runners and preserves prior archives', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tony-harvest-'));
+  try {
+    const wA = new Array(V2_WEIGHTS).fill(0.11);
+    const wB = new Array(V2_WEIGHTS).fill(0.22);
+    fs.mkdirSync(path.join(tmpRoot, 'run-701'), { recursive: true });
+    fs.mkdirSync(path.join(tmpRoot, 'run-702'), { recursive: true });
+    const rec701 = { version: ACTIVE_VERSION, physics: 'footbrake', run: 701, generation: 30, seed: 97, name: 'A', fitness: 18000, score: 20000, coveBails: 0, weights: wA };
+    const rec702 = { version: ACTIVE_VERSION, physics: 'footbrake', run: 702, generation: 30, seed: 97, name: 'B', fitness: 17000, score: 19000, coveBails: 0, weights: wB };
+    fs.writeFileSync(path.join(tmpRoot, 'run-701', 'latest.json'), JSON.stringify(rec701));
+    fs.writeFileSync(path.join(tmpRoot, 'run-701', 'gen-000030.json'), JSON.stringify(rec701));
+    fs.writeFileSync(path.join(tmpRoot, 'run-702', 'latest.json'), JSON.stringify(rec702));
+    fs.writeFileSync(path.join(tmpRoot, 'run-702', 'gen-000030.json'), JSON.stringify(rec702));
+
+    const priorSample = champions.filter(c => isClassicChampion(c)).slice(0, 3);
+    const merged = harvestChampions(tmpRoot, priorSample);
+    assert.equal(merged[0].run, 701);
+    assert.equal(merged[0].latestWinner, true);
+    assert.equal(merged.some(c => c.run === 702 && c.generation === 30), true, 'Distinct-weight runner at milestone Gen 30 must be preserved');
+    assert.equal(merged.filter(c => isClassicChampion(c)).length, 3);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
 test('terrain seam, solid obstacle blocking, ceiling bonks, and preserved classic/modern archive runs remain intact', () => {
   for (let x = 6; x <= 114; x += 12) {
     const f = map.floor(x, -1.5, 0.25, {});
@@ -254,4 +282,59 @@ test('terrain seam, solid obstacle blocking, ceiling bonks, and preserved classi
     for (let t = 0; t < 2200; t++) policyStep(s4, map, v4Bot.weights);
     assert.equal(s4.counts.bails, 0, 'Preserved v4 champion must keep 0 bails');
   }
+});
+
+test('all local asset URLs referenced by Tony Eagle and style viewer exist with exact case', () => {
+  const styleDir = path.dirname(fileURLToPath(import.meta.url));
+  const gameDir = path.resolve(styleDir, '..');
+  const assertCaseExact = (baseDir, relUrl) => {
+    const clean = relUrl.split('?')[0].split('#')[0];
+    const full = path.resolve(baseDir, clean);
+    const rel = path.relative(gameDir, full);
+    let cur = gameDir;
+    for (const part of rel.split(path.sep).filter(Boolean)) {
+      const entries = fs.readdirSync(cur);
+      assert.ok(entries.includes(part), `Missing case-exact segment '${part}' for ${relUrl}`);
+      cur = path.join(cur, part);
+    }
+    assert.ok(fs.statSync(cur).size > 0, `Empty asset ${cur}`);
+  };
+
+  for (const f of [
+    'index.html',
+    'player.js',
+    'leaderboard.js',
+    'leaderboard-snapshot.json',
+    'Build/tony-eagle.loader.js',
+    'Build/tony-eagle.data',
+    'Build/tony-eagle.framework.js',
+    'Build/tony-eagle.wasm',
+    'style/index.html'
+  ]) {
+    assertCaseExact(gameDir, f);
+  }
+
+  const styleHtml = fs.readFileSync(path.join(styleDir, 'index.html'), 'utf8');
+  for (const m of styleHtml.matchAll(/['"](\.\/[^'"]+\.[a-z0-9]+(?:\?[^'"]*)?)['"]/gi)) {
+    assertCaseExact(styleDir, m[1]);
+  }
+  const watchSrc = fs.readFileSync(path.join(styleDir, 'watch.mjs'), 'utf8');
+  for (const m of watchSrc.matchAll(/['"](\.\/[^'"]+\.[a-z0-9]+(?:\?[^'"]*)?)['"]/gi)) {
+    assertCaseExact(styleDir, m[1]);
+  }
+  for (const t of Object.values(scene.textures || {})) {
+    assertCaseExact(path.join(styleDir, 'assets'), t.url);
+  }
+});
+
+test('default top champion completes a full 55s showcase with zero bails, green hill carves, park return, and high speed', () => {
+  const ordered = orderChampions(champions);
+  const top = ordered[defaultChampionIndex(ordered)];
+  assert.equal(isClassicChampion(top), false);
+  const roll = evaluateRollout(map, top.weights, GAME_START, top.seed ?? 97, 2200, top.physics, false, true);
+  assert.equal(roll.counts.bails, 0, 'Default showcase champion must have 0 bails');
+  assert.ok(roll.counts.carves >= 2, `Expected >= 2 green-hill S-carves, got ${roll.counts.carves}`);
+  assert.equal(roll.returnedToPark, true, 'Expected default champion to return to skatepark');
+  assert.ok(roll.meanSpeed >= 16, `Expected high meanSpeed >= 16, got ${roll.meanSpeed}`);
+  assert.ok(roll.netCircles < 2.0, `Expected non-looping trajectory, got ${roll.netCircles}`);
 });
