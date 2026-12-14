@@ -187,6 +187,7 @@ export const catalogSections = [
       entry("Pebble Zock", "dynamic-ports/?puzzle=pebble-zock", "Joshua Riegel’s twelve-piece shape-shifter with a moving reference piece. Simulator only.", "pebble zock joshua riegel 8591"),
       entry("Pentangle", "dynamic-ports/?puzzle=pentangle", "Justin Costa’s crossed pentagonal prisms with shape-changing slices. Simulator only.", "pentangle justin costa boris crossed pentagonal prisms"),
       entry("UFO FTO", "dynamic-ports/?puzzle=ufo-fto", "Arno Brugger’s saucer-shaped face-turning octahedron. Simulator only.", "ufo fto arno brugger 3347 saucer face turning octahedron"),
+      entry("Tetrasect", "dynamic-ports/?puzzle=tetrasect", "Sam Jiang’s shape-shifting puzzle with slice and shallow corner turns. Simulator only.", "tetrasect sam jiang 6255 corner turning"),
       entry("Comboctahedron", "dynamic-ports/?puzzle=comboctahedron", "An octahedron with face and vertex turns and fixed middle slices. Simulator only.", "mixed turning octahedron"),
       entry("Hexagram Octahedron", "dynamic-ports/?puzzle=hexagram-octahedron", "A chamfered mixed-turn octahedron with quarter turns, third turns, and free middle slices. Simulator only.", "mixed turning octahedron"),
       entry("Trajber’s 4×4×4", "dynamic-ports/?puzzle=trajbers-4x4x4", "A vertex-turning octahedron with four layers on each axis. Simulator only.", "trajber 4x4x4", "vertex turning octahedron"),
