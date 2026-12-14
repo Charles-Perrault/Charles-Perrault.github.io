@@ -1,281 +1,264 @@
-\documentclass[11pt,reqno]{amsart}
-\usepackage[margin=1.05in]{geometry}
+%% Standalone LaTeX Manuscript --- Revision Superseding the 316-Move OBTM Formalization
+\documentclass[11pt,letterpaper]{article}
+\usepackage[letterpaper,margin=1in]{geometry}
 \usepackage{amsmath,amssymb,amsthm,mathtools}
-\usepackage{booktabs,array}
+\usepackage{booktabs}
+\usepackage{graphicx}
 \usepackage{enumitem}
-\usepackage{xcolor}
-\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+\usepackage{array}
+\PassOptionsToPackage{hyphens}{url}
+\usepackage[hidelinks]{hyperref}
+\pdfstringdefDisableCommands{\def\times{x}\def\le{<=}\def\ge{>=}}
+\urlstyle{tt}
+\expandafter\def\expandafter\UrlBreaks\expandafter{\UrlBreaks\do\/\do\-\do\_\do\.}
 
-\hypersetup{
-  pdftitle={A Constructive 316-Move Outer-Block Turn Upper Bound for the 4x4x4 Rubik's Cube Verified in Lean 4},
-  pdfauthor={Charlie Perrault}
-}
-
-\setlength{\emergencystretch}{2.5em}
-
-\newtheorem{theorem}{Theorem}[section]
+\newtheorem{theorem}{Theorem}
 \newtheorem{lemma}[theorem]{Lemma}
 \newtheorem{proposition}[theorem]{Proposition}
 \newtheorem{corollary}[theorem]{Corollary}
 \theoremstyle{definition}
 \newtheorem{definition}[theorem]{Definition}
-\theoremstyle{remark}
 \newtheorem{remark}[theorem]{Remark}
 
-\title[A Constructive 316-Move OBTM Upper Bound for the $4\times 4$ Cube]{A Constructive 316-Move Outer-Block Turn Upper Bound\\for the $4\times 4\times 4$ Rubik's Cube Verified in Lean~4}
+\newcommand{\us}{\_\allowbreak}
+\newcommand{\dt}{.\allowbreak}
+\newcommand{\code}[1]{\texttt{#1}}
+\setlength{\emergencystretch}{3em}
+\hbadness=10000
 
-\author{Charlie Perrault}
-\date{December 2026}
-\subjclass[2020]{Primary 20B40, 68V20; Secondary 05C12, 20F05}
-\keywords{Rubik's revenge, $4\times 4\times 4$ cube, outer-block turn metric, constructive diameter bound, potential function, Lean 4 formalization}
+\title{A Kernel-Verified $204$-Move Constructive Upper Bound\\for the $4\times 4\times 4$ Rubik's Cube in the Outer Block Turn Metric}
+\author{Charlie Perrault\\[3pt]
+\small Formalization and constructive proof assisted by Gemini Carbon 4}
+\date{December 14, 2026\\[4pt]
+\footnotesize\emph{Revision and supersession of the $316$-move OBTM upper-bound formalization}}
 
 \begin{document}
-
-\begin{abstract}
-We present a complete, dependency-free formalization in Lean~4 (\texttt{v4.36.0}) of the $4\times 4\times 4$ Rubik's Cube on $96$ surface stickers modulo the $24$ whole-cube orientations $C_{24}$, together with a total, constructively verified three-stage solver proving that every reachable $4\times 4\times 4$ configuration can be solved in at most $316$ moves in the Outer-Block Turn Metric (OBTM; \texttt{Cube4x4.godsNumber\_OBTM\_le\_316}). One OBTM move is a $90^\circ$, $180^\circ$, or $270^\circ$ turn of any of the six outer faces or six two-layer-wide outer blocks ($36$ generators). Our solver composes three invariant-preserving stages: Stage~1 solves all $24$ center stickers in at most $49$ OBTM moves ($8$ sequential pair-placement tables summing to $43$ moves followed by a $6$-move lookup across all $\binom{8}{4}=70$ opposite-face configurations); Stage~2 solves all $8$ corners in Permutations and twists in at most $24$ outer-face moves ($2 + 5 + 6 + 11$) without disturbing solved center color classes; and Stage~3 solves all $24$ chiral wing stickers in at most $243$ OBTM moves via $253$ buffer-$0$ wing $3$-cycles ($\le 12$ or $14$ moves) and $23$ center-preserving single-wing swaps ($\le 31$ or $34$ moves), governed by an explicit Lyapunov potential $\Phi \le 223$. This $316$-move theorem is strictly a formally verified constructive upper bound, not a tight bound, computational record, or determination of exact God's number: in OBTM, the best known lower bound is $35$ and computational coset/IDA* searches solve positions in at most $55$ moves, leaving exact God's number open.
-\end{abstract}
-
 \maketitle
 
-\section{Introduction, Turn Metrics, and Scope}\label{sec:intro}
+\begin{abstract}
+We construct and machine-check in Lean~4 (\code{v4.36.0}, commit \code{611c117b\allowbreak{}faf7b7ae\allowbreak{}1cfcf246\allowbreak{}ce6fba31\allowbreak{}e8f509e9}) an explicit all-state solver \code{Cube4x4\dt{}solveCube204} establishing that every reachable configuration of the $4\times 4\times 4$ Rubik's Cube modulo whole-cube rotations ($N_{4\times 4} \approx 7.4012 \times 10^{45}$ states) can be solved in at most $204$ moves in the Outer Block Turn Metric (\code{Cube4x4\dt{}godsNumber\us{}OBTM\us{}le\us{}204 : Cube4x4\dt{}GodsNumberOBTMAtMost 204}). This manuscript revises and supersedes our earlier $316$-move constructive formalization (\code{Cube4x4\dt{}godsNumber\us{}OBTM\us{}le\us{}316}, $49 + 24 + 243 = 316$), retaining its $49$-move center-solving stage while replacing direct corner-and-wing commutator solving ($267$ moves) with a certified reduction to a legal $3\times 3\times 3$ state ($79$ wing-pairing/OLL-parity moves plus $8$ PLL-parity moves, totaling $136$ reduction moves) followed by a $7$-phase Thistlethwaite-style outer-move endgame ($7 + 7 + 10 + 9 + 13 + 8 + 14 = 68$ moves, totaling $190 + 14 = 204$ moves). In the final half-turn stage, fixing the four M-slice dedges under even full dedge permutation parity restricts $S_4(E) \times S_4(S)$ from $576$ to $288$ parity-valid slice pairs, all $288$ of which are proved surjectively reachable and solved in $\le 14$ half-turns. Every module compiles under \code{-DwarningAsError=true}, replays cleanly in \code{leanchecker}, and depends only on Lean's standard foundational axioms (\code{propext}, \code{Classical.choice}, \code{Quot.sound}), with zero \code{sorry}, \code{native\us{}decide}, or external oracle trust. This bound is a formally verified constructive upper bound, not exact God's number in OBTM and not a computational move-count record (cf.\ unformalized computational upper bounds of $57$~OBTM by Rokicki and $55$~OBTM by Chen).
+\end{abstract}
 
-Determining worst-case move bounds (``God's number'') for twisty puzzles is a classic problem in computational group theory and combinatorial search. For the $3\times 3\times 3$ Rubik's Cube, Kunkle and Cooperman~\cite{KunkleCooperman2007,KunkleCooperman2009} established $26$ moves in the half-turn metric, and Rokicki, Kociemba, Davidson, and Dethridge~\cite{RKDD2014} proved through large-scale coset enumeration that the exact half-turn diameter is $20$. For the general $n\times n\times n$ cube, Demaine, Demaine, Eisenstat, Lubiw, and Winslow~\cite{DDELW2011} proved that God's number grows asymptotically as $\Theta(n^2 / \log n)$.
+\section{Introduction, Revision Scope, and Prior Art}
+\label{sec:intro}
 
-On the $4\times 4\times 4$ cube (\emph{Rubik's Revenge}), which lacks fixed face centers and has $N_{4\times 4} = 7!\,3^6\,24!^2 / (4!)^6 \approx 7.40 \times 10^{45}$ orientation-reduced states, exact God's number remains \textbf{open} under every standard turn metric. Because move counts depend critically on which layer blocks and turn angles count as a single move, Table~\ref{tab:metrics} summarizes the standard $4\times 4\times 4$ metrics formalized in \texttt{Cube4x4/Model.lean}.
+Determining worst-case move bounds (``God's number'') for higher-order twisty puzzles separates into two distinct regimes: large-scale heuristic or coset-enumeration computer searches, and foundationally verified proofs checked inside a small proof-assistant kernel. For the $3\times 3\times 3$ Rubik's Cube ($4.3252 \times 10^{19}$ states), Thistlethwaite's nested subgroup chain~\cite{Thistlethwaite1981} initiated systematic upper-bound reductions culminating in the distributed coset computation of Rokicki, Kociemba, Davidson, and Dethridge~\cite{Rokicki2014} establishing that God's number in the Half-Turn Metric (HTM) is exactly~$20$.
 
-\begin{table}[ht]
+For the $4\times 4\times 4$ Rubik's Cube modulo its $24$ whole-cube rotations, the reachable state space has cardinality
+\begin{align}
+\label{eq:n4x4}
+  N_{4\times 4}
+  &= 7! \cdot 3^6 \cdot 24! \cdot \frac{24!}{(4!)^6} \notag\\
+  &= 7{,}401{,}196{,}841{,}564{,}901{,}869{,}874{,}093{,}974{,}498{,}574{,}336{,}000{,}000{,}000
+  \approx 7.4012 \times 10^{45}.
+\end{align}
+In the Outer Block Turn Metric (OBTM; $36$ generators consisting of quarter- and half-turns of the six single outer layers and six two-layer wide blocks), exact God's number remains open. In the computational literature, Tsai's multi-stage subgroup search and Rokicki's \emph{Domain of the Cube} analyses~\cite{Rokicki2011,Rokicki2015} established upper bounds down to $57$~OBTM moves, and Shuang Chen~\cite{Chen2015} tightened the computational multi-phase reduction upper bound to $55$~OBTM moves ($12 + 13 + 12 + 18$ across four search stages; see also Randelshofer's notation and bounds index~\cite{Randelshofer}). On the lower-bound side, canonical OBTM word counting modulo axial commutativity gives $\mathrm{OBTM} \ge 35$.
+
+\paragraph{Relationship to Prior Formalizations in This Archive.}
+This paper \emph{revises and supersedes} our earlier $316$-move Lean~4 OBTM upper-bound report (\code{Cube4x4\dt{}godsNumber\us{}OBTM\us{}le\us{}316} in \code{Cube4x4/FastSolver.lean}), which solved centers in $\le 49$ moves, corners in $\le 24$ moves, and wings one-by-one via buffer-$0$ $3$-cycles and single-dedge swaps bounded by a potential function in $\le 243$ moves ($49 + 24 + 243 = 316$). The superseded theorem \code{godsNumber\us{}OBTM\us{}le\us{}316} remains intact in \code{Cube4x4/FastSolver.lean} because Stage~1 (\code{solveFastCenters\us{}spec}, $\le 49$ moves) is reused directly as the opening stage of our $204$-move pipeline. This paper is completely independent of, and does \emph{not} revise, our separately published lower-bound paper establishing $\mathrm{SSQTM} \ge 38$ in the Single-Slice Quarter-Turn Metric.
+
+\paragraph{Summary of Contributions and Non-Claims.}
+We make no claim of exactness for God's number in OBTM and no claim of improving upon computational bounds such as $57$ or $55$~OBTM, whose multi-gigabyte pruning tables and distributed coset searches lie outside proof-assistant kernels. Instead, our goal is a compact, self-contained, constructively executable Lean~4 proof verified end-to-end by Lean's kernel and the external \code{leanchecker} verifier using only standard foundational axioms:
+\begin{enumerate}[nosep,label=(\arabic*)]
+  \item \textbf{Certified Reduction + Parity Repair ($\le 136$ OBTM moves):} Sequential partner wing pairing in $\le 79$ moves ($\le 73$ when initial wing parity is even) simultaneously resolves OLL wing permutation parity at step $k = 0$, proved via an exact algebraic identity equating $24$-wing inversion parity to $12$-dedge flip parity on paired states (\code{wingOddParity\us{}eq\us{}dedgeFlipOdd}), followed by an explicit $8$-move sticker-verified PLL parity repair (\code{reduceToLegal3x3\us{}spec}).
+  \item \textbf{Zero-Overhead $3\times 3\times 3$ Lift and $7$-Stage Endgame ($\le 68$ OBTM moves):} An exact homomorphism theorem (\code{evalOuterWord\us{}correspondence}) lifts outer $3\times 3\times 3$ words $1$-for-$1$ into \code{OBTMMove} sequences across a subgroup chain $G_0 \supset G_1 \supset G_{2,X} \supset G_3 \supset \{1\}$ whose coordinates are aligned to the existing X-axis corner twist convention so $G_{2,X} = \langle R, L, U^2, D^2, F^2, B^2\rangle$ preserves both zero corner twist and M-slice occupancy.
+  \item \textbf{Exact $288$-State Parity-Valid Final Stage and $204$-Move Composition:} In \code{Cube4x4/EndgamePhase4b.lean}, we prove from fixed M-slice slots and even full dedge parity that E-slice and S-slice $S_4$ permutations share identical parity (\code{even\us{}es\us{}parity\us{}of\us{}fixed\us{}mSlice}), prove surjective reachability of all $288$ valid pairs (\code{all\us{}288\us{}ph4b\us{}pairs\us{}reachable}), and compose $190 + 14 = 204$ into \code{Cube4x4\dt{}godsNumber\us{}OBTM\us{}le\us{}204}.
+\end{enumerate}
+
+\begin{table}[t]
 \centering
-\small
-\caption{Standard $4\times 4\times 4$ turn metrics (modulo whole-cube rotations $C_{24}$).}\label{tab:metrics}
-\begin{tabular}{@{}llcl@{}}
+\caption{Context of $4\times 4\times 4$ OBTM bounds (modulo $C_{24}$ whole-cube rotations).}
+\label{tab:context}
+\smallskip
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llrrl@{}}
 \toprule
-\textbf{Metric} & \textbf{Allowed Single-Move Layer Selections} & \textbf{Angles} & \textbf{Generators} \\
+Result & Type & Bound & Kernel-Checked & Reference / Artifact \\
 \midrule
-OBTM  & $6$ outer faces ($\pm 4$) and $6$ two-layer wide outer blocks & $90^\circ, 180^\circ, 270^\circ$ & $36$ \\
-OBQTM & $6$ outer faces and $6$ two-layer wide outer blocks & $90^\circ, 270^\circ$ & $24$ \\
-SSTM  & Any single slice layer $\{-3, -1, +1, +3\}$ along $X, Y, Z$ & $90^\circ, 180^\circ, 270^\circ$ & $36$ \\
-SSQTM & Any single slice layer $\{-3, -1, +1, +3\}$ along $X, Y, Z$ & $90^\circ, 270^\circ$ & $24$ \\
-BTM   & Any contiguous proper block ($1, 2,$ or $3$ adjacent layers) & $90^\circ, 180^\circ, 270^\circ$ & $81$ \\
+Information-theoretic lower bound & Lower & $\ge 35$ & Companion pkg. & Rokicki~\cite{Rokicki2011}; companion \code{Bounds.lean} \\
+Rokicki (2015) & Upper & $\le 57$ & No (C++ search) & \emph{Domain of the Cube} node 541~\cite{Rokicki2015} \\
+Shuang Chen (2015) & Upper & $\le 55$ & No (C++ search) & $12+13+12+18$ reduction~\cite{Chen2015} \\
+Reachability baseline & Upper & $\le 2096$ & Yes (Lean~4) & \code{Cube4x4/Solver.lean} \\
+Superseded commutator solver & Upper & $\le 316$ & Yes (Lean~4) & \code{Cube4x4.godsNumber\_OBTM\_le\_316} \\
+\textbf{Present reduction + Variant A} & \textbf{Upper} & $\mathbf{\le 204}$ & \textbf{Yes (Lean~4)} & \code{Cube4x4.godsNumber\_OBTM\_le\_204} \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
-\subsection*{Known Literature Bounds vs.\ Present Formal Bound}
-In the Outer-Block Turn Metric (OBTM, standard WCA $4\times 4\times 4$ notation $U, D, L, R, F, B$ and $Uw, Dw, Lw, Rw, Fw, Bw$ with quarter and half turns each costing $1$ move):
-\begin{itemize}[leftmargin=2em]
-  \item \textbf{Known OBTM lower bound ($35$ moves):} Counting canonical move sequences that avoid commuting/same-axis redundancies bounds the number of states reachable in $\le 34$ OBTM moves strictly below $N_{4\times 4}$, proving that God's number in OBTM is at least $35$~\cite{Rokicki2011,Chen2015}.
-  \item \textbf{Known computational OBTM upper bound ($55$ moves):} Multi-phase subgroup-reduction solvers developed by Tsai, Rokicki, and Chen~\cite{Chen2015} (reducing into the subgroup generated by $U, D, L, R, F^2, B^2, Uw^2, Rw^2, Fw^2$, then to a $3\times 3\times 3$ reduction state) establish an empirical/computational worst-case upper bound of $55$ OBTM moves (and $53$ in SSTM if inner slices cost $1$).
-  \item \textbf{Scope of our $316$-move theorem:} Large multi-phase pruning tables (hundreds of megabytes to gigabytes of coset tables) have not yet been formally verified inside an interactive theorem prover. Our goal here is \emph{purely formal}: to construct an explicit, self-contained solver in Lean~4 with zero external dependencies or unverified precomputation, proving unconditionally in the Lean kernel that every reachable $4\times 4\times 4$ coloring has an OBTM solution of length at most $316 = 49 + 24 + 243$. This improves our project's initial $2{,}096$-move commutator formalization (\texttt{Cube4x4/Solver.lean}) by a factor of $6.6$, while remaining far above the computational bound of $55$. We make no claim of optimality, tightness, or priority over computational cube-solving bounds, and emphasize that counting lower bounds in BTM, SSTM, or SSQTM do \emph{not} apply to OBTM.
-\end{itemize}
+\section{Formal Puzzle Model and Certified Stage Architecture}
+\label{sec:model}
 
-\section{Formal Geometric Model and Reachability Invariants}\label{sec:model}
+In \code{Cube4x4/Model.lean}, the $96$ surface facelets of the $4\times 4\times 4$ cube are represented by \code{Sticker} ($8$ corners $\times 3 = 24$, $24$ wings $\times 2 = 48$, and $6$ faces $\times 4 = 24$ centers), and a configuration is a function $c : \code{Sticker} \to \code{FaceColor}$. An \code{OBTMMove} $(a, b, t)$ specifies an axis $a \in \{X, Y, Z\}$, an outer or two-layer wide block $b \in \{\code{pos1}, \code{neg1}, \code{pos2}, \code{neg2}\}$, and a non-trivial turn $t \in \{90^\circ, 180^\circ, 270^\circ\}$ ($3 \times 4 \times 3 = 36$ moves). Whole-cube rotations are generated by \code{RotStep} words ($C_{24}$), and for move words $w : \code{List OBTMMove}$ we have:
+{\small
+\begin{align*}
+  \code{SamePhysicalCube}(c_1, c_2) &:\iff \exists\,\mathit{rs} : \code{List RotStep},\; \forall s,\; c_1(\code{applyRotSteps}\;\mathit{rs}\;s) = c_2(s), \\
+  \code{Reachable4x4}(c) &:\iff \exists\,w,\; \code{SamePhysicalCube}(\code{applyOBTMWord}\;w\;\code{solvedColor},\, c), \\
+  \code{SolvableOBTMIn}(n, c) &:\iff \exists\,w,\; |w| \le n \land \code{SamePhysicalCube}(\code{applyOBTMWord}\;w\;c,\, \code{solvedColor}), \\
+  \code{GodsNumberOBTMAtMost}(U) &:\iff \forall c : \code{Coloring},\; \code{Reachable4x4}(c) \to \code{SolvableOBTMIn}(U, c).
+\end{align*}}
+By \code{reachable\us{}imp\us{}validCube} (\code{Cube4x4/ValidCube.lean}), every \code{Reachable4x4} coloring satisfies the structural invariant \code{ValidCube} (eight valid distinct corners with X-axis corner twist sum $\equiv 0 \pmod 3$, a bijection of the $24$ oriented wing sticker pairs, and four centers of each of the six colors).
 
-\subsection{3D Surface Coordinates and 96-Sticker Indexing}
-In \texttt{Cube4x4/Model.lean}, we model the $4\times 4\times 4$ cube without floating-point arithmetic over the six discrete coordinate values $\mathcal{C} = \{-4, -3, -1, +1, +3, +4\}$ (\texttt{Coord}). A triple $(x, y, z) \in \mathcal{C}^3$ is a valid surface sticker (\texttt{isValidSticker}) if and only if exactly one coordinate lies in $\{\pm 4\}$ (specifying the outward face normal among $\pm X, \pm Y, \pm Z$) and the remaining two coordinates lie in the four inner slice positions $\{-3, -1, +1, +3\}$ (\texttt{Layer}). This defines the $6 \times 16 = 96$-element subtype \texttt{Sticker}, placed in explicit bijection with $\mathrm{Fin}\,96$ in \texttt{Cube4x4/Index96Data.lean}:
-\begin{itemize}[leftmargin=2em,nosep]
-  \item \textbf{Indices $0..23$ ($8$ corners $\times 3$ facelets):} both tangential coordinates lie in $\{\pm 3\}$;
-  \item \textbf{Indices $24..71$ ($24$ chiral wings $\times 2$ facelets):} one tangential coordinate lies in $\{\pm 3\}$ and one in $\{\pm 1\}$;
-  \item \textbf{Indices $72..95$ ($24$ centers, $4$ per face):} both tangential coordinates lie in $\{\pm 1\}$.
-\end{itemize}
+Table~\ref{tab:stages} records the exact ten-stage certified decomposition of \code{solveCube204}, together with embedded table sizes, per-stage tight move caps, cumulative move bounds, and the Lean~4 theorems certifying each stage and its tightness.
 
-A \emph{coloring} (\texttt{Coloring}) is a map $\mathrm{Sticker} \to \mathrm{FaceColor}$, with reference state \texttt{solvedColor} assigning to each sticker the color of its outward $\pm 4$ coordinate.
+\begin{table}[t]
+\centering
+\caption{Exact certified stage totals and embedded table sizes in \code{Cube4x4.solveCube204}. Every stage cap is accompanied by a kernel-checked attainment witness proving zero slack in the table bound.}
+\label{tab:stages}
+\smallskip
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llrrrl@{}}
+\toprule
+Stage & Target Invariant / Subgroup & Table Entries & Cap & Cum. & Certified Theorem (Tightness) \\
+\midrule
+1. Centers & \code{CentersSolved} ($6 \times 4$ centers) & $8$ pairs $+ 70$ & $49$ & $49$ & \code{solveFastCenters\_spec} \\
+2. Pairing/OLL & \code{AllDedgesPaired}, \code{wpar=false} & $9\times 24 + 15$ & $79$ & $128$ & \code{solveCentersAndDedges\_spec} (\code{*\_tight}) \\
+3. PLL Repair & \code{Reduced3x3\allowbreak{}Legal} ($\mathrm{dpar}=\mathrm{cpar}$) & $1$ word ($8$ mv) & $8$ & $136$ & \code{reduceToLegal3x3\_spec} \\
+\midrule
+4.1 Phase 1 & $G_1 = \langle R,L,U,D,F^2,B^2\rangle$ ($\mathrm{EO}=0$) & $2{,}048$ (1-step) & $7$ & $143$ & \code{reduceToG1\_spec} (\code{ph1Dist\_max\_tight}) \\
+4.2a Phase 2a & $\mathrm{TW}=0$ inside $G_1$ & $2{,}187$ (1-step) & $7$ & $150$ & \code{reduceToPhase2a\_spec} (\code{ph2aDist\_max\_tight}) \\
+4.2b Phase 2b & $G_{2,X}=\langle R,L,U^2,D^2,F^2,B^2\rangle$ (M-occ) & $495$ words & $10$ & $160$ & \code{reduceToG2\_spec} (\code{ph2bWord\_max\_tight}) \\
+4.3a Phase 3a & Non-M E-occ $\times$ $\mathrm{TET}_0$-occ in $G_{2,X}$ & $4{,}900$ (1-step) & $9$ & $169$ & \code{reduceToPhase3a\_spec} (\code{ph3aDist\_max\_tight}) \\
+4.3b Phase 3b & $G_3 = \langle R^2,L^2,U^2,D^2,F^2,B^2\rangle$, $\mathrm{CP}=\mathrm{id}$ & $576$ words & $13$ & $182$ & \code{reduceToG3\_spec} (\code{ph3bDist\_max\_tight}) \\
+4.4a Phase 4a & M-slice $(2,3,6,7)$ solved in $G_3$ & $24$ words & $8$ & $190$ & \code{reduceToPhase4a\_spec} (\code{ph4aDist\_max\_tight}) \\
+4.4b Phase 4b & Even E/S-slice pairs $\to$ \code{solvedColor} & $288$ words & $14$ & $204$ & \code{solveCube204\_spec} (\code{ph4bDist\_max\_tight}) \\
+\bottomrule
+\end{tabular}}
+\end{table}
 
-\subsection{OBTM Generators, Whole-Cube Orientation, and \texorpdfstring{\texttt{ValidCube}}{ValidCube}}
-Along each axis $\mathrm{ax} \in \{X, Y, Z\}$, an \texttt{OuterBlock} selects one of four layer masks:
-\begin{itemize}[leftmargin=2em,nosep]
-  \item \texttt{pos1} ($\{+3\}$) and \texttt{neg1} ($\{-3\}$): single outer faces ($18$ outer moves across $3$ axes $\times 2$ sides $\times 3$ turns);
-  \item \texttt{pos2} ($\{+1, +3\}$) and \texttt{neg2} ($\{-3, -1\}$): two-layer-wide outer blocks ($18$ wide moves).
-\end{itemize}
-Note that inner single-slice turns are generated in $2$ OBTM moves (e.g., an inner $+1$ slice turn equals \texttt{pos2} composed with the inverse \texttt{pos1} turn), so OBTM generates the full physical $4\times 4\times 4$ state space.
+\section{Reduction to a Legal $3\times 3\times 3$ Cube ($\le 136$ OBTM Moves)}
+\label{sec:reduction}
 
-Rotating all four layers simultaneously defines \texttt{wholeCubeRot1}, generating the $24$-element chiral octahedral group $C_{24}$. Two colorings $c_1, c_2$ represent the same physical cube (\texttt{SamePhysicalCube}) if $c_1 \circ \rho = c_2$ for some word $\rho$ of whole-cube rotations. A coloring $c$ is reachable (\texttt{Reachable4x4 c}) if it is equivalent up to \texttt{SamePhysicalCube} to \texttt{applyOBTMWord w solvedColor} for some word $w$, and solvable in $U$ OBTM moves (\texttt{SolvableOBTMIn U c}) if some word $w$ of length $|w| \le U$ maps $c$ to a state physically equivalent to \texttt{solvedColor}.
+\subsection{Stage 1: Monochromatic Centers ($\le 49$ Moves)}
+Reused verbatim from \code{Cube4x4/FastSolver.lean}, \code{solveFastCenters} solves the first four faces ($16$ center slots) in eight two-center steps with move caps $4 + 5 + 6 + 7 + 4 + 5 + 6 + 6 = 43$, and then resolves the remaining $\binom{8}{4} = 70$ $+Z/-Z$ center masks via \code{centerLast2Word} in $\le 6$ moves, giving \code{CentersSolved} in $\le 49$ OBTM moves (\code{solveFastCenters\us{}spec}).
 
-In \texttt{Cube4x4/ValidCube.lean} and \texttt{Cube4x4/Solver.lean}, we prove that \texttt{ValidCube c} is invariant under all $36$ OBTM generators and all $24$ whole-cube rotations (\texttt{reachable\_imp\_validCube}):
-\begin{enumerate}[label=(\arabic*),nosep,leftmargin=2.2em]
-  \item the $8$ corner triples are a permutation of the $8$ reference corner cubies with well-defined orientations $t_0, \dots, t_7 \in \mathbb{Z}/3\mathbb{Z}$ satisfying $\sum_{j=0}^7 t_j \equiv 0 \pmod 3$ (\texttt{ValidCorners8}, \texttt{cornerTwistSum});
-  \item the $24$ ordered wing color pairs have the same multiplicity histogram as \texttt{solvedColor} (automatically chiral: a wing cubie has a single valid orientation in each of its $24$ slots, so wing permutation determines wing stickers uniquely);
-  \item each of the $6$ face colors appears exactly $4$ times among the $24$ center stickers.
-\end{enumerate}
-(Unlike the $3\times 3\times 3$ cube, there is no coupled corner--edge parity restriction on the $4\times 4\times 4$ cube: a single $90^\circ$ wide turn induces an odd $4$-cycle on wings while inducing an even pair of $4$-cycles on centers and an odd $4$-cycle on corners, decoupling corner parity from wing parity.)
-
-\section{Three-Stage Constructive Solver (\texorpdfstring{$49 + 24 + 243 = 316$}{49 + 24 + 243 = 316} Moves)}\label{sec:solver}
-
-Our main theorem composes three total functions in \texttt{Cube4x4/FastSolver.lean} backed by precomputed word tables in \texttt{Cube4x4/FastSolverData.lean} and kernel-decided correctness certificates in \texttt{Cube4x4/FastSolverChecks.lean}.
-
-\begin{theorem}[Constructive 316-Move OBTM Upper Bound]\label{thm:main}
-For every coloring $c : \mathrm{Coloring}$ satisfying \texttt{ValidCube c}, the word $w = \mathrm{solveFastCube}(c)$ (certified in \texttt{solveFastCube\_spec} and \texttt{godsNumber\_OBTM\_le\_316}) satisfies
+\subsection{Stage 2: Sequential Partner Wing Pairing and OLL Parity ($\le 79$ Moves)}
+In \code{Cube4x4/ReducedSolver.lean}, the $24$ wings are partitioned into $12$ canonical dedge slot pairs \code{canonDedgeWings} and paired along the fixed slot sequence
 \[
-  |w| \le 316 \qquad \text{and} \qquad \mathrm{applyOBTMWord}\,w\,c = \mathrm{solvedColor}.
+  \code{pairSlotOrder} = [5, 7, 6, 4, 1, 3, 2, 0, 10, 11, 8, 9].
 \]
-Consequently, every reachable $4\times 4\times 4$ coloring $c$ (\texttt{Reachable4x4 c}) satisfies \texttt{SolvableOBTMIn 316 c}; that is, \texttt{GodsNumberOBTMAtMost 316} holds.
+Each wide quarter-turn toggles the $24$-wing inversion parity \code{wingOddParity}, whereas outer turns and wide half-turns preserve it (\code{applyOBTMWord\us{}wingParity}). Rather than paying a separate $15$-move OLL parity algorithm after pairing, step $k = 0$ branches on \code{wingOddParity c}:
+\begin{itemize}[nosep]
+  \item If \code{wingOddParity c = true}, \code{pairStep0OddWord} pairs dedge slot $5$ using an odd-wing-parity center-preserving word of length $\le 12$, leaving \code{wingOddParity = false} (\code{solvePairStep0\us{}spec}; tightness at $12$ proved by \code{pairStep0OddMax\us{}tight}).
+  \item If \code{wingOddParity c = false}, \code{pairStep0EvenWord} pairs slot $5$ in $\le 6$ moves while preserving even wing parity.
+\end{itemize}
+Steps $k = 1,\dots,8$ apply center- and parity-preserving tables \code{pairStep1EvenWord} through \code{pairStep8EvenWord} with tight per-step caps $(6, 6, 7, 7, 8, 8, 8, 7)$ summing to $57$ moves (\code{pairStepEvenMax\us{}tight}), establishing \code{PrefixDedgesPaired 9} in $\le 69$ moves from odd parity or $\le 63$ from even parity (\code{solvePairPrefix9\us{}spec}). Once $9$ dedges ($18$ wings) are paired, the remaining $6$ wings form one of $5!! = 15$ perfect matchings on the last three dedge slots $[10, 11, 8, 9]$, solved in $\le 10$ moves by \code{solveLast3Dedges\us{}spec} (\code{last3Max\us{}tight}). Thus \code{solveAllDedgesPaired\us{}spec} finishes in $\le 79$ moves ($\le 73$ even), and \code{solveCentersAndDedges\us{}spec} establishes \code{CentersSolved}, \code{AllDedgesPaired}, and even wing parity in $49 + 79 = 128$ moves.
+
+\subsection{Stage 3: Wing-to-Flip Parity Bridge and PLL Parity Repair ($\le 8$ Moves)}
+For a $3\times 3\times 3$ solver to apply legally to a paired $4\times 4\times 4$ cube, the projected $12$-dedge orientation sum must be even ($\code{dedgeFlipSum}\;c \bmod 2 = 0$) and the $12$-dedge permutation sign must match the $8$-corner permutation sign ($\code{dedgeOddParity}\;c = \code{cornerOddParity}\;c$).
+
+\begin{lemma}[Wing-to-Dedge-Flip Parity Law, \code{wingOddParity\us{}eq\us{}dedgeFlipOdd}]
+On every \code{ValidCube} coloring $c$ satisfying \code{AllDedgesPaired c}, the $24$-wing permutation parity equals the $12$-dedge flip parity: $\code{wingOddParity}\;c = (\code{dedgeFlipSum}\;c \bmod 2 == 1)$.
+\end{lemma}
+\begin{proof}[Proof sketch]
+Decompose $\code{wingIdAt}\;c = \code{liftEP}(\code{dedgeIdAt}\;c) \circ \code{flipPrefix}(\code{dedgeOriAt}\;c, 12)$. Every $2$-wing block swap between dedges decomposes into an even number of adjacent wing transpositions (\code{invSumFin\us{}liftEP\us{}even}), whereas each single-dedge flip has odd transposition length (\code{invSumFin\us{}comp\us{}flipPrefix}). Hence \code{wingOddParity c = false} immediately forces $\code{dedgeFlipSum}\;c \bmod 2 = 0$ (\code{dedgeFlipSum\us{}even\us{}of\us{}wingEven}).
+\end{proof}
+
+When $\code{dedgeOddParity}\;c \ne \code{cornerOddParity}\;c$, \code{fixPLLParity} applies the explicit $8$-move word
+\[
+  \code{pllParityWord} = [\mathrm{Uw}^2,\, \mathrm{Rw}^2,\, \mathrm{U}^2,\, \mathrm{Rw}^2,\, \mathrm{R}^2,\, \mathrm{U}^2,\, \mathrm{Rw}^2,\, \mathrm{Uw}^2],
+\]
+which fixes all centers and all $24$ corner stickers, preserves \code{AllDedgesPaired} and \code{wingOddParity = false}, and transposes dedge slots $2$ and $3$ (\code{pllParityWord\us{}spec}), flipping \code{dedgeOddParity} without disturbing \code{cornerOddParity}. Composing yields \code{reduceToLegal3x3\us{}spec}: every \code{ValidCube} reaches \code{Reduced3x3\allowbreak{}Legal} in $\le 136$ OBTM moves.
+
+\section{Lifted $3\times 3\times 3$ Subgroup Chain and the $288$-State Final Stage}
+\label{sec:endgame}
+
+\subsection{Exact Cubie Projection and Zero-Overhead Outer Lift}
+In \code{ReducedSolver.lean} and \code{EndgameLift.lean}, \code{projectCubie3x3} maps any coloring $c$ to a flat record $\code{Cubie3x3} = (\code{CP8}, \code{TW8}, \code{EP12}, \code{EO12})$. Each of the $18$ outer face turns \code{OutMove} ($\code{m0}\dots\code{m17}$) embeds via \code{OutMove.toOBTM} as a single \code{OBTMMove}, so \code{liftOuterWord} preserves word length identically (\code{liftOuterWord\us{}length}). Theorem \code{evalOuterWord\us{}correspondence} proves by induction on $w : \code{List OutMove}$ that on any paired center-solved state, outer words preserve \code{CentersSolved}, \code{AllDedgesPaired}, and $\code{dedgeOddParity} \oplus \code{cornerOddParity}$ while intertwining 4x4 sticker evolution with \code{evalCubie3x3}. Theorem \code{legal3x3\us{}outerWord\us{}lift\us{}spec} then shows that any outer word sending $\code{projectCubie3x3}\;c$ to \code{solvedCubie3x3} carries $c$ to \code{solvedColor} across all $96$ facelets.
+
+\subsection{Phases 1 through 4a ($\le 54$ Outer OBTM Moves, Cumulative $\le 190$)}
+Because \code{ValidCube} measures corner twists relative to the X-axis ($R/L$ faces), X-axis quarter-turns preserve zero corner twist (\code{outCSh = 0}) \emph{and} preserve the M-slice dedge set $M = \{2, 3, 6, 7\}$. Exploiting this alignment avoids any axis-conjugation overhead across the nested subgroup chain:
+\begin{itemize}[nosep,leftmargin=1.5em]
+  \item \textbf{Phase 1 ($G_0 \to G_1 = \langle R, L, U, D, F^2, B^2\rangle$, $\le 7$ moves, \code{Endgame\allowbreak{}Phase1\dt{}lean}):} \code{encodeEO12} bijects even-flip orientations (\code{EO12Even}) onto \code{Fin 2048}. Four chunked kernel checks (\code{ph1Table\us{}check}) verify strict $1$-step distance decrease $\le 7$ into $\code{eo} = \code{zeroEO12}$ (\code{reduceToG1\us{}spec}, cumulative $\le 143$).
+  \item \textbf{Phase 2a (Corner Twist in $G_1$, $\le 7$ moves, \code{Endgame\allowbreak{}Phase2a\dt{}lean}):} \code{encodeTW8} bijects zero-sum twists (\code{TW8ZeroMod3}) onto \code{Fin 2187}. Nine chunked checks (\code{ph2aTable\us{}check}) certify $1$-step descent in $\le 7$ $G_1$ moves preserving $\code{eo} = \code{zeroEO12}$ into $\code{tw} = \code{zeroTW8}$ (\code{reduceToPhase2a\us{}spec}, cumulative $\le 150$).
+  \item \textbf{Phase 2b (M-Slice Occupancy $\to G_{2,X} = \langle R, L,\allowbreak\, U^2, D^2,\allowbreak\, F^2, B^2\rangle$, $\le 10$ moves, \code{Endgame\allowbreak{}Phase2b\dt{}lean}):} Using \code{dedgeIdAt\us{}inj} and \code{sumFin\us{}comp\us{}inj}, every \code{Reduced3x3\allowbreak{}Legal} state has weight-$4$ M-slice occupancy, bijected via combinatorial ranking onto \code{Fin 495}. All $495$ $G_1$ words have length $\le 10$, preserve $\code{eo} = 0$ and $\code{tw} = 0$, and place M-slice dedges into $\{2, 3, 6, 7\}$ (\code{reduceToG2\us{}spec}, cumulative $\le 160$).
+  \item \textbf{Phase 3a (Slice \& Tetrad Separation in $G_{2,X}$, $\le 9$ moves, \code{Endgame\allowbreak{}Phase3a\dt{}lean}):} On the $8$ non-M dedge slots $[0,1,4,5,8,9,10,11]$ and $8$ corners, weight-$4$ masks for E-slice $\{8,9,10,11\}$ and $\mathrm{TET}_0 = \{0,3,5,6\}$ biject onto $\code{Fin 70} \times \code{Fin 70} \cong \code{Fin 4900}$ (target $4858$). Pruned $70$-leaf trees verify strict $1$-step $G_{2,X}$ descent in $\le 9$ moves, separating all M, E, and S slices and both corner tetrads (\code{reduceToPhase3a\us{}spec}, cumulative $\le 169$).
+  \item \textbf{Phase 3b (Corner Permutation $\to G_3 = \langle R^2, L^2,\allowbreak\, U^2, D^2,\allowbreak\, F^2, B^2\rangle$, $\le 13$ moves, \code{Endgame\allowbreak{}Phase3b\dt{}lean}):} \code{projectCubie3x3\us{}validTetSplitCP8} maps separated corners to $S_4(\mathrm{TET}_0) \times S_4(\mathrm{TET}_1) \cong \code{Fin 576}$. All $576$ $G_{2,X}$ words have length $\le 13$, preserve M/E/S slice separation, and solve all $8$ corners ($\code{cp} = \code{solvedCP8}$), entering $G_3$ with $\code{cornerOddParity} = \code{dedgeOddParity} = \code{false}$ (\code{reduceToG3\us{}spec}, cumulative $\le 182$).
+  \item \textbf{Phase 4a (Half-Turn M-Slice Permutation, $\le 8$ moves, \code{Endgame\allowbreak{}Phase4a\dt{}lean}):} Full reachable-input coverage into $S_4(M) \cong \code{Fin 24}$ is certified by \code{reachable\us{}reduceToG3\us{}ph4a\us{}coverage}. All $24$ half-turn words in $G_3$ have length $\le 8$, fix $\code{solvedCP8}$, and solve dedges $(2, 3, 6, 7)$ pointwise (\code{reduceToPhase4a\us{}spec}, cumulative $\le 190$).
+\end{itemize}
+
+\subsection{Phase 4b: Exact $288$-State Parity-Valid Half-Turn Finish ($\le 14$ Moves)}
+After Phase~4a, all $8$ corners and all $4$ M-slice dedges $(2, 3, 6, 7)$ are solved, E-slice dedges occupy $(8, 9, 10, 11)$, and S-slice dedges occupy $(0, 1, 4, 5)$. While $S_4(E) \times S_4(S)$ has $24 \times 24 = 576$ pairs, half-turns in $G_3$ preserve even full dedge permutation parity.
+
+\begin{lemma}[Even E/S Slice Parity \& Bidirectional $288$-State Coverage, \code{EndgamePhase4b.lean}]
+\label{lem:ph4b}
+Let $c$ satisfy \code{ReducedInPhase4a c}. Then:
+\begin{enumerate}[nosep,label=(\alph*)]
+  \item \textbf{Forward Parity Law (\code{even\us{}es\us{}parity\us{}of\us{}fixed\us{}mSlice}):} Because $\code{cp} = \code{solvedCP8}$ forces $\code{cornerOddParity}\;c = \code{false}$ and hence $\code{dedgeOddParity}\;c = \code{false}$, and because M-slice slots $(2, 3, 6, 7)$ are fixed pointwise, the induced $S_4$ permutations $p_E, p_S$ satisfy $\code{perm4OddParity}(p_E) = \code{perm4OddParity}(p_S)$, landing in the $288$-element subtype \code{ValidPhase4bEP12} $\cong$ \code{Fin 288} (\code{reachable\us{}reduceToPhase4a\us{}ph4b\us{}coverage}).
+  \item \textbf{Surjective Reachability (\code{all\us{}288\us{}ph4b\us{}pairs\us{}reachable}):} Conversely, for every $u : \code{Fin 288}$, reversing its half-turn table word from \code{solvedColor} yields an explicit \code{Reachable4x4} and \code{ReducedInPhase4a} coloring \code{witnessPhase4bColoring u} whose Phase-4b coordinate equals~$u$.
+\end{enumerate}
+\end{lemma}
+
+All $288$ half-turn words \code{ph4bWord u} satisfy $|w| \le 14$ (tightness certified axiom-free by \code{ph4bDist\us{}max\us{}tight}), fix \code{solvedCP8}, and carry \code{decodePh4b u} to \code{solvedEP12} (\code{ph4bTable\us{}check}, \code{solvePhase4b\us{}spec}). Lifting through \code{legal3x3\us{}outerWord\us{}lift\us{}spec} yields
+\[
+  \code{applyOBTMWord}\;(\code{solvePhase4bColoring}\;c)\;c = \code{solvedColor}
+\]
+and hence \code{SamePhysicalCube} equivalence to \code{solvedColor} via the empty rotation list $\mathit{rs} = []$ (\code{solvePhase4bColoring\us{}spec}). Appending to \code{reduceToPhase4a} ($190 + 14 = 204$) proves our main theorem:
+
+\begin{theorem}[\code{Cube4x4\dt{}godsNumber\us{}OBTM\us{}le\us{}204}]
+\label{thm:main}
+Every reachable $4\times 4\times 4$ Rubik's Cube coloring $c$ (\code{Reachable4x4 c}) is solvable in at most $204$ OBTM moves modulo whole-cube rotations (\code{SolvableOBTMIn 204 c}), explicitly witnessed by \code{Cube4x4\dt{}solveCube204 c} (\code{reachable\us{}solveCube204\us{}spec}).
 \end{theorem}
 
-Table~\ref{tab:stages} summarizes the exact step-by-step budget across the three stages.
+\section{Kernel Engineering, Axiom Audit, and Reproducibility}
+\label{sec:audit}
 
-\begin{table}[ht]
-\centering
-\footnotesize
-\setlength{\tabcolsep}{4.5pt}
-\caption{Move budget breakdown of \texttt{solveFastCube} ($49 + 24 + 243 = 316$ OBTM moves).}\label{tab:stages}
-\begin{tabular}{@{}llrr@{}}
+To keep kernel verification fast and free of \code{native\us{}decide} or \code{ofReduceBool}, all cubie coordinates use flat inductive/structure types (\code{CP8}, \code{TW8}, \code{EP12}, \code{EO12}, \code{Occ8}, \code{Perm4}), step functions destructure constructors directly so call-by-name WHNF never duplicates thunks, and all lookup tables and unrankers use constructor-destructured or balanced \code{Nat.blt} trees with zero \code{Nat.div} well-founded recursion.
+
+The self-contained paired archive \code{cube4x4-obtm-204-paper-and-lean.zip} contains all $25$ Lean~4 library modules ($45{,}905$ lines, $2{,}082{,}069$ bytes) plus \code{Cube4x4.lean} and \code{AuditOBTM204.lean}, pinned to \code{leanprover/lean4:v4.36.0} with \code{warningAsError = true} enforced in \code{lakefile.toml} and zero external dependencies:
+\begin{center}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrl@{}}
 \toprule
-\textbf{Stage} & \textbf{Sub-step / Mechanism} & \textbf{Table Size} & \textbf{Max Moves} \\
+Key Proof Module / Artifact & Bytes & SHA-256 Prefix ($32$ hex chars) \\
 \midrule
-Stage 1: Centers & Pairs $s = 0, 1, 2, 3$ ($+X$ and $-X$ faces: $4 + 5 + 6 + 7$) & $4 \times \binom{24}{2}$ & $22$ \\
-($\le 49$ OBTM)  & Pairs $s = 4, 5, 6, 7$ ($+Y$ and $-Y$ faces: $4 + 5 + 6 + 6$) & $4 \times \binom{24}{2}$ & $21$ \\
-                 & Final $2$ faces ($+Z, -Z$: $\binom{8}{4} = 70$ bitmasks) & $70$ ($\mathrm{Fin}\,256$) & $6$ \\
-\midrule
-Stage 2: Corners & Corner $0$ (\texttt{DBL} slot + twist) & $24$ & $2$ \\
-($\le 24$ outer) & Corners $1, 2$ jointly (distinct non-\texttt{DBL} cubies) & $21 \times 18 = 378$ & $5$ \\
-                 & Corner $3$ (preserving corners $0, 1, 2$) & $15$ & $6$ \\
-                 & Corners $4, 5, 6, 7$ jointly ($4! \times 3^3$ twist-valid states) & $648$ & $11$ \\
-\midrule
-Stage 3: Wings   & Buffer-$0$ $3$-cycles ($\le 12$ normal, $\le 14$ on $6$ bad pairs) & $\binom{23}{2} = 253$ & $\Phi \le 223$ \\
-($\le 243$ OBTM) & Terminal odd-parity $2$-swap ($\le 31$ normal, $\le 34$ on $5$ bad) & $23$ & $+20$ net \\
-\midrule
-\textbf{Total}   & \texttt{solveFastCube = w1 ++ w2 ++ w3} & & $\mathbf{316}$ \\
+\code{Cube4x4/Model.lean} & $12{,}716$ & \code{23ac8f82cb76822f2b15424f13d410f3} \\
+\code{Cube4x4/FastSolver.lean} ($\le 316$) & $103{,}590$ & \code{03cc9f29028c9078ea9af5d321e46820} \\
+\code{Cube4x4/ReducedSolver.lean} ($\le 136$) & $259{,}824$ & \code{4c5ee03f66ebbcfd6d7004c9851a22f4} \\
+\code{Cube4x4/EndgameLift.lean} & $8{,}704$ & \code{665fdc0dca21d68a02bd902e4197660c} \\
+\code{Cube4x4/EndgamePhase1.lean} ($\le 143$) & $167{,}814$ & \code{64792512f236b792af2538c78b270824} \\
+\code{Cube4x4/EndgamePhase2a.lean} ($\le 150$) & $144{,}889$ & \code{b18d583c9492c6fcd6ad7a494f933bee} \\
+\code{Cube4x4/EndgamePhase2b.lean} ($\le 160$) & $150{,}979$ & \code{0edc8217c3d4804f003def008a42d194} \\
+\code{Cube4x4/EndgamePhase3a.lean} ($\le 169$) & $189{,}953$ & \code{6010b6212c131b6f6dd20aa11c9281ed} \\
+\code{Cube4x4/EndgamePhase3b.lean} ($\le 182$) & $116{,}664$ & \code{726a0e87aa3c03a48b770b04b0c0dd24} \\
+\code{Cube4x4/EndgamePhase4a.lean} ($\le 190$) & $35{,}646$ & \code{1baf6955a03facabf89cda05657940c8} \\
+\code{Cube4x4/EndgamePhase4b.lean} ($\le 204$) & $166{,}806$ & \code{9a0e4a7a54047bff89fee66434f88639} \\
 \bottomrule
-\end{tabular}
-\end{table}
-
-\subsection{Stage 1: Solving All 24 Centers in at Most 49 OBTM Moves}
-Fix the center slot ordering \texttt{centerOrder : Fin 24 -> Fin 24} grouping four centers per face across the six faces. For each pair index $s \in \{0, \dots, 7\}$ (covering the first $16$ center slots, i.e., four faces), if fewer than two target-colored centers currently occupy $\{2s, 2s+1\}$, \texttt{solveCenterPairStep} locates two centers of the target face color at indices $2s \le a < b < 24$ (guaranteed to exist because \texttt{ValidCube} preserves total color multiplicities $4$ per color, proved via pigeonhole counting on prefix sums in \texttt{FastSolver.lean}) and applies \texttt{centerPairWord s a b}.
-
-In \texttt{FastSolverChecks.lean}, \texttt{checkPairEntry\_0..7} verify by kernel \texttt{decide} across all $24 \times 24$ index pairs $(a, b)$ with $2s \le a < b$ that:
-\begin{enumerate}[label=(\roman*),nosep,leftmargin=2.2em]
-  \item $|\text{\texttt{centerPairWord}}\,s\,a\,b| \le \text{\texttt{pairStepMax}}\,s$, where $(\text{\texttt{pairStepMax}}\,s)_{s=0}^7 = (4, 5, 6, 7, 4, 5, 6, 6)$ sums to $4 + 5 + 6 + 7 + 4 + 5 + 6 + 6 = 43$;
-  \item every previously solved slot $j < 2s$ pulls its sticker from a source slot $\mathrm{src} < 2s$ having the same target center color; and
-  \item slots $2s$ and $2s+1$ pull their stickers from $a$ and $b$.
-\end{enumerate}
-After $s = 0, \dots, 7$, all $16$ centers on the first four faces are solved, leaving $8$ center stickers on the remaining two faces ($4$ of each of the last two colors). Encoding which $4$ of slots $16..23$ carry the fifth face color as an $8$-bit mask $m \in \mathrm{Fin}\,256$ with $\mathrm{popcount}_8(m) = 4$ ($\binom{8}{4} = 70$ states), \texttt{checkLast2Entry\_all} certifies that \texttt{centerLast2Word m} has length $\le 6$, preserves all $16$ solved centers, and partitions slots $16..19$ and $20..23$ cleanly. Thus \texttt{solveFastCenters\_spec} achieves \texttt{CentersSolved} in at most $43 + 6 = 49$ OBTM moves.
-
-\subsection{Stage 2: Solving All 8 Corners in at Most 24 Outer Moves}
-Every single-layer outer face move $m$ (\texttt{isOuterMove m = true}, restricting \texttt{OuterBlock} to \texttt{pos1} and \texttt{neg1}) rotates the $4$ centers of the turned face among themselves and fixes the other $20$ centers. Lemma \texttt{outerWord\_\allowbreak{}preserves\_\allowbreak{}centersSolved} proves by induction that any outer-only word preserves \texttt{CentersSolved} unconditionally.
-
-Restricting to the $18$-generator outer-face subgroup ($\cong$ the $3\times 3\times 3$ corner action), Stage~2 solves the $8$ corners in four deterministic table lookups, all verified to satisfy \texttt{w.all isOuterMove = true}:
-\begin{enumerate}[label=(\arabic*),nosep,leftmargin=2.2em]
-  \item \textbf{Corner 0 ($\le 2$ moves):} \texttt{cornerDBLWord\_check} certifies all $8 \times 3 = 24$ (slot, twist) states of cubie $0$ in at most $2$ moves.
-  \item \textbf{Corners 1 and 2 ($\le 5$ moves):} With cubie $0$ fixed, cubies $1$ and $2$ occupy two distinct remaining slots in $\{1,\dots,7\}$ with $3$ twists each ($7 \times 3 \times 6 \times 3 = 378$ states); \texttt{corner12Word\_check} certifies $\le 5$ outer moves while fixing corner $0$.
-  \item \textbf{Corner 3 ($\le 6$ moves):} Cubie $3$ lies in $\{3,\dots,7\} \times \mathbb{Z}_3$ ($15$ states); \texttt{corner3Word\_check} certifies $\le 6$ outer moves while fixing corners $0, 1, 2$.
-  \item \textbf{Corners 4--7 ($\le 11$ moves):} By \texttt{ValidCube}, the remaining four corners form one of $4! = 24$ permutations (\texttt{perm4Tuple}) with twists $(t_4, t_5, t_6, t_7) \in (\mathbb{Z}/3\mathbb{Z})^4$ uniquely determined by $(t_4, t_5, t_6) \in \{0,1,2\}^3$ via $t_7 \equiv -(t_4 + t_5 + t_6) \pmod 3$, giving $24 \times 27 = 648$ states. Sharded across \texttt{cornerLast4\_chk0..11} ($12 \times 54 = 648$), every state is solved in at most $11$ outer moves while fixing corners $0..3$.
-\end{enumerate}
-Summing gives $2 + 5 + 6 + 11 = 24$ moves, establishing \texttt{solveFastCorners\_\allowbreak{}spec} (achieving \texttt{CentersCorners\allowbreak{}Solved}).
-
-\subsection{Stage 3: Potential-Bounded Wing Solving in at Most 243 OBTM Moves}
-Let $c$ satisfy \texttt{CentersCornersSolved c}. Each wing slot $j \in \mathrm{Fin}\,24$ holds a unique wing cubie $\pi_c(j) \in \mathrm{Fin}\,24$ (\texttt{wingIdAt c j}), defining a bijection on $\mathrm{Fin}\,24$. Using slot $0$ as a buffer, \texttt{FastSolverData.lean} provides two families of words verified in \texttt{FastSolverChecks.lean} to fix all $24$ corner stickers and preserve all $6$ solved center faces:
-\begin{itemize}[leftmargin=2em,nosep]
-  \item \textbf{$253$ buffer-$0$ wing $3$-cycles} \texttt{wing3cWord b c} ($1 \le b < c < 24$, \texttt{wing3c\_chk0..6}, together with their inverses \texttt{invertOBTMWord}): cycle $(0 \; b \; c)$ or $(0 \; c \; b)$ in $\le 14$ OBTM moves on the $6$ exceptional pairs \texttt{isBadWingPair}---namely $(1,22), (1,23), (7,17), (7,22), (17,22), (22,23)$, all contained in the $5$-element bad set $B = \{1, 7, 17, 22, 23\}$ (\texttt{isBadWing})---and in $\le 12$ OBTM moves on all remaining $247$ pairs.
-  \item \textbf{$23$ single-wing swaps} \texttt{wingSwapWord x} ($1 \le x < 24$, \texttt{wingSwap\_check}): transpose $(0 \; x)$ (while permuting same-color centers within solved faces to absorb odd wing parity) in $\le 34$ OBTM moves if $x \in B$ and $\le 31$ OBTM moves if $x \notin B$.
+\end{tabular}}
+\end{center}
+Full $64$-character SHA-256 digests of the headline module and standalone axiom-audit script:
+\begin{itemize}[nosep]
+  \item \code{Cube4x4/EndgamePhase4b.lean}:\\
+        {\small\code{9a0e4a7a\allowbreak{}54047bff\allowbreak{}89fee664\allowbreak{}34f88639\allowbreak{}40ddefbf\allowbreak{}8027e585\allowbreak{}c7fb0420\allowbreak{}0313291b}}
+  \item \code{AuditOBTM204.lean}:\\
+        {\small\code{ef6b17aa\allowbreak{}9b80507f\allowbreak{}f0753d6d\allowbreak{}a322f8c8\allowbreak{}89a84970\allowbreak{}04785abb\allowbreak{}08b64ed1\allowbreak{}0f67107e}}
 \end{itemize}
 
-To bound the total move count across arbitrary cycle decompositions of $\pi_c \in S_{24}$, define:
-\begin{align*}
-  u(c) &:= \bigl|\{j \in \{1,\dots,23\} : \pi_c(j) \ne j\}\bigr| \le 23,\qquad
-  b(c) := \bigl|\{j \in B : \pi_c(j) \ne j\}\bigr| \le 5,\\
-  \beta(c) &:= \begin{cases}
-    2 & \text{if } \pi_c(0) = 0,\\
-    1 & \text{if } \pi_c(0) \ne 0 \text{ and } \pi_c(\pi_c(0)) = 0,\\
-    0 & \text{otherwise},
-  \end{cases}
-  \qquad
-  \Phi(c) := 3\bigl(3 u(c) + \beta(c)\bigr) + 2 b(c).
-\end{align*}
-Clearly $\Phi(c) \le 3(3 \cdot 23 + 2) + 2 \cdot 5 = 213 + 10 = 223$ (\texttt{wingPot\_le223}). At each iteration of \texttt{wingLoopAux}:
-\begin{enumerate}[label=(\arabic*),nosep,leftmargin=2.2em]
-  \item \emph{Productive $3$-cycle ($\pi_c(0) = x \ne 0$ and $\pi_c(x) = y \notin \{0, x\}$, so $\beta(c) = 0$):} Applying the $3$-cycle placing both $x$ and $y$ into their home slots reduces $u$ by $2$ ($\Delta(3\cdot 3 u) = -18$) while increasing $3\beta$ by at most $+6$: net drop $\Delta\Phi \le -12$, and if $\{x, y\}$ is a bad pair then both $x, y \in B$ become solved ($\Delta(2b) = -4$), giving $\Delta\Phi \le -16 \le -14$.
-  \item \emph{Cycle break from solved buffer ($\pi_c(0) = 0$, $\beta(c) = 2$, picking unsolved $x \ge 1$ with $y = \pi_c(x) \ne x, 0$):} Kicking $x$ into buffer and solving $y$ reduces $u$ by $1$ ($-9$) and drops $\beta$ from $2$ to $\le 1$ ($-3$), giving $\Delta\Phi \le -12$ (and if $\{x, y\}$ is a bad pair, $y \in B$ becomes solved while $x \in B$ was already unsolved, so $\Delta(2b) \le -2$ and $\Delta\Phi \le -14$).
-  \item \emph{Pairing two disjoint transpositions ($\pi_c(0) = x \ne 0$, $\pi_c(x) = 0$, $\beta(c) = 1$, and some $z \notin \{0, x\}$ is unsolved):} Applying a $3$-cycle on $(0, x, z)$ solves $x$ ($\Delta u = -1$, $-9$) and moves to $\pi'(0) = \pi_c(z) \ne 0$ with $\pi'(\pi'(0)) \ne 0$ ($\beta' = 0$, $-3$), giving $\Delta\Phi \le -12$ (and if $\{x, z\}$ is bad, $x \in B$ becomes solved while $z \in B$ was already unsolved, so $\Delta(2b) \le -2$ and $\Delta\Phi \le -14$).
-\end{enumerate}
-Thus every $3$-cycle step of length $\ell \in \{12, 14\}$ decreases $\Phi$ by at least $\ell$, so the $3$-cycle loop terminates at state $c_1$ using $|w_1| \le \Phi(c) - \Phi(c_1)$ moves. At termination, either all wings are solved ($|w_1| \le \Phi(c) \le 223 < 243$), or a single transposition $(0 \; x)$ remains ($u(c_1) = 1$, $\beta(c_1) = 1$). In the latter case:
-\begin{itemize}[leftmargin=2em,nosep]
-  \item if $x \notin B$, $\Phi(c_1) = 3(3 + 1) = 12$ and $|\text{\texttt{wingSwapWord x}}| \le 31$, so $|w_1| + 31 \le (223 - 12) + 31 = 242 \le 243$;
-  \item if $x \in B$, $b(c_1) = 1$, $\Phi(c_1) = 12 + 2 = 14$, and $|\text{\texttt{wingSwapWord x}}| \le 34$, so $|w_1| + 34 \le (223 - 14) + 34 = 243$.
+Running the three verification commands:
+\begin{itemize}[nosep]
+  \item \code{lake build}
+  \item \code{lake env leanchecker --fresh Cube4x4}
+  \item \code{lake env lean -DwarningAsError=true AuditOBTM204.lean}
 \end{itemize}
-This establishes \texttt{solveFastWings\_spec} ($\le 243$ moves) and completes Theorem~\ref{thm:main} ($49 + 24 + 243 = 316$).
-
-\section{Lean 4 Architecture, Kernel Replay, and Reproducibility}\label{sec:lean}
-
-The formalization compiles cleanly on pinned \texttt{leanprover/lean4:v4.36.0} with \textbf{zero external Lake dependencies} across $18$ Lean files (Table~\ref{tab:modules}).
-
-\begin{table}[ht]
-\centering
-\footnotesize
-\setlength{\tabcolsep}{4pt}
-\caption{Complete 18-module layout of the \texttt{Cube4x4} Lean~4 package.}\label{tab:modules}
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.63\linewidth}@{}}
-\toprule
-\textbf{Module} & \textbf{Role in Formalization} \\
-\midrule
-\texttt{Cube4x4.lean} & Library root importing \texttt{Cube4x4.FastSolver} \\
-\texttt{Audit.lean} & Statements and \texttt{\#print axioms} checks for \texttt{solveFastCube\_spec} and \texttt{godsNumber\_OBTM\_le\_316} \\
-\texttt{Cube4x4/Model.lean} & Discrete 3D coordinates, 96-sticker subtype, OBTM/OBQTM/SSTM/BTM moves, $C_{24}$ equivalence \\
-\texttt{Cube4x4/Index96Data.lean} & Explicit bijection \texttt{Sticker <-> Fin 96} partitioning corners, chiral wings, and centers \\
-\texttt{Cube4x4/Pigeonhole.lean} & Constructive finite pigeonhole, injectivity, and \texttt{checkFin} reflection helpers \\
-\texttt{Cube4x4/Combinatorics.lean} & Finite sums, histogram invariance under bijections, and parity combinatorics \\
-\texttt{Cube4x4/PermCount.lean} & Permutation and multiset counting lemmas \\
-\texttt{Cube4x4/AxialCount.lean} & Axial sticker-layer invariants \\
-\texttt{Cube4x4/CornerParityData.lean} & Reference corner cubie color triples and adjacent-swap tables \\
-\texttt{Cube4x4/CornerParity.lean} & Rigid corner cubie action and $\mathbb{Z}/3\mathbb{Z}$ corner twist algebra \\
-\texttt{Cube4x4/MoveInvariantsData.lean} & Generator action tables for all $36$ OBTM moves and whole-cube rotations \\
-\texttt{Cube4x4/ValidCube.lean} & \texttt{ValidCube} predicate and invariance under \texttt{Reachable4x4} (\texttt{reachable\_imp\_validCube}) \\
-\texttt{Cube4x4/Generic3Cycle.lean} & Generic 3-cycle commutator placement engine \\
-\texttt{Cube4x4/GeneratorsData.lean} & Commutator witness data for baseline reachability solver \\
-\texttt{Cube4x4/Solver.lean} & Baseline $2{,}096$-move 3-stage commutator solver and \texttt{ValidCube <-> Reachable4x4} \\
-\texttt{Cube4x4/FastSolverData.lean} & Move-word tables for Stage~1 centers, Stage~2 corners, and Stage~3 wing 3-cycles/swaps \\
-\texttt{Cube4x4/FastSolverChecks.lean} & Kernel \texttt{decide} certificates for all Stage~1, Stage~2, and Stage~3 witness tables \\
-\texttt{Cube4x4/FastSolver.lean} & Stage~1 ($49$), Stage~2 ($24$), Stage~3 ($243$, $\Phi \le 223$), and \texttt{godsNumber\_OBTM\_le\_316} \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\noindent\textbf{Reproducible Verification Commands:}
-\begin{verbatim}
-lake build
-lake env lean Audit.lean
-lake env leanchecker --fresh Cube4x4
-\end{verbatim}
-Running \texttt{lake env lean Audit.lean} prints the complete definitions of \texttt{GodsNumberOBTMAtMost}, \texttt{SolvableOBTMIn}, \texttt{OuterBlock}, \texttt{OBTMMove}, and \texttt{Turn}, and confirms that both \texttt{solveFastCube\_spec} and \texttt{godsNumber\_OBTM\_le\_316} depend solely on Lean's three standard axioms \texttt{[propext, Classical.choice, Quot.sound]} (with zero \texttt{sorryAx} and zero \texttt{Lean.ofReduceBool}).
-
-\subsection*{Acknowledgements}
-AI assistance from Gemini Carbon 4 was used in witness table synthesis, Lean~4 formalization, and manuscript preparation.
+verifies all $25$ modules with exit code~$0$ and confirms standard axioms only (\code{propext}, \code{Classical.choice}, \code{Quot.sound}).
 
 \begin{thebibliography}{9}
-
-\bibitem{Chen2015}
-S.~Chen,
-\emph{A 53-move single-slice / 55-move outer-block four-stage solver for the $4\times 4\times 4$ Rubik's Cube},
-\texttt{cube20.org} / Speedsolving \& Cube Lovers technical documentation (with T.~Rokicki and C.~Tsai), 2015,
-\url{https://github.com/cs0x7f/TPR-4x4x4-Solver}.
-
-\bibitem{DDELW2011}
-E.~D.~Demaine, M.~L.~Demaine, S.~Eisenstat, A.~Lubiw, and A.~Winslow,
-\emph{Algorithms for solving Rubik's cubes},
-in \emph{Algorithms --- ESA 2011}, Lecture Notes in Computer Science, vol.~6942, Springer, 2011, pp.~689--700,
-\url{https://doi.org/10.1007/978-3-642-23719-5_58}.
-
-\bibitem{KunkleCooperman2007}
-D.~Kunkle and G.~Cooperman,
-\emph{Twenty-six moves suffice for Rubik's Cube},
-in \emph{Proceedings of the 2007 International Symposium on Symbolic and Algebraic Computation (ISSAC 2007)}, ACM, 2007, pp.~235--242,
-\url{https://doi.org/10.1145/1277548.1277581}.
-
-\bibitem{KunkleCooperman2009}
-D.~Kunkle and G.~Cooperman,
-\emph{Harnessing parallel disks to solve Rubik's Cube},
-\emph{Journal of Symbolic Computation} \textbf{44} (2009), no.~7, 872--890,
-\url{https://doi.org/10.1016/j.jsc.2008.04.013}.
+\bibitem{Thistlethwaite1981}
+M.~B.~Thistlethwaite, ``The $45$--$52$ move strategy for Rubik's Cube,'' unpublished manuscript (communicated in D.~Singmaster, \emph{Notes on Rubik's `Magic Cube'}, 1981).
 
 \bibitem{Rokicki2011}
-T.~Rokicki,
-\emph{Lower bounds on God's number for the $4\times 4\times 4$ and $N\times N\times N$ Rubik's Cube},
-canonical move-sequence growth enumeration, Domain of the Cube / \texttt{cube20.org}, 2011.
+T.~Rokicki, ``God's Number is at least $35$ for the $4\times 4\times 4$ in OBTM / Lower bounds for $n\times n\times n$,'' \emph{Domain of the Cube Forum}, node~236, July~18, 2011.
 
-\bibitem{RKDD2014}
-T.~Rokicki, H.~Kociemba, M.~Davidson, and J.~Dethridge,
-\emph{The diameter of the Rubik's Cube group is twenty},
-\emph{SIAM Review} \textbf{56} (2014), no.~4, 645--670,
-\url{https://doi.org/10.1137/140973499}.
+\bibitem{Rokicki2014}
+T.~Rokicki, H.~Kociemba, M.~Davidson, and J.~Dethridge, ``The diameter of the Rubik's Cube group is twenty,'' \emph{SIAM Review} \textbf{56}(4):645--673, 2014.
 
+\bibitem{Rokicki2015}
+T.~Rokicki, ``Upper bounds for the $4\times 4\times 4$ Rubik's Cube ($57$~OBTM, $56$~SSTM, $53$~BTM),'' \emph{Domain of the Cube Forum}, node~541, March~2015.
+
+\bibitem{Chen2015}
+S.~Chen, ``Four-stage $55$-move OBTM upper bound ($12 + 13 + 12 + 18$) for the $4\times 4\times 4$ Rubik's Cube,'' follow-up analysis in \emph{Domain of the Cube Forum}, node~541 (and \code{TPR-4x4x4-Solver} / \code{csTimer}), March~2015.
+
+\bibitem{Randelshofer}
+W.~Randelshofer, ``Cube Twister / $4\times 4\times 4$ Move Notation and Bounds Index (OBTM, SSTM, BTM),'' \url{https://www.randelshofer.ch/cubetwister/doc/notations/instructions_big.html}.
 \end{thebibliography}
 
 \end{document}
