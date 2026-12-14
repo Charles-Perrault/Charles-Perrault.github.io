@@ -1,0 +1,579 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage[margin=1in]{geometry}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{booktabs,graphicx}
+\setlength{\emergencystretch}{20pt}
+\usepackage{xcolor}
+\definecolor{MidnightBlue}{RGB}{25,25,112}
+\usepackage[colorlinks=true,linkcolor=MidnightBlue,citecolor=MidnightBlue,urlcolor=MidnightBlue]{hyperref}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+\newtheorem{question}[theorem]{Question}
+\newtheorem{hypothesis}[theorem]{Working Hypothesis}
+
+\newcommand{\ZZ}{\mathbb{Z}}
+\newcommand{\NN}{\mathbb{N}}
+\newcommand{\RR}{\mathbb{R}}
+\newcommand{\cT}{\mathcal{T}}
+\newcommand{\cF}{\mathcal{F}}
+\DeclareMathOperator{\Cay}{Cay}
+\DeclareMathOperator{\mis}{mis}
+\newcommand{\triangledef}{\operatorname{def}_{\triangle}}
+
+\title{Translational Tiles in \texorpdfstring{$[n]^d$}{[n]^d} for \texorpdfstring{$n \not\equiv 0 \pmod 3$}{n != 0 (mod 3)}:\\
+Mixed-Radix Sheared Lattices and Polylogarithmic Collapse in Dimension Two}
+\author{Charlie Perrault}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Let $\cT(n, d)$ denote the family of subsets $A \subseteq [n]^d = \{0, 1, \dots, n-1\}^d$ that tile $\ZZ^d$ by translations ($\ZZ^d = A \oplus Z$), let $\cT_{\mathrm{lat}}(n, d) \subseteq \cT(n, d)$ be the subfamily of lattice tiles ($\ZZ^d = A \oplus L$ for a sublattice $L \le \ZZ^d$), and write $T(n, d) = |\cT(n, d)|$ and $T_{\mathrm{lat}}(n, d) = |\cT_{\mathrm{lat}}(n, d)|$. In recent work (arXiv:2611.05321v1, November 2026), Ghosal, Lim, and Tzalik proved the general upper bound $T(n, d) = O_d(n^{C_d} 3^{n^d / 3})$ (Theorem~1.3), determined $T(n, 1)$ asymptotically (Theorem~1.5), proved the nearly-tight two-dimensional upper bound $T(n, 2) = \widetilde{O}(n\, 3^{n^2 / 3})$ (Theorem~1.6), and constructed $T_{\mathrm{lat}}(n, d) \ge (1 - o(1)) n^{\binom{d}{2}} 3^{n^d / 3}$ lattice tiles when $3 \mid n$ (Theorem~1.7), leaving open as Question~6.2 the asymptotic order of $T(n, d)$ for $d \ge 2$ as $n \to \infty$ through $n \equiv 1 \pmod 3$ and $n \equiv 2 \pmod 3$.
+
+We present two main contributions toward Question~6.2---which itself remains open---all completely formalized and machine-checked in Lean~4 (\texttt{v4.36.0} / \texttt{mathlib}) using only Lean's standard foundational axioms:
+\begin{enumerate}[label=(\arabic*),leftmargin=*,itemsep=2pt]
+\item \textbf{Complete positive sheared-lattice constructions across all $d \ge 2$ (Theorems~\ref{thm:A}, \ref{thm:A-plus}, and~\ref{thm:multi-shear}):} Whereas naive restriction to $[3\lfloor n/3 \rfloor]^d$ suffers an exponential boundary loss $3^{-\Theta(n^{d-1})}$ when $3 \nmid n$, for every $d \ge 2$ and $n \ge 2$ with $n^d = 3K + r$ ($K = \lfloor n^d / 3 \rfloor$, $r \in \{1, 2\}$), the mixed-radix sheared sublattice $L_{n,d,K} = \{x \in \ZZ^d : \sum_{j=0}^{d-1} n^j x_j \equiv 0 \pmod K\}$ produces \emph{exactly} $(4/3)^r 3^{\lfloor n^d / 3 \rfloor}$ lattice tiles in $[n]^d$ (Theorem~\ref{thm:A}). Summing over moduli $1 \le D \le n^d$ gives $(c_r - o(1)) 3^K$ lattice tiles with $(c_1, c_2) = (312/17, 450/17)$ (Theorem~\ref{thm:A-plus}), and for $n \ge 7$ we prove universal fiber splitting across all $2^{d-1}$ sign-reflected mixed-radix lattices, yielding $2^{d-1}(1 - (2^{d-1} - 1)(15/16)^{\lfloor K/8 \rfloor})(4/3)^r 3^K$ distinct lattice tiles (Theorem~\ref{thm:multi-shear}).
+\item \textbf{Polylogarithmic upper bound in dimension $d = 2$ and Lean-checked disproof of our proposed Target~B in dimension two (Theorem~\ref{thm:D} and Corollary~\ref{cor:disproof-B-dim2}):} Motivated by Theorem~1.7 of Ghosal, Lim, and Tzalik ($3 \mid n$) and Theorem~\ref{thm:A}, we investigated a natural \emph{Proposed Target~B} asserting $T_{\mathrm{lat}}(n, d) \ge c_d n^{\binom{d}{2}} 3^{\lfloor n^d / 3 \rfloor}$ for $n \equiv 1, 2 \pmod 3$. Proving from first principles a bounded-degree Moon--Moser isolated-triangle stability theorem, the two-dimensional heavy-triangle classification, and a divisor-bound-free sign obstruction for coupled $(D, L)$-systems, we establish explicit constants $C \ge 1$ and $A = 52{,}512$ such that $T(n, 2) \le C (\lfloor \log_2 n \rfloor + 1)^A 3^{n^2 / 3}$ for all $n \ge 2$ with $n \equiv 1, 2 \pmod 3$ (Theorem~\ref{thm:D}). Separated from this upper bound, its counterexample consequence (Corollary~\ref{cor:disproof-B-dim2}) asymptotically refutes Proposed Target~B at $d = 2$ along each nonzero residue class $r \in \{1, 2\}$: for every $c > 0$ and $N \in \NN$, there exists $n \ge N$ with $n \equiv r \pmod 3$ such that $T_{\mathrm{lat}}(n, 2) \le T(n, 2) < c\, n\, 3^{\lfloor n^2 / 3 \rfloor}$.
+\end{enumerate}
+We also formalize the universal truncated-Cayley upper bound $T(n, d) \le n^{18 d \cdot 3^d + 1} 3^{n^d / 3}$ (Theorem~\ref{thm:B}) and prove global optimality of $L_{n,d,K}$ at index $K$ together with an $(8/9)^{\lfloor n/3 \rfloor}$ exponential penalty for any sublattice having minimal coordinate period $n$ when $3 \nmid n$ (Theorem~\ref{thm:C}). Question~6.2 of Ghosal, Lim, and Tzalik remains open within a polylogarithmic factor for $d = 2$ and up to a polynomial prefactor for $d \ge 3$.
+\end{abstract}
+
+\section{Introduction}
+
+A subset $A \subseteq \ZZ^d$ \emph{tiles $\ZZ^d$ by translations} if there exists a translation set $Z \subseteq \ZZ^d$ such that every $v \in \ZZ^d$ admits a unique representation $v = a + z$ with $a \in A$ and $z \in Z$; we write $\ZZ^d = A \oplus Z$ (Definition~1.1 of~\cite{GhosalLimTzalik2026}). If $Z = L$ can be chosen to be an additive subgroup (sublattice) of $\ZZ^d$, we call $A$ a \emph{lattice tile}. Finite translational tilings connect number theory, combinatorics, and geometry: in $d = 1$, finite tiles are periodic and governed by the Newman and Coven--Meyerowitz conditions~\cite{Newman1977,CovenMeyerowitz1999,LabaLondner2023}; in $d = 2$, Bhattacharya~\cite{Bhattacharya2020} proved the periodic tiling conjecture; and in high dimensions Greenfeld and Tao~\cite{GreenfeldTao2024} disproved the periodic tiling conjecture.
+
+Benjamini, Kozma, and Tzalik~\cite{BenjaminiKozmaTzalik2023,BenjaminiKozmaTzalik2026} initiated the asymptotic enumeration of translational tiles contained in the discrete cube $[n]^d = \{0, 1, \dots, n - 1\}^d$. Let $\cT(n, d)$ denote the set of translational tiles $A \subseteq [n]^d$, let $\cT_{\mathrm{lat}}(n, d) \subseteq \cT(n, d)$ denote the subset of lattice tiles, and write
+\[
+  T(n, d) = |\cT(n, d)|, \qquad T_{\mathrm{lat}}(n, d) = |\cT_{\mathrm{lat}}(n, d)|.
+\]
+Benjamini, Kozma, and Tzalik~\cite{BenjaminiKozmaTzalik2026} proved $T(n, d) = 3^{n^d / 3 + o(n^d)}$ for every fixed $d \ge 1$, and $T(n, d) \ge n^{d-1} 3^{n^d / 3}$ when $3 \mid n$~\cite{BenjaminiKozmaTzalik2023}.
+
+Ghosal, Lim, and Tzalik~\cite{GhosalLimTzalik2026} subsequently observed that tiles for a prescribed translation window are maximal independent sets in truncated Cayley graphs~\cite[Lemma~2.2]{GhosalLimTzalik2026}, and combined the Moon--Moser theorem~\cite{MoonMoser1965} (Theorem~2.3 of~\cite{GhosalLimTzalik2026}) with Kahn--Park stability~\cite{KahnPark2020StabilityMIS} (Theorem~2.6 of~\cite{GhosalLimTzalik2026}) to establish four main theorems:
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+\item \textbf{General upper bound~\cite[Theorem~1.3]{GhosalLimTzalik2026}:} For every fixed $d \ge 1$, $T(n, d) = O_d(n^{C_d} 3^{n^d / 3})$.
+\item \textbf{Dimension $d = 1$~\cite[Theorem~1.5]{GhosalLimTzalik2026}:} $T_{\mathrm{non\text{-}AP}}(n, 1) = o(3^{n/3})$, and for $n = 3m + s$ ($s \in \{0, 1, 2\}$), $T(n, 1) = (c_s + o(1)) 3^m$ with $(c_0, c_1, c_2) = (217/17,\, 312/17,\, 450/17)$.
+\item \textbf{Nearly-tight dimension $d = 2$ upper bound~\cite[Theorem~1.6]{GhosalLimTzalik2026}:} $T(n, 2) = \widetilde{O}(n\, 3^{n^2 / 3})$, where $\widetilde{O}(g(n)) = O((\log n)^{O(1)} g(n))$.
+\item \textbf{Divisible-side lower bound~\cite[Theorem~1.7]{GhosalLimTzalik2026}:} When $3 \mid n$, constructing $n^{\binom{d}{2}}$ upper-triangular lattice basis matrices with diagonal $(n, \dots, n, n/3)$ (and bounding pairwise overlaps via Claim~5.2 of~\cite{GhosalLimTzalik2026} on triangle matchings) yields $T(n, d) \ge T_{\mathrm{lat}}(n, d) \ge (1 - o(1)) n^{\binom{d}{2}} 3^{n^d / 3}$.
+\end{itemize}
+
+When $3 \nmid n$ and $d \ge 2$, naive restriction to the largest divisible sub-box $[3\lfloor n/3 \rfloor]^d \subseteq [n]^d$ yields only $3^{(3\lfloor n/3 \rfloor)^d / 3} = 3^{n^d / 3 - \Theta(n^{d-1})}$ tiles, losing an exponential surface-area factor $3^{-\Theta(n^{d-1})}$. In Section~6 of~\cite{GhosalLimTzalik2026}, Ghosal, Lim, and Tzalik posed the following open problem (alongside Question~6.1 on one-dimensional non-AP tiles and Question~6.3 asking whether a random tile in $[n]^d$ is a lattice tile with probability $1 - o(1)$ when $3 \mid n$).
+
+\begin{question}[{\cite[Question~6.2]{GhosalLimTzalik2026}}]\label{q:6.2}
+For every fixed $d \ge 2$, what is the asymptotic order of $T(n, d)$ as $n \to \infty$ through each of the residue classes $1$ and $2$ modulo~$3$?
+\end{question}
+
+\textbf{Question~\ref{q:6.2} remains open.} In this paper we resolve the exponential boundary-loss problem across all dimensions $d \ge 2$ via mixed-radix sheared lattices, and we prove that in dimension $d = 2$ the $\Theta(n)$ prefactor of the divisible case $3 \mid n$ collapses to at most polylogarithmic when $n \equiv 1, 2 \pmod 3$, refuting our initial polynomial-prefactor working hypothesis at $d = 2$.
+
+\subsection{Main results}
+
+\subsubsection*{1. Positive constructions across all dimensions $d \ge 2$}
+
+Our first theorem completely eliminates the $3^{-\Theta(n^{d-1})}$ naive sub-box boundary penalty for every $d \ge 2$ and both nonzero modulo-$3$ residue classes.
+
+\begin{theorem}[Exact Mixed-Radix Sheared Lattice Construction]\label{thm:A}
+Let $d \ge 2$ and $n \ge 2$ be integers with $n \equiv 1 \pmod 3$ or $n \equiv 2 \pmod 3$. Write $n^d = 3K + r$ with $K = \lfloor n^d / 3 \rfloor \ge 1$ and $r = n^d \bmod 3 \in \{1, 2\}$. Define the mixed-radix sheared sublattice
+\begin{equation}\label{eq:mixed-radix-lattice}
+  L_{n, d, K} = \left\{ x = (x_0, \dots, x_{d-1}) \in \ZZ^d : \sum_{j=0}^{d-1} n^j x_j \equiv 0 \pmod K \right\}.
+\end{equation}
+Then $L_{n, d, K}$ is an index-$K$ sublattice of $\ZZ^d$ producing \emph{exactly} $4^r 3^{K - r} = \left(\frac{4}{3}\right)^r 3^{\lfloor n^d / 3 \rfloor}$ distinct lattice tiles in $[n]^d$, so
+\[
+  T(n, d) \ge T_{\mathrm{lat}}(n, d) \ge \left(\frac{4}{3}\right)^r 3^{\lfloor n^d / 3 \rfloor} = 4^r \cdot 3^{(n^d - 4r)/3}.
+\]
+\end{theorem}
+
+Varying the modulus $D$ produces pairwise disjoint lattice-tile families lifting the one-dimensional AP constants of~\cite[Proposition~3.1]{GhosalLimTzalik2026} to $[n]^d$, while reflecting coordinates at the optimal index $K = \lfloor n^d / 3 \rfloor$ yields $2^{d-1}$ distinct sheared sublattices with universal fiber splitting.
+
+\begin{theorem}[Pairwise-Disjoint Modulus Family]\label{thm:A-plus}
+For all integers $d \ge 1$ and $n \ge 1$, write $q_D = \lfloor n^d / D \rfloor$ and $r_D = n^d \bmod D$. Then the lattice-tile families $\cF_{L_{n,d,D}}([n]^d)$ ($1 \le D \le n^d$) are pairwise disjoint and satisfy
+\begin{equation}\label{eq:modulus-sum}
+  T_{\mathrm{lat}}(n, d) \ge \sum_{D=1}^{n^d} (q_D + 1)^{r_D} q_D^{D - r_D}.
+\end{equation}
+When $d \ge 2$ and $n \to \infty$ with $n^d \equiv r \pmod 3$, this sum equals $(c_r - o(1)) 3^{\lfloor n^d / 3 \rfloor}$ with $(c_0, c_1, c_2) = (217/17,\, 312/17,\, 450/17)$.
+\end{theorem}
+
+For each sign mask $\sigma \in \{\pm 1\}^{d-1}$, define $\varepsilon(\sigma) = (\sigma_0, \dots, \sigma_{d-2}, +1) \in \{\pm 1\}^d$ and the sign-reflected mixed-radix sublattice
+\begin{equation}\label{eq:signed-sheared-lattice}
+  L_{n, d, K}(\sigma) = \left\{ x \in \ZZ^d : \sum_{j=0}^{d-1} \varepsilon_j(\sigma)\, n^j x_j \equiv 0 \pmod K \right\},
+\end{equation}
+with quotient homomorphism $\Phi_{\sigma} : \ZZ^d \to \ZZ / K\ZZ$.
+
+\begin{theorem}[Universal Fiber Splitting and Multi-Lattice Lower Bound]\label{thm:multi-shear}
+Let $d \ge 2$ and $n \ge 7$ satisfy $n \equiv 1 \pmod 3$ or $n \equiv 2 \pmod 3$, with $n^d = 3K + r$ ($K = \lfloor n^d / 3 \rfloor$, $r \in \{1, 2\}$).
+\begin{enumerate}[label=(\alph*),leftmargin=*,itemsep=2pt]
+\item \textbf{Universal fiber splitting:} For every pair of distinct masks $\sigma_1 \ne \sigma_2 \in \{\pm 1\}^{d-1}$ and \emph{every} residue $c \in \ZZ / K\ZZ$, there exist $x, y \in [n]^d$ with $\Phi_{\sigma_1}(x) = \Phi_{\sigma_1}(y) = c$ and $\Phi_{\sigma_2}(x) \ne \Phi_{\sigma_2}(y)$.
+\item \textbf{Exponential overlap decay and injectivity:} For all $\sigma_1 \ne \sigma_2$,
+\[
+  |\cF_{L_{n,d,K}(\sigma_1)}([n]^d) \cap \cF_{L_{n,d,K}(\sigma_2)}([n]^d)| \le \left(\frac{15}{16}\right)^{\lfloor K / 8 \rfloor} 4^r 3^{K - r},
+\]
+and the $2^{d-1}$ sublattices $\{L_{n,d,K}(\sigma) : \sigma \in \{\pm 1\}^{d-1}\}$ are pairwise distinct.
+\item \textbf{Quantitative union lower bound:} Summing unique-owner tiles across all $2^{d-1}$ sign-reflected sublattices gives
+\begin{equation}\label{eq:multi-shear-bound}
+  T(n, d) \ge T_{\mathrm{lat}}(n, d) \ge 2^{d-1}\!\left(1 - (2^{d-1} - 1)\left(\frac{15}{16}\right)^{\lfloor K / 8 \rfloor}\right)\!\left(\frac{4}{3}\right)^r 3^{\lfloor n^d / 3 \rfloor}.
+\end{equation}
+\end{enumerate}
+\end{theorem}
+
+\subsubsection*{2. Dimension $d = 2$ polylogarithmic upper bound and disproof of Proposed Target~B}
+
+Because Theorem~\ref{thm:A} recovers the full $3^{\lfloor n^d / 3 \rfloor}$ exponential base without boundary loss and Theorem~1.7 of~\cite{GhosalLimTzalik2026} yields $(1 - o(1)) n^{\binom{d}{2}} 3^{n^d / 3}$ lattice tiles when $3 \mid n$, we initially formulated the following working hypothesis as a candidate positive answer to Question~\ref{q:6.2} (note that Ghosal, Lim, and Tzalik did \emph{not} conjecture this bound, posing Question~\ref{q:6.2} neutrally).
+
+\begin{hypothesis}[Proposed Target~B --- Disproved at $d = 2$]\label{hyp:target-B}
+For every fixed $d \ge 2$, there exist $c_d > 0$ and $N_d \in \NN$ such that for all $n \ge N_d$ with $n \equiv 1 \pmod 3$ or $n \equiv 2 \pmod 3$,
+\[
+  c_d\, n^{\binom{d}{2}} 3^{\lfloor n^d / 3 \rfloor} \le T_{\mathrm{lat}}(n, d) \le T(n, d).
+\]
+\end{hypothesis}
+
+In dimension $d = 2$ ($\binom{2}{2} = 1$), Working Hypothesis~\ref{hyp:target-B} predicts $T_{\mathrm{lat}}(n, 2) = \Omega(n\, 3^{\lfloor n^2 / 3 \rfloor})$. Our second main theorem establishes instead an unconditional polylogarithmic upper bound on \emph{all} translational tiles in $[n]^2$ when $n \not\equiv 0 \pmod 3$, improving Theorem~1.6 of~\cite{GhosalLimTzalik2026} ($\widetilde{O}(n\, 3^{n^2 / 3})$) by removing the linear factor $n$.
+
+\begin{theorem}[Two-Dimensional Modulo-$3$ Polylogarithmic Upper Bound]\label{thm:D}
+There exist explicit integers $C \ge 1$ and $A = 52{,}512$ such that for every integer $n \ge 2$ with $n \equiv 1 \pmod 3$ or $n \equiv 2 \pmod 3$,
+\begin{equation}\label{eq:2d-collapse}
+  T_{\mathrm{lat}}(n, 2) \le T(n, 2) \le C \bigl(\lfloor \log_2 n \rfloor + 1\bigr)^A 3^{n^2 / 3}.
+\end{equation}
+Combining~\eqref{eq:2d-collapse} with Theorem~\ref{thm:A-plus}, as $n \to \infty$ through $n \equiv 1, 2 \pmod 3$,
+\[
+  \frac{312}{17} - o(1) \le \frac{T_{\mathrm{lat}}(n, 2)}{3^{\lfloor n^2 / 3 \rfloor}} \le \frac{T(n, 2)}{3^{\lfloor n^2 / 3 \rfloor}} \le O\!\bigl((\log n)^A\bigr).
+\]
+\end{theorem}
+
+Evaluating Theorem~\ref{thm:D} along explicit dyadic test sequences in each nonzero residue class modulo~$3$ yields the Lean-checked asymptotic refutation of Working Hypothesis~\ref{hyp:target-B} at $d = 2$.
+
+\begin{corollary}[Lean-Checked Asymptotic Disproof of Proposed Target~B in Dimension $d = 2$]\label{cor:disproof-B-dim2}
+For each nonzero residue $r \in \{1, 2\}$, every real $c > 0$, and every threshold $N \in \NN$, there exists an integer $n \ge N$ ($n \ge 2$) with $n \equiv r \pmod 3$ such that
+\begin{equation}\label{eq:asymptotic-violation}
+  T_{\mathrm{lat}}(n, 2) \le T(n, 2) < c\, n\, 3^{\lfloor n^2 / 3 \rfloor} \le c\, n\, 3^{n^2 / 3}.
+\end{equation}
+Equivalently, Working Hypothesis~\ref{hyp:target-B} is false for $d = 2$ both across $n \equiv 1, 2 \pmod 3$ jointly and within each individual residue class $r \in \{1, 2\}$:
+\begin{align*}
+  &\neg \exists\, c > 0,\; \exists\, N \in \NN,\; \forall\, n \ge N,\quad \bigl(n \bmod 3 \in \{1, 2\} \implies c\, n\, 3^{\lfloor n^2 / 3 \rfloor} \le T_{\mathrm{lat}}(n, 2)\bigr), \\
+  &\neg \exists\, c > 0,\; \exists\, N \in \NN,\; \forall\, n \ge N,\quad \bigl(n \bmod 3 \in \{1, 2\} \implies c\, n\, 3^{\lfloor n^2 / 3 \rfloor} \le T(n, 2)\bigr), \\
+  &\neg \exists\, c > 0,\; \exists\, N \in \NN,\; \forall\, n \ge N,\quad \bigl(n \bmod 3 = r \implies c\, n\, 3^{\lfloor n^2 / 3 \rfloor} \le T(n, 2)\bigr).
+\end{align*}
+\end{corollary}
+
+\begin{remark}[Separating the upper bound from its counterexample meaning, and why Question~\ref{q:6.2} remains open]\label{rem:separate-upper-counterexample}
+To avoid conflating distinct logical statements, we explicitly separate three points:
+\begin{enumerate}[label=(\roman*),leftmargin=*,itemsep=2pt]
+\item \textbf{What Theorem~\ref{thm:D} proves directly (an upper bound):} Theorem~\ref{thm:D} is an unconditional upper bound on the total number of translational tiles $A \subseteq [n]^2$ when $n \equiv 1, 2 \pmod 3$. It shows that the one-parameter family of coupled $(D, L)$ heavy triangle configurations responsible for the $\Theta(n)$ factor in~\cite[Proposition~4.4 and Theorem~1.7]{GhosalLimTzalik2026} when $3 \mid n$ admits an arithmetic sign obstruction when $3 \nmid n$, collapsing the generator count to $(\log n)^{O(1)}$.
+\item \textbf{What Corollary~\ref{cor:disproof-B-dim2} means as a counterexample:} Because Theorem~\ref{thm:D} is an upper bound rather than a construction, it does not exhibit a ``counterexample tile.'' Instead, the dimension $d = 2$ (along infinite sequences $n_m \equiv 1 \pmod 3$ and $n_m \equiv 2 \pmod 3$) is a \emph{counterexample to our Proposed Target~B} (Working Hypothesis~\ref{hyp:target-B}). Together with Theorems~1.6 and~1.7 of~\cite{GhosalLimTzalik2026}, this proves a genuine modulo-$3$ prefactor bifurcation in dimension two: $T(n, 2) / 3^{n^2 / 3}$ has order $n^{1 \pm o(1)}$ along $3 \mid n$, but is $O((\log n)^A)$---and hence strictly $o(n^\varepsilon)$ for every $\varepsilon > 0$---along $n \equiv 1, 2 \pmod 3$.
+\item \textbf{Why Question~\ref{q:6.2} (and Question~6.3) remain open:} Refuting Working Hypothesis~\ref{hyp:target-B} at $d = 2$ does \emph{not} resolve Question~\ref{q:6.2} of Ghosal, Lim, and Tzalik. In dimension $d = 2$ ($n \equiv 1, 2 \pmod 3$), a polylogarithmic gap remains between the lower bound $(\frac{312}{17} - o(1)) 3^{\lfloor n^2 / 3 \rfloor}$ and the upper bound $C (\lfloor \log_2 n \rfloor + 1)^{52512} 3^{n^2 / 3}$. In dimensions $d \ge 3$ ($n \equiv 1, 2 \pmod 3$), a polynomial prefactor gap remains between $\max\{c_r, 2^{d-1}(4/3)^r\}(1 - o(1)) 3^{\lfloor n^d / 3 \rfloor}$ and $n^{C_d} 3^{n^d / 3}$, and the $d = 2$ collapse does not decide whether $T(n, d) / 3^{\lfloor n^d / 3 \rfloor}$ is polylogarithmic or grows as an intermediate power $n^{\alpha_d}$ ($0 < \alpha_d \le \binom{d}{2}$) for $d \ge 3$. Likewise, Question~6.3 of~\cite{GhosalLimTzalik2026} (whether almost all tiles in $[n]^d$ are lattice tiles) remains open.
+\end{enumerate}
+\end{remark}
+
+\subsubsection*{3. Universal all-dimension upper bound and sublattice index rigidity}
+
+Finally, we record our formalized all-dimension truncated-Cayley upper bound (providing an explicit exponent $C_d = 18 d \cdot 3^d + 1$ in Theorem~1.3 of~\cite{GhosalLimTzalik2026}) and our sublattice index-concentration theorem explaining why upper-triangular period-$n$ lattices fail exponentially when $3 \nmid n$.
+
+\begin{theorem}[Universal Truncated-Cayley Upper Bound \& Two-Sided Bounds]\label{thm:B}
+Every finite graph $G = (V, E)$ satisfies $\mis(G)^3 \le 3^{|V|}$. For every $d \ge 1$ and $n \ge 2$, setting $C_d = 18 d \cdot 3^d + 1$,
+\begin{equation}\label{eq:upper-explicit}
+  T(n, d) \le \bigl(1 + (2n)^{9 d \cdot 3^d}\bigr) 3^{n^d / 3} \le n^{C_d} 3^{n^d / 3},
+\end{equation}
+whence for all $d \ge 2$ and $n \ge 2$ with $n \equiv 1, 2 \pmod 3$ ($r = n^d \bmod 3 \in \{1, 2\}$),
+\[
+  \left(\frac{4}{3}\right)^r 3^{\lfloor n^d / 3 \rfloor} \le T_{\mathrm{lat}}(n, d) \le T(n, d) \le n^{C_d} 3^{n^d / 3}.
+\]
+\end{theorem}
+
+\begin{theorem}[Global Optimality, Index Concentration, and Period-$n$ Obstruction]\label{thm:C}
+Let $d \ge 1$, $n \ge 1$, $K = \lfloor n^d / 3 \rfloor$, $r = n^d \bmod 3$, and let $L \le \ZZ^d$ have finite index $D = [\ZZ^d : L]$.
+\begin{enumerate}[label=(\alph*),leftmargin=*,itemsep=2pt]
+\item $|\cF_L([n]^d)| = \prod_{c \in \ZZ^d / L} |[n]^d \cap c|$, and
+\[
+  |\cF_L([n]^d)| \le \begin{cases}
+    (4/3)^r (64/81)^{K - D} 3^K & \text{if } D \le K, \\
+    (3/2)^r (8/9)^{D - K} 3^K & \text{if } D \ge K,
+  \end{cases}
+\]
+so $|\cF_L([n]^d)| \le \frac{9}{4}(8/9)^{|D - K|} 3^K$ for all $D$, and $L_{n, d, K}$ maximizes $|\cF_L([n]^d)|$ over all index-$K$ sublattices when $d, n \ge 2$ and $n \equiv 1, 2 \pmod 3$.
+\item If $n e_i \in L$ and $t e_i \notin L$ for $0 < t < n$, then $n \mid D$. When $n \equiv 1, 2 \pmod 3$, this forces $|D - K| \ge \lfloor n / 3 \rfloor$ and $|\cF_L([n]^d)| \le \frac{9}{4}(8/9)^{\lfloor n/3 \rfloor} 3^{\lfloor n^d / 3 \rfloor}$.
+\end{enumerate}
+\end{theorem}
+
+\begin{table}[ht]
+\centering
+\small
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}llll@{}}
+\toprule
+Dimension & Residue of $n \pmod 3$ & Lower Bound on $T(n, d)$ & Upper Bound on $T(n, d)$ \\
+\midrule
+$d = 1$ & $s \in \{0, 1, 2\}$ & $(c_s - o(1)) 3^{\lfloor n/3 \rfloor}$~\cite[Thm.~1.5]{GhosalLimTzalik2026} & $(c_s + o(1)) 3^{\lfloor n/3 \rfloor}$~\cite[Thm.~1.5]{GhosalLimTzalik2026} \\
+$d = 2$ & $n \equiv 0 \pmod 3$ & $(1 - o(1)) n\, 3^{n^2 / 3}$~\cite{BenjaminiKozmaTzalik2023}, \cite[Thm.~1.7]{GhosalLimTzalik2026} & $\widetilde{O}(n\, 3^{n^2 / 3})$~\cite[Thm.~1.6]{GhosalLimTzalik2026} \\
+$d = 2$ & $n \equiv 1, 2 \pmod 3$ & $(\frac{312}{17} - o(1)) 3^{\lfloor n^2 / 3 \rfloor}$ (Thm.~\ref{thm:A-plus}) & $O((\log n)^A 3^{n^2 / 3})$ (Thm.~\ref{thm:D}) \\
+$d \ge 3$ & $n \equiv 0 \pmod 3$ & $(1 - o(1)) n^{\binom{d}{2}} 3^{n^d / 3}$~\cite[Thm.~1.7]{GhosalLimTzalik2026} & $O_d(n^{C_d} 3^{n^d / 3})$~\cite[Thm.~1.3]{GhosalLimTzalik2026} \\
+$d \ge 3$ & $n \equiv 1, 2 \pmod 3$ & $\max\{c_r, 2^{d-1}(4/3)^r\}(1 - o(1)) 3^{\lfloor n^d / 3 \rfloor}$ (Thms.~\ref{thm:A-plus}, \ref{thm:multi-shear}) & $n^{C_d} 3^{n^d / 3}$ (Thm.~\ref{thm:B}) \\
+\bottomrule
+\end{tabular}}
+
+\caption{Comparison of known bounds on $T(n, d)$ across dimensions and modulo-$3$ residue classes, where $r = n^d \bmod 3$, $(c_0, c_1, c_2) = (217/17, 312/17, 450/17)$, $C_d = 18 d \cdot 3^d + 1$, and $A = 52{,}512$.}\label{tab:comparison}
+\end{table}
+
+\paragraph{Organization.} Section~\ref{sec:sheared} proves Theorems~\ref{thm:A} and~\ref{thm:A-plus}. Section~\ref{sec:multi-shear} proves universal fiber splitting and Theorem~\ref{thm:multi-shear}. Section~\ref{sec:upper} proves the Moon--Moser and truncated-Cayley bounds of Theorem~\ref{thm:B}. Section~\ref{sec:2d} establishes bounded-degree isolated-triangle stability, the two-dimensional heavy-triangle structure, the $(D, L)$ sign-obstruction collapse, Theorem~\ref{thm:D}, and Corollary~\ref{cor:disproof-B-dim2}. Section~\ref{sec:obstruction} proves Theorem~\ref{thm:C} and summarizes finite-$n$ lattice enumerations. Section~\ref{sec:lean} documents the Lean~4 formalization and the remaining open parts of Questions~6.2 and~6.3.
+
+\paragraph{AI Disclosure.} Gemini Carbon 4 was used under the author's direction to assist with mathematical exploration, proof development, computational experiments, Lean~4 formalization, and manuscript preparation. Every theorem and corollary in Sections~\ref{sec:sheared}--\ref{sec:obstruction} has been machine-verified in Lean~4 (\texttt{v4.36.0} / \texttt{mathlib}) with zero custom axioms. No claim of external priority is made.
+
+\section{Mixed-Radix Sheared Lattices: Proofs of \texorpdfstring{Theorems~\ref{thm:A} and~\ref{thm:A-plus}}{Theorems A and A+}}\label{sec:sheared}
+
+\begin{lemma}[Coset-Fiber Product Identity]\label{lem:coset-product}
+Let $L \le \ZZ^d$ be a sublattice of finite index $D = [\ZZ^d : L] \ge 1$, with quotient map $\pi : \ZZ^d \to \ZZ^d / L$. A subset $A \subseteq [n]^d$ satisfies $\ZZ^d = A \oplus L$ if and only if $|A \cap ([n]^d \cap c)| = 1$ for every coset $c \in \ZZ^d / L$. In particular, every $A \in \cF_L([n]^d)$ has $|A| = D$, and
+\[
+  |\cF_L([n]^d)| = \prod_{c \in \ZZ^d / L} |[n]^d \cap c|, \qquad \sum_{c \in \ZZ^d / L} |[n]^d \cap c| = n^d.
+\]
+\end{lemma}
+
+\begin{proof}
+If $A \subseteq [n]^d$ contains a unique element $a_c$ in each coset $c \in \ZZ^d / L$, then for any $v \in \ZZ^d$ with $c = \pi(v)$, setting $a = a_c \in A$ and $z = v - a_c \in L$ gives $v = a + z$; if $a' + z' = v$ ($a' \in A, z' \in L$), then $\pi(a') = \pi(v) = c$, so $a' = a_c$ and $z' = z$. Conversely, if $\ZZ^d = A \oplus L$, each $c = \pi(v)$ is represented by the $A$-component of $v = a + z$, and if $a_1, a_2 \in A$ satisfy $\pi(a_1) = \pi(a_2)$, then $a_1 + 0 = a_2 + (a_1 - a_2)$ with $a_1 - a_2 \in L$ forces $a_1 = a_2$. Thus $\cF_L([n]^d)$ bijects with $\prod_{c \in \ZZ^d / L} ([n]^d \cap c)$.
+\end{proof}
+
+\begin{lemma}[Base-$n$ Mixed-Radix Bijection]\label{lem:mixed-radix-bij}
+For $n \ge 1$ and $d \ge 0$, $\phi_{n,d}(x_0, \dots, x_{d-1}) = \sum_{j=0}^{d-1} n^j x_j$ restricts to a bijection from $[n]^d$ onto $\{0, 1, \dots, n^d - 1\}$.
+\end{lemma}
+
+\begin{proof}
+By induction on $d$: $[n]^0$ maps to $\{0\}$, and for $d + 1$, $\phi_{n,d+1}(x_0, y) = x_0 + n\,\phi_{n,d}(y)$ pairs Euclidean division $m = r_0 + n q$ ($0 \le r_0 < n$, $0 \le q < n^d$) with the inductive bijection $y \leftrightarrow q$.
+\end{proof}
+
+\begin{proof}[Proof of Theorems~\ref{thm:A} and~\ref{thm:A-plus}]
+For $D \ge 1$, $\Phi_{n,d,D} : \ZZ^d \xrightarrow{\phi_{n,d}} \ZZ \to \ZZ / D\ZZ$ is surjective since $\phi_{n,d}(z e_0) = z$. By Lemma~\ref{lem:mixed-radix-bij}, the fiber of $[n]^d$ over $c + D\ZZ$ ($0 \le c < D$) has the same size as $\{0 \le m < n^d : m \equiv c \pmod D\}$, which equals $q_0 + 1$ for $0 \le c < r_0$ and $q_0$ for $r_0 \le c < D$ when $n^d = q_0 D + r_0$ ($0 \le r_0 \le D$). Lemma~\ref{lem:coset-product} yields
+\begin{equation}\label{eq:exact-D-count}
+  |\cF_{L_{n, d, D}}([n]^d)| = (q_0 + 1)^{r_0} q_0^{D - r_0}.
+\end{equation}
+When $d, n \ge 2$ and $n \equiv 1, 2 \pmod 3$, we have $n^d = 3K + r$ with $r \in \{1, 2\}$, $n^d \ge 4$, and $n^d \ne 5$, so $1 \le r \le K$; setting $D = K$ in~\eqref{eq:exact-D-count} gives $4^r 3^{K - r} = (4/3)^r 3^K$. Since $|A| = D$ for $A \in \cF_{L_{n,d,D}}([n]^d)$, the families for $1 \le D \le n^d$ are pairwise disjoint, proving~\eqref{eq:modulus-sum}; its asymptotic evaluation $(c_r - o(1)) 3^K$ follows from Proposition~3.1 of~\cite{GhosalLimTzalik2026}.
+\end{proof}
+
+\section{Distinct-Tile Counting and Universal Fiber Splitting: Proof of \texorpdfstring{Theorem~\ref{thm:multi-shear}}{Multi-Lattice Theorem}}\label{sec:multi-shear}
+
+We first prove two general deterministic lemmas bounding common lattice tiles across distinct homomorphisms (playing a role analogous to Claim~5.2 of~\cite{GhosalLimTzalik2026}, generalized to fibers of size up to $B \ge 1$).
+
+\begin{lemma}[Coset-Splitting Overlap and Greedy Pair Extraction]\label{lem:splitting-overlap}
+Let $\Phi_1, \Phi_2 : \ZZ^d \to \ZZ / D\ZZ$ ($D \ge 1$) be surjective homomorphisms such that every $\Phi_2$-fiber in $[n]^d$ has cardinality at most $B \ge 1$.
+\begin{enumerate}[label=(\roman*),leftmargin=*,itemsep=2pt]
+\item Given $s$ point pairs $(a_m, b_m)$ in $[n]^d$ ($1 \le m \le s$) with $a_m \ne b_m$, $\Phi_1(a_m) = \Phi_1(b_m)$, and all $2s$ residues $\Phi_2(a_1), \dots, \Phi_2(a_s), \Phi_2(b_1), \dots, \Phi_2(b_s)$ pairwise distinct,
+\[
+  |\cF_{\ker \Phi_1}([n]^d) \cap \cF_{\ker \Phi_2}([n]^d)| \le \left(\frac{B^2 - 1}{B^2}\right)^s |\cF_{\ker \Phi_2}([n]^d)|.
+\]
+\item If $t$ residues $c \in \ZZ / D\ZZ$ have their $\Phi_1$-fiber in $[n]^d$ split by $\Phi_2$ (i.e., contain $x, y$ with $\Phi_2(x) \ne \Phi_2(y)$), then for every integer $s \ge 0$ with $2 B s \le t$, there exist $s$ pairs $(a_m, b_m)$ satisfying the hypotheses of~(i).
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+\textbf{(i)} By Lemma~\ref{lem:coset-product}, every $A \in \cF_{\ker \Phi_2}([n]^d)$ corresponds uniquely to a transversal $f \in \prod_{c \in \ZZ / D\ZZ} F_2(c)$, where $F_2(c) = \{x \in [n]^d : \Phi_2(x) = c\}$. If $A$ also lies in $\cF_{\ker \Phi_1}([n]^d)$, then $A$ cannot contain both $a_m$ and $b_m$ (since $a_m \ne b_m$ and $\Phi_1(a_m) = \Phi_1(b_m)$), so $\bigl(f(\Phi_2(a_m)), f(\Phi_2(b_m))\bigr) \ne (a_m, b_m)$ for each $1 \le m \le s$. Since the $s$ coordinate pairs $(\Phi_2(a_m), \Phi_2(b_m))$ in $\ZZ / D\ZZ$ are pairwise disjoint, each pair independently excludes $1$ out of $|F_2(\Phi_2(a_m))| \cdot |F_2(\Phi_2(b_m))| \le B^2$ choices, multiplying the surviving fraction by $\frac{u_m v_m - 1}{u_m v_m} \le \frac{B^2 - 1}{B^2}$ ($u_m, v_m \le B$).
+
+\medskip\noindent\textbf{(ii)} Induct on $s$. Given $k$ valid pairs ($2 B (k + 1) \le t$), let $U_2 \subseteq \ZZ / D\ZZ$ be the set of at most $2k$ residues used under $\Phi_2$. Their preimage $\Phi_2^{-1}(U_2) \cap [n]^d$ has size at most $2 B k$, so its $\Phi_1$-image touches at most $2 B k < t$ split fibers of $\Phi_1$. Choosing any untouched split residue $c_{\mathrm{new}}$ and a witness pair $x_{\mathrm{new}}, y_{\mathrm{new}}$ in its $\Phi_1$-fiber with $\Phi_2(x_{\mathrm{new}}) \ne \Phi_2(y_{\mathrm{new}})$ gives $\Phi_2(x_{\mathrm{new}}), \Phi_2(y_{\mathrm{new}}) \notin U_2$, extending the sequence to $k + 1$ pairs.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:multi-shear}]
+For any $\mu \in \{0, 1\}^d$, define the cube reflection $\rho_\mu : [n]^d \to [n]^d$ by $\rho_\mu(x)_j = n - 1 - x_j$ if $\mu_j = 1$ and $x_j$ if $\mu_j = 0$. Setting $C_\mu = \sum_{\mu_j = 1} (n - 1) n^j$, we have the exact identity
+\begin{equation}\label{eq:reflect-shift}
+  \phi_{n,d}(\rho_\mu(x)) = C_\mu + \sum_{j=0}^{d-1} (-1)^{\mu_j} n^j x_j.
+\end{equation}
+Thus $\rho_\mu$ bijects the $c$-fiber of $[n]^d$ under $\Phi_\mu(x) := \sum_j (-1)^{\mu_j} n^j x_j \bmod K$ onto the $(C_\mu + c)$-fiber of $[n]^d$ under $\Phi_{n,d,K}$, so every $L_{n,d,K}(\sigma)$ has fiber sizes $\le 4$ and $|\cF_{L_{n,d,K}(\sigma)}([n]^d)| = 4^r 3^{K - r}$.
+
+\medskip\noindent\textbf{(a)} Fix $\sigma_1 \ne \sigma_2 \in \{\pm 1\}^{d-1}$ (represented by masks $\mu_1, \mu_2 \in \{0, 1\}^d$ with $\mu_1(d-1) = \mu_2(d-1) = 0$) and $c \in \ZZ / K\ZZ$. Let $m \in \{0, \dots, K - 1\}$ represent $C_{\mu_1} + c \pmod K$. Since $m + K < 2K < 3K + r = n^d$, Lemma~\ref{lem:mixed-radix-bij} supplies $u, v \in [n]^d$ with $\phi_{n,d}(u) = m$ and $\phi_{n,d}(v) = m + K$. Set $x = \rho_{\mu_1}(u)$ and $y = \rho_{\mu_1}(v)$; by~\eqref{eq:reflect-shift}, $\Phi_{\sigma_1}(x) = \Phi_{\sigma_1}(y) = c$.
+
+Suppose for contradiction that $\Phi_{\sigma_2}(x) = \Phi_{\sigma_2}(y)$. Since $\rho_{\mu_2}(\rho_{\mu_1}(z)) = \rho_\delta(z)$ where $\delta = \mu_1 \oplus \mu_2$ satisfies $\delta(d-1) = 0$ and $\delta(j_0) = 1$ for some $0 \le j_0 \le d - 2$, identity~\eqref{eq:reflect-shift} gives
+\[
+  \phi_{n,d}(\rho_\delta(v)) - \phi_{n,d}(\rho_\delta(u)) = (\phi_{n,d}(v) - \phi_{n,d}(u)) - 2 D_{\mathrm{sum}} = K - 2 D_{\mathrm{sum}} \equiv 0 \pmod K,
+\]
+where $D_{\mathrm{sum}} = \sum_{\delta(j) = 1} n^j (v_j - u_j)$. Hence $K \mid 2 D_{\mathrm{sum}}$. Because $\delta(d-1) = 0$ and $|v_j - u_j| \le n - 1$, we have $|D_{\mathrm{sum}}| \le \sum_{j=0}^{d-2} (n - 1) n^j = n^{d-1} - 1$. Since $n \ge 7$,
+\[
+  |2 D_{\mathrm{sum}}| \le 2 n^{d-1} - 2 < \frac{7 n^{d-1} - 2}{3} \le \frac{n^d - r}{3} = K,
+\]
+forcing $2 D_{\mathrm{sum}} = 0$ and hence $D_{\mathrm{sum}} = 0$. By signed base-$n$ uniqueness ($|w_j| \le n - 1$ in $\sum_{j < d-1} n^j w_j = 0 \implies w_j = 0$), every coordinate with $\delta(j) = 1$ satisfies $v_j = u_j$; in particular, $v_{j_0} = u_{j_0}$.
+
+Now split $\phi_{n,d}(v) - \phi_{n,d}(u) = K$ around coordinate $j_0$: since the $j_0$-digits cancel, $K = L_{\mathrm{diff}} + n^{j_0 + 1} H_{\mathrm{diff}}$ where $|L_{\mathrm{diff}}| = |\sum_{j < j_0} n^j (v_j - u_j)| \le n^{j_0} - 1$ and $H_{\mathrm{diff}} \in \ZZ$. Substituting $3K = n^d - r = n^{j_0 + 1} n^{d - j_0 - 1} - r$ yields
+\[
+  n^{j_0 + 1}\bigl(n^{d - j_0 - 1} - 3 H_{\mathrm{diff}}\bigr) = 3 L_{\mathrm{diff}} + r.
+\]
+Since $r \in \{1, 2\}$, $3 L_{\mathrm{diff}} + r \not\equiv 0 \pmod 3$, so $Q := n^{d - j_0 - 1} - 3 H_{\mathrm{diff}} \ne 0$ and $|Q| \ge 1$. Thus the left-hand side has absolute value at least $n^{j_0 + 1} \ge 7 n^{j_0}$, whereas $|3 L_{\mathrm{diff}} + r| \le 3(n^{j_0} - 1) + 2 = 3 n^{j_0} - 1$, a contradiction.
+
+\medskip\noindent\textbf{(b) \& (c)} By part~(a), all $t = K$ fibers are split; applying Lemma~\ref{lem:splitting-overlap} with $B = 4$ and $s = \lfloor K / 8 \rfloor$ ($8s \le K$) gives the $(15/16)^{\lfloor K / 8 \rfloor}$ intersection bound. Since $n \ge 7$ and $d \ge 2$ imply $K = \lfloor n^d / 3 \rfloor \ge 16$, we have $\lfloor K / 8 \rfloor \ge 2$, so $(15/16)^{\lfloor K / 8 \rfloor} < 1$ and $\sigma_1 \ne \sigma_2 \implies L_{n,d,K}(\sigma_1) \ne L_{n,d,K}(\sigma_2)$. Finally, for any family $(\cF_\sigma)_{\sigma \in I}$, the unique-owner subsets $\cF_\sigma \setminus \bigcup_{\tau \ne \sigma} \cF_\tau$ are pairwise disjoint, so $|\bigcup_{\sigma \in I} \cF_\sigma| \ge \sum_{\sigma \in I}\bigl(|\cF_\sigma| - \sum_{\tau \ne \sigma} |\cF_\sigma \cap \cF_\tau|\bigr)$, yielding~\eqref{eq:multi-shear-bound}.
+\end{proof}
+
+\section{Moon--Moser and Truncated Cayley Graphs: Proof of \texorpdfstring{Theorem~\ref{thm:B}}{Theorem B}}\label{sec:upper}
+
+\begin{lemma}[Moon--Moser Bound~{\cite{MoonMoser1965}}; cf.~{\cite[Theorem~2.3]{GhosalLimTzalik2026}}]\label{lem:moon-moser}
+Every finite simple graph $G = (V, E)$ satisfies $\mis(G)^3 \le 3^{|V|}$.
+\end{lemma}
+
+\begin{proof}
+Induct strongly on $m = |V|$. For $m = 0$, $\mis(\emptyset) = 1$. For $m \ge 1$, choose $v \in V$ minimizing $k = |N_V[v]| \ge 1$, where $N_V[w] = \{w\} \cup \{z \in V : wz \in E\}$. Every maximal independent set $I \subseteq V$ meets $N_V[v]$, and for each $u \in N_V[v]$, $I \mapsto I \setminus \{u\}$ injects $\{I : u \in I\}$ into the maximal independent sets of $G[V \setminus N_V[u]]$. Choosing $u_0 \in N_V[v]$ maximizing $M = \mis(G[V \setminus N_V[u_0]])$, minimality of $v$ gives $|N_V[u_0]| \ge k$ and $|V \setminus N_V[u_0]| \le m - k < m$, so $M^3 \le 3^{m - k}$. Since $k^3 \le 3^k$ for all $k \ge 1$, $\mis(G)^3 \le (k M)^3 \le 3^k 3^{m - k} = 3^m$.
+\end{proof}
+
+\begin{lemma}[Tensor-Power Small-Subset Bound; cf.~{\cite[Observation~2.4]{GhosalLimTzalik2026}}]\label{lem:small-sets}
+For every finite set $V$ of cardinality $N = |V|$, $\mathcal{S} = \{A \subseteq V : 9|A| \le N\}$ satisfies $|\mathcal{S}|^3 \le 3^N$.
+\end{lemma}
+
+\begin{proof}
+Set $V_9 = \{0, \dots, 8\} \times V$ ($|V_9| = 9N$). The injection $\Psi : \mathcal{S}^9 \to 2^{V_9}$, $(A_0, \dots, A_8) \mapsto \bigsqcup_{i=0}^8 (\{i\} \times A_i)$, produces subsets $B \subseteq V_9$ of size $|B| \le N$, so $|V_9| - |B| \ge 8N$. Summing $8^{|V_9| - |B|}$ over $B \subseteq V_9$ gives
+\[
+  |\mathcal{S}|^9 \cdot 8^{8N} \le \sum_{B \subseteq V_9} 8^{|V_9| - |B|} = 9^{9N} = (9^9)^N \le (27 \cdot 8^8)^N = 27^N \cdot 8^{8N},
+\]
+since $9^9 = 387{,}420{,}489 < 452{,}984{,}832 = 27 \cdot 8^8$. Canceling $8^{8N}$ gives $(|\mathcal{S}|^3)^3 \le (3^N)^3$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:B}]
+Split $\cT(n, d) = \cT_{\mathrm{small}} \sqcup \cT_{\mathrm{large}}$ at $9|A| \le n^d$. By Lemma~\ref{lem:small-sets}, $|\cT_{\mathrm{small}}|^3 \le 3^{n^d}$. For $A \in \cT_{\mathrm{large}}$, shift its translation set so $0 \in Z$ and $\ZZ^d = A \oplus Z$, and let $Z' = \{z \in [-n+1, n-1]^d \cap Z : (A + z) \cap [n]^d \ne \emptyset\}$. Then $0 \in Z'$, $[n]^d \subseteq A \oplus Z'$, and $A + Z' \subseteq [-n, 2n-1]^d$ gives $|A||Z'| \le (3n)^d$, whence $|Z'| \le K_0 := 9 \cdot 3^d$. By Lemma~2.2 of~\cite{GhosalLimTzalik2026}, $A$ is a maximal independent set in $\Cay([n]^d, Z' - Z')$. Listing up to $K_0$ elements of $[-n+1, n-1]^d$ (padded with $0$) bounds the number of choices of $Z'$ by $(2n - 1)^{9 d \cdot 3^d} \le (2n)^{9 d \cdot 3^d}$, so Lemma~\ref{lem:moon-moser} yields $|\cT_{\mathrm{large}}|^3 \le ((2n)^{9 d \cdot 3^d})^3 3^{n^d}$, and $(|\cT_{\mathrm{small}}| + |\cT_{\mathrm{large}}|)^3 \le (1 + (2n)^{9 d \cdot 3^d})^3 3^{n^d}$.
+\end{proof}
+
+\section{Bounded-Degree Stability, Modulo-\texorpdfstring{$3$}{3} Collapse, and Asymptotic Disproof of Proposed Target~B in Dimension \texorpdfstring{$d = 2$}{d = 2}}\label{sec:2d}
+
+To make Theorem~\ref{thm:D} and Corollary~\ref{cor:disproof-B-dim2} completely self-contained and machine-checkable without external container theorems or analytic divisor bounds, we establish: (1)~an explicit bounded-degree Moon--Moser isolated-triangle stability theorem (replacing Theorem~2.6 and Corollary~2.7 of~\cite{GhosalLimTzalik2026}), (2)~the canonical two-dimensional heavy-triangle classification (Lemmas~4.1--4.3 of~\cite{GhosalLimTzalik2026}), and (3)~a divisor-bound-free sign-obstruction collapse of the coupled $(D, L)$-system of Proposition~4.4 of~\cite{GhosalLimTzalik2026} when $n \not\equiv 0 \pmod 3$.
+
+\subsection{Bounded-degree Moon--Moser isolated-triangle stability}
+
+For a finite simple graph $G = (W, E)$, call a $3$-element subset $T \subseteq W$ an \emph{isolated triangle} if $N_W[x] = T$ for every $x \in T$. Let $V_{\triangle}(G) \subseteq W$ be the union of all isolated triangles of $G$, and define the \emph{isolated-triangle defect} $\triangledef^{\mathrm{iso}}(G) = |W \setminus V_{\triangle}(G)|$.
+
+\begin{lemma}[Bounded-Degree Isolated-Triangle Stability]\label{lem:mm-stability}
+Let $G = (V, E)$ be a finite simple graph with $|N_V[w]| \le B$ ($B \ge 1$) for every $w \in V$. For every integer $t \ge 0$ satisfying $2 B (3 B + 1) t \le \triangledef^{\mathrm{iso}}(G)$,
+\begin{equation}\label{eq:mm-stability}
+  9^t\, \mis(G)^3 \le 8^t\, 3^{|V|}.
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+Induct strongly on $m = |V|$ across all induced subgraphs $W \subseteq V$ (which inherit $|N_W[w]| \le B$). For $t = 0$,~\eqref{eq:mm-stability} is Lemma~\ref{lem:moon-moser}. Suppose $t = s' + 1$ with $2B(3B + 1)(s' + 1) \le \triangledef^{\mathrm{iso}}(G[W])$.
+
+If $W$ contains an isolated triangle $T$, then deleting $T$ leaves $N_{W \setminus T}[w] = N_W[w]$ for all $w \in W \setminus T$, so $\triangledef^{\mathrm{iso}}(G[W \setminus T]) = \triangledef^{\mathrm{iso}}(G[W])$ and $\mis(G[W]) \le 3\,\mis(G[W \setminus T])$, propagating~\eqref{eq:mm-stability} from $W \setminus T$ ($|W \setminus T| = m - 3$).
+
+Now assume $V_{\triangle}(G[W]) = \emptyset$, so $|W| = \triangledef^{\mathrm{iso}}(G[W]) \ge 2B(3B + 1)(s' + 1) \ge 8$. For any $S_{\mathrm{del}} \subseteq W$ with $1 \le |S_{\mathrm{del}}| \le 2B$, any isolated triangle of $W \setminus S_{\mathrm{del}}$ must have a vertex adjacent in $W$ to $S_{\mathrm{del}}$ (otherwise it would already be an isolated triangle of $W$), so $|V_{\triangle}(G[W \setminus S_{\mathrm{del}}])| \le 3B|S_{\mathrm{del}}|$ and
+\[
+  \triangledef^{\mathrm{iso}}(G[W \setminus S_{\mathrm{del}}]) \ge |W| - (3B + 1)|S_{\mathrm{del}}| \ge 2B(3B + 1)s'.
+\]
+Choose $v \in W$ minimizing $k = |N_W[v]| \ge 1$.
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+\item \textbf{Case A ($k \ne 3$):} We have $9 k^3 \le 8 \cdot 3^k$ for every $k \ne 3$. Choosing $u_0 \in N_W[v]$ maximizing $M = \mis(G[W \setminus N_W[u_0]])$ ($k \le |N_W[u_0]| \le B \le 2B$) gives $9^{s'+1} \mis(G[W])^3 \le (9 k^3)(9^{s'} M^3) \le (8 \cdot 3^k)(8^{s'} 3^{m - k}) = 8^{s'+1} 3^m$.
+\item \textbf{Case B ($N_W[v] = \{v, u_1, u_2\}$ with $u_1 u_2 \in E$):} Since $T = \{v, u_1, u_2\}$ is not an isolated triangle and $|N_W[u_i]| \ge 3$, without loss of generality $|N_W[u_1]| \ge 4$. Partition $\mathrm{MIS}(G[W])$ according to which of $v, u_1, u_2$ lies in $I$: the three branches delete $N_W[v]$ ($\ge 3$ vertices), $N_W[u_1]$ ($\ge 4$ vertices), and $N_W[u_2]$ ($\ge 3$ vertices), all of size $\le B$. Applying the inductive hypothesis at $s'$ and the weighted cubic inequality
+\[
+  9(a + b + c)^3 \le 3(27 a^3) + 2(81 b^3) + 3(27 c^3)
+\]
+(with weights $3 + 2 + 3 = 8$, proved from $4(u + b)^3 = 9 u^3 + 72 b^3 - (u - 2b)^2(5u + 8b) - 36 b^3$) yields $9^{s'+1} \mis(G[W])^3 \le 8^{s'+1} 3^m$.
+\item \textbf{Case C ($N_W[v] = \{v, u_1, u_2\}$ with $u_1 u_2 \notin E$):} Minimality gives $|N_W[u_i]| \ge 3$. If either $|N_W[u_i]| \ge 4$, say $|N_W[u_1]| \ge 4$, then $|N_W[u_1] \cup N_W[u_2]| \ge 5$ (since $u_2 \notin N_W[u_1]$); partitioning $\mathrm{MIS}(G[W])$ into $\{v \in I\}$ ($\ge 3$ deleted), $\{u_1 \in I, u_2 \notin I\}$ ($\ge 4$ deleted), and $\{u_2 \in I\}$ ($\ge 3$ deleted) reduces to Case~B. Otherwise $N_W[u_1] = \{u_1, v, z_1\}$ and $N_W[u_2] = \{u_2, v, z_2\}$ with $z_i \notin \{v, u_1, u_2\}$. Partition $\mathrm{MIS}(G[W])$ into four families: $F_0 = \{v \in I\}$ ($\ge 3$ deleted), $F_1 = \{u_1, u_2 \in I\}$ (deleting $N_W[u_1] \cup N_W[u_2]$ of size $\ge |\{v, u_1, u_2, z_1\}| = 4$ and $\le 2B$), $F_2 = \{v \notin I, u_1 \in I, u_2 \notin I\} \subseteq \{u_1, z_2 \in I\}$ (empty if $u_1 z_2 \in E$, else deleting $N_W[u_1] \cup N_W[z_2]$ of size $\ge |\{v, u_1, z_1, u_2, z_2\}| = 5$ and $\le 2B$), and $F_3 = \{v \notin I, u_1 \notin I, u_2 \in I\} \subseteq \{u_2, z_1 \in I\}$ ($\ge 5$ deleted similarly). Applying
+\[
+  9(a + b + c + d)^3 \le 4(27 a^3) + 2(81 b^3) + 243 c^3 + 243 d^3
+\]
+(weights $4 + 2 + 1 + 1 = 8$) completes the induction.
+\end{itemize}
+\end{proof}
+
+\subsection{Canonical two-dimensional triangle supports and heavy-type structure}
+
+For a symmetric generator set $S = -S \subseteq [-n+1, n-1]^2 \setminus \{0\}$ with $|S| \le s$ ($s \ge 1$), consider $G = \Cay([n]^2, S)$ with isolated-triangle defect set $X = [n]^2 \setminus V_{\triangle}(G)$ satisfying $|X| \le r$ ($r \ge 1$). Order $\ZZ^2$ lexicographically ($p <_{\mathrm{lex}} q$ iff $p_0 < q_0$, or $p_0 = q_0$ and $p_1 < q_1$). Every $3$-element subset $T = \{p_0 <_{\mathrm{lex}} p_1 <_{\mathrm{lex}} p_2\}$ of $G$ has differences $d_1 = p_1 - p_0 >_{\mathrm{lex}} 0$ and $d_2 = p_2 - p_1 >_{\mathrm{lex}} 0$. Define the canonical type set
+\[
+  \mathrm{TriType}(S) = \bigl\{(u, v) \in S \times S : u >_{\mathrm{lex}} 0,\; v >_{\mathrm{lex}} 0,\; u + v \in S,\; u \le_{\mathrm{lex}} v\bigr\}
+\]
+($|\mathrm{TriType}(S)| \le |S|^2 \le s^2$), and for $t = (u, v) \in \mathrm{TriType}(S)$ define $B(u, v) = \{p \in [n]^2 : p + u, p + u + v \in [n]^2\}$, $\mathrm{dirSupport}(u, v) = B(u, v) \cup (B(u, v) + u) \cup (B(u, v) + u + v)$, and $S_t^n = \mathrm{dirSupport}(u, v) \cup \mathrm{dirSupport}(v, u)$.
+
+\begin{lemma}[Support Disjointness and Heavy-Type Structure; cf.~{\cite[Lemmas~4.1--4.3]{GhosalLimTzalik2026}}]\label{lem:heavy-structure}
+Let $S = -S \subseteq [-n+1, n-1]^2 \setminus \{0\}$ have $|S| \le s$ and $|X| = \triangledef^{\mathrm{iso}}(\Cay([n]^2, S)) \le r$.
+\begin{enumerate}[label=(\alph*),leftmargin=*,itemsep=2pt]
+\item $V_{\triangle}(\Cay([n]^2, S)) \subseteq \bigcup_{t \in \mathrm{TriType}(S)} S_t^n$, and $S_{t_1}^n \cap S_{t_2}^n \subseteq X$ for all $t_1 \ne t_2$ in $\mathrm{TriType}(S)$.
+\item If $t = (u, v) \in \mathrm{TriType}(S)$ has $u \ne v$ and $u_1, v_1$ of the same sign ($u_1, v_1 \ge 0$ or $u_1, v_1 \le 0$), then $|S_t^n| \le 4r$.
+\item Set $M_t = s^2 + 1$, $H = 20 M_t (r + 1)^2$, $\lambda = H^2$, $M_u = M_t \lambda$, and $\cT_{\mathrm{heavy}}(S) = \{t \in \mathrm{TriType}(S) : |S_t^n| \ge \lambda\}$. Whenever $n \ge 100 M_u^2 + 100$: (i)~$|[n]^2 \setminus \bigcup_{t \in \cT_{\mathrm{heavy}}(S)} S_t^n| \le M_u$; (ii)~$|\cT_{\mathrm{heavy}}(S)| \le 2$; and (iii)~if $\cT_{\mathrm{heavy}}(S) = \{t_1, t_2\}$ ($t_1 \ne t_2$), then up to swapping $t_1$ and $t_2$, $t_1 = (u, u)$ is an arithmetic-progression $D$-type ($3$ boxes of size $a \times b$) and $t_2 = (u_L, v_L)$ ($u_L \ne v_L$) is an $L$-type ($6$ boxes of size $c \times d$) of opposite orientation ($u_1 \ge 0$ and $(u_L)_1 + (v_L)_1 < 0$, or $u_1 < 0$ and $(u_L)_1 + (v_L)_1 \ge 0$).
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}[Proof sketch]
+Part~(a) follows because any $p \in S_{t_1}^n \cap S_{t_2}^n$ ($t_1 \ne t_2$) belongs to two distinct triangles in $[n]^2$, so $|N_{[n]^2}[p]| \ge 4$ and $p \in X$; likewise the $3$ translates of $B(u, u)$ (for $u = v$) and the $6$ translates of $B(u, v), B(v, u)$ (for $u \ne v$) are pairwise disjoint modulo $X$. For~(b), if $u \ne v$ and $u_1, v_1 \ge 0$, then $B(u, v) = B(v, u)$ while the $p_0$-endpoints coincide, forcing $B(u, v) \subseteq X$.
+
+For~(c), light types contribute $< s^2 \lambda$ and $|X| \le r < \lambda$, giving~(i). Each heavy type is $\mathrm{PosD}$ ($u_1 \ge 0$), $\mathrm{NegD}$ ($u_1 < 0$, related by vertical reflection $\rho_y(x_0, x_1) = (x_0, n - 1 - x_1)$), $\mathrm{PosL}$ ($w_{\mathrm{pos},1} + w_{\mathrm{neg},1} \ge 0$), or $\mathrm{NegL}$ ($w_{\mathrm{pos},1} + w_{\mathrm{neg},1} < 0$). Two $\mathrm{PosD}$ types overlap in $[0, \min(a_1, a_2)) \times [0, \min(b_1, b_2))$ and $[n - \min(a_1, a_2), n) \times [n - \min(b_1, b_2), n)$, forcing opposite thinness and total area $O(r n) < n^2 - M_u$; similarly no two same-orientation heavy types can coexist. A $(\mathrm{PosD}, \mathrm{NegD})$ pair forces opposite thinness on $[0, a_1) \times [n - b_2, n)$ unless $b_1 + b_2 \le n$, and in the latter case internal center-box overlaps bound $3a_1 b_1 + 3a_2 b_2 < n^2 - M_u$. A $(\mathrm{PosL}, \mathrm{NegL})$ pair (assuming $a \le b$) has $6cd \ge \lambda$ forcing $c > r$ and $d \le y$ (from $[n-a, n) \times [y, y+b) \cap [n-c, n) \times [0, d)$), while row-$0$ disjointness modulo $X$ gives $2a + 2c \le n + 4r$, whence $6ab + 6cd \le \frac{3}{4}(n + 6r)^2 + 12 M_u n < n^2 - M_u$. Finally, if $|\cT_{\mathrm{heavy}}(S)| \ge 3$ with largest support $\mathrm{PosD}$ (or $\mathrm{PosL}$, via $\rho_y$), all other heavy types must be negative, so at most one $\mathrm{NegD}$ and one $\mathrm{NegL}$ remain, and those two cannot coexist by $\rho_y$-symmetry.
+\end{proof}
+
+\subsection{Sign-obstruction collapse for coupled \texorpdfstring{$(D, L)$}{(D, L)}-systems when \texorpdfstring{$n \not\equiv 0 \pmod 3$}{n != 0 (mod 3)}}
+
+In Proposition~4.4 of~\cite{GhosalLimTzalik2026}, coupled $(\mathrm{PosD}, \mathrm{NegL})$ heavy pairs produce $\widetilde{O}(n)$ configurations because when $3 \mid n$ ($n = 3m$), setting $d = m$, $k_1 = k_2 = 0$, and $E_0 = 0$ satisfies $3(n - 2c)(n - 2d) + 6cd = n^2$ identically for every $c$. We show that when $n \not\equiv 0 \pmod 3$, internal box-overlap signs eliminate all unbounded branches without appealing to any external divisor bound.
+
+\begin{lemma}[Shifted $(D, L)$ Identity and Sign-Obstruction Collapse; cf.~{\cite[Proposition~4.4]{GhosalLimTzalik2026}}]\label{lem:DL-factor}
+Let $n, a, b, c, d, k_1, k_2, E_0 \in \ZZ$ satisfy $a = n - 2c - 2k_2$, $b = n - 2d - 2k_1$, and $3ab + 6cd = n^2 + E_0$, and set $U = n - 3c - 2k_2$ and $V = n - 3d - 2k_1$. Then
+\begin{equation}\label{eq:DL-factored}
+  4 U V = 4n(k_1 + k_2) + 2E_0 - 8k_1 k_2.
+\end{equation}
+Suppose further that $(F_D, F_L)$ is a coupled $(\mathrm{PosD}, \mathrm{NegL})$ heavy pair in Lemma~\ref{lem:heavy-structure}(c) for $n \ge 100 M_u^2 + 100$ with $n \not\equiv 0 \pmod 3$, where $a = n - 2p$, $b = n - 2q$, and $w_{\mathrm{pos}} = h u$ ($h \in \{1, 2\}$, $u = (p, q)$). Write $B = 30 M_u$.
+\begin{enumerate}[label=(\roman*),leftmargin=*,itemsep=2pt]
+\item If $\min(a, b) \le r$, then either $(c, d, x', y')$ lies within $\ell_\infty$-distance $B$ of $(\lfloor n/3 \rfloor, \lfloor n/2 \rfloor, \lfloor n/3 \rfloor, 0)$ (when $c \le d$) or within $B$ of $(\lfloor n/2 \rfloor, \lfloor n/3 \rfloor, 0, \lfloor n/3 \rfloor)$ (when $d < c$).
+\item If $a > r$ and $b > r$, then necessarily $c > r$, $d > r$, $h = 1$, $k_1 = q - d \ge 0$, $k_2 = p - c \ge 0$, $U \ne 0$, $V \ne 0$, $|k_1|, |k_2|, |E_0| \le B$, and $\min(|U|, |V|) \le B$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+Identity~\eqref{eq:DL-factored} is an exact polynomial identity upon substituting $E_0 = 3(n - 2c - 2k_2)(n - 2d - 2k_1) + 6cd - n^2$. In a coupled $(\mathrm{PosD}, \mathrm{NegL})$ pair, one of $|F_D|, |F_L|$ exceeds $6(r+1)n$, so the top-right boxes $[2p, n) \times [2q, n)$ and $[n - c, n) \times [h_y, h_y + d)$ intersect outside $X$, forcing the corresponding isolated triangles at a shared vertex to coincide and giving $w_{\mathrm{pos}} \in \{u, 2u\}$, i.e., $n - c - x' = hp$ and $n - d - y' = hq$ with $h \in \{1, 2\}$ and $hq > 0$.
+
+\medskip\noindent\textbf{(i)} If $\min(a, b) \le r$, then $|F_D| \le 3rn$, so $|F_L| \ge n^2 - M_u - 3rn \ge n^2 - 4M_u n$. Assuming $c \le d$, internal $\mathrm{NegL}$ overlaps $\max(0, 3c - n)\max(0, 3d - n) \le r$ and $6cd \ge n^2 - 4M_u n$ pin $|3c - n|$ and $|2d - n|$ (and hence $|3x' - n|$ and $y'$) within $30 M_u$; the case $d < c$ is symmetric.
+
+\medskip\noindent\textbf{(ii)} Suppose $a > r$ and $b > r$. First we rule out $\min(c, d) \le r$. By coordinate-swap symmetry $(x_0, x_1) \leftrightarrow (x_1, x_0)$, assume $a \le b$. If $\min(c, d) \le r$, then $6cd \le 6rn$, so $3ab \ge n^2 - M_u - 6rn$. Combined with $\max(0, 3a - n)\max(0, 3b - n) \le 4r$, this forces $2q = n - b \le 8r + 2$ and hence $3a \le n$; since $3 \nmid n$, in fact $3a \le n - 1$. Meanwhile, intersecting $[0, a) \times [0, b)$ with $[0, c) \times [y', y' + d)$ modulo $X$ forces $c > r$ (since $6cd \ge \lambda$) and $d \le q$, while internal $\mathrm{NegL}$ overlap $\max(0, 2c + x' - n) d \le r$ gives $c \le p + r$, so $6c \le 3n - 3a + 6r \le 2n + 13r < 2n + 14r$. Multiplying and adding gives
+\[
+  3ab + 6cd \le (n - 1)(n - 2q) + (2n + 14r)q = n^2 - n + (14r + 2)q < n^2 - M_u,
+\]
+since $(14r + 2)q \le 56(r + 1)^2 < \lambda \le M_u$ and $n > 2 M_u$, contradicting $3ab + 6cd \ge |F_D| + |F_L| \ge n^2 - M_u$. Thus $c > r$ and $d > r$.
+
+Next, if $h = 2$, then $x' = n - c - 2p = a - c \ge 0$, so the $\mathrm{NegL}$ box $[a - c, a) \times [0, d)$ lies inside $[0, a)$ horizontally and meets $[0, a) \times [0, b)$ in $c \cdot \min(b, d) \ge (r + 1)^2 > r$ points, a contradiction. Hence $h = 1$. Internal $\mathrm{NegL}$ overlaps $\max(0, 2c + x' - n) d \le r$ and $c \max(0, 2d + y' - n) \le r$ then give $c \le p$ and $d \le q$, so $k_1 = q - d \ge 0$ and $k_2 = p - c \ge 0$. On row~$0$, $F_D \cup F_L$ covers at most $a + 2c = n - 2k_2$ points, so $2k_2 \le M_u$, and on column~$0$ similarly $2k_1 \le M_u$; area bounds give $-M_u \le E_0 \le 10r \le M_u$.
+
+When $k_1 + k_2 \ge 1$,~\eqref{eq:DL-factored} gives $4UV \ge 4n - 2M_u - 2M_u^2 > 0$ (since $n \ge 100 M_u^2 + 100$); when $k_1 = k_2 = 0$, $U = n - 3c \ne 0$ and $V = n - 3d \ne 0$ since $3 \nmid n$. Thus $U \ne 0$ and $V \ne 0$ in all cases. Finally, suppose $|U| > 30 M_u$ and $|V| > 30 M_u$:
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+\item If $U > 30 M_u$ and $V > 30 M_u$, then $3a - n = U - 2k_2 > 29 M_u > 4r$ and $3b - n = V - 2k_1 > 0$, contradicting $\max(0, 3a - n)\max(0, 3b - n) \le 4r$.
+\item If $U < -30 M_u$ and $V < -30 M_u$, then $3c - n = -U - 2k_2 > 29 M_u > r$ and $3d - n = -V - 2k_1 > 0$, contradicting $\max(0, 3c - n)\max(0, 3d - n) \le r$.
+\item If $U$ and $V$ have opposite signs, then $4UV \le -3600 M_u^2$, contradicting $4UV > 0$ when $k_1 + k_2 \ge 1$ and contradicting $4UV = 2E_0 \ge -2M_u$ when $k_1 = k_2 = 0$.
+\end{itemize}
+Therefore $\min(|U|, |V|) \le 30 M_u = B$.
+\end{proof}
+
+\begin{remark}[Avoidance of analytic divisor bounds]
+Appealing to Wigert's divisor bound~\cite{Wigert1907} on~\eqref{eq:DL-factored} would give only $n^{o(1)} 3^{n^2 / 3}$. Lemma~\ref{lem:DL-factor}(ii) shows that the hyperbolic branches $|U|, |V| > 30 M_u$ are incompatible with box-overlap signs and $k_1, k_2 \ge 0$, forcing $\min(|U|, |V|) \le 30 M_u$ directly and sharpening the prefactor to $O((\log n)^A)$.
+\end{remark}
+
+\begin{proof}[Proof of Theorem~\ref{thm:D} and Corollary~\ref{cor:disproof-B-dim2}]
+Let $n \ge 2$ satisfy $n \equiv 1, 2 \pmod 3$, and set $L = \lfloor \log_2 n \rfloor + 1 \ge 2$, $s = 81^2 = 6561$, $B_{\mathrm{deg}} = 6562$, $t = 5832 L = 18 \cdot 324 L$, and $r = 2 B_{\mathrm{deg}}(3 B_{\mathrm{deg}} + 1) t + 1 = O(L)$. Define $M_u = (s^2 + 1) \cdot (20(s^2 + 1)(r + 1)^2)^2 = O(L^4)$ and $N_{\mathrm{th}} = 100 M_u^2 + 100 = O(L^8)$.
+
+\medskip\noindent\textbf{Part 1: Upper bound (Theorem~\ref{thm:D}).} If $n < N_{\mathrm{th}}$, Theorem~\ref{thm:B} gives $T(n, 2) \le n^{325} 3^{n^2 / 3} \le C_1 L^{2600} 3^{n^2 / 3}$. Suppose now that $n \ge N_{\mathrm{th}}$. As in the proof of Theorem~\ref{thm:B}, tiles with $9|A| \le n^2$ contribute at most $3^{n^2 / 3}$, and every tile with $9|A| > n^2$ belongs to $\mathrm{MIS}(\Cay([n]^2, S_{Z'}))$ for some $Z' \subseteq [-n+1, n-1]^2$ containing $0$ with $|Z'| \le 81$, where $S_{Z'} = (Z' - Z') \cap ([-n+1, n-1]^2 \setminus \{0\})$ has $|S_{Z'}| \le s$.
+
+For windows $Z'$ with $\triangledef^{\mathrm{iso}}(\Cay([n]^2, S_{Z'})) \ge r$, the number of choices of $Z'$ is at most $(2n - 1)^{162} \le 2^{324 L}$. Since $8^{19} = 144{,}115{,}188{,}075{,}855{,}872 < 150{,}094{,}635{,}296{,}999{,}121 = 9^{18}$, Lemma~\ref{lem:mm-stability} gives
+\[
+  (2^{324 L})^3 \cdot \mis(\Cay([n]^2, S_{Z'}))^3 \le 8^{324 L} \cdot \left(\frac{8}{9}\right)^{18 \cdot 324 L} 3^{n^2} = \left(\frac{8^{19}}{9^{18}}\right)^{324 L} 3^{n^2} \le 3^{n^2},
+\]
+so all high-defect windows contribute at most $3^{n^2 / 3}$.
+
+For low-defect generator sets $S$ ($\triangledef^{\mathrm{iso}}(\Cay([n]^2, S)) \le r$), Lemma~\ref{lem:heavy-structure}(c) and Lemma~\ref{lem:DL-factor} reconstruct every possible heavy-type set $H = \cT_{\mathrm{heavy}}(S)$ from a $96$-element discrete mode tag and an integer $4$-tuple in $[-30 M_u, 30 M_u]^4$ (using Euclidean division $V = (4n(k_1 + k_2) + 2E_0 - 8k_1 k_2)/(4U)$ when $|U| \le 30 M_u$, and symmetrically when $|V| \le 30 M_u$), bounding the number of heavy configurations by $96(60 M_u + 1)^4$. For fixed $H$, every $z \in S$ outside the at most $12$ signed edge vectors of $H$ has all directed edges $p \to p + z$ in $[n]^2$ starting in $X \cup \bigcup_{t \notin H} S_t^n$, so $(n - |z_0|)(n - |z_1|) \le M_u$, confining $z$ to at most $4 M_u^2$ boundary vectors. Hence there are at most $96(60 M_u + 1)^4 (17 M_u^2)^{s + 1} \le C_2 L^{16 + 8(s+1)} = C_2 L^{52512}$ valid generator sets $S$, and Lemma~\ref{lem:moon-moser} yields~\eqref{eq:2d-collapse}.
+
+\medskip\noindent\textbf{Part 2: Asymptotic disproof of Proposed Target~B at $d = 2$ (Corollary~\ref{cor:disproof-B-dim2}).} Fix any $r \in \{1, 2\}$, $c > 0$, and $N \in \NN$. Set $K = \lceil 3C / c \rceil + 1$ (so $3C < c K$), $k = 2K + 2A + N + 10 \ge 10$, and $m = 2^k$. Then $m \ge \max(3, N)$ and $K(m + 1)^A \le 2^{K + (k + 1)A} < 2^{k^2} < 2^m$. Choose $n_m \in \{2^m, 2^m + 1, 2^m + 2\} \subseteq [2^m, 2^{m+1})$ with $n_m \equiv r \pmod 3$ (specifically, $2^m$ or $2^m + 2$ for $r = 1$, and $2^m$ or $2^m + 1$ for $r = 2$, since $2^m \bmod 3 \in \{1, 2\}$). Then $n_m \ge 2^m > m \ge N$, $\lfloor \log_2 n_m \rfloor + 1 \le m + 1$, and $3^{n_m^2 / 3} \le 3 \cdot 3^{\lfloor n_m^2 / 3 \rfloor}$, so~\eqref{eq:2d-collapse} yields
+\[
+  T_{\mathrm{lat}}(n_m, 2) \le T(n_m, 2) \le 3C (m + 1)^A 3^{\lfloor n_m^2 / 3 \rfloor} < c K (m + 1)^A 3^{\lfloor n_m^2 / 3 \rfloor} < c\, 2^m\, 3^{\lfloor n_m^2 / 3 \rfloor} \le c\, n_m\, 3^{\lfloor n_m^2 / 3 \rfloor},
+\]
+establishing~\eqref{eq:asymptotic-violation} and its negated asymptotic forms.
+\end{proof}
+
+\section{Global Lattice Optimality and Period-\texorpdfstring{$n$}{n} Obstruction: Proof of \texorpdfstring{Theorem~\ref{thm:C}}{Theorem C}}\label{sec:obstruction}
+
+\begin{lemma}[Discrete Tangent Inequalities]\label{lem:tangents}
+For every integer $c \ge 0$: $9 \cdot 2^c \cdot c \le 8 \cdot 3^c$ (equality at $c \in \{2, 3\}$) and $64 \cdot 3^c \cdot c \le 81 \cdot 4^c$ (equality at $c \in \{3, 4\}$).
+\end{lemma}
+
+\begin{proof}
+Check $c \in \{0, 1, 2, 3\}$ directly; for $c \ge 3$, $18(c + 1) \le 27c$ and $192(c + 1) \le 256c$ give the inductive step.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:C}]
+Let $f_c = |[n]^d \cap c|$ ($c \in \ZZ^d / L$), so $\sum_c f_c = 3K + r$ and $|\cF_L([n]^d)| = \prod_c f_c$.
+
+\medskip\noindent\textbf{(a)} If $D = K + m$ ($m \ge 0$), taking the product of $9 \cdot 2^{f_c} f_c \le 8 \cdot 3^{f_c}$ over all $D$ cosets gives $9^{K+m} 2^{3K+r} |\cF_L([n]^d)| \le 8^{K+m} 3^{3K+r}$; canceling $9^K 8^K$ yields $2^r 9^m |\cF_L([n]^d)| \le 3^r 8^m 3^K$. If $D = K - m$ ($0 \le m \le K$), multiplying $81^m$ by the product of $64 \cdot 3^{f_c} f_c \le 81 \cdot 4^{f_c}$ gives $81^m 64^D 27^K 3^r |\cF_L([n]^d)| \le 81^K 64^K 4^r$; canceling $64^D 27^K$ yields $3^r 81^m |\cF_L([n]^d)| \le 4^r 64^m 3^K$. Setting $m = 0$ shows $|\cF_L([n]^d)| \le 4^r 3^{K-r} = |\cF_{L_{n,d,K}}([n]^d)|$.
+
+\medskip\noindent\textbf{(b)} If $n e_i \in L$ and $t e_i \notin L$ ($0 < t < n$), then $\langle e_i + L \rangle \le \ZZ^d / L$ has order $n$, so $n \mid D$ by Lagrange's theorem. Writing $D = qn$ and $n^d = pn$, $n \equiv 1, 2 \pmod 3$ implies $3D \ne n^d$, so $|3D - n^d| = n|3q - p| \ge n$, forcing $|D - K| \ge \lfloor n / 3 \rfloor$ and applying~(a).
+\end{proof}
+
+\subsection{Computational data at moderate \texorpdfstring{$n$}{n}}\label{sec:computational}
+
+Exhaustive Hermite normal form enumeration in $d = 2$ up to $n = 101$ illustrates why small-$n$ experiments ($n \le 16$) appear to grow before the $(8/9)^{\Theta(n)}$ decay of linear-defect configurations sets in:
+\begin{center}
+\small
+\begin{tabular}{@{}rrrrrrrrrrr@{}}
+\toprule
+$n \equiv 1 \pmod 3$ & $7$ & $10$ & $16$ & $22$ & $28$ & $46$ & $64$ & $82$ & $100$ \\
+$\sum_{L \le \ZZ^2} |\cF_L([n]^2)| / 3^K$ & $182.9$ & $387.0$ & $541.8$ & $443.7$ & $329.5$ & $182.9$ & $139.9$ & $124.2$ & $119.0$ \\
+\midrule
+$n \equiv 2 \pmod 3$ & $8$ & $11$ & $20$ & $29$ & $38$ & $47$ & $65$ & $83$ & $101$ \\
+$\sum_{L \le \ZZ^2} |\cF_L([n]^2)| / 3^K$ & $258.6$ & $405.3$ & $501.0$ & $340.7$ & $235.2$ & $182.9$ & $137.4$ & $120.8$ & $115.2$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+In dimension $d = 3$, Fourier-filtered enumeration of cyclic sublattices $x_0 + a x_1 + b x_2 \equiv 0 \pmod D$ ($|D - K| \le 6$) stabilizes at $\sum |\cF_L([n]^3)| / 3^K = 356.178$ (with $216$ lattices exceeding $0.05 \cdot 3^K$) identically for $n = 16, 19, 22$.
+
+\section{Lean~4 Formalization and Open Status of Questions~6.2 and~6.3}\label{sec:lean}
+
+The standalone Lean~4 package \texttt{GridTranslationalTiles} (\texttt{leanprover/\allowbreak{}lean4:v4.36.0}, pinned \texttt{mathlib} commit \texttt{fc4f59e577feb1a4956671bc04ac18aaaf8cd842}) compiles cleanly under \texttt{lake build} with zero \texttt{sorry}, zero \texttt{admit}, zero build warnings, and only Lean's standard foundational axioms (\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}) across all $42$ audited declarations:
+{\sloppy\begin{itemize}[leftmargin=*,itemsep=2pt]
+\item \texttt{GridTranslationalTiles/\allowbreak{}Basic.lean}: Definitions of \texttt{gridBox}, \texttt{TilesBy}, \texttt{IsTranslationalTile}, \texttt{IsLatticeTile}, \texttt{tileCount}, and \texttt{latticeTileCount}.
+\item \texttt{GridTranslationalTiles/\allowbreak{}ShearedLattice.lean}: Mixed-radix bijection, coset-transversal count, Theorem~\ref{thm:A} (\texttt{theorem\_\allowbreak{}A\_\allowbreak{}sheared\_\allowbreak{}lattice\_\allowbreak{}exact}, \texttt{theorem\_\allowbreak{}A\_\allowbreak{}lower\_\allowbreak{}bound}), and Theorem~\ref{thm:A-plus} (\texttt{theorem\_\allowbreak{}A\_\allowbreak{}plus\_\allowbreak{}modulus\_\allowbreak{}sum\_\allowbreak{}le}).
+\item \texttt{GridTranslationalTiles/\allowbreak{}DistinctLatticeCounting.lean}: Unique-owner union bound (\texttt{card\_\allowbreak{}biUnion\_\allowbreak{}ge\_\allowbreak{}sum\_\allowbreak{}sub\_\allowbreak{}inter}), coset-splitting overlap and greedy extraction (\texttt{card\_\allowbreak{}inter\_\allowbreak{}ker\_\allowbreak{}le\_\allowbreak{}of\_\allowbreak{}disjoint\_\allowbreak{}pairs}, \texttt{exists\_\allowbreak{}disjoint\_\allowbreak{}splitting\_\allowbreak{}pairs}, \texttt{card\_\allowbreak{}inter\_\allowbreak{}ker\_\allowbreak{}le\_\allowbreak{}of\_\allowbreak{}split\_\allowbreak{}fibers}), and Theorem~\ref{thm:multi-shear} (\texttt{universal\_\allowbreak{}fiber\_\allowbreak{}splitting\_\allowbreak{}signMask}, \texttt{signMask\_\allowbreak{}pairwise\_\allowbreak{}inter\_\allowbreak{}bound}, \texttt{signedMixedRadixLattice\_\allowbreak{}injective}, \texttt{theorem\_\allowbreak{}sign\_\allowbreak{}reflected\_\allowbreak{}family\_\allowbreak{}lower\_\allowbreak{}bound}).
+\item \texttt{GridTranslationalTiles/\allowbreak{}MoonMoserUpper.lean}: Moon--Moser bound (\texttt{moon\_\allowbreak{}moser\_\allowbreak{}cubed}), $9$-fold tensor-power small-set bound (\texttt{small\_\allowbreak{}subsets\_\allowbreak{}card\_\allowbreak{}cubed\_\allowbreak{}le}), truncated-Cayley covering lemma~\cite[Lemma~2.2]{GhosalLimTzalik2026} (\texttt{tile\_\allowbreak{}mem\_\allowbreak{}misFinset\_\allowbreak{}truncatedCayley}), and Theorem~\ref{thm:B} (\texttt{tileCount\_\allowbreak{}cubed\_\allowbreak{}le}, \texttt{theorem\_\allowbreak{}B\_\allowbreak{}upper\_\allowbreak{}bound}, \texttt{question\_\allowbreak{}6\_\allowbreak{}2\_\allowbreak{}two\_\allowbreak{}sided\_\allowbreak{}bounds}).
+\item \texttt{GridTranslationalTiles/\allowbreak{}IndexObstruction.lean}: Quotient fiber-product formula (\texttt{card\_\allowbreak{}latticeTilesFor\_\allowbreak{}eq\_\allowbreak{}prod\_\allowbreak{}quotient}), Theorem~\ref{thm:C} (\texttt{mixedRadixLattice\_\allowbreak{}globally\_\allowbreak{}optimal\_\allowbreak{}index\_\allowbreak{}K}, \texttt{latticeTilesFor\_\allowbreak{}exponential\_\allowbreak{}index\_\allowbreak{}decay}, \texttt{period\_\allowbreak{}n\_\allowbreak{}sublattice\_\allowbreak{}exponential\_\allowbreak{}loss}), and shifted $(D, L)$ identities of~\cite[Proposition~4.4]{GhosalLimTzalik2026} (\texttt{mixed\_\allowbreak{}DL\_\allowbreak{}exact\_\allowbreak{}identity}, \texttt{mixed\_\allowbreak{}DL\_\allowbreak{}div3\_\allowbreak{}linear\_\allowbreak{}family}, \texttt{mixed\_\allowbreak{}DL\_\allowbreak{}shifted\_\allowbreak{}identity}, \texttt{mixed\_\allowbreak{}DL\_\allowbreak{}mod3\_\allowbreak{}obstruction}).
+\item \texttt{GridTranslationalTiles/\allowbreak{}MoonMoserStability.lean}: Lemma~\ref{lem:mm-stability} (\texttt{moon\_\allowbreak{}moser\_\allowbreak{}iso\_\allowbreak{}tri\_\allowbreak{}stability}).
+\item \texttt{GridTranslationalTiles/\allowbreak{}TwoDimTriangleSupports.lean}: Canonical lexicographic triangle types, rectangle box supports, and Lemma~\ref{lem:heavy-structure}(a)--(b) corresponding to~\cite[Lemmas~4.1--4.2]{GhosalLimTzalik2026} (\texttt{isoTriVerts\_\allowbreak{}subset\_\allowbreak{}biUnion\_\allowbreak{}triSupport}, \texttt{triSupport\_\allowbreak{}inter\_\allowbreak{}subset\_\allowbreak{}defect}, \texttt{card\_\allowbreak{}triSupport\_\allowbreak{}le\_\allowbreak{}four\_\allowbreak{}mul\_\allowbreak{}defect\_\allowbreak{}of\_\allowbreak{}sameSign}).
+\item \texttt{GridTranslationalTiles/\allowbreak{}TwoDimHeavyStructure.lean}: Lemma~\ref{lem:heavy-structure}(c) corresponding to~\cite[Lemma~4.3]{GhosalLimTzalik2026} (\texttt{heavy\_\allowbreak{}types\_\allowbreak{}structure}).
+\item \texttt{GridTranslationalTiles/\allowbreak{}TwoDimModThreeCollapse.lean}: Lemma~\ref{lem:DL-factor} refining~\cite[Proposition~4.4]{GhosalLimTzalik2026} (\texttt{mixed\_\allowbreak{}pair\_\allowbreak{}no\_\allowbreak{}small\_\allowbreak{}L}, \texttt{mixed\_\allowbreak{}pair\_\allowbreak{}geom\_\allowbreak{}params}), generator-set bounds (\texttt{card\_\allowbreak{}validHeavyConfigs\_\allowbreak{}mod3\_\allowbreak{}le}, \texttt{edgeBase\_\allowbreak{}card\_\allowbreak{}le\_\allowbreak{}of\_\allowbreak{}notMem\_\allowbreak{}heavyGenPool}, \texttt{card\_\allowbreak{}validGenSets\_\allowbreak{}mod3\_\allowbreak{}le}, \texttt{largeTiles2D\_\allowbreak{}subset\_\allowbreak{}validWindows\_\allowbreak{}biUnion}), Theorem~\ref{thm:D} (\texttt{theorem\_\allowbreak{}D\_\allowbreak{}two\_\allowbreak{}dim\_\allowbreak{}mod3\_\allowbreak{}polylog\_\allowbreak{}upper}), and the quantified asymptotic violation and negation declarations of Corollary~\ref{cor:disproof-B-dim2} (\texttt{exists\_\allowbreak{}exp\_\allowbreak{}beats\_\allowbreak{}polylog}, \texttt{exists\_\allowbreak{}each\_\allowbreak{}mod3\_\allowbreak{}violation\_\allowbreak{}target\_\allowbreak{}B\_\allowbreak{}dim2}, \texttt{exists\_\allowbreak{}mod3\_\allowbreak{}violation\_\allowbreak{}target\_\allowbreak{}B\_\allowbreak{}lattice\_\allowbreak{}dim2}, \texttt{exists\_\allowbreak{}mod3\_\allowbreak{}violation\_\allowbreak{}target\_\allowbreak{}B\_\allowbreak{}dim2\_\allowbreak{}floor}, \texttt{disproof\_\allowbreak{}target\_\allowbreak{}B\_\allowbreak{}dim2\_\allowbreak{}floor}, \texttt{disproof\_\allowbreak{}target\_\allowbreak{}B\_\allowbreak{}dim2}, \texttt{disproof\_\allowbreak{}target\_\allowbreak{}B\_\allowbreak{}lattice\_\allowbreak{}dim2}, \texttt{disproof\_\allowbreak{}target\_\allowbreak{}B\_\allowbreak{}each\_\allowbreak{}mod3\_\allowbreak{}dim2}).
+\item \texttt{GridTranslationalTiles/\allowbreak{}Audit.lean}: \texttt{\#print axioms} audit of all $42$ primary declarations.
+\end{itemize}\par}
+
+\paragraph{Open problems separating our results from resolving Question~6.2 (and Question~6.3) of~\cite{GhosalLimTzalik2026}.}
+Question~\ref{q:6.2} (Question~6.2 of~\cite{GhosalLimTzalik2026}) remains open:
+\begin{enumerate}[label=(\arabic*),leftmargin=*,itemsep=2pt]
+\item \textbf{Polylogarithmic gap in $d = 2$ for $n \equiv 1, 2 \pmod 3$:} Closing the gap between $(\frac{312}{17} - o(1)) 3^{\lfloor n^2 / 3 \rfloor}$ (Theorem~\ref{thm:A-plus}) and $C (\lfloor \log_2 n \rfloor + 1)^{52512} 3^{n^2 / 3}$ (Theorem~\ref{thm:D}) requires ruling out positive boundary gaps $k_1 + k_2 \ge 1$ in Lemma~\ref{lem:DL-factor}(ii) and bounding non-lattice perturbations to decide whether $T(n, 2) = \Theta(3^{\lfloor n^2 / 3 \rfloor})$.
+\item \textbf{Polynomial prefactor gap in $d \ge 3$ for $n \equiv 1, 2 \pmod 3$:} Closing the gap between $\max\{c_r, 2^{d-1}(4/3)^r\}(1 - o(1)) 3^{\lfloor n^d / 3 \rfloor}$ (Theorems~\ref{thm:A-plus} and~\ref{thm:multi-shear}) and $n^{18 d \cdot 3^d + 1} 3^{n^d / 3}$ (Theorem~\ref{thm:B})---and determining whether $T(n, d) / 3^{\lfloor n^d / 3 \rfloor}$ is polylogarithmic for all $d \ge 2$ when $3 \nmid n$ or grows as an intermediate power of $n$ for $d \ge 3$---remains open.
+\item \textbf{Typical tile structure (Question~6.3 of~\cite{GhosalLimTzalik2026}):} Whether a uniformly random translational tile $A \subseteq [n]^d$ ($d \ge 2$) is a lattice tile with probability $1 - o(1)$ as $n \to \infty$ through multiples of~$3$ (Question~6.3 of~\cite{GhosalLimTzalik2026}), or through $n \equiv 1, 2 \pmod 3$, remains open.
+\end{enumerate}
+
+\begin{thebibliography}{99}
+
+\bibitem{BenjaminiKozmaTzalik2023}
+I.~Benjamini, G.~Kozma, and E.~Tzalik,
+\emph{The number of tiles of $\ZZ^d$},
+arXiv preprint \href{https://arxiv.org/abs/2303.07956v1}{arXiv:2303.07956v1} (2023).
+
+\bibitem{BenjaminiKozmaTzalik2026}
+I.~Benjamini, G.~Kozma, and E.~Tzalik,
+\emph{The number of tiles of $\ZZ^d$},
+Electron.\ J.\ Combin.\ \textbf{33} (2026), no.~3, Paper No.~P3.28,
+\href{https://doi.org/10.37236/14513}{doi:10.37236/14513}.
+
+\bibitem{Bhattacharya2020}
+S.~Bhattacharya,
+\emph{Periodicity and decidability of tilings of $\ZZ^2$},
+Amer.\ J.\ Math.\ \textbf{142} (2020), no.~1, 255--266.
+
+\bibitem{CovenMeyerowitz1999}
+E.~M.~Coven and A.~D.~Meyerowitz,
+\emph{Tiling the integers with translates of one finite set},
+J.\ Algebra \textbf{212} (1999), no.~1, 161--174,
+\href{https://doi.org/10.1006/jabr.1998.7628}{doi:10.1006/jabr.1998.7628}.
+
+\bibitem{GhosalLimTzalik2026}
+A.~Ghosal, J.~Lim, and E.~Tzalik,
+\emph{On the number of tiles in $[n]^d$},
+arXiv preprint \href{https://arxiv.org/abs/2611.05321v1}{arXiv:2611.05321v1} (November 3, 2026).
+
+\bibitem{GreenfeldTao2024}
+R.~Greenfeld and T.~Tao,
+\emph{A counterexample to the periodic tiling conjecture},
+Ann.\ of Math.\ (2) \textbf{200} (2024), no.~1, 301--363.
+
+\bibitem{KahnPark2020StabilityMIS}
+J.~Kahn and J.~Park,
+\emph{Stability for maximal independent sets},
+Electron.\ J.\ Combin.\ \textbf{27} (2020), no.~1, Paper No.~P1.59,
+\href{https://doi.org/10.37236/8530}{doi:10.37236/8530}.
+
+\bibitem{LabaLondner2023}
+I.~{\L}aba and I.~Londner,
+\emph{The Coven--Meyerowitz tiling conditions for $3$ odd prime factors},
+Invent.\ Math.\ \textbf{232} (2023), no.~1, 365--470,
+\href{https://doi.org/10.1007/s00222-022-01169-y}{doi:10.1007/s00222-022-01169-y}.
+
+\bibitem{MoonMoser1965}
+J.~W.~Moon and L.~Moser,
+\emph{On cliques in graphs},
+Israel J.\ Math.\ \textbf{3} (1965), no.~1, 23--28,
+\href{https://doi.org/10.1007/BF02760024}{doi:10.1007/BF02760024}.
+
+\bibitem{Newman1977}
+D.~J.~Newman,
+\emph{Tesselation of integers},
+J.\ Number Theory \textbf{9} (1977), no.~1, 107--111,
+\href{https://doi.org/10.1016/0022-314X(77)90054-3}{doi:10.1016/0022-314X(77)90054-3}.
+
+\bibitem{Wigert1907}
+S.~Wigert,
+\emph{Sur l'ordre de grandeur du nombre des diviseurs d'un entier},
+Ark.\ Mat.\ Astron.\ Fys.\ \textbf{3} (1907), no.~18, 1--9.
+
+\end{thebibliography}
+
+\end{document}
