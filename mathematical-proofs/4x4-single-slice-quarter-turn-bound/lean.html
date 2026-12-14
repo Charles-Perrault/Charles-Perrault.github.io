@@ -1,0 +1,2557 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" href="../icon.png"><title>Lean 4 · A Certified 38-Move Single-Slice Quarter-Turn Lower Bound for the 4×4×4 Rubik’s Cube</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title"><img src="../icon.png" width="20" height="20" alt=""> Lean 4 · A Certified 38-Move Single-Slice Quarter-Turn Lower Bound for the 4×4×4 Rubik’s Cube</h1><nav class="bar" aria-label="File actions"><a href="./">Back to paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><h2>Lean 4 proof</h2><p class="note">Expand the main proof, metric and certificate definitions, or axiom audit. The full pinned 34-module project is in the ZIP.</p><details><summary>Cube4x4/FiberSSQTM.lean</summary><pre><code>import Cube4x4.FiberSSQTMCert0
+import Cube4x4.FiberSSQTMCert1
+import Cube4x4.FiberSSQTMCert2
+import Cube4x4.FiberSSQTMCert3
+import Cube4x4.FiberSSQTMCert4
+import Cube4x4.FiberSSQTMCert5
+
+namespace Cube4x4.FiberSSQTM
+
+open Cube4x4
+open Cube4x4.EncodeCube4
+
+set_option maxRecDepth 200000
+set_option maxHeartbeats 4000000
+set_option exponentiation.threshold 8192
+
+theorem certStep_le {B j : Nat} (hB1 : 1 ≤ B) (hB36 : B ≤ 36) (hj : j &lt; 5724) :
+    certRHS B j ≤ certVal B j := by
+  have hp : pow2 11 = 2048 := rfl
+  have hiLt : j / 4 &lt; 0 + pow2 11 := by rw [hp]; omega
+  match B with
+  | 1 =&gt;
+    have hc : fastOrbCert 1 FiberSSQTMQuads.certQuadChunk_1 FiberSSQTMQuads.certQuadChunk_0 zeroChunkFn zeroChunkFn zeroChunkFn (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_1 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_1) (f1 := FiberSSQTMQuads.certQuadChunk_0) (f2 := zeroChunkFn) (f3 := zeroChunkFn) (f4 := zeroChunkFn) rfl (fun _ =&gt; rfl) (fun h =&gt; absurd h (by decide)) (fun h =&gt; absurd h (by decide)) (fun h =&gt; absurd h (by decide)) hc
+  | 2 =&gt;
+    have hc : fastOrbCert 2 FiberSSQTMQuads.certQuadChunk_2 FiberSSQTMQuads.certQuadChunk_1 FiberSSQTMQuads.certQuadChunk_0 zeroChunkFn zeroChunkFn (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_2 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_2) (f1 := FiberSSQTMQuads.certQuadChunk_1) (f2 := FiberSSQTMQuads.certQuadChunk_0) (f3 := zeroChunkFn) (f4 := zeroChunkFn) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun h =&gt; absurd h (by decide)) (fun h =&gt; absurd h (by decide)) hc
+  | 3 =&gt;
+    have hc : fastOrbCert 3 FiberSSQTMQuads.certQuadChunk_3 FiberSSQTMQuads.certQuadChunk_2 FiberSSQTMQuads.certQuadChunk_1 FiberSSQTMQuads.certQuadChunk_0 zeroChunkFn (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_3 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_3) (f1 := FiberSSQTMQuads.certQuadChunk_2) (f2 := FiberSSQTMQuads.certQuadChunk_1) (f3 := FiberSSQTMQuads.certQuadChunk_0) (f4 := zeroChunkFn) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun h =&gt; absurd h (by decide)) hc
+  | 4 =&gt;
+    have hc : fastOrbCert 4 FiberSSQTMQuads.certQuadChunk_4 FiberSSQTMQuads.certQuadChunk_3 FiberSSQTMQuads.certQuadChunk_2 FiberSSQTMQuads.certQuadChunk_1 FiberSSQTMQuads.certQuadChunk_0 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_4 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_4) (f1 := FiberSSQTMQuads.certQuadChunk_3) (f2 := FiberSSQTMQuads.certQuadChunk_2) (f3 := FiberSSQTMQuads.certQuadChunk_1) (f4 := FiberSSQTMQuads.certQuadChunk_0) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 5 =&gt;
+    have hc : fastOrbCert 5 FiberSSQTMQuads.certQuadChunk_5 FiberSSQTMQuads.certQuadChunk_4 FiberSSQTMQuads.certQuadChunk_3 FiberSSQTMQuads.certQuadChunk_2 FiberSSQTMQuads.certQuadChunk_1 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_5 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_5) (f1 := FiberSSQTMQuads.certQuadChunk_4) (f2 := FiberSSQTMQuads.certQuadChunk_3) (f3 := FiberSSQTMQuads.certQuadChunk_2) (f4 := FiberSSQTMQuads.certQuadChunk_1) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 6 =&gt;
+    have hc : fastOrbCert 6 FiberSSQTMQuads.certQuadChunk_6 FiberSSQTMQuads.certQuadChunk_5 FiberSSQTMQuads.certQuadChunk_4 FiberSSQTMQuads.certQuadChunk_3 FiberSSQTMQuads.certQuadChunk_2 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_6 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_6) (f1 := FiberSSQTMQuads.certQuadChunk_5) (f2 := FiberSSQTMQuads.certQuadChunk_4) (f3 := FiberSSQTMQuads.certQuadChunk_3) (f4 := FiberSSQTMQuads.certQuadChunk_2) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 7 =&gt;
+    have hc : fastOrbCert 7 FiberSSQTMQuads.certQuadChunk_7 FiberSSQTMQuads.certQuadChunk_6 FiberSSQTMQuads.certQuadChunk_5 FiberSSQTMQuads.certQuadChunk_4 FiberSSQTMQuads.certQuadChunk_3 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_7 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_7) (f1 := FiberSSQTMQuads.certQuadChunk_6) (f2 := FiberSSQTMQuads.certQuadChunk_5) (f3 := FiberSSQTMQuads.certQuadChunk_4) (f4 := FiberSSQTMQuads.certQuadChunk_3) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 8 =&gt;
+    have hc : fastOrbCert 8 FiberSSQTMQuads.certQuadChunk_8 FiberSSQTMQuads.certQuadChunk_7 FiberSSQTMQuads.certQuadChunk_6 FiberSSQTMQuads.certQuadChunk_5 FiberSSQTMQuads.certQuadChunk_4 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_8 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_8) (f1 := FiberSSQTMQuads.certQuadChunk_7) (f2 := FiberSSQTMQuads.certQuadChunk_6) (f3 := FiberSSQTMQuads.certQuadChunk_5) (f4 := FiberSSQTMQuads.certQuadChunk_4) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 9 =&gt;
+    have hc : fastOrbCert 9 FiberSSQTMQuads.certQuadChunk_9 FiberSSQTMQuads.certQuadChunk_8 FiberSSQTMQuads.certQuadChunk_7 FiberSSQTMQuads.certQuadChunk_6 FiberSSQTMQuads.certQuadChunk_5 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_9 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_9) (f1 := FiberSSQTMQuads.certQuadChunk_8) (f2 := FiberSSQTMQuads.certQuadChunk_7) (f3 := FiberSSQTMQuads.certQuadChunk_6) (f4 := FiberSSQTMQuads.certQuadChunk_5) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 10 =&gt;
+    have hc : fastOrbCert 10 FiberSSQTMQuads.certQuadChunk_10 FiberSSQTMQuads.certQuadChunk_9 FiberSSQTMQuads.certQuadChunk_8 FiberSSQTMQuads.certQuadChunk_7 FiberSSQTMQuads.certQuadChunk_6 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_10 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_10) (f1 := FiberSSQTMQuads.certQuadChunk_9) (f2 := FiberSSQTMQuads.certQuadChunk_8) (f3 := FiberSSQTMQuads.certQuadChunk_7) (f4 := FiberSSQTMQuads.certQuadChunk_6) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 11 =&gt;
+    have hc : fastOrbCert 11 FiberSSQTMQuads.certQuadChunk_11 FiberSSQTMQuads.certQuadChunk_10 FiberSSQTMQuads.certQuadChunk_9 FiberSSQTMQuads.certQuadChunk_8 FiberSSQTMQuads.certQuadChunk_7 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_11 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_11) (f1 := FiberSSQTMQuads.certQuadChunk_10) (f2 := FiberSSQTMQuads.certQuadChunk_9) (f3 := FiberSSQTMQuads.certQuadChunk_8) (f4 := FiberSSQTMQuads.certQuadChunk_7) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 12 =&gt;
+    have hc : fastOrbCert 12 FiberSSQTMQuads.certQuadChunk_12 FiberSSQTMQuads.certQuadChunk_11 FiberSSQTMQuads.certQuadChunk_10 FiberSSQTMQuads.certQuadChunk_9 FiberSSQTMQuads.certQuadChunk_8 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_12 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_12) (f1 := FiberSSQTMQuads.certQuadChunk_11) (f2 := FiberSSQTMQuads.certQuadChunk_10) (f3 := FiberSSQTMQuads.certQuadChunk_9) (f4 := FiberSSQTMQuads.certQuadChunk_8) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 13 =&gt;
+    have hc : fastOrbCert 13 FiberSSQTMQuads.certQuadChunk_13 FiberSSQTMQuads.certQuadChunk_12 FiberSSQTMQuads.certQuadChunk_11 FiberSSQTMQuads.certQuadChunk_10 FiberSSQTMQuads.certQuadChunk_9 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_13 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_13) (f1 := FiberSSQTMQuads.certQuadChunk_12) (f2 := FiberSSQTMQuads.certQuadChunk_11) (f3 := FiberSSQTMQuads.certQuadChunk_10) (f4 := FiberSSQTMQuads.certQuadChunk_9) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 14 =&gt;
+    have hc : fastOrbCert 14 FiberSSQTMQuads.certQuadChunk_14 FiberSSQTMQuads.certQuadChunk_13 FiberSSQTMQuads.certQuadChunk_12 FiberSSQTMQuads.certQuadChunk_11 FiberSSQTMQuads.certQuadChunk_10 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_14 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_14) (f1 := FiberSSQTMQuads.certQuadChunk_13) (f2 := FiberSSQTMQuads.certQuadChunk_12) (f3 := FiberSSQTMQuads.certQuadChunk_11) (f4 := FiberSSQTMQuads.certQuadChunk_10) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 15 =&gt;
+    have hc : fastOrbCert 15 FiberSSQTMQuads.certQuadChunk_15 FiberSSQTMQuads.certQuadChunk_14 FiberSSQTMQuads.certQuadChunk_13 FiberSSQTMQuads.certQuadChunk_12 FiberSSQTMQuads.certQuadChunk_11 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_15 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_15) (f1 := FiberSSQTMQuads.certQuadChunk_14) (f2 := FiberSSQTMQuads.certQuadChunk_13) (f3 := FiberSSQTMQuads.certQuadChunk_12) (f4 := FiberSSQTMQuads.certQuadChunk_11) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 16 =&gt;
+    have hc : fastOrbCert 16 FiberSSQTMQuads.certQuadChunk_16 FiberSSQTMQuads.certQuadChunk_15 FiberSSQTMQuads.certQuadChunk_14 FiberSSQTMQuads.certQuadChunk_13 FiberSSQTMQuads.certQuadChunk_12 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_16 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_16) (f1 := FiberSSQTMQuads.certQuadChunk_15) (f2 := FiberSSQTMQuads.certQuadChunk_14) (f3 := FiberSSQTMQuads.certQuadChunk_13) (f4 := FiberSSQTMQuads.certQuadChunk_12) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 17 =&gt;
+    have hc : fastOrbCert 17 FiberSSQTMQuads.certQuadChunk_17 FiberSSQTMQuads.certQuadChunk_16 FiberSSQTMQuads.certQuadChunk_15 FiberSSQTMQuads.certQuadChunk_14 FiberSSQTMQuads.certQuadChunk_13 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_17 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_17) (f1 := FiberSSQTMQuads.certQuadChunk_16) (f2 := FiberSSQTMQuads.certQuadChunk_15) (f3 := FiberSSQTMQuads.certQuadChunk_14) (f4 := FiberSSQTMQuads.certQuadChunk_13) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 18 =&gt;
+    have hc : fastOrbCert 18 FiberSSQTMQuads.certQuadChunk_18 FiberSSQTMQuads.certQuadChunk_17 FiberSSQTMQuads.certQuadChunk_16 FiberSSQTMQuads.certQuadChunk_15 FiberSSQTMQuads.certQuadChunk_14 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_18 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_18) (f1 := FiberSSQTMQuads.certQuadChunk_17) (f2 := FiberSSQTMQuads.certQuadChunk_16) (f3 := FiberSSQTMQuads.certQuadChunk_15) (f4 := FiberSSQTMQuads.certQuadChunk_14) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 19 =&gt;
+    have hc : fastOrbCert 19 FiberSSQTMQuads.certQuadChunk_19 FiberSSQTMQuads.certQuadChunk_18 FiberSSQTMQuads.certQuadChunk_17 FiberSSQTMQuads.certQuadChunk_16 FiberSSQTMQuads.certQuadChunk_15 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_19 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_19) (f1 := FiberSSQTMQuads.certQuadChunk_18) (f2 := FiberSSQTMQuads.certQuadChunk_17) (f3 := FiberSSQTMQuads.certQuadChunk_16) (f4 := FiberSSQTMQuads.certQuadChunk_15) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 20 =&gt;
+    have hc : fastOrbCert 20 FiberSSQTMQuads.certQuadChunk_20 FiberSSQTMQuads.certQuadChunk_19 FiberSSQTMQuads.certQuadChunk_18 FiberSSQTMQuads.certQuadChunk_17 FiberSSQTMQuads.certQuadChunk_16 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_20 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_20) (f1 := FiberSSQTMQuads.certQuadChunk_19) (f2 := FiberSSQTMQuads.certQuadChunk_18) (f3 := FiberSSQTMQuads.certQuadChunk_17) (f4 := FiberSSQTMQuads.certQuadChunk_16) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 21 =&gt;
+    have hc : fastOrbCert 21 FiberSSQTMQuads.certQuadChunk_21 FiberSSQTMQuads.certQuadChunk_20 FiberSSQTMQuads.certQuadChunk_19 FiberSSQTMQuads.certQuadChunk_18 FiberSSQTMQuads.certQuadChunk_17 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_21 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_21) (f1 := FiberSSQTMQuads.certQuadChunk_20) (f2 := FiberSSQTMQuads.certQuadChunk_19) (f3 := FiberSSQTMQuads.certQuadChunk_18) (f4 := FiberSSQTMQuads.certQuadChunk_17) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 22 =&gt;
+    have hc : fastOrbCert 22 FiberSSQTMQuads.certQuadChunk_22 FiberSSQTMQuads.certQuadChunk_21 FiberSSQTMQuads.certQuadChunk_20 FiberSSQTMQuads.certQuadChunk_19 FiberSSQTMQuads.certQuadChunk_18 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_22 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_22) (f1 := FiberSSQTMQuads.certQuadChunk_21) (f2 := FiberSSQTMQuads.certQuadChunk_20) (f3 := FiberSSQTMQuads.certQuadChunk_19) (f4 := FiberSSQTMQuads.certQuadChunk_18) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 23 =&gt;
+    have hc : fastOrbCert 23 FiberSSQTMQuads.certQuadChunk_23 FiberSSQTMQuads.certQuadChunk_22 FiberSSQTMQuads.certQuadChunk_21 FiberSSQTMQuads.certQuadChunk_20 FiberSSQTMQuads.certQuadChunk_19 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_23 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_23) (f1 := FiberSSQTMQuads.certQuadChunk_22) (f2 := FiberSSQTMQuads.certQuadChunk_21) (f3 := FiberSSQTMQuads.certQuadChunk_20) (f4 := FiberSSQTMQuads.certQuadChunk_19) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 24 =&gt;
+    have hc : fastOrbCert 24 FiberSSQTMQuads.certQuadChunk_24 FiberSSQTMQuads.certQuadChunk_23 FiberSSQTMQuads.certQuadChunk_22 FiberSSQTMQuads.certQuadChunk_21 FiberSSQTMQuads.certQuadChunk_20 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_24 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_24) (f1 := FiberSSQTMQuads.certQuadChunk_23) (f2 := FiberSSQTMQuads.certQuadChunk_22) (f3 := FiberSSQTMQuads.certQuadChunk_21) (f4 := FiberSSQTMQuads.certQuadChunk_20) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 25 =&gt;
+    have hc : fastOrbCert 25 FiberSSQTMQuads.certQuadChunk_25 FiberSSQTMQuads.certQuadChunk_24 FiberSSQTMQuads.certQuadChunk_23 FiberSSQTMQuads.certQuadChunk_22 FiberSSQTMQuads.certQuadChunk_21 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_25 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_25) (f1 := FiberSSQTMQuads.certQuadChunk_24) (f2 := FiberSSQTMQuads.certQuadChunk_23) (f3 := FiberSSQTMQuads.certQuadChunk_22) (f4 := FiberSSQTMQuads.certQuadChunk_21) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 26 =&gt;
+    have hc : fastOrbCert 26 FiberSSQTMQuads.certQuadChunk_26 FiberSSQTMQuads.certQuadChunk_25 FiberSSQTMQuads.certQuadChunk_24 FiberSSQTMQuads.certQuadChunk_23 FiberSSQTMQuads.certQuadChunk_22 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_26 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_26) (f1 := FiberSSQTMQuads.certQuadChunk_25) (f2 := FiberSSQTMQuads.certQuadChunk_24) (f3 := FiberSSQTMQuads.certQuadChunk_23) (f4 := FiberSSQTMQuads.certQuadChunk_22) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 27 =&gt;
+    have hc : fastOrbCert 27 FiberSSQTMQuads.certQuadChunk_27 FiberSSQTMQuads.certQuadChunk_26 FiberSSQTMQuads.certQuadChunk_25 FiberSSQTMQuads.certQuadChunk_24 FiberSSQTMQuads.certQuadChunk_23 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_27 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_27) (f1 := FiberSSQTMQuads.certQuadChunk_26) (f2 := FiberSSQTMQuads.certQuadChunk_25) (f3 := FiberSSQTMQuads.certQuadChunk_24) (f4 := FiberSSQTMQuads.certQuadChunk_23) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 28 =&gt;
+    have hc : fastOrbCert 28 FiberSSQTMQuads.certQuadChunk_28 FiberSSQTMQuads.certQuadChunk_27 FiberSSQTMQuads.certQuadChunk_26 FiberSSQTMQuads.certQuadChunk_25 FiberSSQTMQuads.certQuadChunk_24 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_28 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_28) (f1 := FiberSSQTMQuads.certQuadChunk_27) (f2 := FiberSSQTMQuads.certQuadChunk_26) (f3 := FiberSSQTMQuads.certQuadChunk_25) (f4 := FiberSSQTMQuads.certQuadChunk_24) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 29 =&gt;
+    have hc : fastOrbCert 29 FiberSSQTMQuads.certQuadChunk_29 FiberSSQTMQuads.certQuadChunk_28 FiberSSQTMQuads.certQuadChunk_27 FiberSSQTMQuads.certQuadChunk_26 FiberSSQTMQuads.certQuadChunk_25 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_29 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_29) (f1 := FiberSSQTMQuads.certQuadChunk_28) (f2 := FiberSSQTMQuads.certQuadChunk_27) (f3 := FiberSSQTMQuads.certQuadChunk_26) (f4 := FiberSSQTMQuads.certQuadChunk_25) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 30 =&gt;
+    have hc : fastOrbCert 30 FiberSSQTMQuads.certQuadChunk_30 FiberSSQTMQuads.certQuadChunk_29 FiberSSQTMQuads.certQuadChunk_28 FiberSSQTMQuads.certQuadChunk_27 FiberSSQTMQuads.certQuadChunk_26 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_30 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_30) (f1 := FiberSSQTMQuads.certQuadChunk_29) (f2 := FiberSSQTMQuads.certQuadChunk_28) (f3 := FiberSSQTMQuads.certQuadChunk_27) (f4 := FiberSSQTMQuads.certQuadChunk_26) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 31 =&gt;
+    have hc : fastOrbCert 31 FiberSSQTMQuads.certQuadChunk_31 FiberSSQTMQuads.certQuadChunk_30 FiberSSQTMQuads.certQuadChunk_29 FiberSSQTMQuads.certQuadChunk_28 FiberSSQTMQuads.certQuadChunk_27 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_31 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_31) (f1 := FiberSSQTMQuads.certQuadChunk_30) (f2 := FiberSSQTMQuads.certQuadChunk_29) (f3 := FiberSSQTMQuads.certQuadChunk_28) (f4 := FiberSSQTMQuads.certQuadChunk_27) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 32 =&gt;
+    have hc : fastOrbCert 32 FiberSSQTMQuads.certQuadChunk_32 FiberSSQTMQuads.certQuadChunk_31 FiberSSQTMQuads.certQuadChunk_30 FiberSSQTMQuads.certQuadChunk_29 FiberSSQTMQuads.certQuadChunk_28 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_32 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_32) (f1 := FiberSSQTMQuads.certQuadChunk_31) (f2 := FiberSSQTMQuads.certQuadChunk_30) (f3 := FiberSSQTMQuads.certQuadChunk_29) (f4 := FiberSSQTMQuads.certQuadChunk_28) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 33 =&gt;
+    have hc : fastOrbCert 33 FiberSSQTMQuads.certQuadChunk_33 FiberSSQTMQuads.certQuadChunk_32 FiberSSQTMQuads.certQuadChunk_31 FiberSSQTMQuads.certQuadChunk_30 FiberSSQTMQuads.certQuadChunk_29 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_33 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_33) (f1 := FiberSSQTMQuads.certQuadChunk_32) (f2 := FiberSSQTMQuads.certQuadChunk_31) (f3 := FiberSSQTMQuads.certQuadChunk_30) (f4 := FiberSSQTMQuads.certQuadChunk_29) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 34 =&gt;
+    have hc : fastOrbCert 34 FiberSSQTMQuads.certQuadChunk_34 FiberSSQTMQuads.certQuadChunk_33 FiberSSQTMQuads.certQuadChunk_32 FiberSSQTMQuads.certQuadChunk_31 FiberSSQTMQuads.certQuadChunk_30 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_34 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_34) (f1 := FiberSSQTMQuads.certQuadChunk_33) (f2 := FiberSSQTMQuads.certQuadChunk_32) (f3 := FiberSSQTMQuads.certQuadChunk_31) (f4 := FiberSSQTMQuads.certQuadChunk_30) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 35 =&gt;
+    have hc : fastOrbCert 35 FiberSSQTMQuads.certQuadChunk_35 FiberSSQTMQuads.certQuadChunk_34 FiberSSQTMQuads.certQuadChunk_33 FiberSSQTMQuads.certQuadChunk_32 FiberSSQTMQuads.certQuadChunk_31 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_35 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_35) (f1 := FiberSSQTMQuads.certQuadChunk_34) (f2 := FiberSSQTMQuads.certQuadChunk_33) (f3 := FiberSSQTMQuads.certQuadChunk_32) (f4 := FiberSSQTMQuads.certQuadChunk_31) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 36 =&gt;
+    have hc : fastOrbCert 36 FiberSSQTMQuads.certQuadChunk_36 FiberSSQTMQuads.certQuadChunk_35 FiberSSQTMQuads.certQuadChunk_34 FiberSSQTMQuads.certQuadChunk_33 FiberSSQTMQuads.certQuadChunk_32 (j / 4) = true :=
+      of_checkTree _ 11 0 hCert_36 (j / 4) (Nat.zero_le _) hiLt
+    exact fastOrbCert_sound hj (f0 := FiberSSQTMQuads.certQuadChunk_36) (f1 := FiberSSQTMQuads.certQuadChunk_35) (f2 := FiberSSQTMQuads.certQuadChunk_34) (f3 := FiberSSQTMQuads.certQuadChunk_33) (f4 := FiberSSQTMQuads.certQuadChunk_32) rfl (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) (fun _ =&gt; rfl) hc
+  | 0 =&gt; omega
+  | _ + 37 =&gt; omega
+
+theorem stepFiber_eq (ax : Axis) (u : Fin 63) (s : Fin 2835) (cp wp : Bool) :
+    stepFiber ax u (s, cp, wp) =
+    (SubTw2835.step2835 ax (SubTw2835.a0Of u) s, xor cp ((SubTw2835.a0Of u).val % 2 == 1), xor wp (wparFlipOf u)) := rfl
+
+theorem countSSQTMTargetAux_le_cert_aux :
+    ∀ (K B : Nat), B ≤ K → B ≤ 36 → ∀ (prevAx : Axis) (st : SSQTMState),
+      countSSQTMTargetAux B B (some prevAx) st ≤ certVal B (orbFull prevAx st)
+  | 0, B, hBK, _, prevAx, (s, cp, wp) =&gt; by
+    have hB0 : B = 0 := by omega
+    subst hB0
+    rcases SubTw2835.orbHom_unpack prevAx s with ⟨hOrbLt, _, _, _, _, _, _, _, _, _⟩
+    have hpLt := parBits_lt4 cp wp
+    have hjLt : orbFull prevAx (s, cp, wp) &lt; 5724 := by unfold orbFull; dsimp only; omega
+    dsimp only [countSSQTMTargetAux]
+    rw [isTargetFiber_eq_orbFull prevAx s cp wp]
+    have hp : pow2 11 = 2048 := rfl
+    have h0 := of_checkTree _ 11 0 hCert_0 (orbFull prevAx (s, cp, wp) / 4) (Nat.zero_le _) (by rw [hp]; omega)
+    exact fastOrbCert0_sound hjLt h0
+  | K + 1, B, hBK, hB36, prevAx, (s, cp, wp) =&gt; by
+    by_cases hLeK : B ≤ K
+    · exact countSSQTMTargetAux_le_cert_aux K B hLeK hB36 prevAx (s, cp, wp)
+    · have hBEq : B = K + 1 := by omega
+      subst hBEq
+      rcases SubTw2835.orbHom_unpack prevAx s with ⟨hOrbLt, _, hp0a, hp0b, hp2a, hp2b, hq0, hq1, hq2, hq3⟩
+      change _ = orbTr (SubTw2835.orbHalf prevAx s) 0 at hp0a; change _ = orbTr (SubTw2835.orbHalf prevAx s) 1 at hp0b
+      change _ = orbTr (SubTw2835.orbHalf prevAx s) 2 at hp2a; change _ = orbTr (SubTw2835.orbHalf prevAx s) 3 at hp2b
+      change _ = orbTr (SubTw2835.orbHalf prevAx s) 4 at hq0; change _ = orbTr (SubTw2835.orbHalf prevAx s) 5 at hq1
+      change _ = orbTr (SubTw2835.orbHalf prevAx s) 6 at hq2; change _ = orbTr (SubTw2835.orbHalf prevAx s) 7 at hq3
+      have hpLt := parBits_lt4 cp wp
+      have hjLt : orbFull prevAx (s, cp, wp) &lt; 5724 := by unfold orbFull; dsimp only; omega
+      dsimp only [countSSQTMTargetAux]
+      rw [isTargetFiber_eq_orbFull prevAx s cp wp]
+      have hStepLe : listFiberSum
+          (fun p =&gt; if costSSQTM63 p.2 ≤ K + 1 then
+            countSSQTMTargetAux K (K + 1 - costSSQTM63 p.2) (some p.1) (stepFiber p.1 p.2 (s, cp, wp)) else 0)
+          (allowedSteps (some prevAx)) ≤
+        listFiberSum
+          (fun p =&gt; if costSSQTM63 p.2 ≤ K + 1 then
+            certVal (K + 1 - costSSQTM63 p.2) (orbFull p.1 (stepFiber p.1 p.2 (s, cp, wp))) else 0)
+          (allowedSteps (some prevAx)) := by
+        apply SubTw2835.listFiberSum_le
+        intro p; split
+        · next hc =&gt;
+          have hPos := costSSQTM63_pos p.2
+          have hSubLe : K + 1 - costSSQTM63 p.2 ≤ K := by omega
+          rw [countSSQTMTargetAux_fuel_indep K (K + 1 - costSSQTM63 p.2) (K + 1 - costSSQTM63 p.2)
+                (some p.1) (stepFiber p.1 p.2 (s, cp, wp)) hSubLe (Nat.le_refl _)]
+          exact countSSQTMTargetAux_le_cert_aux K (K + 1 - costSSQTM63 p.2) hSubLe (by omega) p.1 (stepFiber p.1 p.2 (s, cp, wp))
+        · exact Nat.le_refl 0
+      have hSplitAxes : ∀ (f : CanonStep → Nat),
+          listFiberSum f (allowedSteps (some prevAx)) =
+          listFiberSum (fun u =&gt; f ((SubTw2835.otherAxes prevAx).1, u)) allFin63 +
+          listFiberSum (fun u =&gt; f ((SubTw2835.otherAxes prevAx).2, u)) allFin63 := by
+        intro f; cases prevAx &lt;;&gt;
+          simp only [allowedSteps, SubTw2835.otherAxes, listFiberSum_append, SubTw2835.listFiberSum_pairsWithAxis_fn]
+      let o1 := (SubTw2835.otherAxes prevAx).1
+      let o2 := (SubTw2835.otherAxes prevAx).2
+      let rhsFn : CanonStep → Nat := fun p =&gt;
+        if costSSQTM63 p.2 ≤ K + 1 then
+          certVal (K + 1 - costSSQTM63 p.2) (orbFull p.1 (stepFiber p.1 p.2 (s, cp, wp))) else 0
+      have hSp : listFiberSum rhsFn (allowedSteps (some prevAx)) =
+          listFiberSum (fun u =&gt; rhsFn (o1, u)) allFin63 +
+          listFiberSum (fun u =&gt; rhsFn (o2, u)) allFin63 := hSplitAxes rhsFn
+      have hEqFn : ∀ ax : Axis, (fun u =&gt; rhsFn (ax, u)) =
+          (fun u =&gt; if costSSQTM63 u ≤ K + 1 then
+            certVal (K + 1 - costSSQTM63 u) (orbFull ax (SubTw2835.step2835 ax (SubTw2835.a0Of u) s, xor cp ((SubTw2835.a0Of u).val % 2 == 1), xor wp (wparFlipOf u))) else 0) :=
+        fun ax =&gt; funext fun u =&gt; by dsimp only [rhsFn]; rw [stepFiber_eq]
+      rw [hEqFn o1, hEqFn o2] at hSp
+      dsimp only [rhsFn] at hSp
+      have hAx1 := listFiberSum_allFin63_ssqtm_split (fun c a0 wf =&gt;
+        if c ≤ K + 1 then certVal (K + 1 - c) (orbFull o1 (SubTw2835.step2835 o1 a0 s, xor cp (a0.val % 2 == 1), xor wp wf)) else 0)
+      have hAx2 := listFiberSum_allFin63_ssqtm_split (fun c a0 wf =&gt;
+        if c ≤ K + 1 then certVal (K + 1 - c) (orbFull o2 (SubTw2835.step2835 o2 a0 s, xor cp (a0.val % 2 == 1), xor wp wf)) else 0)
+      rw [hAx1, hAx2] at hSp
+      rw [hSp] at hStepLe
+      let p := parBits cp wp
+      have hDiv4 : orbFull prevAx (s, cp, wp) / 4 = SubTw2835.orbHalf prevAx s := by unfold orbFull; dsimp only; omega
+      have hMod4 : orbFull prevAx (s, cp, wp) % 4 = p := by unfold orbFull; dsimp only [p]; omega
+      have hx0 : ((0 : Fin 4).val % 2 == 1) = false := rfl
+      have hx2 : ((2 : Fin 4).val % 2 == 1) = false := rfl
+      have hx1 : ((1 : Fin 4).val % 2 == 1) = true := rfl
+      have hx3 : ((3 : Fin 4).val % 2 == 1) = true := rfl
+      have hSum0 : ∀ (d : Nat) (wf : Bool),
+          certVal d (orbFull o1 (SubTw2835.step2835 o1 0 s, xor cp ((0 : Fin 4).val % 2 == 1), xor wp wf)) +
+          certVal d (orbFull o2 (SubTw2835.step2835 o2 0 s, xor cp ((0 : Fin 4).val % 2 == 1), xor wp wf)) =
+          (certM d (4 * orbTr (SubTw2835.orbHalf prevAx s) 0 + parBits (xor cp false) (xor wp wf)) +
+           certM d (4 * orbTr (SubTw2835.orbHalf prevAx s) 1 + parBits (xor cp false) (xor wp wf))) *
+          (2 ^ FiberSSQTMData.certShift d) := by
+        intro d wf; unfold orbFull certVal; dsimp only; rw [hx0, ← Nat.add_mul]
+        have hs := SubTw2835.add_sort2 (fun x =&gt; certM d (4 * x + parBits (xor cp false) (xor wp wf)))
+          (SubTw2835.orbHalf o1 (SubTw2835.step2835 o1 0 s)) (SubTw2835.orbHalf o2 (SubTw2835.step2835 o2 0 s))
+        rw [← hs, hp0a, hp0b]
+      have hSum2 : ∀ (d : Nat) (wf : Bool),
+          certVal d (orbFull o1 (SubTw2835.step2835 o1 2 s, xor cp ((2 : Fin 4).val % 2 == 1), xor wp wf)) +
+          certVal d (orbFull o2 (SubTw2835.step2835 o2 2 s, xor cp ((2 : Fin 4).val % 2 == 1), xor wp wf)) =
+          (certM d (4 * orbTr (SubTw2835.orbHalf prevAx s) 2 + parBits (xor cp false) (xor wp wf)) +
+           certM d (4 * orbTr (SubTw2835.orbHalf prevAx s) 3 + parBits (xor cp false) (xor wp wf))) *
+          (2 ^ FiberSSQTMData.certShift d) := by
+        intro d wf; unfold orbFull certVal; dsimp only; rw [hx2, ← Nat.add_mul]
+        have hs := SubTw2835.add_sort2 (fun x =&gt; certM d (4 * x + parBits (xor cp false) (xor wp wf)))
+          (SubTw2835.orbHalf o1 (SubTw2835.step2835 o1 2 s)) (SubTw2835.orbHalf o2 (SubTw2835.step2835 o2 2 s))
+        rw [← hs, hp2a, hp2b]
+      have hSum13 : ∀ (d : Nat) (wf : Bool),
+          (certVal d (orbFull o1 (SubTw2835.step2835 o1 1 s, xor cp ((1 : Fin 4).val % 2 == 1), xor wp wf)) +
+           certVal d (orbFull o1 (SubTw2835.step2835 o1 3 s, xor cp ((3 : Fin 4).val % 2 == 1), xor wp wf))) +
+          (certVal d (orbFull o2 (SubTw2835.step2835 o2 1 s, xor cp ((1 : Fin 4).val % 2 == 1), xor wp wf)) +
+           certVal d (orbFull o2 (SubTw2835.step2835 o2 3 s, xor cp ((3 : Fin 4).val % 2 == 1), xor wp wf))) =
+          (certM d (4 * orbTr (SubTw2835.orbHalf prevAx s) 4 + parBits (xor cp true) (xor wp wf)) +
+           certM d (4 * orbTr (SubTw2835.orbHalf prevAx s) 5 + parBits (xor cp true) (xor wp wf)) +
+           certM d (4 * orbTr (SubTw2835.orbHalf prevAx s) 6 + parBits (xor cp true) (xor wp wf)) +
+           certM d (4 * orbTr (SubTw2835.orbHalf prevAx s) 7 + parBits (xor cp true) (xor wp wf))) *
+          (2 ^ FiberSSQTMData.certShift d) := by
+        intro d wf; unfold orbFull certVal; dsimp only; rw [hx1, hx3]
+        have hComm :
+            (certM d (4 * SubTw2835.orbHalf o1 (SubTw2835.step2835 o1 1 s) + parBits (xor cp true) (xor wp wf)) * 2 ^ FiberSSQTMData.certShift d +
+             certM d (4 * SubTw2835.orbHalf o1 (SubTw2835.step2835 o1 3 s) + parBits (xor cp true) (xor wp wf)) * 2 ^ FiberSSQTMData.certShift d) +
+            (certM d (4 * SubTw2835.orbHalf o2 (SubTw2835.step2835 o2 1 s) + parBits (xor cp true) (xor wp wf)) * 2 ^ FiberSSQTMData.certShift d +
+             certM d (4 * SubTw2835.orbHalf o2 (SubTw2835.step2835 o2 3 s) + parBits (xor cp true) (xor wp wf)) * 2 ^ FiberSSQTMData.certShift d) =
+            (certM d (4 * SubTw2835.orbHalf o1 (SubTw2835.step2835 o1 1 s) + parBits (xor cp true) (xor wp wf)) +
+             certM d (4 * SubTw2835.orbHalf o2 (SubTw2835.step2835 o2 1 s) + parBits (xor cp true) (xor wp wf)) +
+             certM d (4 * SubTw2835.orbHalf o1 (SubTw2835.step2835 o1 3 s) + parBits (xor cp true) (xor wp wf)) +
+             certM d (4 * SubTw2835.orbHalf o2 (SubTw2835.step2835 o2 3 s) + parBits (xor cp true) (xor wp wf))) *
+            (2 ^ FiberSSQTMData.certShift d) := by
+          simp only [Nat.add_mul]; omega
+        rw [hComm]
+        have hs := SubTw2835.add_sort4 (fun x =&gt; certM d (4 * x + parBits (xor cp true) (xor wp wf)))
+          (SubTw2835.orbHalf o1 (SubTw2835.step2835 o1 1 s)) (SubTw2835.orbHalf o2 (SubTw2835.step2835 o2 1 s))
+          (SubTw2835.orbHalf o1 (SubTw2835.step2835 o1 3 s)) (SubTw2835.orbHalf o2 (SubTw2835.step2835 o2 3 s))
+        dsimp only at hs
+        rw [← hs, hq0, hq1, hq2, hq3]
+      have hCert := certStep_le (B := K + 1) (j := orbFull prevAx (s, cp, wp)) (by omega) hB36 hjLt
+      unfold certRHS at hCert
+      rw [hDiv4, hMod4] at hCert
+      change (if isTargetOrbFull (orbFull prevAx (s, cp, wp)) then 1 else 0) +
+        (if 1 ≤ K + 1 then (4 * (certM (K + 1 - 1) (4 * orbTr (SubTw2835.orbHalf prevAx s) 0 + flipW p) + certM (K + 1 - 1) (4 * orbTr (SubTw2835.orbHalf prevAx s) 1 + flipW p)) +
+          2 * (certM (K + 1 - 1) (4 * orbTr (SubTw2835.orbHalf prevAx s) 4 + flipC p) + certM (K + 1 - 1) (4 * orbTr (SubTw2835.orbHalf prevAx s) 5 + flipC p) +
+               certM (K + 1 - 1) (4 * orbTr (SubTw2835.orbHalf prevAx s) 6 + flipC p) + certM (K + 1 - 1) (4 * orbTr (SubTw2835.orbHalf prevAx s) 7 + flipC p))) * 2 ^ FiberSSQTMData.certShift (K + 1 - 1) else 0) +
+        (if 2 ≤ K + 1 then (6 * (certM (K + 1 - 2) (4 * orbTr (SubTw2835.orbHalf prevAx s) 0 + p) + certM (K + 1 - 2) (4 * orbTr (SubTw2835.orbHalf prevAx s) 1 + p)) +
+          4 * (certM (K + 1 - 2) (4 * orbTr (SubTw2835.orbHalf prevAx s) 2 + p) + certM (K + 1 - 2) (4 * orbTr (SubTw2835.orbHalf prevAx s) 3 + p)) +
+          6 * (certM (K + 1 - 2) (4 * orbTr (SubTw2835.orbHalf prevAx s) 4 + flipCW p) + certM (K + 1 - 2) (4 * orbTr (SubTw2835.orbHalf prevAx s) 5 + flipCW p) +
+               certM (K + 1 - 2) (4 * orbTr (SubTw2835.orbHalf prevAx s) 6 + flipCW p) + certM (K + 1 - 2) (4 * orbTr (SubTw2835.orbHalf prevAx s) 7 + flipCW p))) * 2 ^ FiberSSQTMData.certShift (K + 1 - 2) else 0) +
+        (if 3 ≤ K + 1 then (4 * (certM (K + 1 - 3) (4 * orbTr (SubTw2835.orbHalf prevAx s) 0 + flipW p) + certM (K + 1 - 3) (4 * orbTr (SubTw2835.orbHalf prevAx s) 1 + flipW p)) +
+          8 * (certM (K + 1 - 3) (4 * orbTr (SubTw2835.orbHalf prevAx s) 2 + flipW p) + certM (K + 1 - 3) (4 * orbTr (SubTw2835.orbHalf prevAx s) 3 + flipW p)) +
+          6 * (certM (K + 1 - 3) (4 * orbTr (SubTw2835.orbHalf prevAx s) 4 + flipC p) + certM (K + 1 - 3) (4 * orbTr (SubTw2835.orbHalf prevAx s) 5 + flipC p) +
+               certM (K + 1 - 3) (4 * orbTr (SubTw2835.orbHalf prevAx s) 6 + flipC p) + certM (K + 1 - 3) (4 * orbTr (SubTw2835.orbHalf prevAx s) 7 + flipC p))) * 2 ^ FiberSSQTMData.certShift (K + 1 - 3) else 0) +
+        (if 4 ≤ K + 1 then ((certM (K + 1 - 4) (4 * orbTr (SubTw2835.orbHalf prevAx s) 0 + p) + certM (K + 1 - 4) (4 * orbTr (SubTw2835.orbHalf prevAx s) 1 + p)) +
+          4 * (certM (K + 1 - 4) (4 * orbTr (SubTw2835.orbHalf prevAx s) 2 + p) + certM (K + 1 - 4) (4 * orbTr (SubTw2835.orbHalf prevAx s) 3 + p)) +
+          2 * (certM (K + 1 - 4) (4 * orbTr (SubTw2835.orbHalf prevAx s) 4 + flipCW p) + certM (K + 1 - 4) (4 * orbTr (SubTw2835.orbHalf prevAx s) 5 + flipCW p) +
+               certM (K + 1 - 4) (4 * orbTr (SubTw2835.orbHalf prevAx s) 6 + flipCW p) + certM (K + 1 - 4) (4 * orbTr (SubTw2835.orbHalf prevAx s) 7 + flipCW p))) * 2 ^ FiberSSQTMData.certShift (K + 1 - 4) else 0) ≤
+        certVal (K + 1) (orbFull prevAx (s, cp, wp)) at hCert
+      have s1_0 := hSum0 (K + 1 - 1) true; rw [parBits_xor_01] at s1_0
+      have s1_13 := hSum13 (K + 1 - 1) false; rw [parBits_xor_10] at s1_13
+      have s2_0 := hSum0 (K + 1 - 2) false; rw [parBits_xor_00] at s2_0
+      have s2_2 := hSum2 (K + 1 - 2) false; rw [parBits_xor_00] at s2_2
+      have s2_13 := hSum13 (K + 1 - 2) true; rw [parBits_xor_11] at s2_13
+      have s3_0 := hSum0 (K + 1 - 3) true; rw [parBits_xor_01] at s3_0
+      have s3_2 := hSum2 (K + 1 - 3) true; rw [parBits_xor_01] at s3_2
+      have s3_13 := hSum13 (K + 1 - 3) false; rw [parBits_xor_10] at s3_13
+      have s4_0 := hSum0 (K + 1 - 4) false; rw [parBits_xor_00] at s4_0
+      have s4_2 := hSum2 (K + 1 - 4) false; rw [parBits_xor_00] at s4_2
+      have s4_13 := hSum13 (K + 1 - 4) true; rw [parBits_xor_11] at s4_13
+      have dist1 : ∀ (a b sh : Nat), (4 * a + 2 * b) * sh = 4 * (a * sh) + 2 * (b * sh) := fun _ _ _ =&gt; by simp only [Nat.add_mul, Nat.mul_assoc]
+      have dist2 : ∀ (a b c sh : Nat), (6 * a + 4 * b + 6 * c) * sh = 6 * (a * sh) + 4 * (b * sh) + 6 * (c * sh) := fun _ _ _ _ =&gt; by simp only [Nat.add_mul, Nat.mul_assoc]
+      have dist3 : ∀ (a b c sh : Nat), (4 * a + 8 * b + 6 * c) * sh = 4 * (a * sh) + 8 * (b * sh) + 6 * (c * sh) := fun _ _ _ _ =&gt; by simp only [Nat.add_mul, Nat.mul_assoc]
+      have dist4 : ∀ (a b c sh : Nat), (a + 4 * b + 2 * c) * sh = a * sh + 4 * (b * sh) + 2 * (c * sh) := fun _ _ _ _ =&gt; by simp only [Nat.add_mul, Nat.mul_assoc]
+      dsimp only [p] at hCert s1_0 s1_13 s2_0 s2_2 s2_13 s3_0 s3_2 s3_13 s4_0 s4_2 s4_13
+      have hGe1 : 1 ≤ K + 1 := by omega
+      by_cases hGe2 : 2 ≤ K + 1
+      · by_cases hGe3 : 3 ≤ K + 1
+        · by_cases hGe4 : 4 ≤ K + 1
+          · simp only [hGe1, hGe2, hGe3, hGe4, ↓reduceIte] at hCert hStepLe ⊢
+            rw [dist1, dist2, dist3, dist4, ← s1_0, ← s1_13, ← s2_0, ← s2_2, ← s2_13, ← s3_0, ← s3_2, ← s3_13, ← s4_0, ← s4_2, ← s4_13] at hCert
+            omega
+          · simp only [hGe1, hGe2, hGe3, hGe4, ↓reduceIte] at hCert hStepLe ⊢
+            rw [dist1, dist2, dist3, ← s1_0, ← s1_13, ← s2_0, ← s2_2, ← s2_13, ← s3_0, ← s3_2, ← s3_13] at hCert
+            omega
+        · have hGe4 : ¬ (4 ≤ K + 1) := by omega
+          simp only [hGe1, hGe2, hGe3, hGe4, ↓reduceIte] at hCert hStepLe ⊢
+          rw [dist1, dist2, ← s1_0, ← s1_13, ← s2_0, ← s2_2, ← s2_13] at hCert
+          omega
+      · have hGe3 : ¬ (3 ≤ K + 1) := by omega
+        have hGe4 : ¬ (4 ≤ K + 1) := by omega
+        simp only [hGe1, hGe2, hGe3, hGe4, ↓reduceIte] at hCert hStepLe ⊢
+        rw [dist1, ← s1_0, ← s1_13] at hCert
+        omega
+
+theorem countSSQTMTargetAux_le_cert (B : Nat) (hB36 : B ≤ 36) (prevAx : Axis) (st : SSQTMState) :
+    countSSQTMTargetAux B B (some prevAx) st ≤ certVal B (orbFull prevAx st) :=
+  countSSQTMTargetAux_le_cert_aux B B (Nat.le_refl B) hB36 prevAx st
+
+def finalAxSum (ax : Axis) : Nat :=
+  let s0 := SubTw2835.step2835 ax 0 startSubTw
+  let s1 := SubTw2835.step2835 ax 1 startSubTw
+  let s2 := SubTw2835.step2835 ax 2 startSubTw
+  let s3 := SubTw2835.step2835 ax 3 startSubTw
+  4 * certVal 36 (orbFull ax (s0, false, true)) +
+  2 * (certVal 36 (orbFull ax (s1, true, false)) + certVal 36 (orbFull ax (s3, true, false))) +
+  6 * certVal 35 (orbFull ax (s0, false, false)) +
+  4 * certVal 35 (orbFull ax (s2, false, false)) +
+  6 * (certVal 35 (orbFull ax (s1, true, true)) + certVal 35 (orbFull ax (s3, true, true))) +
+  4 * certVal 34 (orbFull ax (s0, false, true)) +
+  8 * certVal 34 (orbFull ax (s2, false, true)) +
+  6 * (certVal 34 (orbFull ax (s1, true, false)) + certVal 34 (orbFull ax (s3, true, false))) +
+  certVal 33 (orbFull ax (s0, false, false)) +
+  4 * certVal 33 (orbFull ax (s2, false, false)) +
+  2 * (certVal 33 (orbFull ax (s1, true, true)) + certVal 33 (orbFull ax (s3, true, true)))
+
+theorem finalBound_lt : finalAxSum .X + finalAxSum .Y + finalAxSum .Z &lt; NFiberSSQTM := by decide
+
+theorem countSSQTMTargetAux_succ (L B : Nat) (prevAx : Option Axis) (st : SSQTMState) :
+    countSSQTMTargetAux (L + 1) B prevAx st =
+    (if isTargetFiber st then 1 else 0) +
+    listFiberSum
+      (fun p =&gt; if costSSQTM63 p.2 ≤ B then
+        countSSQTMTargetAux L (B - costSSQTM63 p.2) (some p.1) (stepFiber p.1 p.2 st)
+      else 0)
+      (allowedSteps prevAx) := rfl
+
+theorem countSSQTMTarget_37_lt : countSSQTMTargetAux 37 37 none startFiber &lt; NFiberSSQTM := by
+  rw [countSSQTMTargetAux_succ]
+  have hNe : isTargetFiber startFiber = false := rfl
+  rw [hNe]
+  simp only [Bool.false_eq_true, ↓reduceIte, Nat.zero_add]
+  have hStepLe : listFiberSum
+      (fun p =&gt; if costSSQTM63 p.2 ≤ 37 then
+        countSSQTMTargetAux 36 (37 - costSSQTM63 p.2) (some p.1) (stepFiber p.1 p.2 startFiber) else 0)
+      (allowedSteps none) ≤
+    listFiberSum
+      (fun p =&gt; if costSSQTM63 p.2 ≤ 37 then
+        certVal (37 - costSSQTM63 p.2) (orbFull p.1 (stepFiber p.1 p.2 startFiber)) else 0)
+      (allowedSteps none) := by
+    apply SubTw2835.listFiberSum_le
+    intro p; split
+    · next hc =&gt;
+      have hPos := costSSQTM63_pos p.2
+      rw [countSSQTMTargetAux_fuel_indep 36 (37 - costSSQTM63 p.2) (37 - costSSQTM63 p.2)
+            (some p.1) (stepFiber p.1 p.2 startFiber) (by omega) (Nat.le_refl _)]
+      exact countSSQTMTargetAux_le_cert (37 - costSSQTM63 p.2) (by omega) p.1 (stepFiber p.1 p.2 startFiber)
+    · exact Nat.le_refl 0
+  have hSplit : ∀ (f : CanonStep → Nat),
+      listFiberSum f (allowedSteps none) =
+      listFiberSum (fun u =&gt; f (.X, u)) allFin63 +
+      listFiberSum (fun u =&gt; f (.Y, u)) allFin63 +
+      listFiberSum (fun u =&gt; f (.Z, u)) allFin63 := fun f =&gt; by
+    simp only [allowedSteps, listFiberSum_append, SubTw2835.listFiberSum_pairsWithAxis_fn, Nat.add_assoc]
+  let rhsFn37 : CanonStep → Nat := fun p =&gt;
+    if costSSQTM63 p.2 ≤ 37 then
+      certVal (37 - costSSQTM63 p.2) (orbFull p.1 (stepFiber p.1 p.2 startFiber)) else 0
+  have hSp37 : listFiberSum rhsFn37 (allowedSteps none) =
+      listFiberSum (fun u =&gt; rhsFn37 (.X, u)) allFin63 +
+      listFiberSum (fun u =&gt; rhsFn37 (.Y, u)) allFin63 +
+      listFiberSum (fun u =&gt; rhsFn37 (.Z, u)) allFin63 := hSplit rhsFn37
+  have hEqFn37 : ∀ ax : Axis, (fun u =&gt; rhsFn37 (ax, u)) =
+      (fun u =&gt; if costSSQTM63 u ≤ 37 then
+        certVal (37 - costSSQTM63 u) (orbFull ax (SubTw2835.step2835 ax (SubTw2835.a0Of u) startSubTw, xor false ((SubTw2835.a0Of u).val % 2 == 1), xor false (wparFlipOf u))) else 0) :=
+    fun ax =&gt; funext fun u =&gt; by
+      dsimp only [rhsFn37]
+      have hs : startFiber = (startSubTw, false, false) := rfl
+      rw [hs, stepFiber_eq]
+  rw [hEqFn37 .X, hEqFn37 .Y, hEqFn37 .Z] at hSp37
+  dsimp only [rhsFn37] at hSp37
+  have hAx : ∀ ax : Axis,
+      listFiberSum (fun u =&gt; if costSSQTM63 u ≤ 37 then
+        certVal (37 - costSSQTM63 u) (orbFull ax (SubTw2835.step2835 ax (SubTw2835.a0Of u) startSubTw, xor false ((SubTw2835.a0Of u).val % 2 == 1), xor false (wparFlipOf u))) else 0) allFin63 =
+      finalAxSum ax := by
+    intro ax
+    have h1 := listFiberSum_allFin63_ssqtm_split (fun c a0 wf =&gt;
+      if c ≤ 37 then certVal (37 - c) (orbFull ax (SubTw2835.step2835 ax a0 startSubTw, xor false (a0.val % 2 == 1), xor false wf)) else 0)
+    have ht1 : ∀ x : Nat, (if 1 ≤ 37 then x else 0) = x := fun _ =&gt; rfl
+    have ht2 : ∀ x : Nat, (if 2 ≤ 37 then x else 0) = x := fun _ =&gt; rfl
+    have ht3 : ∀ x : Nat, (if 3 ≤ 37 then x else 0) = x := fun _ =&gt; rfl
+    have ht4 : ∀ x : Nat, (if 4 ≤ 37 then x else 0) = x := fun _ =&gt; rfl
+    have hd1 : 37 - 1 = 36 := rfl
+    have hd2 : 37 - 2 = 35 := rfl
+    have hd3 : 37 - 3 = 34 := rfl
+    have hd4 : 37 - 4 = 33 := rfl
+    have hx0 : xor false ((0 : Fin 4).val % 2 == 1) = false := rfl
+    have hx1 : xor false ((1 : Fin 4).val % 2 == 1) = true := rfl
+    have hx2 : xor false ((2 : Fin 4).val % 2 == 1) = false := rfl
+    have hx3 : xor false ((3 : Fin 4).val % 2 == 1) = true := rfl
+    have hwT : xor false true = true := rfl
+    have hwF : xor false false = false := rfl
+    simp only [ht1, ht2, ht3, ht4, hd1, hd2, hd3, hd4, hx0, hx1, hx2, hx3, hwT, hwF] at h1
+    unfold finalAxSum
+    exact h1
+  rw [hAx .X, hAx .Y, hAx .Z] at hSp37
+  rw [hSp37] at hStepLe
+  exact Nat.lt_of_le_of_lt hStepLe finalBound_lt
+
+end Cube4x4.FiberSSQTM
+
+namespace Cube4x4
+
+/-- Formally verified Single Slice Quarter-Turn Metric (SSQTM) lower bound: God&#x27;s Number ≥ 38
+    (+2 over naive state-counting 36→37, and +1 over pure `(cpar XOR wpar)` bipartiteness,
+    via the 11,340-state Tetrahedral-Complement × `(cpar, wpar)` Quotient!). -/
+theorem godsNumber_SSQTM_ge_38 : GodsNumberSSQTMAtLeast 38 := by
+  let SolTarget37 : Coloring → Prop := fun c =&gt;
+    ValidCubeOriented c ∧ FiberSSQTM.isTargetFiber (FiberSSQTM.fiberOfColoring c) = true ∧ SolvableSSQTMIn 37 c
+  have hCov : ∀ c, SolTarget37 c → ∃ idx : Fin (FiberSSQTM.countSSQTMTargetAux 37 37 none FiberSSQTM.startFiber),
+      SamePhysicalCube c (FiberSSQTM.decodeSSQTMTargetColoring idx) :=
+    fun c ⟨hVO, hTgt, hSol⟩ =&gt; FiberSSQTM.solvableSSQTM_target_covered c hVO hTgt hSol
+  rcases quotient_pigeonhole (R := SamePhysicalCube) (Solvable := SolTarget37) FiberSSQTM.countSSQTMTarget_37_lt
+    (fun _ _ h =&gt; SamePhysicalCube.symm h) (fun _ _ _ h1 h2 =&gt; SamePhysicalCube.trans h1 h2)
+    FiberSSQTM.encodeTargetFiber FiberSSQTM.encodeTargetFiber_inj
+    FiberSSQTM.decodeSSQTMTargetColoring hCov with ⟨i, hi⟩
+  refine ⟨FiberSSQTM.encodeTargetFiber i, FiberSSQTM.encodeTargetFiber_reachable i, fun hSol =&gt; hi ?_⟩
+  exact ⟨FiberSSQTM.encodeTargetFiber_validOriented i, FiberSSQTM.encodeTargetFiber_isTarget i, hSol⟩
+
+end Cube4x4
+</code></pre></details><details><summary>Cube4x4/FiberSSQTMDefs.lean</summary><pre><code>import Cube4x4.FiberSSQTMBase
+import Cube4x4.FiberSSQTMQuads
+
+namespace Cube4x4.FiberSSQTM
+
+open Cube4x4
+open Cube4x4.EncodeCube4
+
+set_option maxRecDepth 200000
+set_option maxHeartbeats 4000000
+set_option exponentiation.threshold 8192
+
+def cbvNat {α : Type} (x : Nat) (k : Nat → α) : α :=
+  match x with
+  | 0 =&gt; k 0
+  | n + 1 =&gt; k (n + 1)
+
+theorem cbvNat_eq {α : Type} (x : Nat) (k : Nat → α) : cbvNat x k = k x := by
+  cases x &lt;;&gt; rfl
+
+theorem checkTree_succ (p : Nat → Bool) (d lo : Nat) :
+    checkTree p (d + 1) lo = (checkTree p d lo &amp;&amp; checkTree p d (lo + pow2 d)) := rfl
+
+def parBits (cp wp : Bool) : Nat :=
+  (if cp then 2 else 0) + (if wp then 1 else 0)
+
+def orbFull (ax : Axis) (st : SSQTMState) : Nat :=
+  4 * SubTw2835.orbHalf ax st.1 + parBits st.2.1 st.2.2
+
+def flipW : Nat → Nat
+  | 0 =&gt; 1 | 1 =&gt; 0 | 2 =&gt; 3 | _ =&gt; 2
+
+def flipC : Nat → Nat
+  | 0 =&gt; 2 | 1 =&gt; 3 | 2 =&gt; 0 | _ =&gt; 1
+
+def flipCW : Nat → Nat
+  | 0 =&gt; 3 | 1 =&gt; 2 | 2 =&gt; 1 | _ =&gt; 0
+
+theorem flip_lt4 (p : Nat) : flipW p &lt; 4 ∧ flipC p &lt; 4 ∧ flipCW p &lt; 4 := by
+  match p with
+  | 0 =&gt; decide
+  | 1 =&gt; decide
+  | 2 =&gt; decide
+  | _ + 3 =&gt; change 2 &lt; 4 ∧ 1 &lt; 4 ∧ 0 &lt; 4; decide
+
+theorem parBits_lt4 (cp wp : Bool) : parBits cp wp &lt; 4 := by
+  cases cp &lt;;&gt; cases wp &lt;;&gt; decide
+
+theorem parBits_xor_01 (cp wp : Bool) : parBits (xor cp false) (xor wp true) = flipW (parBits cp wp) := by
+  cases cp &lt;;&gt; cases wp &lt;;&gt; rfl
+
+theorem parBits_xor_00 (cp wp : Bool) : parBits (xor cp false) (xor wp false) = parBits cp wp := by
+  cases cp &lt;;&gt; cases wp &lt;;&gt; rfl
+
+theorem parBits_xor_10 (cp wp : Bool) : parBits (xor cp true) (xor wp false) = flipC (parBits cp wp) := by
+  cases cp &lt;;&gt; cases wp &lt;;&gt; rfl
+
+theorem parBits_xor_11 (cp wp : Bool) : parBits (xor cp true) (xor wp true) = flipCW (parBits cp wp) := by
+  cases cp &lt;;&gt; cases wp &lt;;&gt; rfl
+
+def isTargetOrbFull (j : Nat) : Bool :=
+  (j % 4 == 0) &amp;&amp; FiberSSQTMData.isTargetOrbHalf (j / 4)
+
+def targetSubTwCheck (ax : Axis) (k : Nat) : Bool :=
+  if hk : k &lt; 2835 then
+    FiberSSQTMData.isTargetSubTwVal k == FiberSSQTMData.isTargetOrbHalf (SubTw2835.orbHalf ax ⟨k, hk⟩)
+  else true
+
+theorem targetSubTw_X : checkTree (targetSubTwCheck .X) 12 0 = true := by decide
+theorem targetSubTw_Y : checkTree (targetSubTwCheck .Y) 12 0 = true := by decide
+theorem targetSubTw_Z : checkTree (targetSubTwCheck .Z) 12 0 = true := by decide
+
+theorem isTargetSubTw_eq_orbHalf (ax : Axis) (s : Fin 2835) :
+    FiberSSQTMData.isTargetSubTwVal s.val = FiberSSQTMData.isTargetOrbHalf (SubTw2835.orbHalf ax s) := by
+  have h : checkTree (targetSubTwCheck ax) 12 0 = true := by
+    cases ax; exact targetSubTw_X; exact targetSubTw_Y; exact targetSubTw_Z
+  have hp : pow2 12 = 4096 := rfl
+  have hc := of_checkTree (targetSubTwCheck ax) 12 0 h s.val (Nat.zero_le _) (by rw [hp]; have := s.isLt; omega)
+  unfold targetSubTwCheck at hc
+  simp only [s.isLt, ↓reduceDIte] at hc
+  exact eq_of_beq hc
+
+theorem isTargetFiber_eq_orbFull (prevAx : Axis) (s : Fin 2835) (cp wp : Bool) :
+    isTargetFiber (s, cp, wp) = isTargetOrbFull (orbFull prevAx (s, cp, wp)) := by
+  unfold isTargetFiber isTargetOrbFull orbFull
+  dsimp only
+  have hpLt := parBits_lt4 cp wp
+  have hDiv : (4 * SubTw2835.orbHalf prevAx s + parBits cp wp) / 4 = SubTw2835.orbHalf prevAx s := by omega
+  have hMod : (4 * SubTw2835.orbHalf prevAx s + parBits cp wp) % 4 = parBits cp wp := by omega
+  rw [hDiv, hMod, isTargetSubTw_eq_orbHalf prevAx s]
+  have hPar0 : ((!cp) &amp;&amp; (!wp)) = (parBits cp wp == 0) := by cases cp &lt;;&gt; cases wp &lt;;&gt; rfl
+  rw [hPar0]
+
+def orbTrRow (i : Nat) : Nat :=
+  (FiberSSQTMData.orbTr88Chunk (i / 16) / (2 ^ (88 * (i % 16)))) % (2 ^ 88)
+
+def orbTrFromRow (row k : Nat) : Nat :=
+  (row / (2 ^ (11 * k))) % 2048
+
+def orbTr (i k : Nat) : Nat :=
+  orbTrFromRow (orbTrRow i) k
+
+def quadOfChunk (ck : Nat) : Nat → Nat
+  | 0 =&gt; ck % 1208925819614629174706176
+  | 1 =&gt; (ck / 1208925819614629174706176) % 1208925819614629174706176
+  | 2 =&gt; (ck / 1461501637330902918203684832716283019655932542976) % 1208925819614629174706176
+  | _ =&gt; (ck / 1766847064778384329583297500742918515827483896875618958121606201292619776) % 1208925819614629174706176
+
+def quadFromFn (fn : Nat → Nat) (i : Nat) : Nat :=
+  quadOfChunk (fn (i / 4)) (i % 4)
+
+def quadLane (q : Nat) : Nat → Nat
+  | 0 =&gt; q % 1048576
+  | 1 =&gt; (q / 1048576) % 1048576
+  | 2 =&gt; (q / 1099511627776) % 1048576
+  | _ =&gt; (q / 1152921504606846976) % 1048576
+
+def zeroChunkFn : Nat → Nat := fun _ =&gt; 0
+
+def rowChunkFn : Nat → Nat → Nat
+  | 0 =&gt; FiberSSQTMQuads.certQuadChunk_0
+  | 1 =&gt; FiberSSQTMQuads.certQuadChunk_1
+  | 2 =&gt; FiberSSQTMQuads.certQuadChunk_2
+  | 3 =&gt; FiberSSQTMQuads.certQuadChunk_3
+  | 4 =&gt; FiberSSQTMQuads.certQuadChunk_4
+  | 5 =&gt; FiberSSQTMQuads.certQuadChunk_5
+  | 6 =&gt; FiberSSQTMQuads.certQuadChunk_6
+  | 7 =&gt; FiberSSQTMQuads.certQuadChunk_7
+  | 8 =&gt; FiberSSQTMQuads.certQuadChunk_8
+  | 9 =&gt; FiberSSQTMQuads.certQuadChunk_9
+  | 10 =&gt; FiberSSQTMQuads.certQuadChunk_10
+  | 11 =&gt; FiberSSQTMQuads.certQuadChunk_11
+  | 12 =&gt; FiberSSQTMQuads.certQuadChunk_12
+  | 13 =&gt; FiberSSQTMQuads.certQuadChunk_13
+  | 14 =&gt; FiberSSQTMQuads.certQuadChunk_14
+  | 15 =&gt; FiberSSQTMQuads.certQuadChunk_15
+  | 16 =&gt; FiberSSQTMQuads.certQuadChunk_16
+  | 17 =&gt; FiberSSQTMQuads.certQuadChunk_17
+  | 18 =&gt; FiberSSQTMQuads.certQuadChunk_18
+  | 19 =&gt; FiberSSQTMQuads.certQuadChunk_19
+  | 20 =&gt; FiberSSQTMQuads.certQuadChunk_20
+  | 21 =&gt; FiberSSQTMQuads.certQuadChunk_21
+  | 22 =&gt; FiberSSQTMQuads.certQuadChunk_22
+  | 23 =&gt; FiberSSQTMQuads.certQuadChunk_23
+  | 24 =&gt; FiberSSQTMQuads.certQuadChunk_24
+  | 25 =&gt; FiberSSQTMQuads.certQuadChunk_25
+  | 26 =&gt; FiberSSQTMQuads.certQuadChunk_26
+  | 27 =&gt; FiberSSQTMQuads.certQuadChunk_27
+  | 28 =&gt; FiberSSQTMQuads.certQuadChunk_28
+  | 29 =&gt; FiberSSQTMQuads.certQuadChunk_29
+  | 30 =&gt; FiberSSQTMQuads.certQuadChunk_30
+  | 31 =&gt; FiberSSQTMQuads.certQuadChunk_31
+  | 32 =&gt; FiberSSQTMQuads.certQuadChunk_32
+  | 33 =&gt; FiberSSQTMQuads.certQuadChunk_33
+  | 34 =&gt; FiberSSQTMQuads.certQuadChunk_34
+  | 35 =&gt; FiberSSQTMQuads.certQuadChunk_35
+  | 36 =&gt; FiberSSQTMQuads.certQuadChunk_36
+  | _ =&gt; zeroChunkFn
+
+def certM (B j : Nat) : Nat :=
+  quadLane (quadFromFn (rowChunkFn B) (j / 4)) (j % 4)
+
+def certVal (B j : Nat) : Nat :=
+  certM B j * (2 ^ FiberSSQTMData.certShift B)
+
+theorem certM_mul4_add (B x p : Nat) (hp : p &lt; 4) :
+    certM B (4 * x + p) = quadLane (quadFromFn (rowChunkFn B) x) p := by
+  unfold certM
+  have hd : (4 * x + p) / 4 = x := by omega
+  have hm : (4 * x + p) % 4 = p := by omega
+  rw [hd, hm]
+
+def certRHS (B j : Nat) : Nat :=
+  let i := j / 4
+  let p := j % 4
+  let p01 := flipW p
+  let p10 := flipC p
+  let p11 := flipCW p
+  let row := orbTrRow i
+  let p0a := orbTrFromRow row 0; let p0b := orbTrFromRow row 1
+  let p2a := orbTrFromRow row 2; let p2b := orbTrFromRow row 3
+  let q0 := orbTrFromRow row 4; let q1 := orbTrFromRow row 5
+  let q2 := orbTrFromRow row 6; let q3 := orbTrFromRow row 7
+  let t1 := if 1 ≤ B then
+    (4 * (certM (B - 1) (4 * p0a + p01) + certM (B - 1) (4 * p0b + p01)) +
+     2 * (certM (B - 1) (4 * q0 + p10) + certM (B - 1) (4 * q1 + p10) +
+          certM (B - 1) (4 * q2 + p10) + certM (B - 1) (4 * q3 + p10))) * (2 ^ FiberSSQTMData.certShift (B - 1))
+    else 0
+  let t2 := if 2 ≤ B then
+    (6 * (certM (B - 2) (4 * p0a + p) + certM (B - 2) (4 * p0b + p)) +
+     4 * (certM (B - 2) (4 * p2a + p) + certM (B - 2) (4 * p2b + p)) +
+     6 * (certM (B - 2) (4 * q0 + p11) + certM (B - 2) (4 * q1 + p11) +
+          certM (B - 2) (4 * q2 + p11) + certM (B - 2) (4 * q3 + p11))) * (2 ^ FiberSSQTMData.certShift (B - 2))
+    else 0
+  let t3 := if 3 ≤ B then
+    (4 * (certM (B - 3) (4 * p0a + p01) + certM (B - 3) (4 * p0b + p01)) +
+     8 * (certM (B - 3) (4 * p2a + p01) + certM (B - 3) (4 * p2b + p01)) +
+     6 * (certM (B - 3) (4 * q0 + p10) + certM (B - 3) (4 * q1 + p10) +
+          certM (B - 3) (4 * q2 + p10) + certM (B - 3) (4 * q3 + p10))) * (2 ^ FiberSSQTMData.certShift (B - 3))
+    else 0
+  let t4 := if 4 ≤ B then
+    ((certM (B - 4) (4 * p0a + p) + certM (B - 4) (4 * p0b + p)) +
+     4 * (certM (B - 4) (4 * p2a + p) + certM (B - 4) (4 * p2b + p)) +
+     2 * (certM (B - 4) (4 * q0 + p11) + certM (B - 4) (4 * q1 + p11) +
+          certM (B - 4) (4 * q2 + p11) + certM (B - 4) (4 * q3 + p11))) * (2 ^ FiberSSQTMData.certShift (B - 4))
+    else 0
+  (if isTargetOrbFull j then 1 else 0) + t1 + t2 + t3 + t4
+
+def laneCheck (isTgtHalf : Bool) (sh0 sh1 sh2 sh3 sh4 : Nat)
+    (b1 b2 b3 b4 : Bool)
+    (curQ a1 b1q c10 c11 c12 c13 : Nat)
+    (a2 b2q d2a d2b c20 c21 c22 c23 : Nat)
+    (a3 b3q d3a d3b c30 c31 c32 c33 : Nat)
+    (a4 b4q d4a d4b c40 c41 c42 c43 : Nat)
+    (p : Nat) : Bool :=
+  let p01 := flipW p
+  let p10 := flipC p
+  let p11 := flipCW p
+  let t0 := if (p == 0) &amp;&amp; isTgtHalf then 1 else 0
+  let t1 := if b1 then
+    (4 * (quadLane a1 p01 + quadLane b1q p01) +
+     2 * (quadLane c10 p10 + quadLane c11 p10 + quadLane c12 p10 + quadLane c13 p10)) * sh1
+    else 0
+  let t2 := if b2 then
+    (6 * (quadLane a2 p + quadLane b2q p) +
+     4 * (quadLane d2a p + quadLane d2b p) +
+     6 * (quadLane c20 p11 + quadLane c21 p11 + quadLane c22 p11 + quadLane c23 p11)) * sh2
+    else 0
+  let t3 := if b3 then
+    (4 * (quadLane a3 p01 + quadLane b3q p01) +
+     8 * (quadLane d3a p01 + quadLane d3b p01) +
+     6 * (quadLane c30 p10 + quadLane c31 p10 + quadLane c32 p10 + quadLane c33 p10)) * sh3
+    else 0
+  let t4 := if b4 then
+    ((quadLane a4 p + quadLane b4q p) +
+     4 * (quadLane d4a p + quadLane d4b p) +
+     2 * (quadLane c40 p11 + quadLane c41 p11 + quadLane c42 p11 + quadLane c43 p11)) * sh4
+    else 0
+  decide (t0 + t1 + t2 + t3 + t4 ≤ quadLane curQ p * sh0)
+
+def fastOrbCert (B : Nat) (f0 f1 f2 f3 f4 : Nat → Nat) (i : Nat) : Bool :=
+  if i &lt; 1431 then
+    let b1 := decide (1 ≤ B)
+    let b2 := decide (2 ≤ B)
+    let b3 := decide (3 ≤ B)
+    let b4 := decide (4 ≤ B)
+    cbvNat (2 ^ FiberSSQTMData.certShift B) fun sh0 =&gt;
+    cbvNat (if b1 then 2 ^ FiberSSQTMData.certShift (B - 1) else 0) fun sh1 =&gt;
+    cbvNat (if b2 then 2 ^ FiberSSQTMData.certShift (B - 2) else 0) fun sh2 =&gt;
+    cbvNat (if b3 then 2 ^ FiberSSQTMData.certShift (B - 3) else 0) fun sh3 =&gt;
+    cbvNat (if b4 then 2 ^ FiberSSQTMData.certShift (B - 4) else 0) fun sh4 =&gt;
+    cbvNat (orbTrRow i) fun row =&gt;
+    cbvNat (orbTrFromRow row 0) fun p0a =&gt;
+    cbvNat (orbTrFromRow row 1) fun p0b =&gt;
+    cbvNat (orbTrFromRow row 2) fun p2a =&gt;
+    cbvNat (orbTrFromRow row 3) fun p2b =&gt;
+    cbvNat (orbTrFromRow row 4) fun q0 =&gt;
+    cbvNat (orbTrFromRow row 5) fun q1 =&gt;
+    cbvNat (orbTrFromRow row 6) fun q2 =&gt;
+    cbvNat (orbTrFromRow row 7) fun q3 =&gt;
+    cbvNat (quadFromFn f0 i) fun curQ =&gt;
+    cbvNat (if b1 then quadFromFn f1 p0a else 0) fun a1 =&gt;
+    cbvNat (if b1 then quadFromFn f1 p0b else 0) fun b1q =&gt;
+    cbvNat (if b1 then quadFromFn f1 q0 else 0) fun c10 =&gt;
+    cbvNat (if b1 then quadFromFn f1 q1 else 0) fun c11 =&gt;
+    cbvNat (if b1 then quadFromFn f1 q2 else 0) fun c12 =&gt;
+    cbvNat (if b1 then quadFromFn f1 q3 else 0) fun c13 =&gt;
+    cbvNat (if b2 then quadFromFn f2 p0a else 0) fun a2 =&gt;
+    cbvNat (if b2 then quadFromFn f2 p0b else 0) fun b2q =&gt;
+    cbvNat (if b2 then quadFromFn f2 p2a else 0) fun d2a =&gt;
+    cbvNat (if b2 then quadFromFn f2 p2b else 0) fun d2b =&gt;
+    cbvNat (if b2 then quadFromFn f2 q0 else 0) fun c20 =&gt;
+    cbvNat (if b2 then quadFromFn f2 q1 else 0) fun c21 =&gt;
+    cbvNat (if b2 then quadFromFn f2 q2 else 0) fun c22 =&gt;
+    cbvNat (if b2 then quadFromFn f2 q3 else 0) fun c23 =&gt;
+    cbvNat (if b3 then quadFromFn f3 p0a else 0) fun a3 =&gt;
+    cbvNat (if b3 then quadFromFn f3 p0b else 0) fun b3q =&gt;
+    cbvNat (if b3 then quadFromFn f3 p2a else 0) fun d3a =&gt;
+    cbvNat (if b3 then quadFromFn f3 p2b else 0) fun d3b =&gt;
+    cbvNat (if b3 then quadFromFn f3 q0 else 0) fun c30 =&gt;
+    cbvNat (if b3 then quadFromFn f3 q1 else 0) fun c31 =&gt;
+    cbvNat (if b3 then quadFromFn f3 q2 else 0) fun c32 =&gt;
+    cbvNat (if b3 then quadFromFn f3 q3 else 0) fun c33 =&gt;
+    cbvNat (if b4 then quadFromFn f4 p0a else 0) fun a4 =&gt;
+    cbvNat (if b4 then quadFromFn f4 p0b else 0) fun b4q =&gt;
+    cbvNat (if b4 then quadFromFn f4 p2a else 0) fun d4a =&gt;
+    cbvNat (if b4 then quadFromFn f4 p2b else 0) fun d4b =&gt;
+    cbvNat (if b4 then quadFromFn f4 q0 else 0) fun c40 =&gt;
+    cbvNat (if b4 then quadFromFn f4 q1 else 0) fun c41 =&gt;
+    cbvNat (if b4 then quadFromFn f4 q2 else 0) fun c42 =&gt;
+    cbvNat (if b4 then quadFromFn f4 q3 else 0) fun c43 =&gt;
+    let isTgt := FiberSSQTMData.isTargetOrbHalf i
+    laneCheck isTgt sh0 sh1 sh2 sh3 sh4 b1 b2 b3 b4 curQ a1 b1q c10 c11 c12 c13 a2 b2q d2a d2b c20 c21 c22 c23 a3 b3q d3a d3b c30 c31 c32 c33 a4 b4q d4a d4b c40 c41 c42 c43 0 &amp;&amp;
+    laneCheck isTgt sh0 sh1 sh2 sh3 sh4 b1 b2 b3 b4 curQ a1 b1q c10 c11 c12 c13 a2 b2q d2a d2b c20 c21 c22 c23 a3 b3q d3a d3b c30 c31 c32 c33 a4 b4q d4a d4b c40 c41 c42 c43 1 &amp;&amp;
+    laneCheck isTgt sh0 sh1 sh2 sh3 sh4 b1 b2 b3 b4 curQ a1 b1q c10 c11 c12 c13 a2 b2q d2a d2b c20 c21 c22 c23 a3 b3q d3a d3b c30 c31 c32 c33 a4 b4q d4a d4b c40 c41 c42 c43 2 &amp;&amp;
+    laneCheck isTgt sh0 sh1 sh2 sh3 sh4 b1 b2 b3 b4 curQ a1 b1q c10 c11 c12 c13 a2 b2q d2a d2b c20 c21 c22 c23 a3 b3q d3a d3b c30 c31 c32 c33 a4 b4q d4a d4b c40 c41 c42 c43 3
+  else true
+
+def fastOrbCert0 (i : Nat) : Bool :=
+  if i &lt; 1431 then
+    cbvNat (2 ^ FiberSSQTMData.certShift 0) fun sh0 =&gt;
+    cbvNat (quadFromFn FiberSSQTMQuads.certQuadChunk_0 i) fun curQ =&gt;
+    decide ((if FiberSSQTMData.isTargetOrbHalf i then 1 else 0) ≤ quadLane curQ 0 * sh0)
+  else true
+
+theorem fastOrbCert0_sound {j : Nat} (hj : j &lt; 5724)
+    (h0 : fastOrbCert0 (j / 4) = true) :
+    (if isTargetOrbFull j then 1 else 0) ≤ certVal 0 j := by
+  have hi : j / 4 &lt; 1431 := by omega
+  have hp : j % 4 &lt; 4 := by omega
+  unfold fastOrbCert0 at h0
+  simp only [hi, ↓reduceIte, cbvNat_eq, decide_eq_true_eq] at h0
+  unfold isTargetOrbFull certVal certM
+  have hr0 : rowChunkFn 0 = FiberSSQTMQuads.certQuadChunk_0 := rfl
+  rw [hr0]
+  by_cases hp0 : j % 4 = 0
+  · rw [hp0]; simpa using h0
+  · have hb0 : (j % 4 == 0) = false := beq_false_of_ne hp0
+    rw [hb0, Bool.false_and]; simp
+
+theorem laneCheck_eq_certRHS (B i p : Nat) (hp : p &lt; 4) :
+    laneCheck (FiberSSQTMData.isTargetOrbHalf i)
+      (2 ^ FiberSSQTMData.certShift B)
+      (if decide (1 ≤ B) = true then 2 ^ FiberSSQTMData.certShift (B - 1) else 0)
+      (if decide (2 ≤ B) = true then 2 ^ FiberSSQTMData.certShift (B - 2) else 0)
+      (if decide (3 ≤ B) = true then 2 ^ FiberSSQTMData.certShift (B - 3) else 0)
+      (if decide (4 ≤ B) = true then 2 ^ FiberSSQTMData.certShift (B - 4) else 0)
+      (decide (1 ≤ B)) (decide (2 ≤ B)) (decide (3 ≤ B)) (decide (4 ≤ B))
+      (quadFromFn (rowChunkFn B) i)
+      (if decide (1 ≤ B) = true then quadFromFn (rowChunkFn (B - 1)) (orbTr i 0) else 0)
+      (if decide (1 ≤ B) = true then quadFromFn (rowChunkFn (B - 1)) (orbTr i 1) else 0)
+      (if decide (1 ≤ B) = true then quadFromFn (rowChunkFn (B - 1)) (orbTr i 4) else 0)
+      (if decide (1 ≤ B) = true then quadFromFn (rowChunkFn (B - 1)) (orbTr i 5) else 0)
+      (if decide (1 ≤ B) = true then quadFromFn (rowChunkFn (B - 1)) (orbTr i 6) else 0)
+      (if decide (1 ≤ B) = true then quadFromFn (rowChunkFn (B - 1)) (orbTr i 7) else 0)
+      (if decide (2 ≤ B) = true then quadFromFn (rowChunkFn (B - 2)) (orbTr i 0) else 0)
+      (if decide (2 ≤ B) = true then quadFromFn (rowChunkFn (B - 2)) (orbTr i 1) else 0)
+      (if decide (2 ≤ B) = true then quadFromFn (rowChunkFn (B - 2)) (orbTr i 2) else 0)
+      (if decide (2 ≤ B) = true then quadFromFn (rowChunkFn (B - 2)) (orbTr i 3) else 0)
+      (if decide (2 ≤ B) = true then quadFromFn (rowChunkFn (B - 2)) (orbTr i 4) else 0)
+      (if decide (2 ≤ B) = true then quadFromFn (rowChunkFn (B - 2)) (orbTr i 5) else 0)
+      (if decide (2 ≤ B) = true then quadFromFn (rowChunkFn (B - 2)) (orbTr i 6) else 0)
+      (if decide (2 ≤ B) = true then quadFromFn (rowChunkFn (B - 2)) (orbTr i 7) else 0)
+      (if decide (3 ≤ B) = true then quadFromFn (rowChunkFn (B - 3)) (orbTr i 0) else 0)
+      (if decide (3 ≤ B) = true then quadFromFn (rowChunkFn (B - 3)) (orbTr i 1) else 0)
+      (if decide (3 ≤ B) = true then quadFromFn (rowChunkFn (B - 3)) (orbTr i 2) else 0)
+      (if decide (3 ≤ B) = true then quadFromFn (rowChunkFn (B - 3)) (orbTr i 3) else 0)
+      (if decide (3 ≤ B) = true then quadFromFn (rowChunkFn (B - 3)) (orbTr i 4) else 0)
+      (if decide (3 ≤ B) = true then quadFromFn (rowChunkFn (B - 3)) (orbTr i 5) else 0)
+      (if decide (3 ≤ B) = true then quadFromFn (rowChunkFn (B - 3)) (orbTr i 6) else 0)
+      (if decide (3 ≤ B) = true then quadFromFn (rowChunkFn (B - 3)) (orbTr i 7) else 0)
+      (if decide (4 ≤ B) = true then quadFromFn (rowChunkFn (B - 4)) (orbTr i 0) else 0)
+      (if decide (4 ≤ B) = true then quadFromFn (rowChunkFn (B - 4)) (orbTr i 1) else 0)
+      (if decide (4 ≤ B) = true then quadFromFn (rowChunkFn (B - 4)) (orbTr i 2) else 0)
+      (if decide (4 ≤ B) = true then quadFromFn (rowChunkFn (B - 4)) (orbTr i 3) else 0)
+      (if decide (4 ≤ B) = true then quadFromFn (rowChunkFn (B - 4)) (orbTr i 4) else 0)
+      (if decide (4 ≤ B) = true then quadFromFn (rowChunkFn (B - 4)) (orbTr i 5) else 0)
+      (if decide (4 ≤ B) = true then quadFromFn (rowChunkFn (B - 4)) (orbTr i 6) else 0)
+      (if decide (4 ≤ B) = true then quadFromFn (rowChunkFn (B - 4)) (orbTr i 7) else 0)
+      p =
+    decide (certRHS B (4 * i + p) ≤ certVal B (4 * i + p)) := by
+  rcases flip_lt4 p with ⟨hp01, hp10, hp11⟩
+  have hd : (4 * i + p) / 4 = i := by omega
+  have hm : (4 * i + p) % 4 = p := by omega
+  unfold laneCheck certRHS isTargetOrbFull certVal
+  simp only [hd, hm, decide_eq_true_eq, certM_mul4_add _ _ _ hp,
+    certM_mul4_add _ _ _ hp01, certM_mul4_add _ _ _ hp10, certM_mul4_add _ _ _ hp11]
+  congr 1
+  congr 1
+  by_cases h1 : 1 ≤ B &lt;;&gt; by_cases h2 : 2 ≤ B &lt;;&gt; by_cases h3 : 3 ≤ B &lt;;&gt; by_cases h4 : 4 ≤ B &lt;;&gt;
+    simp only [h1, h2, h3, h4, ↓reduceIte] &lt;;&gt; rfl
+
+theorem fastOrbCert_sound {B j : Nat} (hj : j &lt; 5724)
+    {f0 f1 f2 f3 f4 : Nat → Nat}
+    (hf0 : f0 = rowChunkFn B)
+    (hf1 : 1 ≤ B → f1 = rowChunkFn (B - 1))
+    (hf2 : 2 ≤ B → f2 = rowChunkFn (B - 2))
+    (hf3 : 3 ≤ B → f3 = rowChunkFn (B - 3))
+    (hf4 : 4 ≤ B → f4 = rowChunkFn (B - 4))
+    (hOk : fastOrbCert B f0 f1 f2 f3 f4 (j / 4) = true) :
+    certRHS B j ≤ certVal B j := by
+  have hi : j / 4 &lt; 1431 := by omega
+  have hp : j % 4 &lt; 4 := by omega
+  have hjEq : 4 * (j / 4) + (j % 4) = j := by omega
+  have hIfF : ∀ (P : Prop) [Decidable P] (g1 g2 : Nat → Nat),
+      (P → g1 = g2) → ∀ (x : Nat),
+      (if decide P = true then quadFromFn g1 x else 0) =
+      (if decide P = true then quadFromFn g2 x else 0) := by
+    intro P _ g1 g2 himp x
+    by_cases hP : P
+    · have hdT : decide P = true := decide_eq_true hP
+      simp only [hdT, ↓reduceIte, himp hP]
+    · have hdF : decide P = false := decide_eq_false hP
+      rw [hdF]; rfl
+  unfold fastOrbCert at hOk
+  simp only [hi, ↓reduceIte] at hOk
+  iterate 45 rw [cbvNat_eq] at hOk
+  rw [hf0] at hOk
+  simp only [hIfF (1 ≤ B) f1 (rowChunkFn (B - 1)) hf1,
+             hIfF (2 ≤ B) f2 (rowChunkFn (B - 2)) hf2,
+             hIfF (3 ≤ B) f3 (rowChunkFn (B - 3)) hf3,
+             hIfF (4 ≤ B) f4 (rowChunkFn (B - 4)) hf4] at hOk
+  simp only [Bool.and_eq_true] at hOk
+  rcases hOk with ⟨⟨⟨hL0, hL1⟩, hL2⟩, hL3⟩
+  have hPick : decide (certRHS B (4 * (j / 4) + (j % 4)) ≤ certVal B (4 * (j / 4) + (j % 4))) = true := by
+    have hpCases : j % 4 = 0 ∨ j % 4 = 1 ∨ j % 4 = 2 ∨ j % 4 = 3 := by omega
+    rcases hpCases with e | e | e | e
+    · rw [e, ← laneCheck_eq_certRHS B (j / 4) 0 (by decide)]; exact hL0
+    · rw [e, ← laneCheck_eq_certRHS B (j / 4) 1 (by decide)]; exact hL1
+    · rw [e, ← laneCheck_eq_certRHS B (j / 4) 2 (by decide)]; exact hL2
+    · rw [e, ← laneCheck_eq_certRHS B (j / 4) 3 (by decide)]; exact hL3
+  rw [hjEq] at hPick
+  exact of_decide_eq_true hPick
+
+end Cube4x4.FiberSSQTM
+</code></pre></details><details><summary>Cube4x4/FiberSSQTMBase.lean</summary><pre><code>import Cube4x4.SubTw2835
+import Cube4x4.FiberSSQTMData
+
+namespace Cube4x4
+
+set_option maxRecDepth 200000
+set_option maxHeartbeats 4000000
+
+/-- Single Slice Quarter-Turn Metric (SSQTM): 24 moves (4 single slices × 3 axes × 2 quarter-turns). -/
+structure SSQTMMove where
+  axis : Axis
+  layer : Layer
+  qturn : QuarterTurn
+  deriving DecidableEq, Repr, Inhabited
+
+def SSQTMMove.toSSTM (m : SSQTMMove) : SSTMMove :=
+  { axis := m.axis, layer := m.layer, turn := m.qturn.toTurn }
+
+def applySSQTMWord : List SSQTMMove → Coloring → Coloring
+  | [], c =&gt; c
+  | m :: ms, c =&gt; applySSQTMWord ms (applyInvPerm m.toSSTM.invPerm c)
+
+def SolvableSSQTMIn (n : Nat) (c : Coloring) : Prop :=
+  ∃ w : List SSQTMMove, w.length ≤ n ∧ SamePhysicalCube (applySSQTMWord w c) solvedColor
+
+def GodsNumberSSQTMAtLeast (L : Nat) : Prop :=
+  ∃ c : Coloring, Reachable4x4 c ∧ ¬ SolvableSSQTMIn (L - 1) c
+
+def costSSQTM64 (u : Fin 64) : Nat :=
+  match u.val with
+  | 0 =&gt; 0
+  | 1 | 3 | 4 | 12 | 16 | 21 | 48 | 63 =&gt; 1
+  | 2 | 5 | 7 | 8 | 13 | 15 | 17 | 19 | 20 | 22 | 25 | 28 | 32 | 37 | 42 | 47 | 49 | 51 | 52 | 59 | 60 | 62 =&gt; 2
+  | 6 | 9 | 11 | 14 | 18 | 23 | 24 | 26 | 29 | 31 | 33 | 35 | 36 | 38 | 41 | 43 | 44 | 46 | 50 | 53 | 55 | 56 | 58 | 61 =&gt; 3
+  | _ =&gt; 4
+
+def costSSQTM63 (u : Fin 63) : Nat := costSSQTM64 (fin63To64 u)
+
+theorem costSSQTM64_zero : costSSQTM64 0 = 0 := by decide
+
+theorem costSSQTM63_pos (u : Fin 63) : 1 ≤ costSSQTM63 u := by
+  have h : checkFin 63 (fun u =&gt; decide (1 ≤ costSSQTM63 u)) = true := by decide
+  exact of_decide_eq_true (of_checkFin h u)
+
+theorem costSSQTM64_subadd (u1 u2 : Fin 64) : costSSQTM64 (add64 u1 u2) ≤ costSSQTM64 u1 + costSSQTM64 u2 := by
+  have h : checkFin 64 (fun u1 =&gt; checkFin 64 (fun u2 =&gt;
+      decide (costSSQTM64 (add64 u1 u2) ≤ costSSQTM64 u1 + costSSQTM64 u2))) = true := by decide
+  exact of_decide_eq_true (of_checkFin (of_checkFin h u1) u2)
+
+theorem costSSQTM64_rotInv (rAx : Axis) (k : Fin 4) (ax : Axis) (v : SliceVec) :
+    costSSQTM64 (canonOfSlice (pushRotRight rAx k ax v).2).1 = costSSQTM64 (canonOfSlice v).1 := by
+  apply rotInv_of_neg_rev
+  · intro ⟨a, b, c, d⟩
+    have h : checkFin 4 (fun a =&gt; checkFin 4 (fun b =&gt; checkFin 4 (fun c =&gt; checkFin 4 (fun d =&gt;
+      decide (costSSQTM64 (canonOfSlice (SliceVec.neg ⟨a, b, c, d⟩)).1 = costSSQTM64 (canonOfSlice ⟨a, b, c, d⟩).1))))) = true := by decide
+    exact of_decide_eq_true (of_checkFin (of_checkFin (of_checkFin (of_checkFin h a) b) c) d)
+  · intro ⟨a, b, c, d⟩
+    have h : checkFin 4 (fun a =&gt; checkFin 4 (fun b =&gt; checkFin 4 (fun c =&gt; checkFin 4 (fun d =&gt;
+      decide (costSSQTM64 (canonOfSlice (SliceVec.rev ⟨a, b, c, d⟩)).1 = costSSQTM64 (canonOfSlice ⟨a, b, c, d⟩).1))))) = true := by decide
+    exact of_decide_eq_true (of_checkFin (of_checkFin (of_checkFin (of_checkFin h a) b) c) d)
+
+def ssqtmToRaw (m : SSQTMMove) : RawStep := sstmToRaw m.toSSTM
+
+theorem applySSQTMWord_eq_evalRaw (w : List SSQTMMove) (c : Coloring) :
+    applySSQTMWord w c = fun s =&gt; c (evalRaw (w.map ssqtmToRaw) s) := by
+  induction w generalizing c with
+  | nil =&gt; rfl
+  | cons m ms ih =&gt;
+    simp only [applySSQTMWord, List.map]
+    rw [ih]
+    funext s
+    dsimp only [evalRaw, applyInvPerm, SSTMMove.invPerm, ssqtmToRaw, sstmToRaw]
+    rw [slicePerm_eq_axial]
+
+theorem costSSQTM_move_neg (m : SSQTMMove) : costSSQTM64 (canonOfSlice (ssqtmToRaw m).2.neg).1 ≤ 1 := by
+  rcases m with ⟨ax, lyr, qt⟩
+  cases ax &lt;;&gt; cases lyr &lt;;&gt; cases qt &lt;;&gt; decide
+
+theorem solvableSSQTM_covered (d : Nat) (c : Coloring) (h : SolvableSSQTMIn d c) :
+    ∃ idx : Fin (fastW costSSQTM63 d),
+      SamePhysicalCube c (decodeCanonColoring costSSQTM63 costSSQTM63_pos d idx) := by
+  rcases h with ⟨w, hwLen, hwSol⟩
+  rw [applySSQTMWord_eq_evalRaw] at hwSol
+  have hRawCost : rawCost costSSQTM64 (rawInv (w.map ssqtmToRaw)) ≤ d :=
+    Nat.le_trans (rawCost_rawInv_le costSSQTM64 ssqtmToRaw costSSQTM_move_neg w) hwLen
+  exact rawWord_covered costSSQTM64_zero costSSQTM63_pos costSSQTM64_subadd costSSQTM64_rotInv d c (w.map ssqtmToRaw) hRawCost hwSol
+
+theorem fastW_SSQTM_36_lt : fastW costSSQTM63 36 &lt; N4x4 :=
+  fastW_succ_of_cert (cert := FiberSSQTMData.certSSQTM35) (by decide) (by decide)
+
+/-- Pure state-counting baseline in SSQTM: God&#x27;s Number ≥ 37 (`W(36)/N = 0.8064 &lt; 1`). -/
+theorem godsNumber_SSQTM_ge_37 : GodsNumberSSQTMAtLeast 37 := by
+  rcases quotient_pigeonhole (R := SamePhysicalCube) (Solvable := SolvableSSQTMIn 36) fastW_SSQTM_36_lt
+    (fun _ _ h =&gt; SamePhysicalCube.symm h) (fun _ _ _ h1 h2 =&gt; SamePhysicalCube.trans h1 h2)
+    EncodeCube4.encodeCube EncodeCube4.encodeCube_inj
+    (decodeCanonColoring costSSQTM63 costSSQTM63_pos 36)
+    (solvableSSQTM_covered 36) with ⟨i, hi⟩
+  exact ⟨EncodeCube4.encodeCube i, EncodeCube4.encodeCube_reachable i, hi⟩
+
+end Cube4x4
+
+namespace Cube4x4.FiberSSQTM
+
+open Cube4x4
+open Cube4x4.EncodeCube4
+
+set_option maxRecDepth 200000
+set_option maxHeartbeats 4000000
+set_option exponentiation.threshold 8192
+
+/- ==========================================================================
+   1. CHIRAL WING IDENTIFICATION &amp; 24-WING INVERSION PARITY (`wingOddParity`)
+   ========================================================================== -/
+
+def findWingIdAux (vp : FaceColor × FaceColor) : (n : Nat) → n ≤ 24 → Fin 24
+  | 0, _ =&gt; 0
+  | n + 1, hn =&gt; if vp == readWingPair solvedColor ⟨n, hn⟩ then ⟨n, hn⟩ else findWingIdAux vp n (by omega)
+
+def identifyWing24 (vp : FaceColor × FaceColor) : Fin 24 :=
+  findWingIdAux vp 24 (Nat.le_refl 24)
+
+def wingId24 (c : Coloring) (j : Fin 24) : Fin 24 :=
+  identifyWing24 (readWingPair c j)
+
+theorem identifyWing24_solved (k : Fin 24) : identifyWing24 (readWingPair solvedColor k) = k := by
+  have h : checkFin 24 (fun k =&gt; decide (identifyWing24 (readWingPair solvedColor k) = k)) = true := by decide
+  exact of_decide_eq_true (of_checkFin h k)
+
+theorem countFin_solvedWing24 (k : Fin 24) :
+    countFin 24 (readWingPair solvedColor) (readWingPair solvedColor k) = 1 := by
+  have h : checkFin 24 (fun k =&gt;
+    decide (countFin 24 (readWingPair solvedColor) (readWingPair solvedColor k) = 1)) = true := by decide
+  exact of_decide_eq_true (of_checkFin h k)
+
+theorem countFin_pos_of_mem {α : Type} [DecidableEq α] : ∀ (n : Nat) (f : Fin n → α) (j : Fin n),
+    1 ≤ countFin n f (f j)
+  | 0, _, j =&gt; Fin.elim0 j
+  | n + 1, f, j =&gt; by
+    dsimp only [countFin]
+    by_cases hjn : j.val = n
+    · have : j = ⟨n, Nat.lt_succ_self n⟩ := Fin.ext hjn; rw [this]; simp
+    · have ih := countFin_pos_of_mem n (fun i : Fin n =&gt; f ⟨i.val, Nat.lt_trans i.isLt (Nat.lt_succ_self n)⟩) ⟨j.val, by have := j.isLt; omega⟩
+      dsimp only at ih
+      have hEq : f ⟨j.val, Nat.lt_trans (by have := j.isLt; omega) (Nat.lt_succ_self n)⟩ = f j := congrArg f (Fin.ext rfl)
+      rw [hEq] at ih; split &lt;;&gt; omega
+
+theorem exists_of_countFin_pos {α : Type} [DecidableEq α] : ∀ (n : Nat) (f : Fin n → α) (v : α),
+    1 ≤ countFin n f v → ∃ j : Fin n, f j = v
+  | 0, _, _, h =&gt; by dsimp [countFin] at h; omega
+  | n + 1, f, v, h =&gt; by
+    dsimp only [countFin] at h
+    by_cases heq : f ⟨n, Nat.lt_succ_self n⟩ = v
+    · exact ⟨⟨n, Nat.lt_succ_self n⟩, heq⟩
+    · simp [heq] at h
+      rcases exists_of_countFin_pos n _ v h with ⟨j, hj⟩
+      exact ⟨⟨j.val, Nat.lt_trans j.isLt (Nat.lt_succ_self n)⟩, hj⟩
+
+theorem countFin_ge2_of_dup {α : Type} [DecidableEq α] : ∀ (n : Nat) (f : Fin n → α) (a b : Fin n),
+    a ≠ b → f a = f b → 2 ≤ countFin n f (f a)
+  | 0, _, a, _, _, _ =&gt; Fin.elim0 a
+  | n + 1, f, a, b, hab, hEq =&gt; by
+    dsimp only [countFin]
+    by_cases han : a.val = n
+    · have ha : a = ⟨n, Nat.lt_succ_self n⟩ := Fin.ext han
+      have hbn : b.val &lt; n := by have := b.isLt; have hne : b.val ≠ n := fun h =&gt; hab (ha.trans (Fin.ext h).symm); omega
+      rw [ha]; simp only [↓reduceIte]
+      have hb := countFin_pos_of_mem n (fun i : Fin n =&gt; f ⟨i.val, Nat.lt_trans i.isLt (Nat.lt_succ_self n)⟩) ⟨b.val, hbn⟩
+      dsimp only at hb
+      have hfb : f ⟨b.val, Nat.lt_trans hbn (Nat.lt_succ_self n)⟩ = f ⟨n, Nat.lt_succ_self n⟩ := by
+        have hbEq : (⟨b.val, Nat.lt_trans hbn (Nat.lt_succ_self n)⟩ : Fin (n + 1)) = b := Fin.ext rfl
+        rw [hbEq, ← ha]; exact hEq.symm
+      rw [hfb] at hb; omega
+    · by_cases hbn : b.val = n
+      · have hb : b = ⟨n, Nat.lt_succ_self n⟩ := Fin.ext hbn
+        rw [hb] at hEq; rw [hEq]; simp only [↓reduceIte]
+        have ha := countFin_pos_of_mem n (fun i : Fin n =&gt; f ⟨i.val, Nat.lt_trans i.isLt (Nat.lt_succ_self n)⟩) ⟨a.val, by have := a.isLt; omega⟩
+        dsimp only at ha
+        have hfa : f ⟨a.val, Nat.lt_trans (by have := a.isLt; omega) (Nat.lt_succ_self n)⟩ = f ⟨n, Nat.lt_succ_self n⟩ := by
+          have haEq : (⟨a.val, Nat.lt_trans (by have := a.isLt; omega) (Nat.lt_succ_self n)⟩ : Fin (n + 1)) = a := Fin.ext rfl
+          rw [haEq]; exact hEq
+        rw [hfa] at ha; omega
+      · let a&#x27; : Fin n := ⟨a.val, by have := a.isLt; omega⟩
+        let b&#x27; : Fin n := ⟨b.val, by have := b.isLt; omega⟩
+        have ih := countFin_ge2_of_dup n (fun i : Fin n =&gt; f ⟨i.val, Nat.lt_trans i.isLt (Nat.lt_succ_self n)⟩)
+          a&#x27; b&#x27;
+          (fun h =&gt; hab (Fin.ext (congrArg (Fin.val (n := n)) h)))
+          (by
+            have haEq : (⟨a&#x27;.val, Nat.lt_trans a&#x27;.isLt (Nat.lt_succ_self n)⟩ : Fin (n + 1)) = a := Fin.ext rfl
+            have hbEq : (⟨b&#x27;.val, Nat.lt_trans b&#x27;.isLt (Nat.lt_succ_self n)⟩ : Fin (n + 1)) = b := Fin.ext rfl
+            rw [haEq, hbEq]; exact hEq)
+        have haEq : f ⟨a&#x27;.val, Nat.lt_trans a&#x27;.isLt (Nat.lt_succ_self n)⟩ = f a := congrArg f (Fin.ext rfl)
+        rw [haEq] at ih; split &lt;;&gt; omega
+
+def ValidWings24 (c : Coloring) : Prop :=
+  (∀ j : Fin 24, readWingPair c j = readWingPair solvedColor (wingId24 c j)) ∧
+  (∀ a b : Fin 24, a ≠ b → wingId24 c a ≠ wingId24 c b)
+
+theorem validCube_imp_validWings24 {c : Coloring} (hV : ValidCube c) : ValidWings24 c := by
+  have hRead : ∀ j : Fin 24, readWingPair c j = readWingPair solvedColor (wingId24 c j) := fun j =&gt; by
+    have hPos : 1 ≤ countFin 24 (readWingPair solvedColor) (readWingPair c j) := by
+      rw [← hV.2.2.1]; exact countFin_pos_of_mem 24 (readWingPair c) j
+    rcases exists_of_countFin_pos 24 (readWingPair solvedColor) (readWingPair c j) hPos with ⟨k, hk⟩
+    unfold wingId24; rw [← hk, identifyWing24_solved]
+  refine ⟨hRead, fun a b hab heq =&gt; ?_⟩
+  have hPair : readWingPair c a = readWingPair c b := by rw [hRead a, hRead b, heq]
+  have hGe2 := countFin_ge2_of_dup 24 (readWingPair c) a b hab hPair
+  rw [hV.2.2.1, hRead a, countFin_solvedWing24] at hGe2
+  omega
+
+theorem solvedColor_validWings24 : ValidWings24 solvedColor :=
+  validCube_imp_validWings24 solvedColor_validCube
+
+def adjSwap24 (k : Fin 23) (x : Fin 24) : Fin 24 :=
+  finSwap ⟨k.val, Nat.lt_trans k.isLt (by decide)⟩ ⟨k.val + 1, Nat.succ_lt_succ k.isLt⟩ x
+
+theorem adjSwap24_involutive (k : Fin 23) (x : Fin 24) : adjSwap24 k (adjSwap24 k x) = x :=
+  finSwap_involutive _ _ x
+
+def evalAdjSwaps24 : List (Fin 23) → Fin 24 → Fin 24
+  | [], x =&gt; x
+  | k :: ks, x =&gt; adjSwap24 k (evalAdjSwaps24 ks x)
+
+theorem evalAdjSwaps24_inj : ∀ (sw : List (Fin 23)) {a b : Fin 24}, a ≠ b → evalAdjSwaps24 sw a ≠ evalAdjSwaps24 sw b
+  | [], _, _, hab =&gt; hab
+  | k :: ks, a, b, hab =&gt; fun heq =&gt; by
+    have h2 := congrArg (adjSwap24 k) heq
+    dsimp only [evalAdjSwaps24] at h2
+    rw [adjSwap24_involutive, adjSwap24_involutive] at h2
+    exact evalAdjSwaps24_inj ks hab h2
+
+def invPair24 (u v : Fin 24) : Nat := if v.val &lt; u.val then 1 else 0
+
+theorem invPair24_sum_one {u v : Fin 24} (hne : u ≠ v) : invPair24 u v + invPair24 v u = 1 := by
+  unfold invPair24
+  have : u.val ≠ v.val := fun h =&gt; hne (Fin.ext h)
+  split &lt;;&gt; split &lt;;&gt; omega
+
+def invRow24 (f : Fin 24 → Fin 24) (i : Fin 24) : Nat :=
+  sumFin 24 (fun j =&gt; if i.val &lt; j.val then invPair24 (f i) (f j) else 0)
+
+def invCount24 (f : Fin 24 → Fin 24) : Nat :=
+  sumFin 24 (invRow24 f)
+
+theorem sumFin_add : ∀ {n : Nat} (f g : Fin n → Nat),
+    sumFin n (fun i =&gt; f i + g i) = sumFin n f + sumFin n g
+  | 0, _, _ =&gt; rfl
+  | n + 1, f, g =&gt; by
+    dsimp only [sumFin]
+    rw [sumFin_add (fun i : Fin n =&gt; f ⟨i.val, Nat.lt_trans i.isLt (Nat.lt_succ_self n)⟩)
+                   (fun i : Fin n =&gt; g ⟨i.val, Nat.lt_trans i.isLt (Nat.lt_succ_self n)⟩)]
+    omega
+
+theorem invCount24_adjSwap24 {f : Fin 24 → Fin 24} (hInj : ∀ a b : Fin 24, a ≠ b → f a ≠ f b) (k : Fin 23) :
+    (invCount24 (fun x =&gt; f (adjSwap24 k x))) % 2 = (invCount24 f + 1) % 2 := by
+  let a : Fin 24 := ⟨k.val, Nat.lt_trans k.isLt (by decide)⟩
+  let b : Fin 24 := ⟨k.val + 1, Nat.succ_lt_succ k.isLt⟩
+  have hab : a ≠ b := fun h =&gt; by have hv := congrArg Fin.val h; dsimp only [a, b] at hv; omega
+  have hba : b ≠ a := fun h =&gt; hab h.symm
+  let g : Fin 24 → Fin 24 := fun x =&gt; f (finSwap a b x)
+  have hga : g a = f b := by dsimp only [g]; rw [finSwap_left]
+  have hgb : g b = f a := by dsimp only [g]; rw [finSwap_right]
+  have hRowOther : ∀ i : Fin 24, i ≠ a → i ≠ b → invRow24 g i = invRow24 f i := by
+    intro i hia hib
+    have hgi : g i = f i := by dsimp only [g]; rw [finSwap_other hia hib]
+    have hik : i.val ≠ k.val := fun h =&gt; hia (Fin.ext h)
+    have hik1 : i.val ≠ k.val + 1 := fun h =&gt; hib (Fin.ext h)
+    have hCongr : invRow24 g i = sumFin 24 (fun j =&gt; if i.val &lt; (finSwap a b j).val then invPair24 (f i) (f (finSwap a b j)) else 0) := by
+      apply sumFin_congr; intro j
+      rw [hgi]; dsimp only [g]
+      by_cases hja : j = a
+      · subst hja; rw [finSwap_left]
+        have hIff : i.val &lt; a.val ↔ i.val &lt; b.val := by dsimp only [a, b]; omega
+        by_cases hlt : i.val &lt; a.val
+        · rw [if_pos hlt, if_pos (hIff.mp hlt)]
+        · rw [if_neg hlt, if_neg (fun h =&gt; hlt (hIff.mpr h))]
+      · by_cases hjb : j = b
+        · subst hjb; rw [finSwap_right]
+          have hIff : i.val &lt; b.val ↔ i.val &lt; a.val := by dsimp only [a, b]; omega
+          by_cases hlt : i.val &lt; b.val
+          · rw [if_pos hlt, if_pos (hIff.mp hlt)]
+          · rw [if_neg hlt, if_neg (fun h =&gt; hlt (hIff.mpr h))]
+        · rw [finSwap_other hja hjb]
+    rw [hCongr, sumFin_dom_finSwap (fun x =&gt; if i.val &lt; x.val then invPair24 (f i) (f x) else 0) a b]
+    rfl
+  let rf : Fin 24 → Nat := fun j =&gt; (if a.val &lt; j.val then invPair24 (f a) (f j) else 0) + (if b.val &lt; j.val then invPair24 (f b) (f j) else 0)
+  let rg : Fin 24 → Nat := fun j =&gt; (if a.val &lt; j.val then invPair24 (g a) (g j) else 0) + (if b.val &lt; j.val then invPair24 (g b) (g j) else 0)
+  have hSumAB_f : invRow24 f a + invRow24 f b = sumFin 24 rf := (sumFin_add _ _).symm
+  have hSumAB_g : invRow24 g a + invRow24 g b = sumFin 24 rg := (sumFin_add _ _).symm
+  have hRgRf : ∀ j : Fin 24, j ≠ b → rg j = rf j := by
+    intro j hjb
+    dsimp only [rf, rg]; rw [hga, hgb]
+    by_cases hja : j = a
+    · subst hja
+      have hna : ¬ (a.val &lt; a.val) := by omega
+      have hnb : ¬ (b.val &lt; a.val) := by dsimp only [a, b]; omega
+      simp [hna, hnb]
+    · have hgj : g j = f j := by dsimp only [g]; rw [finSwap_other hja hjb]
+      rw [hgj]
+      have hjk1 : j.val ≠ k.val + 1 := fun h =&gt; hjb (Fin.ext h)
+      by_cases hlt : k.val &lt; j.val
+      · have haLt : a.val &lt; j.val := hlt
+        have hbLt : b.val &lt; j.val := by dsimp only [b]; omega
+        simp only [haLt, hbLt, ↓reduceIte]; omega
+      · have haNLt : ¬ (a.val &lt; j.val) := hlt
+        have hbNLt : ¬ (b.val &lt; j.val) := by dsimp only [b]; omega
+        simp only [haNLt, hbNLt, ↓reduceIte]
+  have hPairDiff := sumFin_point_diff (f := rf) (g := rg) b hRgRf
+  have hRfB : rf b = invPair24 (f a) (f b) := by
+    dsimp only [rf]; rw [if_pos (by dsimp only [a, b]; omega), if_neg (by omega)]; omega
+  have hRgB : rg b = invPair24 (f b) (f a) := by
+    dsimp only [rg]; rw [hga, hgb, if_pos (by dsimp only [a, b]; omega), if_neg (by omega)]; omega
+  rw [← hSumAB_g, ← hSumAB_f, hRfB, hRgB] at hPairDiff
+  let mid : Fin 24 → Nat := fun i =&gt; if i = a then invRow24 g a else invRow24 f i
+  have hMid1 := sumFin_point_diff (f := invRow24 f) (g := mid) a (fun j hne =&gt; by dsimp only [mid]; simp [hne])
+  have hMid2 := sumFin_point_diff (f := mid) (g := invRow24 g) b (fun j hjb =&gt; by
+    dsimp only [mid]
+    by_cases hja : j = a
+    · subst hja; simp
+    · simp [hja]; exact hRowOther j hja hjb)
+  have hMidA : mid a = invRow24 g a := by dsimp only [mid]; simp
+  have hMidB : mid b = invRow24 f b := by dsimp only [mid]; simp [hba]
+  rw [hMidA] at hMid1
+  rw [hMidB] at hMid2
+  have hOne := invPair24_sum_one (hInj a b hab)
+  change (sumFin 24 (invRow24 g)) % 2 = (sumFin 24 (invRow24 f) + 1) % 2
+  omega
+
+theorem invCount24_evalAdjSwaps24 : ∀ (sw : List (Fin 23)) {f : Fin 24 → Fin 24},
+    (∀ a b : Fin 24, a ≠ b → f a ≠ f b) →
+    (invCount24 (fun x =&gt; f (evalAdjSwaps24 sw x))) % 2 = (invCount24 f + sw.length) % 2
+  | [], _, _ =&gt; by simp [evalAdjSwaps24]
+  | k :: ks, f, hInj =&gt; by
+    have hInj&#x27; : ∀ a b : Fin 24, a ≠ b → f (adjSwap24 k a) ≠ f (adjSwap24 k b) := fun a b hab heq =&gt; by
+      have h1 : adjSwap24 k a = adjSwap24 k b := Classical.byContradiction fun hn =&gt; hInj _ _ hn heq
+      have h2 := congrArg (adjSwap24 k) h1
+      rw [adjSwap24_involutive, adjSwap24_involutive] at h2
+      exact hab h2
+    dsimp only [evalAdjSwaps24, List.length]
+    have ih := invCount24_evalAdjSwaps24 ks (f := fun y =&gt; f (adjSwap24 k y)) hInj&#x27;
+    have hStep := invCount24_adjSwap24 hInj k
+    omega
+
+def wingOddParity (c : Coloring) : Bool :=
+  (invCount24 (wingId24 c)) % 2 == 1
+
+theorem solvedColor_wingOddParity : wingOddParity solvedColor = false := by decide
+
+def IsRigidWingPerm (pInv : Sticker → Sticker) (sw : List (Fin 23)) : Bool :=
+  checkFin 24 fun j =&gt;
+    let src := evalAdjSwaps24 sw j
+    decide (pInv (wingSticker j 0) = wingSticker src 0 ∧ pInv (wingSticker j 1) = wingSticker src 1)
+
+theorem rigidWingPerm_action {pInv : Sticker → Sticker} {sw : List (Fin 23)}
+    (hRigid : IsRigidWingPerm pInv sw = true) {c : Coloring} (hVW : ValidWings24 c) :
+    ValidWings24 (applyInvPerm pInv c) ∧
+    (invCount24 (wingId24 (applyInvPerm pInv c))) % 2 = (invCount24 (wingId24 c) + sw.length) % 2 := by
+  have hRead : ∀ j : Fin 24, readWingPair (applyInvPerm pInv c) j = readWingPair c (evalAdjSwaps24 sw j) := fun j =&gt; by
+    rcases of_decide_eq_true (of_checkFin hRigid j) with ⟨h0, h1⟩
+    unfold readWingPair applyInvPerm; rw [h0, h1]
+  have hIdEq : wingId24 (applyInvPerm pInv c) = fun j =&gt; wingId24 c (evalAdjSwaps24 sw j) := by
+    funext j; unfold wingId24; rw [hRead j]
+  refine ⟨⟨fun j =&gt; by rw [hRead j, hIdEq, hVW.1 (evalAdjSwaps24 sw j)],
+           fun a b hab =&gt; by rw [hIdEq]; exact hVW.2 _ _ (evalAdjSwaps24_inj sw hab)⟩, ?_⟩
+  rw [hIdEq]; exact invCount24_evalAdjSwaps24 sw hVW.2
+
+theorem rot1_isRigidWing (ax : Axis) (k : Fin 4) :
+    IsRigidWingPerm (wholeCubeRot1 ax k) (rot1WingSwaps ax k) = true ∧ (rot1WingSwaps ax k).length % 2 = 0 := by
+  have h : checkFin 4 (fun k =&gt;
+    (IsRigidWingPerm (wholeCubeRot1 .X k) (rot1WingSwaps .X k) &amp;&amp; decide ((rot1WingSwaps .X k).length % 2 = 0)) &amp;&amp;
+    (IsRigidWingPerm (wholeCubeRot1 .Y k) (rot1WingSwaps .Y k) &amp;&amp; decide ((rot1WingSwaps .Y k).length % 2 = 0)) &amp;&amp;
+    (IsRigidWingPerm (wholeCubeRot1 .Z k) (rot1WingSwaps .Z k) &amp;&amp; decide ((rot1WingSwaps .Z k).length % 2 = 0))) = true := by decide
+  have hk := of_checkFin h k
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hk
+  cases ax
+  · exact hk.1.1
+  · exact hk.1.2
+  · exact hk.2
+
+def slice1LayerPar : Layer → Nat
+  | .m3 =&gt; 0
+  | .m1 =&gt; 1
+  | .p1 =&gt; 1
+  | .p3 =&gt; 0
+
+theorem slice1_isRigidWing (ax : Axis) (l : Layer) (hl : l = .m3 ∨ l = .m1 ∨ l = .p1) :
+    IsRigidWingPerm (slicePerm ax (· == l) 1) (FiberSSQTMData.slice1WingSwaps ax l) = true ∧
+    (FiberSSQTMData.slice1WingSwaps ax l).length % 2 = slice1LayerPar l := by
+  rcases hl with rfl | rfl | rfl
+  · cases ax &lt;;&gt; exact ⟨by decide, by decide⟩
+  · cases ax &lt;;&gt; exact ⟨by decide, by decide⟩
+  · cases ax &lt;;&gt; exact ⟨by decide, by decide⟩
+
+theorem sliceK_wingAction (ax : Axis) (l : Layer) (hl : l = .m3 ∨ l = .m1 ∨ l = .p1) (k : Fin 4)
+    {c : Coloring} (hVW : ValidWings24 c) :
+    ValidWings24 (applyInvPerm (slicePerm ax (· == l) k) c) ∧
+    (invCount24 (wingId24 (applyInvPerm (slicePerm ax (· == l) k) c))) % 2 =
+      (invCount24 (wingId24 c) + slice1LayerPar l * k.val) % 2 := by
+  rcases slice1_isRigidWing ax l hl with ⟨hRig1, hLen1⟩
+  have hsPar : slice1LayerPar l = 0 ∨ slice1LayerPar l = 1 := by cases l &lt;;&gt; simp [slice1LayerPar]
+  match k with
+  | ⟨0, hk⟩ =&gt;
+    have hk0 : (⟨0, hk⟩ : Fin 4) = 0 := rfl
+    have h0 : applyInvPerm (slicePerm ax (· == l) 0) c = c := funext fun s =&gt; congrArg c (slicePerm_zero ax _ s)
+    rw [hk0, h0]
+    exact ⟨hVW, by change _ = (invCount24 (wingId24 c) + slice1LayerPar l * 0) % 2; simp⟩
+  | ⟨1, hk⟩ =&gt;
+    have hk1 : (⟨1, hk⟩ : Fin 4) = 1 := rfl
+    rw [hk1]
+    rcases rigidWingPerm_action hRig1 hVW with ⟨hVW1, hP1⟩
+    exact ⟨hVW1, by change _ = (invCount24 (wingId24 c) + slice1LayerPar l * 1) % 2; rcases hsPar with hs | hs &lt;;&gt; omega⟩
+  | ⟨2, hk⟩ =&gt;
+    have h2 : applyInvPerm (slicePerm ax (· == l) ⟨2, hk⟩) c =
+              applyInvPerm (slicePerm ax (· == l) 1) (applyInvPerm (slicePerm ax (· == l) 1) c) :=
+      funext fun s =&gt; congrArg c (slicePerm_add ax (· == l) 1 1 s).symm
+    rw [h2]
+    rcases rigidWingPerm_action hRig1 hVW with ⟨hVW1, hP1⟩
+    rcases rigidWingPerm_action hRig1 hVW1 with ⟨hVW2, hP2⟩
+    exact ⟨hVW2, by change _ = (invCount24 (wingId24 c) + slice1LayerPar l * 2) % 2; rcases hsPar with hs | hs &lt;;&gt; omega⟩
+  | ⟨3, hk⟩ =&gt;
+    have h3 : applyInvPerm (slicePerm ax (· == l) ⟨3, hk⟩) c =
+              applyInvPerm (slicePerm ax (· == l) 1) (applyInvPerm (slicePerm ax (· == l) 1) (applyInvPerm (slicePerm ax (· == l) 1) c)) :=
+      funext fun s =&gt; by
+        have ha := slicePerm_add ax (· == l) 1 1 s
+        have hb := slicePerm_add ax (· == l) 2 1 s
+        exact congrArg c (hb.symm.trans (congrArg (slicePerm ax (· == l) 1) ha.symm))
+    rw [h3]
+    rcases rigidWingPerm_action hRig1 hVW with ⟨hVW1, hP1⟩
+    rcases rigidWingPerm_action hRig1 hVW1 with ⟨hVW2, hP2⟩
+    rcases rigidWingPerm_action hRig1 hVW2 with ⟨hVW3, hP3⟩
+    exact ⟨hVW3, by change _ = (invCount24 (wingId24 c) + slice1LayerPar l * 3) % 2; rcases hsPar with hs | hs &lt;;&gt; omega⟩
+
+theorem val_slicePerm (ax : Axis) (mask : Layer → Bool) (k : Fin 4) (s : Sticker) :
+    (slicePerm ax mask k s).val = if mask (s.val.axisLayer ax) then rotPoint ax k s.val else s.val := by
+  unfold slicePerm; split &lt;;&gt; rfl
+
+theorem axisLayer_slicePerm (ax : Axis) (mask : Layer → Bool) (k : Fin 4) (s : Sticker) :
+    (slicePerm ax mask k s).val.axisLayer ax = s.val.axisLayer ax := by
+  rw [val_slicePerm]; split
+  · exact rotPoint_axisLayer ax k s.val
+  · rfl
+
+theorem axialVec0_eq_slices (ax : Axis) (a0 b1 b2 : Fin 4) (s : Sticker) :
+    axialInvPerm ax ⟨a0, b1, b2, 0⟩ s =
+    slicePerm ax (· == .p1) b2 (slicePerm ax (· == .m1) b1 (slicePerm ax (· == .m3) a0 s)) := by
+  apply Subtype.ext
+  rw [val_slicePerm, axisLayer_slicePerm, axisLayer_slicePerm,
+      val_slicePerm, axisLayer_slicePerm, val_slicePerm]
+  dsimp only [axialInvPerm]
+  cases hl : s.val.axisLayer ax &lt;;&gt; simp [hl, SliceVec.layerRot, rotPoint]
+
+def wparFlipOf (u : Fin 63) : Bool :=
+  let (_, b1, b2) := decode64 (fin63To64 u)
+  (b1.val + b2.val) % 2 == 1
+
+theorem dblStep_wingAction (ax : Axis) (u : Fin 63) {c : Coloring} (hVW : ValidWings24 c) :
+    ValidWings24 (applyInvPerm (SubTw2835.dblStep ax u) c) ∧
+    wingOddParity (applyInvPerm (SubTw2835.dblStep ax u) c) = xor (wingOddParity c) (wparFlipOf u) := by
+  let d := decode64 (fin63To64 u)
+  have hDecomp : applyInvPerm (SubTw2835.dblStep ax u) c =
+      applyInvPerm (wholeCubeRot1 ax (fin4Neg (SubTw2835.a0Of u)))
+        (applyInvPerm (slicePerm ax (· == .m3) d.1)
+          (applyInvPerm (slicePerm ax (· == .m1) d.2.1)
+            (applyInvPerm (slicePerm ax (· == .p1) d.2.2) c))) := by
+    funext s
+    dsimp only [SubTw2835.dblStep, applyInvPerm, vecOf64, d]
+    rw [axialVec0_eq_slices]
+  rw [hDecomp]
+  rcases sliceK_wingAction ax .p1 (Or.inr (Or.inr rfl)) d.2.2 hVW with ⟨hVW1, hP1⟩
+  rcases sliceK_wingAction ax .m1 (Or.inr (Or.inl rfl)) d.2.1 hVW1 with ⟨hVW2, hP2⟩
+  rcases sliceK_wingAction ax .m3 (Or.inl rfl) d.1 hVW2 with ⟨hVW3, hP3⟩
+  rcases rot1_isRigidWing ax (fin4Neg (SubTw2835.a0Of u)) with ⟨hRigR, hLenR⟩
+  rcases rigidWingPerm_action hRigR hVW3 with ⟨hVW4, hP4⟩
+  refine ⟨hVW4, ?_⟩
+  unfold wingOddParity wparFlipOf
+  dsimp only [slice1LayerPar] at hP1 hP2 hP3
+  change (invCount24 (wingId24 _) % 2 == 1) = xor (invCount24 (wingId24 c) % 2 == 1) ((d.2.1.val + d.2.2.val) % 2 == 1)
+  have hMod : invCount24 (wingId24 (applyInvPerm (wholeCubeRot1 ax (fin4Neg (SubTw2835.a0Of u)))
+      (applyInvPerm (slicePerm ax (· == .m3) d.1)
+        (applyInvPerm (slicePerm ax (· == .m1) d.2.1)
+          (applyInvPerm (slicePerm ax (· == .p1) d.2.2) c))))) % 2 =
+      (invCount24 (wingId24 c) + (d.2.1.val + d.2.2.val)) % 2 := by omega
+  rw [hMod]
+  generalize invCount24 (wingId24 c) = x
+  generalize d.2.1.val + d.2.2.val = y
+  have hx : x % 2 = 0 ∨ x % 2 = 1 := by omega
+  have hy : y % 2 = 0 ∨ y % 2 = 1 := by omega
+  have hxy : (x + y) % 2 = (x % 2 + y % 2) % 2 := by omega
+  rw [hxy]
+  rcases hx with hx | hx &lt;;&gt; rcases hy with hy | hy &lt;;&gt; simp [hx, hy]
+
+/- ==========================================================================
+   2. EVEN WING PERMUTATION ENCODER (`encodeEvenWingIdx`)
+   ========================================================================== -/
+
+def NHalfWings4x4 : Nat := 310224200866619719680000
+
+theorem NHalfWings_mul2 : 2 * NHalfWings4x4 = NWings4x4 := by decide
+
+theorem fact_even : ∀ k : Nat, ∃ hf : Nat, fact (k + 2) = 2 * hf
+  | 0 =&gt; ⟨1, rfl⟩
+  | k + 1 =&gt; by
+    rcases fact_even k with ⟨hf, hfeq⟩
+    refine ⟨(k + 3) * hf, ?_⟩
+    change (k + 3) * fact (k + 2) = 2 * ((k + 3) * hf)
+    rw [hfeq, ← Nat.mul_assoc, Nat.mul_comm (k + 3) 2, Nat.mul_assoc]
+
+theorem div_mod_mul2 (hf : Nat) (hpos : 0 &lt; hf) : ∀ m : Nat,
+    (2 * m) / (2 * hf) = m / hf ∧
+    (2 * m + 1) / (2 * hf) = m / hf ∧
+    (2 * m) % (2 * hf) = 2 * (m % hf) ∧
+    (2 * m + 1) % (2 * hf) = 2 * (m % hf) + 1
+  | m =&gt; by
+    if hlt : m &lt; hf then
+      rw [Nat.div_eq_of_lt hlt, Nat.div_eq_of_lt (by omega : 2 * m &lt; 2 * hf),
+          Nat.div_eq_of_lt (by omega : 2 * m + 1 &lt; 2 * hf),
+          Nat.mod_eq_of_lt hlt, Nat.mod_eq_of_lt (by omega : 2 * m &lt; 2 * hf),
+          Nat.mod_eq_of_lt (by omega : 2 * m + 1 &lt; 2 * hf)]
+      exact ⟨rfl, rfl, rfl, rfl⟩
+    else
+      have hge : hf ≤ m := Nat.le_of_not_lt hlt
+      have ih := div_mod_mul2 hf hpos (m - hf)
+      have hm1 : m = (m - hf) + hf := by omega
+      have hm2 : 2 * m = 2 * (m - hf) + 2 * hf := by omega
+      have hm3 : 2 * m + 1 = (2 * (m - hf) + 1) + 2 * hf := by omega
+      have hpos2 : 0 &lt; 2 * hf := by omega
+      have hq : m / hf = (m - hf) / hf + 1 := by conv =&gt; lhs; rw [hm1]; rw [Nat.add_div_right _ hpos]
+      have hr : m % hf = (m - hf) % hf := by conv =&gt; lhs; rw [hm1]; rw [Nat.add_mod_right]
+      refine ⟨?_, ?_, ?_, ?_⟩
+      · conv =&gt; lhs; rw [hm2]
+        rw [Nat.add_div_right _ hpos2, hq, ih.1]
+      · conv =&gt; lhs; rw [hm3]
+        rw [Nat.add_div_right _ hpos2, hq, ih.2.1]
+      · conv =&gt; lhs; rw [hm2]
+        rw [Nat.add_mod_right, hr, ih.2.2.1]
+      · conv =&gt; lhs; rw [hm3]
+        rw [Nat.add_mod_right, hr, ih.2.2.2]
+termination_by m =&gt; m
+
+theorem listGet_congr {α : Type} {l1 l2 : List α} (h : l1 = l2) {i1 : Fin l1.length} {i2 : Fin l2.length}
+    (hi : i1.val = i2.val) : listGet l1 i1 = listGet l2 i2 := by
+  subst h
+  congr 1
+  exact Fin.ext hi
+
+def decodePermStep {α : Type} (n : Nat) (xs : List α) (hlen : xs.length = n + 1)
+    (i : Fin xs.length) (r : Fin (fact n)) : List α :=
+  let rem := removeAt xs i
+  have hrem : rem.2.length = n := by
+    have hl := removeAt_length xs i
+    dsimp only [rem]; omega
+  rem.1 :: decodePermFrom n rem.2 hrem r
+
+theorem decodePermFrom_succ_eq {α : Type} (n : Nat) (xs : List α) (hlen : xs.length = n + 1)
+    (idx : Fin (fact (n + 1))) :
+    decodePermFrom (n + 1) xs hlen idx =
+    decodePermStep n xs hlen
+      ⟨(finSplit (A := n + 1) (B := fact n) idx).1.val,
+       by rw [hlen]; exact (finSplit (A := n + 1) (B := fact n) idx).1.isLt⟩
+      (finSplit (A := n + 1) (B := fact n) idx).2 := rfl
+
+theorem decodePermStep_congr {α : Type} (n : Nat) (xs : List α) (hlen : xs.length = n + 1)
+    {i1 i2 : Fin xs.length} {r1 r2 : Fin (fact n)} (hi : i1 = i2) (hr : r1 = r2) :
+    decodePermStep n xs hlen i1 r1 = decodePermStep n xs hlen i2 r2 := by
+  subst hi; subst hr; rfl
+
+theorem decodePermFrom_succ_congr {α : Type} (n : Nat) (xs : List α) (hlen : xs.length = n + 1)
+    (idx : Fin (fact (n + 1))) (i : Fin xs.length) (r : Fin (fact n))
+    (hi : (finSplit (A := n + 1) (B := fact n) idx).1.val = i.val)
+    (hr : (finSplit (A := n + 1) (B := fact n) idx).2 = r) :
+    decodePermFrom (n + 1) xs hlen idx = decodePermStep n xs hlen i r := by
+  rw [decodePermFrom_succ_eq]
+  have hFin : (⟨(finSplit (A := n + 1) (B := fact n) idx).1.val,
+      by rw [hlen]; exact (finSplit (A := n + 1) (B := fact n) idx).1.isLt⟩ : Fin xs.length) = i :=
+    Fin.ext hi
+  exact decodePermStep_congr n xs hlen hFin hr
+
+theorem decodePermFrom_one {α : Type} (z : α) (h1 : [z].length = 1) (idx : Fin (fact 1)) :
+    decodePermFrom 1 [z] h1 idx = [z] := by
+  rw [decodePermFrom_succ_congr 0 [z] h1 idx ⟨0, Nat.zero_lt_succ 0⟩
+      (finSplit (A := 1) (B := fact 0) idx).2
+      (by have hlt := (finSplit (A := 1) (B := fact 0) idx).1.isLt; dsimp only at hlt ⊢; omega) rfl]
+  rfl
+
+theorem decodePermFrom_two_0 {α : Type} (x y : α) (h2 : [x, y].length = 2) (hm : 0 &lt; fact 2) :
+    decodePermFrom 2 [x, y] h2 ⟨0, hm⟩ = [x, y] := by
+  rw [decodePermFrom_succ_congr 1 [x, y] h2 ⟨0, hm⟩ ⟨0, Nat.zero_lt_succ 1⟩
+      (finSplit (A := 2) (B := fact 1) ⟨0, hm⟩).2
+      (by dsimp only [finSplit, fact]) rfl]
+  exact congrArg (List.cons x) (decodePermFrom_one y _ _)
+
+theorem decodePermFrom_two_1 {α : Type} (x y : α) (h2 : [x, y].length = 2) (hm : 1 &lt; fact 2) :
+    decodePermFrom 2 [x, y] h2 ⟨1, hm⟩ = [y, x] := by
+  rw [decodePermFrom_succ_congr 1 [x, y] h2 ⟨1, hm⟩ ⟨1, Nat.succ_lt_succ (Nat.zero_lt_succ 0)⟩
+      (finSplit (A := 2) (B := fact 1) ⟨1, hm⟩).2
+      (by dsimp only [finSplit, fact]) rfl]
+  exact congrArg (List.cons y) (decodePermFrom_one x _ _)
+
+theorem decodePermFrom_pair_swap {α : Type} :
+    ∀ (k : Nat) (xs : List α) (hlen : xs.length = k + 2) (m : Nat) (hm : 2 * m + 1 &lt; fact (k + 2))
+      (j : Fin (k + 2)),
+      let l0 := decodePermFrom (k + 2) xs hlen ⟨2 * m, by omega⟩
+      let l1 := decodePermFrom (k + 2) xs hlen ⟨2 * m + 1, hm⟩
+      let js := finSwap ⟨k, by omega⟩ ⟨k + 1, by omega⟩ j
+      listGet l1 ⟨j.val, by rw [decodePermFrom_length]; exact j.isLt⟩ =
+      listGet l0 ⟨js.val, by rw [decodePermFrom_length]; exact js.isLt⟩
+  | 0, xs, hlen, m, hm, j =&gt; by
+    have hm0 : m = 0 := by dsimp [fact] at hm; omega
+    subst hm0
+    rcases xs with _ | ⟨x, _ | ⟨y, _ | _⟩⟩
+    · simp at hlen
+    · simp at hlen
+    · dsimp only
+      have hl0 : decodePermFrom (0 + 2) [x, y] hlen ⟨2 * 0, by omega⟩ = [x, y] := decodePermFrom_two_0 x y hlen _
+      have hl1 : decodePermFrom (0 + 2) [x, y] hlen ⟨2 * 0 + 1, hm⟩ = [y, x] := decodePermFrom_two_1 x y hlen hm
+      match j with
+      | ⟨0, hj⟩ =&gt;
+        have hL := listGet_congr hl1 (i1 := ⟨0, by rw [decodePermFrom_length]; exact hj⟩) (i2 := ⟨0, Nat.zero_lt_succ _⟩) rfl
+        have hjs : (finSwap (⟨0, by omega⟩ : Fin (0 + 2)) ⟨0 + 1, by omega⟩ ⟨0, hj⟩).val = 1 := by unfold finSwap; simp
+        have hR := listGet_congr hl0 (i1 := ⟨(finSwap ⟨0, by omega⟩ ⟨0 + 1, by omega⟩ ⟨0, hj⟩).val, _⟩) (i2 := ⟨1, Nat.succ_lt_succ (Nat.zero_lt_succ _)⟩) hjs
+        exact hL.trans hR.symm
+      | ⟨1, hj⟩ =&gt;
+        have hL := listGet_congr hl1 (i1 := ⟨1, by rw [decodePermFrom_length]; exact hj⟩) (i2 := ⟨1, Nat.succ_lt_succ (Nat.zero_lt_succ _)⟩) rfl
+        have hjs : (finSwap (⟨0, by omega⟩ : Fin (0 + 2)) ⟨0 + 1, by omega⟩ ⟨1, hj⟩).val = 0 := by unfold finSwap; simp
+        have hR := listGet_congr hl0 (i1 := ⟨(finSwap ⟨0, by omega⟩ ⟨0 + 1, by omega⟩ ⟨1, hj⟩).val, _⟩) (i2 := ⟨0, Nat.zero_lt_succ _⟩) hjs
+        exact hL.trans hR.symm
+    · simp at hlen
+  | k + 1, xs, hlen, m, hm, j =&gt; by
+    rcases fact_even k with ⟨hf, hfeq⟩
+    have hfk : fact (k + 1 + 2) = (k + 3) * fact (k + 2) := rfl
+    have hpos : 0 &lt; hf := by
+      by_cases hz : hf = 0
+      · subst hz; rw [hfk, hfeq] at hm; omega
+      · omega
+    have hm2lt : 2 * m &lt; fact (k + 1 + 2) := by omega
+    rcases div_mod_mul2 hf hpos m with ⟨hd0, hd1, hr0, hr1⟩
+    let sp0 := finSplit (A := k + 2 + 1) (B := fact (k + 2)) ⟨2 * m, hm2lt⟩
+    let sp1 := finSplit (A := k + 2 + 1) (B := fact (k + 2)) ⟨2 * m + 1, hm⟩
+    have hsp1_eq : sp1.1.val = sp0.1.val := by
+      dsimp only [sp0, sp1, finSplit]; rw [hfeq, hd0, hd1]
+    let idx0 : Fin xs.length := ⟨sp0.1.val, by rw [hlen]; exact sp0.1.isLt⟩
+    let rem := removeAt xs idx0
+    have hrem : rem.2.length = k + 2 := by have hl := removeAt_length xs idx0; dsimp only [rem]; omega
+    let r0 : Fin (fact (k + 2)) := ⟨2 * (m % hf), by rw [hfeq]; have := Nat.mod_lt m hpos; omega⟩
+    let r1 : Fin (fact (k + 2)) := ⟨2 * (m % hf) + 1, by rw [hfeq]; have := Nat.mod_lt m hpos; omega⟩
+    have hsp0_2 : sp0.2 = r0 := by
+      apply Fin.ext; dsimp only [sp0, r0, finSplit]; rw [hfeq, hr0]
+    have hsp1_2 : sp1.2 = r1 := by
+      apply Fin.ext; dsimp only [sp1, r1, finSplit]; rw [hfeq, hr1]
+    have hl0 : decodePermFrom (k + 1 + 2) xs hlen ⟨2 * m, by omega⟩ =
+               rem.1 :: decodePermFrom (k + 2) rem.2 hrem r0 :=
+      decodePermFrom_succ_congr (k + 2) xs hlen ⟨2 * m, by omega⟩ idx0 r0 rfl hsp0_2
+    have hl1 : decodePermFrom (k + 1 + 2) xs hlen ⟨2 * m + 1, hm⟩ =
+               rem.1 :: decodePermFrom (k + 2) rem.2 hrem r1 :=
+      decodePermFrom_succ_congr (k + 2) xs hlen ⟨2 * m + 1, hm⟩ idx0 r1 hsp1_eq hsp1_2
+    dsimp only
+    rcases j with ⟨_ | j&#x27;, hj⟩
+    · have hsw0 : (finSwap (⟨k + 1, by omega⟩ : Fin (k + 1 + 2)) ⟨k + 1 + 1, by omega⟩ ⟨0, hj⟩).val = 0 := by
+        unfold finSwap; simp
+      have hL := listGet_congr hl1 (i1 := ⟨0, by rw [decodePermFrom_length]; exact hj⟩)
+        (i2 := ⟨0, Nat.zero_lt_succ _⟩) rfl
+      have hR := listGet_congr hl0
+        (i1 := ⟨(finSwap ⟨k + 1, by omega⟩ ⟨k + 1 + 1, by omega⟩ ⟨0, hj⟩).val,
+                by rw [decodePermFrom_length]; exact (finSwap ⟨k + 1, by omega⟩ ⟨k + 1 + 1, by omega⟩ ⟨0, hj⟩).isLt⟩)
+        (i2 := ⟨0, Nat.zero_lt_succ _⟩) hsw0
+      dsimp only [listGet] at hL hR
+      exact hL.trans hR.symm
+    · have hj&#x27; : j&#x27; &lt; k + 2 := by omega
+      have hswS : (finSwap (⟨k + 1, by omega⟩ : Fin (k + 1 + 2)) ⟨k + 1 + 1, by omega⟩ ⟨j&#x27; + 1, hj⟩).val =
+                  (finSwap (⟨k, by omega⟩ : Fin (k + 2)) ⟨k + 1, by omega⟩ ⟨j&#x27;, hj&#x27;⟩).val + 1 := by
+        unfold finSwap
+        by_cases h1 : j&#x27; = k
+        · subst h1; simp
+        · by_cases h2 : j&#x27; = k + 1
+          · subst h2; have hne : (⟨k + 1 + 1, by omega⟩ : Fin (k + 1 + 2)) ≠ ⟨k + 1, by omega⟩ := fun h =&gt; by injection h; omega
+            simp [hne]
+          · have hne1 : (⟨j&#x27; + 1, hj⟩ : Fin (k + 1 + 2)) ≠ ⟨k + 1, by omega⟩ := fun h =&gt; h1 (by injection h; omega)
+            have hne2 : (⟨j&#x27; + 1, hj⟩ : Fin (k + 1 + 2)) ≠ ⟨k + 1 + 1, by omega⟩ := fun h =&gt; h2 (by injection h; omega)
+            have hne3 : (⟨j&#x27;, hj&#x27;⟩ : Fin (k + 2)) ≠ ⟨k, by omega⟩ := fun h =&gt; h1 (by injection h)
+            have hne4 : (⟨j&#x27;, hj&#x27;⟩ : Fin (k + 2)) ≠ ⟨k + 1, by omega⟩ := fun h =&gt; h2 (by injection h)
+            simp [hne1, hne2, hne3, hne4]
+      let swSub := finSwap (⟨k, by omega⟩ : Fin (k + 2)) ⟨k + 1, by omega⟩ ⟨j&#x27;, hj&#x27;⟩
+      have hL := listGet_congr hl1 (i1 := ⟨j&#x27; + 1, by rw [decodePermFrom_length]; exact hj⟩)
+        (i2 := ⟨j&#x27; + 1, Nat.succ_lt_succ (by rw [decodePermFrom_length]; exact hj&#x27;)⟩) rfl
+      have hR := listGet_congr hl0
+        (i1 := ⟨(finSwap ⟨k + 1, by omega⟩ ⟨k + 1 + 1, by omega⟩ ⟨j&#x27; + 1, hj⟩).val,
+                by rw [decodePermFrom_length]; exact (finSwap ⟨k + 1, by omega⟩ ⟨k + 1 + 1, by omega⟩ ⟨j&#x27; + 1, hj⟩).isLt⟩)
+        (i2 := ⟨swSub.val + 1, Nat.succ_lt_succ (by rw [decodePermFrom_length]; exact swSub.isLt)⟩) hswS
+      dsimp only [listGet] at hL hR
+      have ih := decodePermFrom_pair_swap k rem.2 hrem (m % hf) r1.isLt ⟨j&#x27;, hj&#x27;⟩
+      dsimp only at ih
+      exact hL.trans (ih.trans hR.symm)
+
+def encodeEvenWingIdx (m : Fin NHalfWings4x4) : Fin NWings4x4 :=
+  let i0 : Fin NWings4x4 := ⟨2 * m.val, by have := m.isLt; have := NHalfWings_mul2; omega⟩
+  let i1 : Fin NWings4x4 := ⟨2 * m.val + 1, by have := m.isLt; have := NHalfWings_mul2; omega⟩
+  if invCount24 (wingPermAt i0) % 2 == 0 then i0 else i1
+
+theorem encodeEvenWingIdx_div2 (m : Fin NHalfWings4x4) : (encodeEvenWingIdx m).val / 2 = m.val := by
+  unfold encodeEvenWingIdx
+  dsimp only
+  split &lt;;&gt; dsimp only &lt;;&gt; omega
+
+theorem encodeEvenWingIdx_inj {a b : Fin NHalfWings4x4} (h : encodeEvenWingIdx a = encodeEvenWingIdx b) : a = b := by
+  have hv := congrArg (fun x =&gt; x.val / 2) h
+  rw [encodeEvenWingIdx_div2, encodeEvenWingIdx_div2] at hv
+  exact Fin.ext hv
+
+theorem encodeEvenWingIdx_even (m : Fin NHalfWings4x4) : invCount24 (wingPermAt (encodeEvenWingIdx m)) % 2 = 0 := by
+  let i0 : Fin NWings4x4 := ⟨2 * m.val, by have := m.isLt; have := NHalfWings_mul2; omega⟩
+  let i1 : Fin NWings4x4 := ⟨2 * m.val + 1, by have := m.isLt; have := NHalfWings_mul2; omega⟩
+  unfold encodeEvenWingIdx
+  by_cases h0 : (invCount24 (wingPermAt i0) % 2 == 0) = true
+  · simp only [i0, h0, ↓reduceIte]; exact beq_iff_eq.mp h0
+  · simp only [i0, i1, h0, Bool.false_eq_true, ↓reduceIte]
+    have hOdd : invCount24 (wingPermAt i0) % 2 = 1 := by
+      have hne : invCount24 (wingPermAt i0) % 2 ≠ 0 := fun hz =&gt; h0 (beq_iff_eq.mpr hz)
+      omega
+    have hSwap : wingPermAt i1 = fun j =&gt; wingPermAt i0 (adjSwap24 22 j) := by
+      funext j
+      unfold wingPermAt wingPermList
+      exact decodePermFrom_pair_swap 22 listFin24 listFin24_len m.val
+        (by rw [← NWings_eq_fact24]; exact i1.isLt) j
+    rw [hSwap]
+    have hStep := invCount24_adjSwap24 (fun a b hab =&gt; wingPermAt_inj i0 hab) 22
+    change (invCount24 (fun x =&gt; wingPermAt i0 (adjSwap24 22 x))) % 2 = (invCount24 (wingPermAt i0) + 1) % 2 at hStep
+    omega
+
+/- ==========================================================================
+   3. FACTORED TARGET FIBER (`NFiberSSQTM = 216 × 18 × (24!/2) × NCenters`)
+   ========================================================================== -/
+
+def NFiberSSQTM : Nat := 3915977164849154428504811626718822400000000
+
+theorem NFiberSSQTM_split : NFiberSSQTM = 216 * (18 * (NHalfWings4x4 * NCenters4x4)) := by decide
+
+theorem targetPerm216Val_lt (k : Fin 216) : FiberSSQTMData.targetPerm216Val k.val &lt; 5040 := by
+  have h : checkFin 216 (fun k =&gt; decide (FiberSSQTMData.targetPerm216Val k.val &lt; 5040)) = true := by decide
+  exact of_decide_eq_true (of_checkFin h k)
+
+def targetPerm216 (k : Fin 216) : Fin 5040 :=
+  ⟨FiberSSQTMData.targetPerm216Val k.val, targetPerm216Val_lt k⟩
+
+theorem targetTwist54Val_lt (fam : Fin 3) (kt : Fin 18) :
+    FiberSSQTMData.targetTwist54Val (fam.val * 18 + kt.val) &lt; 729 := by
+  have h : checkFin 3 (fun fam =&gt; checkFin 18 (fun kt =&gt;
+    decide (FiberSSQTMData.targetTwist54Val (fam.val * 18 + kt.val) &lt; 729))) = true := by decide
+  exact of_decide_eq_true (of_checkFin (of_checkFin h fam) kt)
+
+def targetTwist18 (fam : Fin 3) (kt : Fin 18) : Fin 729 :=
+  ⟨FiberSSQTMData.targetTwist54Val (fam.val * 18 + kt.val), targetTwist54Val_lt fam kt⟩
+
+def famMask : Fin 3 → Nat
+  | ⟨0, _⟩ =&gt; 85
+  | ⟨1, _⟩ =&gt; 102
+  | _      =&gt; 120
+
+theorem targetPerm216_props (k : Fin 216) :
+    let p := cornerPerm8 (targetPerm216 k)
+    SubTw2835.maskOfInS (fun j =&gt; SubTw2835.isS (p j)) = famMask ⟨k.val / 72, by have := k.isLt; omega⟩ ∧
+    invCount8 p % 2 = 0 := by
+  have h : checkFin 216 (fun k =&gt;
+    let p := cornerPerm8 (targetPerm216 k)
+    decide (SubTw2835.maskOfInS (fun j =&gt; SubTw2835.isS (p j)) = famMask ⟨k.val / 72, by have := k.isLt; omega⟩ ∧
+            invCount8 p % 2 = 0)) = true := by decide
+  exact of_decide_eq_true (of_checkFin h k)
+
+theorem targetPerm216_step_lt (k : Fin 216) (hk : (k.val + 1) % 72 ≠ 0) (hlt : k.val + 1 &lt; 216) :
+    FiberSSQTMData.targetPerm216Val k.val &lt; FiberSSQTMData.targetPerm216Val (k.val + 1) := by
+  have h : checkFin 216 (fun k =&gt;
+    if (k.val + 1) % 72 != 0 &amp;&amp; decide (k.val + 1 &lt; 216) then
+      decide (FiberSSQTMData.targetPerm216Val k.val &lt; FiberSSQTMData.targetPerm216Val (k.val + 1))
+    else true) = true := by decide
+  have h1 := of_checkFin h k
+  have hc : ((k.val + 1) % 72 != 0 &amp;&amp; decide (k.val + 1 &lt; 216)) = true := by simp [hk, hlt]
+  rw [if_pos hc] at h1
+  exact of_decide_eq_true h1
+
+theorem targetPerm216_mono_same_fam (a : Nat) :
+    ∀ (d : Nat), a + d + 1 &lt; 216 → a / 72 = (a + d + 1) / 72 →
+      FiberSSQTMData.targetPerm216Val a &lt; FiberSSQTMData.targetPerm216Val (a + d + 1)
+  | 0, hlt, hfam =&gt; by
+    exact targetPerm216_step_lt ⟨a, by omega⟩ (by dsimp only; omega) hlt
+  | d + 1, hlt, hfam =&gt; by
+    have ih := targetPerm216_mono_same_fam a d (by omega) (by omega)
+    have hs := targetPerm216_step_lt ⟨a + d + 1, by omega⟩ (by dsimp only; omega) (by dsimp only; omega)
+    dsimp only at hs
+    have heq : a + (d + 1) + 1 = a + d + 1 + 1 := by omega
+    rw [heq]; omega
+
+theorem famMask_inj {x y : Fin 3} (h : famMask x = famMask y) : x = y := by
+  have hc : checkFin 3 (fun x =&gt; checkFin 3 (fun y =&gt; decide (famMask x = famMask y → x = y))) = true := by decide
+  exact of_decide_eq_true (of_checkFin (of_checkFin hc x) y) h
+
+theorem targetPerm216_inj {a b : Fin 216} (h : targetPerm216 a = targetPerm216 b) : a = b := by
+  have hpa := (targetPerm216_props a).1
+  have hpb := (targetPerm216_props b).1
+  rw [h] at hpa
+  have hMaskEq := hpa.symm.trans hpb
+  have hFamEq : a.val / 72 = b.val / 72 := congrArg Fin.val (famMask_inj hMaskEq)
+  have hv : FiberSSQTMData.targetPerm216Val a.val = FiberSSQTMData.targetPerm216Val b.val := congrArg Fin.val h
+  by_cases hab : a.val = b.val
+  · exact Fin.ext hab
+  · by_cases hlt : a.val &lt; b.val
+    · have heq : a.val + (b.val - a.val - 1) + 1 = b.val := by omega
+      have hm := targetPerm216_mono_same_fam a.val (b.val - a.val - 1) (by have := b.isLt; omega) (by rw [heq]; exact hFamEq)
+      rw [heq] at hm; omega
+    · have heq : b.val + (a.val - b.val - 1) + 1 = a.val := by omega
+      have hm := targetPerm216_mono_same_fam b.val (a.val - b.val - 1) (by have := a.isLt; omega) (by rw [heq]; exact hFamEq.symm)
+      rw [heq] at hm; omega
+
+theorem targetTwist18_inj (fam : Fin 3) {a b : Fin 18} (h : targetTwist18 fam a = targetTwist18 fam b) : a = b := by
+  have hc : checkFin 3 (fun fam =&gt; checkFin 18 (fun a =&gt; checkFin 18 (fun b =&gt;
+    decide (targetTwist18 fam a = targetTwist18 fam b → a = b)))) = true := by decide
+  exact of_decide_eq_true (of_checkFin (of_checkFin (of_checkFin hc fam) a) b) h
+
+def encodeTargetFiber (idx : Fin NFiberSSQTM) : Coloring :=
+  let sp1 := finSplit (finCast NFiberSSQTM_split idx)
+  let sp2 := finSplit sp1.2
+  let sp3 := finSplit sp2.2
+  let fam : Fin 3 := ⟨sp1.1.val / 72, by have := sp1.1.isLt; omega⟩
+  encodeCube4 (targetPerm216 sp1.1) (targetTwist18 fam sp2.1) (encodeEvenWingIdx sp3.1) sp3.2
+
+theorem encodeTargetFiber_validOriented (idx : Fin NFiberSSQTM) : ValidCubeOriented (encodeTargetFiber idx) :=
+  encodeCube4_validOriented _ _ _ _
+
+theorem encodeTargetFiber_reachable (idx : Fin NFiberSSQTM) : Reachable4x4 (encodeTargetFiber idx) :=
+  Reachability.validCubeOriented_imp_reachable (encodeTargetFiber_validOriented idx)
+
+theorem encodeTargetFiber_inj (i j : Fin NFiberSSQTM)
+    (hSame : SamePhysicalCube (encodeTargetFiber i) (encodeTargetFiber j)) : i = j := by
+  rcases encodeCube4_inj hSame with ⟨hp, ht, hw, hz⟩
+  have hkp := targetPerm216_inj hp
+  let sp1i := finSplit (finCast NFiberSSQTM_split i)
+  let sp1j := finSplit (finCast NFiberSSQTM_split j)
+  change sp1i.1 = sp1j.1 at hkp
+  have hFamEq : (⟨sp1i.1.val / 72, by have := sp1i.1.isLt; omega⟩ : Fin 3) =
+                ⟨sp1j.1.val / 72, by have := sp1j.1.isLt; omega⟩ :=
+    Fin.ext (congrArg (fun x =&gt; x.val / 72) hkp)
+  change targetTwist18 ⟨sp1i.1.val / 72, _⟩ (finSplit sp1i.2).1 =
+         targetTwist18 ⟨sp1j.1.val / 72, _⟩ (finSplit sp1j.2).1 at ht
+  rw [hFamEq] at ht
+  have hkt := targetTwist18_inj _ ht
+  have hkw := encodeEvenWingIdx_inj hw
+  have hr2 := finSplit_inj (Prod.ext hkw hz)
+  have hr1 := finSplit_inj (Prod.ext hkt hr2)
+  have hi0 := finSplit_inj (Prod.ext hkp hr1)
+  exact Fin.ext (congrArg Fin.val hi0)
+
+/- ==========================================================================
+   4. 11,340-STATE AUTOMATON (`Fin 2835 × Bool × Bool`) &amp; COVERING THEOREM
+   ========================================================================== -/
+
+abbrev SSQTMState := Fin 2835 × Bool × Bool
+
+def fiberOfColoring (c : Coloring) : SSQTMState :=
+  (SubTw2835.encodeSubTw (fun j =&gt; SubTw2835.isS (cornerIdAt c j)) (cornerTwAt c),
+   cornerOddParity c,
+   wingOddParity c)
+
+def startFiber : SSQTMState := (startSubTw, false, false)
+
+def isTargetFiber (st : SSQTMState) : Bool :=
+  (!st.2.1) &amp;&amp; (!st.2.2) &amp;&amp; FiberSSQTMData.isTargetSubTwVal st.1.val
+
+def stepFiber (ax : Axis) (u : Fin 63) (st : SSQTMState) : SSQTMState :=
+  (SubTw2835.step2835 ax (SubTw2835.a0Of u) st.1,
+   xor st.2.1 ((SubTw2835.a0Of u).val % 2 == 1),
+   xor st.2.2 (wparFlipOf u))
+
+def evalFiber : List CanonStep → SSQTMState → SSQTMState
+  | [], st =&gt; st
+  | (ax, u) :: rest, st =&gt; evalFiber rest (stepFiber ax u st)
+
+theorem solvedColor_fiber : fiberOfColoring solvedColor = startFiber := by decide
+
+theorem encodeTargetFiber_isTarget (idx : Fin NFiberSSQTM) :
+    isTargetFiber (fiberOfColoring (encodeTargetFiber idx)) = true := by
+  unfold encodeTargetFiber fiberOfColoring isTargetFiber cornerOddParity wingOddParity
+  let sp1 := finSplit (finCast NFiberSSQTM_split idx)
+  let sp2 := finSplit sp1.2
+  let sp3 := finSplit sp2.2
+  let fam : Fin 3 := ⟨sp1.1.val / 72, by have := sp1.1.isLt; omega⟩
+  dsimp only
+  rw [encodeCube4_cornerId, encodeCube4_cornerTw]
+  have hWingId : wingId24 (encodeCube4 (targetPerm216 sp1.1) (targetTwist18 fam sp2.1) (encodeEvenWingIdx sp3.1) sp3.2) =
+      wingPermAt (encodeEvenWingIdx sp3.1) := by
+    funext j; unfold wingId24; rw [encodeCube4_readWing]; unfold decodeWings; exact identifyWing24_solved _
+  rw [hWingId]
+  rcases targetPerm216_props sp1.1 with ⟨hMask, hCPar0⟩
+  have hWPar0 := encodeEvenWingIdx_even sp3.1
+  have hCParF : (invCount8 (cornerPerm8 (targetPerm216 sp1.1)) % 2 == 1) = false := by rw [hCPar0]; rfl
+  have hWParF : (invCount24 (wingPermAt (encodeEvenWingIdx sp3.1)) % 2 == 1) = false := by rw [hWPar0]; rfl
+  rw [hCParF, hWParF]
+  simp only [Bool.not_false, Bool.true_and]
+  have hTwCheck : checkFin 3 (fun f =&gt; checkFin 18 (fun kt =&gt;
+    let c := SubTw2835.maskToComb (famMask f)
+    let tw := decodeTwists8 (targetTwist18 f kt)
+    let stVal := 81 * c.val + 27 * (tw (SubTw2835.combSlot c 0)).val + 9 * (tw (SubTw2835.combSlot c 1)).val +
+                 3 * (tw (SubTw2835.combSlot c 2)).val + (tw (SubTw2835.combSlot c 3)).val
+    FiberSSQTMData.isTargetSubTwVal stVal)) = true := by decide
+  have hSub := of_checkFin (of_checkFin hTwCheck fam) sp2.1
+  dsimp only [SubTw2835.encodeSubTw]
+  rw [hMask]
+  exact hSub
+
+theorem evalDBLCanon_action : ∀ (ocw : List CanonStep) {c : Coloring},
+    ValidCorners8 c → readCornerTriple c 0 = solvedCornerTriple 0 0 → ValidWings24 c →
+    ValidCorners8 (fun s =&gt; c (SubTw2835.evalDBLCanon ocw s)) ∧
+    readCornerTriple (fun s =&gt; c (SubTw2835.evalDBLCanon ocw s)) 0 = solvedCornerTriple 0 0 ∧
+    ValidWings24 (fun s =&gt; c (SubTw2835.evalDBLCanon ocw s)) ∧
+    fiberOfColoring (fun s =&gt; c (SubTw2835.evalDBLCanon ocw s)) = evalFiber ocw (fiberOfColoring c)
+  | [], _, hVC, h0, hVW =&gt; ⟨hVC, h0, hVW, rfl⟩
+  | (ax, u) :: rest, c, hVC, h0, hVW =&gt; by
+    rcases SubTw2835.apply_dblStep_action ax u hVC h0 with ⟨hVC1, h01, hBF1⟩
+    rcases dblStep_wingAction ax u hVW with ⟨hVW1, hWF1⟩
+    have hF1 : fiberOfColoring (applyInvPerm (SubTw2835.dblStep ax u) c) = stepFiber ax u (fiberOfColoring c) := by
+      have h1 := congrArg Prod.fst hBF1
+      have h2 := congrArg Prod.snd hBF1
+      dsimp only [SubTw2835.fiberOfColoring, SubTw2835.stepFiber] at h1 h2
+      unfold fiberOfColoring stepFiber
+      rw [h1, h2, hWF1]
+    have hComp : (fun s =&gt; c (SubTw2835.evalDBLCanon ((ax, u) :: rest) s)) =
+                 (fun s =&gt; (applyInvPerm (SubTw2835.dblStep ax u) c) (SubTw2835.evalDBLCanon rest s)) := rfl
+    rw [hComp]
+    rcases evalDBLCanon_action rest hVC1 h01 hVW1 with ⟨hVC2, h02, hVW2, hF2⟩
+    exact ⟨hVC2, h02, hVW2, by rw [hF2, hF1]; rfl⟩
+
+theorem costSSQTM64_pushRotSteps1 (rs : List RotStep) (ax : Axis) (v : SliceVec) :
+    costSSQTM64 (canonOfSlice (SubTw2835.pushRotSteps1 rs ax v).2).1 = costSSQTM64 (canonOfSlice v).1 := by
+  induction rs generalizing ax v with
+  | nil =&gt; rfl
+  | cons hd tl ih =&gt;
+    rcases hd with ⟨rAx, k⟩
+    dsimp only [SubTw2835.pushRotSteps1]
+    rw [ih, costSSQTM64_rotInv]
+
+def reorientCanonAux (rs : List RotStep) : List CanonStep → List CanonStep × List RotStep
+  | [] =&gt; ([], rs)
+  | (ax, u) :: rest =&gt;
+    let p := SubTw2835.pushRotSteps1 rs ax (vecOf64 (fin63To64 u))
+    let ax&#x27; := p.1
+    let u64&#x27; := (canonOfSlice p.2).1
+    let shift := (canonOfSlice p.2).2
+    have hPos : 1 ≤ costSSQTM64 u64&#x27; := by
+      have hc := costSSQTM64_pushRotSteps1 rs ax (vecOf64 (fin63To64 u))
+      rw [SubTw2835.canonOfSlice_vecOf64] at hc
+      have h1 := costSSQTM63_pos u; unfold costSSQTM63 at h1
+      dsimp only [u64&#x27;, p] at hc ⊢; omega
+    have hNe0 : u64&#x27;.val ≠ 0 := fun hz =&gt; by
+      have hu0 : u64&#x27; = 0 := Fin.ext hz
+      rw [hu0, costSSQTM64_zero] at hPos; omega
+    let u&#x27; : Fin 63 := ⟨u64&#x27;.val - 1, by have := u64&#x27;.isLt; omega⟩
+    let rs&#x27; := rs ++ [(ax&#x27;, shift), (ax&#x27;, SubTw2835.a0Of u&#x27;)]
+    let reor := reorientCanonAux rs&#x27; rest
+    ((ax&#x27;, u&#x27;) :: reor.1, reor.2)
+
+theorem reorientCanonAux_spec :
+    ∀ (cw : List CanonStep) (rs : List RotStep) (s : Sticker),
+      applyRotSteps rs (evalCanon cw s) =
+      SubTw2835.evalDBLCanon (reorientCanonAux rs cw).1 (applyRotSteps (reorientCanonAux rs cw).2 s)
+  | [], _, _ =&gt; rfl
+  | (ax, u) :: rest, rs, s =&gt; by
+    dsimp only [reorientCanonAux, evalCanon, SubTw2835.evalDBLCanon]
+    rw [SubTw2835.pushRotSteps1_spec, axialInvPerm_canon]
+    let p := SubTw2835.pushRotSteps1 rs ax (vecOf64 (fin63To64 u))
+    let u64&#x27; := (canonOfSlice p.2).1
+    let shift := (canonOfSlice p.2).2
+    have hNe0 : u64&#x27;.val ≠ 0 := fun hz =&gt; by
+      have hc := costSSQTM64_pushRotSteps1 rs ax (vecOf64 (fin63To64 u))
+      rw [SubTw2835.canonOfSlice_vecOf64] at hc
+      have h1 := costSSQTM63_pos u; unfold costSSQTM63 at h1
+      have hu0 : u64&#x27; = 0 := Fin.ext hz
+      dsimp only [u64&#x27;, p] at hu0 hc
+      rw [hu0, costSSQTM64_zero] at hc; omega
+    let u&#x27; : Fin 63 := ⟨u64&#x27;.val - 1, by have := u64&#x27;.isLt; omega⟩
+    have hu&#x27; : fin63To64 u&#x27; = u64&#x27; := fin63To64_sub1 hNe0
+    have hRotCancel : ∀ x : Sticker,
+        wholeCubeRot1 p.1 (fin4Neg (SubTw2835.a0Of u&#x27;)) (applyRotSteps (rs ++ [(p.1, shift), (p.1, SubTw2835.a0Of u&#x27;)]) x) =
+        wholeCubeRot1 p.1 shift (applyRotSteps rs x) := fun x =&gt; by
+      rw [applyRotSteps_append]; dsimp only [applyRotSteps]
+      rw [wholeCubeRot1_add, fin4Add_neg, wholeCubeRot1_zero]
+    have ih := reorientCanonAux_spec rest (rs ++ [(p.1, shift), (p.1, SubTw2835.a0Of u&#x27;)]) s
+    unfold SubTw2835.dblStep
+    rw [hu&#x27;, ← hRotCancel (evalCanon rest s), ih]
+
+theorem reorientCanonAux_cost :
+    ∀ (cw : List CanonStep) (rs : List RotStep),
+      totalCanonCost costSSQTM63 (reorientCanonAux rs cw).1 = totalCanonCost costSSQTM63 cw
+  | [], _ =&gt; rfl
+  | (ax, u) :: rest, rs =&gt; by
+    dsimp only [reorientCanonAux, totalCanonCost]
+    let p := SubTw2835.pushRotSteps1 rs ax (vecOf64 (fin63To64 u))
+    let u64&#x27; := (canonOfSlice p.2).1
+    have hNe0 : u64&#x27;.val ≠ 0 := fun hz =&gt; by
+      have hc := costSSQTM64_pushRotSteps1 rs ax (vecOf64 (fin63To64 u))
+      rw [SubTw2835.canonOfSlice_vecOf64] at hc
+      have h1 := costSSQTM63_pos u; unfold costSSQTM63 at h1
+      have hu0 : u64&#x27; = 0 := Fin.ext hz
+      dsimp only [u64&#x27;, p] at hu0 hc
+      rw [hu0, costSSQTM64_zero] at hc; omega
+    have hu&#x27; : fin63To64 ⟨u64&#x27;.val - 1, by have := u64&#x27;.isLt; omega⟩ = u64&#x27; := fin63To64_sub1 hNe0
+    have hc : costSSQTM63 ⟨u64&#x27;.val - 1, by have := u64&#x27;.isLt; omega⟩ = costSSQTM63 u := by
+      unfold costSSQTM63; rw [hu&#x27;]
+      have h1 := costSSQTM64_pushRotSteps1 rs ax (vecOf64 (fin63To64 u))
+      rw [SubTw2835.canonOfSlice_vecOf64] at h1; exact h1
+    rw [hc, reorientCanonAux_cost rest]
+
+theorem reorientCanonAux_alt :
+    ∀ (cw : List CanonStep) (rs : List RotStep) (prevAx : Option Axis),
+      isAltFrom prevAx cw = true →
+      isAltFrom (prevAx.map (SubTw2835.rotAxisSteps rs)) (reorientCanonAux rs cw).1 = true
+  | [], _, _, _ =&gt; rfl
+  | (ax, u) :: rest, rs, prevAx, hAlt =&gt; by
+    dsimp only [reorientCanonAux]
+    let p := SubTw2835.pushRotSteps1 rs ax (vecOf64 (fin63To64 u))
+    let shift := (canonOfSlice p.2).2
+    let u64&#x27; := (canonOfSlice p.2).1
+    have hNe0 : u64&#x27;.val ≠ 0 := fun hz =&gt; by
+      have hc := costSSQTM64_pushRotSteps1 rs ax (vecOf64 (fin63To64 u))
+      rw [SubTw2835.canonOfSlice_vecOf64] at hc
+      have h1 := costSSQTM63_pos u; unfold costSSQTM63 at h1
+      have hu0 : u64&#x27; = 0 := Fin.ext hz
+      dsimp only [u64&#x27;, p] at hu0 hc
+      rw [hu0, costSSQTM64_zero] at hc; omega
+    let u&#x27; : Fin 63 := ⟨u64&#x27;.val - 1, by have := u64&#x27;.isLt; omega⟩
+    let rs&#x27; := rs ++ [(p.1, shift), (p.1, SubTw2835.a0Of u&#x27;)]
+    have hAx&#x27; : p.1 = SubTw2835.rotAxisSteps rs ax := SubTw2835.pushRotSteps1_fst rs ax _
+    have hRs&#x27;Ax : SubTw2835.rotAxisSteps rs&#x27; ax = p.1 := by
+      dsimp only [rs&#x27;]
+      rw [SubTw2835.rotAxisSteps_append, ← hAx&#x27;]
+      dsimp only [SubTw2835.rotAxisSteps]
+      rw [SubTw2835.rotAxis1_self, SubTw2835.rotAxis1_self]
+    cases prevAx with
+    | none =&gt;
+      dsimp only [Option.map, isAltFrom] at hAlt ⊢
+      have ih := reorientCanonAux_alt rest rs&#x27; (some ax) hAlt
+      dsimp only [Option.map] at ih
+      rwa [hRs&#x27;Ax] at ih
+    | some pAx =&gt;
+      simp only [Option.map, isAltFrom, Bool.and_eq_true] at hAlt ⊢
+      have hNe : ax ≠ pAx := bne_iff_ne.mp hAlt.1
+      have hNe&#x27; : (p.1 != SubTw2835.rotAxisSteps rs pAx) = true := by
+        rw [hAx&#x27;, bne_iff_ne]; intro heq; exact hNe (SubTw2835.rotAxisSteps_inj rs heq)
+      have ih := reorientCanonAux_alt rest rs&#x27; (some ax) hAlt.2
+      dsimp only [Option.map] at ih
+      rw [hRs&#x27;Ax] at ih
+      exact ⟨hNe&#x27;, ih⟩
+
+def countSSQTMTargetAux : Nat → Nat → Option Axis → SSQTMState → Nat
+  | 0, _, _, st =&gt; if isTargetFiber st then 1 else 0
+  | L + 1, B, prevAx, st =&gt;
+    (if isTargetFiber st then 1 else 0) +
+    listFiberSum
+      (fun p =&gt; if costSSQTM63 p.2 ≤ B then
+        countSSQTMTargetAux L (B - costSSQTM63 p.2) (some p.1) (stepFiber p.1 p.2 st)
+      else 0)
+      (allowedSteps prevAx)
+
+def decodeSSQTMTargetAux :
+    (L B : Nat) → (prevAx : Option Axis) → (st : SSQTMState) →
+    Fin (countSSQTMTargetAux L B prevAx st) → List CanonStep
+  | 0, _, _, _, _ =&gt; []
+  | L + 1, B, prevAx, st, idx =&gt;
+    let selfCnt := if isTargetFiber st then 1 else 0
+    if _ : idx.val &lt; selfCnt then
+      []
+    else
+      let subIdx : Fin (listFiberSum
+          (fun p =&gt; if costSSQTM63 p.2 ≤ B then
+            countSSQTMTargetAux L (B - costSSQTM63 p.2) (some p.1) (stepFiber p.1 p.2 st)
+          else 0)
+          (allowedSteps prevAx)) :=
+        ⟨idx.val - selfCnt, by have := idx.isLt; dsimp only [countSSQTMTargetAux] at this; omega⟩
+      let r := listFiberDecode
+        (fun p =&gt; if costSSQTM63 p.2 ≤ B then
+          countSSQTMTargetAux L (B - costSSQTM63 p.2) (some p.1) (stepFiber p.1 p.2 st)
+        else 0)
+        (fun p sub =&gt;
+          if hc : costSSQTM63 p.2 ≤ B then
+            decodeSSQTMTargetAux L (B - costSSQTM63 p.2) (some p.1) (stepFiber p.1 p.2 st)
+              ⟨sub.val, by have := sub.isLt; simp [hc] at this; exact this⟩
+          else
+            absurd sub.isLt (by simp [hc]))
+        (allowedSteps prevAx) subIdx
+      r.1 :: r.2
+
+theorem decodeSSQTMTargetAux_surj :
+    ∀ (ocw : List CanonStep) (L B : Nat) (prevAx : Option Axis) (st : SSQTMState),
+      totalCanonCost costSSQTM63 ocw ≤ B → B ≤ L → isAltFrom prevAx ocw = true →
+      isTargetFiber (evalFiber ocw st) = true →
+      ∃ idx : Fin (countSSQTMTargetAux L B prevAx st), decodeSSQTMTargetAux L B prevAx st idx = ocw
+  | [], L, _, prevAx, st, _, _, _, hT =&gt; by
+    dsimp only [evalFiber] at hT
+    cases L with
+    | zero =&gt;
+      refine ⟨⟨0, by dsimp only [countSSQTMTargetAux]; rw [hT]; decide⟩, rfl⟩
+    | succ L&#x27; =&gt;
+      refine ⟨⟨0, by simp only [countSSQTMTargetAux, hT, ↓reduceIte]; omega⟩, ?_⟩
+      dsimp only [decodeSSQTMTargetAux]; simp [hT]
+  | (ax, u) :: tl, L, B, prevAx, st, hCost, hBL, hAlt, hT =&gt; by
+    dsimp only [totalCanonCost] at hCost
+    have hu1 : 1 ≤ costSSQTM63 u := costSSQTM63_pos u
+    cases L with
+    | zero =&gt; omega
+    | succ L&#x27; =&gt;
+      have hcB : costSSQTM63 u ≤ B := by omega
+      have htlCost : totalCanonCost costSSQTM63 tl ≤ B - costSSQTM63 u := by omega
+      have hBL&#x27; : B - costSSQTM63 u ≤ L&#x27; := by omega
+      have ⟨hok, hAltTl⟩ : stepAllowed prevAx ax = true ∧ isAltFrom (some ax) tl = true := by
+        cases prevAx with
+        | none =&gt; exact ⟨rfl, hAlt⟩
+        | some p =&gt; simpa [stepAllowed, isAltFrom, Bool.and_eq_true] using hAlt
+      dsimp only [evalFiber] at hT
+      rcases decodeSSQTMTargetAux_surj tl L&#x27; (B - costSSQTM63 u) (some ax) (stepFiber ax u st)
+          htlCost hBL&#x27; hAltTl hT with ⟨idxTl, hidxTl⟩
+      let szFn := fun p : CanonStep =&gt; if costSSQTM63 p.2 ≤ B then
+          countSSQTMTargetAux L&#x27; (B - costSSQTM63 p.2) (some p.1) (stepFiber p.1 p.2 st) else 0
+      let decFn : (p : CanonStep) → Fin (szFn p) → List CanonStep := fun p sub =&gt;
+        if hc : costSSQTM63 p.2 ≤ B then
+          decodeSSQTMTargetAux L&#x27; (B - costSSQTM63 p.2) (some p.1) (stepFiber p.1 p.2 st)
+            ⟨sub.val, by have := sub.isLt; dsimp [szFn] at this; simp [hc] at this; exact this⟩
+        else
+          absurd sub.isLt (by dsimp [szFn]; simp [hc])
+      have hMem := mem_allowedSteps prevAx ax u hok
+      let idxCast : Fin (szFn (ax, u)) := ⟨idxTl.val, by dsimp [szFn]; simp [hcB, idxTl.isLt]⟩
+      have hDecStep : decFn (ax, u) idxCast = tl := by
+        dsimp only [decFn]; split
+        · have hEqSub : ∀ q, (⟨idxTl.val, q⟩ : Fin (countSSQTMTargetAux L&#x27; (B - costSSQTM63 u) (some ax) (stepFiber ax u st))) = idxTl :=
+            fun _ =&gt; Fin.ext rfl
+          rw [hEqSub, hidxTl]
+        · next hnc =&gt; exact absurd hcB hnc
+      rcases mem_listFiberDecode szFn decFn (allowedSteps prevAx) hMem ⟨idxCast, hDecStep⟩ with ⟨subIdx, hSub⟩
+      let selfCnt := if isTargetFiber st then 1 else 0
+      have hBound : selfCnt + subIdx.val &lt; countSSQTMTargetAux (L&#x27; + 1) B prevAx st := by
+        have hSubLt := subIdx.isLt
+        dsimp only [countSSQTMTargetAux, szFn, selfCnt] at hSubLt ⊢
+        split &lt;;&gt; omega
+      refine ⟨⟨selfCnt + subIdx.val, hBound⟩, ?_⟩
+      have hNotLt : ¬ (selfCnt + subIdx.val &lt; if isTargetFiber st then 1 else 0) := by
+        dsimp only [selfCnt]; cases isTargetFiber st &lt;;&gt; simp only [Bool.false_eq_true, ↓reduceIte] &lt;;&gt; omega
+      dsimp only [decodeSSQTMTargetAux]
+      simp only [hNotLt, ↓reduceDIte]
+      have hSubEq : ∀ q, (⟨selfCnt + subIdx.val - (if isTargetFiber st then 1 else 0), q⟩ : Fin (listFiberSum szFn (allowedSteps prevAx))) = subIdx :=
+        fun _ =&gt; Fin.ext (by dsimp only [selfCnt]; cases isTargetFiber st &lt;;&gt; simp only [Bool.false_eq_true, ↓reduceIte] &lt;;&gt; omega)
+      change (let r := listFiberDecode szFn decFn (allowedSteps prevAx) ⟨selfCnt + subIdx.val - (if isTargetFiber st then 1 else 0), _⟩; r.1 :: r.2) = _
+      rw [hSubEq, hSub]
+
+theorem countSSQTMTargetAux_fuel_indep :
+    ∀ (L1 L2 B : Nat) (prevAx : Option Axis) (st : SSQTMState), B ≤ L1 → B ≤ L2 →
+      countSSQTMTargetAux L1 B prevAx st = countSSQTMTargetAux L2 B prevAx st
+  | 0, 0, _, _, _, _, _ =&gt; rfl
+  | 0, L2 + 1, B, prevAx, st, h1, _ =&gt; by
+    have hB0 : B = 0 := by omega
+    subst hB0
+    dsimp only [countSSQTMTargetAux]
+    have hZero : ∀ l : List CanonStep,
+        listFiberSum (fun p =&gt; if costSSQTM63 p.2 ≤ 0 then
+          countSSQTMTargetAux L2 (0 - costSSQTM63 p.2) (some p.1) (stepFiber p.1 p.2 st) else 0) l = 0 := by
+      intro l; induction l with
+      | nil =&gt; rfl
+      | cons hd tl ih =&gt;
+        dsimp only [listFiberSum]; split
+        · have := costSSQTM63_pos hd.2; omega
+        · rw [ih]
+    rw [hZero]; omega
+  | L1 + 1, 0, B, prevAx, st, _, h2 =&gt;
+    (countSSQTMTargetAux_fuel_indep 0 (L1 + 1) B prevAx st h2 (by omega)).symm
+  | L1 + 1, L2 + 1, B, prevAx, st, h1, h2 =&gt; by
+    dsimp only [countSSQTMTargetAux]
+    have hFn : (fun p : CanonStep =&gt; if costSSQTM63 p.2 ≤ B then
+                  countSSQTMTargetAux L1 (B - costSSQTM63 p.2) (some p.1) (stepFiber p.1 p.2 st) else 0) =
+               (fun p : CanonStep =&gt; if costSSQTM63 p.2 ≤ B then
+                  countSSQTMTargetAux L2 (B - costSSQTM63 p.2) (some p.1) (stepFiber p.1 p.2 st) else 0) := by
+      funext p; split
+      · have := costSSQTM63_pos p.2
+        exact countSSQTMTargetAux_fuel_indep L1 L2 (B - costSSQTM63 p.2) (some p.1) (stepFiber p.1 p.2 st) (by omega) (by omega)
+      · rfl
+    rw [hFn]
+
+def ssqtmBucketTerm (f : Nat → Fin 4 → Bool → Nat) (u : Fin 63) : Nat :=
+  let a := (SubTw2835.a0Of u).val
+  let c := costSSQTM63 u
+  let w := wparFlipOf u
+  (if c == 1 &amp;&amp; a == 0 &amp;&amp; w == true  then 1 else 0) * f 1 0 true  +
+  (if c == 1 &amp;&amp; a == 1 &amp;&amp; w == false then 1 else 0) * f 1 1 false +
+  (if c == 1 &amp;&amp; a == 3 &amp;&amp; w == false then 1 else 0) * f 1 3 false +
+  (if c == 2 &amp;&amp; a == 0 &amp;&amp; w == false then 1 else 0) * f 2 0 false +
+  (if c == 2 &amp;&amp; a == 1 &amp;&amp; w == true  then 1 else 0) * f 2 1 true  +
+  (if c == 2 &amp;&amp; a == 2 &amp;&amp; w == false then 1 else 0) * f 2 2 false +
+  (if c == 2 &amp;&amp; a == 3 &amp;&amp; w == true  then 1 else 0) * f 2 3 true  +
+  (if c == 3 &amp;&amp; a == 0 &amp;&amp; w == true  then 1 else 0) * f 3 0 true  +
+  (if c == 3 &amp;&amp; a == 1 &amp;&amp; w == false then 1 else 0) * f 3 1 false +
+  (if c == 3 &amp;&amp; a == 2 &amp;&amp; w == true  then 1 else 0) * f 3 2 true  +
+  (if c == 3 &amp;&amp; a == 3 &amp;&amp; w == false then 1 else 0) * f 3 3 false +
+  (if c == 4 &amp;&amp; a == 0 &amp;&amp; w == false then 1 else 0) * f 4 0 false +
+  (if c == 4 &amp;&amp; a == 1 &amp;&amp; w == true  then 1 else 0) * f 4 1 true  +
+  (if c == 4 &amp;&amp; a == 2 &amp;&amp; w == false then 1 else 0) * f 4 2 false +
+  (if c == 4 &amp;&amp; a == 3 &amp;&amp; w == true  then 1 else 0) * f 4 3 true
+
+theorem costSSQTM63_valid (u : Fin 63) :
+    let a := SubTw2835.a0Of u; let c := costSSQTM63 u; let w := wparFlipOf u
+    (c = 1 ∧ ((a = 0 ∧ w = true) ∨ (a = 1 ∧ w = false) ∨ (a = 3 ∧ w = false))) ∨
+    (c = 2 ∧ ((a = 0 ∧ w = false) ∨ (a = 1 ∧ w = true) ∨ (a = 2 ∧ w = false) ∨ (a = 3 ∧ w = true))) ∨
+    (c = 3 ∧ ((a = 0 ∧ w = true) ∨ (a = 1 ∧ w = false) ∨ (a = 2 ∧ w = true) ∨ (a = 3 ∧ w = false))) ∨
+    (c = 4 ∧ ((a = 0 ∧ w = false) ∨ (a = 1 ∧ w = true) ∨ (a = 2 ∧ w = false) ∨ (a = 3 ∧ w = true))) := by
+  have h : checkFin 63 (fun u =&gt;
+    let a := SubTw2835.a0Of u; let c := costSSQTM63 u; let w := wparFlipOf u
+    decide (
+      (c = 1 ∧ ((a = 0 ∧ w = true) ∨ (a = 1 ∧ w = false) ∨ (a = 3 ∧ w = false))) ∨
+      (c = 2 ∧ ((a = 0 ∧ w = false) ∨ (a = 1 ∧ w = true) ∨ (a = 2 ∧ w = false) ∨ (a = 3 ∧ w = true))) ∨
+      (c = 3 ∧ ((a = 0 ∧ w = true) ∨ (a = 1 ∧ w = false) ∨ (a = 2 ∧ w = true) ∨ (a = 3 ∧ w = false))) ∨
+      (c = 4 ∧ ((a = 0 ∧ w = false) ∨ (a = 1 ∧ w = true) ∨ (a = 2 ∧ w = false) ∨ (a = 3 ∧ w = true))))) = true := by decide
+  exact of_decide_eq_true (of_checkFin h u)
+
+theorem ssqtmBucketTerm_eq (f : Nat → Fin 4 → Bool → Nat) (u : Fin 63) :
+    f (costSSQTM63 u) (SubTw2835.a0Of u) (wparFlipOf u) = ssqtmBucketTerm f u := by
+  have z3 : (3 : Fin 4).val = 3 := rfl
+  rcases costSSQTM63_valid u with
+    ⟨hc, ⟨ha, hw⟩ | ⟨ha, hw⟩ | ⟨ha, hw⟩⟩ |
+    ⟨hc, ⟨ha, hw⟩ | ⟨ha, hw⟩ | ⟨ha, hw⟩ | ⟨ha, hw⟩⟩ |
+    ⟨hc, ⟨ha, hw⟩ | ⟨ha, hw⟩ | ⟨ha, hw⟩ | ⟨ha, hw⟩⟩ |
+    ⟨hc, ⟨ha, hw⟩ | ⟨ha, hw⟩ | ⟨ha, hw⟩ | ⟨ha, hw⟩⟩ &lt;;&gt;
+  simp [ssqtmBucketTerm, hc, ha, hw, z3]
+
+theorem listFiberSum_allFin63_ssqtm_split (f : Nat → Fin 4 → Bool → Nat) :
+    listFiberSum (fun u =&gt; f (costSSQTM63 u) (SubTw2835.a0Of u) (wparFlipOf u)) allFin63 =
+      4 * f 1 0 true + 2 * (f 1 1 false + f 1 3 false) +
+      6 * f 2 0 false + 4 * f 2 2 false + 6 * (f 2 1 true + f 2 3 true) +
+      4 * f 3 0 true + 8 * f 3 2 true + 6 * (f 3 1 false + f 3 3 false) +
+      f 4 0 false + 4 * f 4 2 false + 2 * (f 4 1 true + f 4 3 true) := by
+  have hFun : (fun u =&gt; f (costSSQTM63 u) (SubTw2835.a0Of u) (wparFlipOf u)) = ssqtmBucketTerm f :=
+    funext (ssqtmBucketTerm_eq f)
+  rw [hFun]
+  unfold ssqtmBucketTerm
+  simp only [SubTw2835.listFiberSum_add, SubTw2835.listFiberSum_mul_const]
+  have b1 : listFiberSum (fun u =&gt; if costSSQTM63 u == 1 &amp;&amp; (SubTw2835.a0Of u).val == 0 &amp;&amp; wparFlipOf u == true then 1 else 0) allFin63 = 4 := by decide
+  have b2 : listFiberSum (fun u =&gt; if costSSQTM63 u == 1 &amp;&amp; (SubTw2835.a0Of u).val == 1 &amp;&amp; wparFlipOf u == false then 1 else 0) allFin63 = 2 := by decide
+  have b3 : listFiberSum (fun u =&gt; if costSSQTM63 u == 1 &amp;&amp; (SubTw2835.a0Of u).val == 3 &amp;&amp; wparFlipOf u == false then 1 else 0) allFin63 = 2 := by decide
+  have b4 : listFiberSum (fun u =&gt; if costSSQTM63 u == 2 &amp;&amp; (SubTw2835.a0Of u).val == 0 &amp;&amp; wparFlipOf u == false then 1 else 0) allFin63 = 6 := by decide
+  have b5 : listFiberSum (fun u =&gt; if costSSQTM63 u == 2 &amp;&amp; (SubTw2835.a0Of u).val == 1 &amp;&amp; wparFlipOf u == true then 1 else 0) allFin63 = 6 := by decide
+  have b6 : listFiberSum (fun u =&gt; if costSSQTM63 u == 2 &amp;&amp; (SubTw2835.a0Of u).val == 2 &amp;&amp; wparFlipOf u == false then 1 else 0) allFin63 = 4 := by decide
+  have b7 : listFiberSum (fun u =&gt; if costSSQTM63 u == 2 &amp;&amp; (SubTw2835.a0Of u).val == 3 &amp;&amp; wparFlipOf u == true then 1 else 0) allFin63 = 6 := by decide
+  have b8 : listFiberSum (fun u =&gt; if costSSQTM63 u == 3 &amp;&amp; (SubTw2835.a0Of u).val == 0 &amp;&amp; wparFlipOf u == true then 1 else 0) allFin63 = 4 := by decide
+  have b9 : listFiberSum (fun u =&gt; if costSSQTM63 u == 3 &amp;&amp; (SubTw2835.a0Of u).val == 1 &amp;&amp; wparFlipOf u == false then 1 else 0) allFin63 = 6 := by decide
+  have b10 : listFiberSum (fun u =&gt; if costSSQTM63 u == 3 &amp;&amp; (SubTw2835.a0Of u).val == 2 &amp;&amp; wparFlipOf u == true then 1 else 0) allFin63 = 8 := by decide
+  have b11 : listFiberSum (fun u =&gt; if costSSQTM63 u == 3 &amp;&amp; (SubTw2835.a0Of u).val == 3 &amp;&amp; wparFlipOf u == false then 1 else 0) allFin63 = 6 := by decide
+  have b12 : listFiberSum (fun u =&gt; if costSSQTM63 u == 4 &amp;&amp; (SubTw2835.a0Of u).val == 0 &amp;&amp; wparFlipOf u == false then 1 else 0) allFin63 = 1 := by decide
+  have b13 : listFiberSum (fun u =&gt; if costSSQTM63 u == 4 &amp;&amp; (SubTw2835.a0Of u).val == 1 &amp;&amp; wparFlipOf u == true then 1 else 0) allFin63 = 2 := by decide
+  have b14 : listFiberSum (fun u =&gt; if costSSQTM63 u == 4 &amp;&amp; (SubTw2835.a0Of u).val == 2 &amp;&amp; wparFlipOf u == false then 1 else 0) allFin63 = 4 := by decide
+  have b15 : listFiberSum (fun u =&gt; if costSSQTM63 u == 4 &amp;&amp; (SubTw2835.a0Of u).val == 3 &amp;&amp; wparFlipOf u == true then 1 else 0) allFin63 = 2 := by decide
+  rw [b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15]
+  omega
+
+def decodeSSQTMTargetColoring (idx : Fin (countSSQTMTargetAux 37 37 none startFiber)) : Coloring :=
+  let ocw := decodeSSQTMTargetAux 37 37 none startFiber idx
+  fun s =&gt; solvedColor (SubTw2835.evalDBLCanon ocw s)
+
+theorem solvableSSQTM_target_covered (c : Coloring)
+    (hVO : ValidCubeOriented c) (hTgt : isTargetFiber (fiberOfColoring c) = true)
+    (hSol : SolvableSSQTMIn 37 c) :
+    ∃ idx : Fin (countSSQTMTargetAux 37 37 none startFiber),
+      SamePhysicalCube c (decodeSSQTMTargetColoring idx) := by
+  rcases hSol with ⟨w, hwLen, hwSol⟩
+  rw [applySSQTMWord_eq_evalRaw] at hwSol
+  have hRawCost : rawCost costSSQTM64 (rawInv (w.map ssqtmToRaw)) ≤ 37 :=
+    Nat.le_trans (rawCost_rawInv_le costSSQTM64 ssqtmToRaw costSSQTM_move_neg w) hwLen
+  rcases hwSol with ⟨rs, hrs⟩
+  have hPoint : ∀ x : Sticker, c x = solvedColor (applyRotSteps (rotStepsInv rs) (evalRaw (rawInv (w.map ssqtmToRaw)) x)) := by
+    intro x
+    have h1 := hrs (applyRotSteps (rotStepsInv rs) (evalRaw (rawInv (w.map ssqtmToRaw)) x))
+    dsimp only at h1
+    rw [applyRotSteps_inv_right, evalRaw_inv_right] at h1
+    exact h1
+  let raw2 := pushRotStepsRaw (rotStepsInv rs) (rawInv (w.map ssqtmToRaw))
+  let norm := normalizeRawAux raw2.length raw2 rfl
+  have hAlt : isAltFrom none norm.1 = true := normalizeRawAux_alt raw2.length raw2 rfl
+  have hNormCost : totalCanonCost costSSQTM63 norm.1 ≤ 37 := by
+    have hc1 := normalizeRawAux_cost costSSQTM64_zero costSSQTM64_subadd costSSQTM64_rotInv raw2.length raw2 rfl
+    have hc2 := rawCost_pushRotStepsRaw costSSQTM64_rotInv (rotStepsInv rs) (rawInv (w.map ssqtmToRaw))
+    have hFnEq : costSSQTM63 = (fun x =&gt; costSSQTM64 (fin63To64 x)) := rfl
+    rw [hFnEq]; dsimp only [norm, raw2] at hc1 ⊢; omega
+  let reor := reorientCanonAux [] norm.1
+  have hAltO : isAltFrom none reor.1 = true := reorientCanonAux_alt norm.1 [] none hAlt
+  have hCostO : totalCanonCost costSSQTM63 reor.1 ≤ 37 := by
+    rw [reorientCanonAux_cost norm.1 []]; exact hNormCost
+  have hSame : SamePhysicalCube c (fun s =&gt; solvedColor (SubTw2835.evalDBLCanon reor.1 s)) := by
+    let rsTotal := rotStepsInv rs ++ (norm.2 ++ reor.2)
+    refine ⟨rotStepsInv rsTotal, fun s =&gt; ?_⟩
+    rw [hPoint, pushRotStepsRaw_spec]
+    have hSpec := normalizeRawAux_spec raw2.length raw2 rfl
+      (applyRotSteps (rotStepsInv rs) (applyRotSteps (rotStepsInv rsTotal) s))
+    change evalRaw raw2 _ = evalCanon norm.1 (applyRotSteps norm.2 _) at hSpec
+    rw [hSpec]
+    have hReor := reorientCanonAux_spec norm.1 [] (applyRotSteps norm.2 (applyRotSteps (rotStepsInv rs) (applyRotSteps (rotStepsInv rsTotal) s)))
+    dsimp only [applyRotSteps] at hReor
+    rw [hReor, ← applyRotSteps_append, ← applyRotSteps_append]
+    change solvedColor (SubTw2835.evalDBLCanon reor.1 (applyRotSteps rsTotal (applyRotSteps (rotStepsInv rsTotal) s))) = _
+    rw [applyRotSteps_inv_right]
+  have hValidO : ValidCube (fun s =&gt; solvedColor (SubTw2835.evalDBLCanon reor.1 s)) := by
+    rcases hSame with ⟨rsS, hrsS⟩
+    have hEq : (fun s =&gt; solvedColor (SubTw2835.evalDBLCanon reor.1 s)) = (fun s =&gt; c (applyRotSteps rsS s)) :=
+      funext fun s =&gt; (hrsS s).symm
+    rw [hEq]; exact applyRotSteps_validCube rsS hVO.1
+  rcases evalDBLCanon_action reor.1 solvedColor_validCorners8 rfl solvedColor_validWings24 with ⟨_, h0O, _, hFibO⟩
+  have hVOO : ValidCubeOriented (fun s =&gt; solvedColor (SubTw2835.evalDBLCanon reor.1 s)) := ⟨hValidO, h0O⟩
+  have hEqCol : c = (fun s =&gt; solvedColor (SubTw2835.evalDBLCanon reor.1 s)) :=
+    eq_of_samePhysicalCube_oriented hVO hVOO hSame
+  have hEvalTgt : isTargetFiber (evalFiber reor.1 startFiber) = true := by
+    rw [← solvedColor_fiber, ← hFibO, ← hEqCol, hTgt]
+  rcases decodeSSQTMTargetAux_surj reor.1 37 37 none startFiber hCostO (Nat.le_refl 37) hAltO hEvalTgt with ⟨idx, hDec⟩
+  refine ⟨idx, ?_⟩
+  unfold decodeSSQTMTargetColoring; rw [hDec]; exact hSame
+
+end Cube4x4.FiberSSQTM
+</code></pre></details><details><summary>Cube4x4/Model.lean</summary><pre><code>namespace Cube4x4
+
+/-- Six 3D coordinate values for surface stickers of the 4x4x4 cube: {-4, -3, -1, +1, +3, +4}. -/
+inductive Coord where
+  | m4 | m3 | m1 | p1 | p3 | p4
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Four slice layers along each axis: {-3, -1, +1, +3}. -/
+inductive Layer where
+  | m3 | m1 | p1 | p3
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Six face colors corresponding to the six outward face normals. -/
+inductive FaceColor where
+  | xp | xm | yp | ym | zp | zm
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Three orthogonal axes of the cube. -/
+inductive Axis where
+  | X | Y | Z
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Non-trivial turn angles: 90°, 180°, 270°. -/
+inductive Turn where
+  | q1 | q2 | q3
+  deriving DecidableEq, Repr, Inhabited
+
+def Turn.toFin4 : Turn → Fin 4
+  | .q1 =&gt; 1
+  | .q2 =&gt; 2
+  | .q3 =&gt; 3
+
+def Turn.inv : Turn → Turn
+  | .q1 =&gt; .q3
+  | .q2 =&gt; .q2
+  | .q3 =&gt; .q1
+
+def Turn.isQuarter : Turn → Bool
+  | .q1 | .q3 =&gt; true
+  | .q2 =&gt; false
+
+def Coord.neg : Coord → Coord
+  | .m4 =&gt; .p4
+  | .m3 =&gt; .p3
+  | .m1 =&gt; .p1
+  | .p1 =&gt; .m1
+  | .p3 =&gt; .m3
+  | .p4 =&gt; .m4
+
+theorem Coord.neg_neg (c : Coord) : c.neg.neg = c := by
+  cases c &lt;;&gt; rfl
+
+def Coord.isOuter4 : Coord → Bool
+  | .m4 | .p4 =&gt; true
+  | _ =&gt; false
+
+def Coord.isInner : Coord → Bool
+  | .m3 | .m1 | .p1 | .p3 =&gt; true
+  | _ =&gt; false
+
+def Coord.toLayer : Coord → Layer
+  | .m4 | .m3 =&gt; .m3
+  | .m1 =&gt; .m1
+  | .p1 =&gt; .p1
+  | .p3 | .p4 =&gt; .p3
+
+abbrev Point3 := Coord × Coord × Coord
+
+/-- A point in {-4,-3,-1,1,3,4}^3 is a valid 4x4x4 sticker iff one coord is ±4 and two are in {±1, ±3}. -/
+def isValidSticker (p : Point3) : Bool :=
+  let (x, y, z) := p
+  (x.isOuter4 &amp;&amp; y.isInner &amp;&amp; z.isInner) ||
+  (x.isInner &amp;&amp; y.isOuter4 &amp;&amp; z.isInner) ||
+  (x.isInner &amp;&amp; y.isInner &amp;&amp; z.isOuter4)
+
+/-- The 96 surface stickers of the 4x4x4 Rubik&#x27;s Cube. -/
+abbrev Sticker := { p : Point3 // isValidSticker p = true }
+
+def Point3.axisLayer (ax : Axis) (p : Point3) : Layer :=
+  match ax with
+  | .X =&gt; p.1.toLayer
+  | .Y =&gt; p.2.1.toLayer
+  | .Z =&gt; p.2.2.toLayer
+
+/-- Single 90° clockwise rotation of a 3D point around +X, +Y, or +Z. -/
+def rotPoint1 (ax : Axis) (p : Point3) : Point3 :=
+  let (x, y, z) := p
+  match ax with
+  | .X =&gt; (x, z.neg, y)
+  | .Y =&gt; (z.neg, y, x)
+  | .Z =&gt; (y, x.neg, z)
+
+def rotPoint (ax : Axis) : Fin 4 → Point3 → Point3
+  | ⟨0, _⟩, p =&gt; p
+  | ⟨1, _⟩, p =&gt; rotPoint1 ax p
+  | ⟨2, _⟩, p =&gt; rotPoint1 ax (rotPoint1 ax p)
+  | ⟨3, _⟩, p =&gt; rotPoint1 ax (rotPoint1 ax (rotPoint1 ax p))
+
+theorem rotPoint1_valid (ax : Axis) (p : Point3) :
+    isValidSticker (rotPoint1 ax p) = isValidSticker p := by
+  rcases p with ⟨x, y, z⟩
+  cases ax &lt;;&gt; cases x &lt;;&gt; cases y &lt;;&gt; cases z &lt;;&gt; rfl
+
+theorem rotPoint_valid (ax : Axis) (k : Fin 4) (p : Point3) :
+    isValidSticker (rotPoint ax k p) = isValidSticker p := by
+  match k with
+  | ⟨0, _⟩ =&gt; rfl
+  | ⟨1, _⟩ =&gt; exact rotPoint1_valid ax p
+  | ⟨2, _⟩ =&gt; rw [rotPoint, rotPoint1_valid, rotPoint1_valid]
+  | ⟨3, _⟩ =&gt; rw [rotPoint, rotPoint1_valid, rotPoint1_valid, rotPoint1_valid]
+
+theorem rotPoint1_axisLayer (ax : Axis) (p : Point3) :
+    (rotPoint1 ax p).axisLayer ax = p.axisLayer ax := by
+  rcases p with ⟨x, y, z⟩
+  cases ax &lt;;&gt; rfl
+
+theorem rotPoint_axisLayer (ax : Axis) (k : Fin 4) (p : Point3) :
+    (rotPoint ax k p).axisLayer ax = p.axisLayer ax := by
+  match k with
+  | ⟨0, _⟩ =&gt; rfl
+  | ⟨1, _⟩ =&gt; exact rotPoint1_axisLayer ax p
+  | ⟨2, _⟩ =&gt; rw [rotPoint, rotPoint1_axisLayer, rotPoint1_axisLayer]
+  | ⟨3, _⟩ =&gt; rw [rotPoint, rotPoint1_axisLayer, rotPoint1_axisLayer, rotPoint1_axisLayer]
+
+theorem rotPoint_four (ax : Axis) (p : Point3) :
+    rotPoint1 ax (rotPoint1 ax (rotPoint1 ax (rotPoint1 ax p))) = p := by
+  rcases p with ⟨x, y, z⟩
+  cases ax &lt;;&gt; simp [rotPoint1, Coord.neg_neg]
+
+theorem rotPoint_add (ax : Axis) (k1 k2 : Fin 4) (p : Point3) :
+    rotPoint ax k2 (rotPoint ax k1 p) = rotPoint ax (k1 + k2) p := by
+  rcases p with ⟨x, y, z⟩
+  match k1, k2 with
+  | ⟨0, _⟩, ⟨0, _⟩ | ⟨0, _⟩, ⟨1, _⟩ | ⟨0, _⟩, ⟨2, _⟩ | ⟨0, _⟩, ⟨3, _⟩ =&gt; rfl
+  | ⟨1, _⟩, ⟨0, _⟩ | ⟨1, _⟩, ⟨1, _⟩ | ⟨1, _⟩, ⟨2, _⟩ =&gt; rfl
+  | ⟨1, _⟩, ⟨3, _⟩ =&gt; cases ax &lt;;&gt; simp [rotPoint, Fin.add_def, rotPoint1, Coord.neg_neg]
+  | ⟨2, _⟩, ⟨0, _⟩ | ⟨2, _⟩, ⟨1, _⟩ =&gt; rfl
+  | ⟨2, _⟩, ⟨2, _⟩ =&gt; cases ax &lt;;&gt; simp [rotPoint, Fin.add_def, rotPoint1, Coord.neg_neg]
+  | ⟨2, _⟩, ⟨3, _⟩ =&gt; cases ax &lt;;&gt; simp [rotPoint, Fin.add_def, rotPoint1, Coord.neg_neg]
+  | ⟨3, _⟩, ⟨0, _⟩ =&gt; rfl
+  | ⟨3, _⟩, ⟨1, _⟩ =&gt; cases ax &lt;;&gt; simp [rotPoint, Fin.add_def, rotPoint1, Coord.neg_neg]
+  | ⟨3, _⟩, ⟨2, _⟩ =&gt; cases ax &lt;;&gt; simp [rotPoint, Fin.add_def, rotPoint1, Coord.neg_neg]
+  | ⟨3, _⟩, ⟨3, _⟩ =&gt; cases ax &lt;;&gt; simp [rotPoint, Fin.add_def, rotPoint1, Coord.neg_neg]
+
+/-- Rotate all stickers whose cubie layer along `ax` satisfies `mask` by `k` quarter-turns. -/
+def slicePerm (ax : Axis) (mask : Layer → Bool) (k : Fin 4) (s : Sticker) : Sticker :=
+  if mask (s.val.axisLayer ax) then
+    ⟨rotPoint ax k s.val, by rw [rotPoint_valid]; exact s.property⟩
+  else
+    s
+
+theorem slicePerm_zero (ax : Axis) (mask : Layer → Bool) (s : Sticker) :
+    slicePerm ax mask 0 s = s := by
+  unfold slicePerm
+  split &lt;;&gt; rfl
+
+theorem slicePerm_add (ax : Axis) (mask : Layer → Bool) (k1 k2 : Fin 4) (s : Sticker) :
+    slicePerm ax mask k2 (slicePerm ax mask k1 s) = slicePerm ax mask (k1 + k2) s := by
+  unfold slicePerm
+  by_cases h : mask (s.val.axisLayer ax) = true
+  · simp [h, rotPoint_axisLayer, rotPoint_add]
+  · simp [h]
+
+/-- Initial solved face color of each sticker on the 4x4x4 cube. -/
+def solvedColor (s : Sticker) : FaceColor :=
+  let (x, y, z) := s.val
+  if x == .p4 then .xp
+  else if x == .m4 then .xm
+  else if y == .p4 then .yp
+  else if y == .m4 then .ym
+  else if z == .p4 then .zp
+  else .zm
+
+/-- A coloring assigns one of the 6 colors to each of the 96 surface stickers. -/
+abbrev Coloring := Sticker → FaceColor
+
+/-- Apply a sticker bijection `f` to a coloring: sticker at `f s` receives old color of `s`,
+    so new color at `s` comes from `f⁻¹ s`. Passing inverse perm makes composition left-to-right! -/
+def applyInvPerm (pInv : Sticker → Sticker) (c : Coloring) : Coloring :=
+  fun s =&gt; c (pInv s)
+
+/-- Standard Outer Block Turn Metric (OBTM / WCA) block selectors on one axis. -/
+inductive OuterBlock where
+  | pos1 -- outer +3 slice (R, U, F)
+  | neg1 -- outer -3 slice (L, D, B)
+  | pos2 -- wide {+1, +3} block (Rw, Uw, Fw)
+  | neg2 -- wide {-3, -1} block (Lw, Dw, Bw)
+  deriving DecidableEq, Repr, Inhabited
+
+def OuterBlock.mask : OuterBlock → Layer → Bool
+  | .pos1 =&gt; fun l =&gt; l == .p3
+  | .neg1 =&gt; fun l =&gt; l == .m3
+  | .pos2 =&gt; fun l =&gt; l == .p1 || l == .p3
+  | .neg2 =&gt; fun l =&gt; l == .m3 || l == .m1
+
+/-- The 36 standard OBTM moves on the 4x4x4 Rubik&#x27;s Cube. -/
+structure OBTMMove where
+  axis : Axis
+  block : OuterBlock
+  turn : Turn
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Since `{q1, q2, q3}` contains all 3 non-identity turn angles, each block contributes 3 moves. -/
+def OBTMMove.inv (m : OBTMMove) : OBTMMove :=
+  { m with turn := m.turn.inv }
+
+def OBTMMove.invPerm (m : OBTMMove) : Sticker → Sticker :=
+  slicePerm m.axis m.block.mask m.turn.inv.toFin4
+
+def applyOBTM (m : OBTMMove) (c : Coloring) : Coloring :=
+  applyInvPerm m.invPerm c
+
+theorem Turn.inv_add_self (t : Turn) : t.inv.toFin4 + t.toFin4 = 0 := by
+  cases t &lt;;&gt; rfl
+
+theorem applyOBTM_inv_cancel (m : OBTMMove) (c : Coloring) :
+    applyOBTM m.inv (applyOBTM m c) = c := by
+  funext s
+  unfold applyOBTM applyInvPerm OBTMMove.inv OBTMMove.invPerm
+  cases m.turn &lt;;&gt; simp [Turn.inv, Turn.toFin4, slicePerm_add, slicePerm_zero]
+
+def applyOBTMWord : List OBTMMove → Coloring → Coloring
+  | [], c =&gt; c
+  | m :: ms, c =&gt; applyOBTMWord ms (applyOBTM m c)
+
+/-- Single Slice Turn Metric (SSTM): 36 single-slice moves (4 slices × 3 axes × 3 angles). -/
+structure SSTMMove where
+  axis : Axis
+  layer : Layer
+  turn : Turn
+  deriving DecidableEq, Repr, Inhabited
+
+def SSTMMove.invPerm (m : SSTMMove) : Sticker → Sticker :=
+  slicePerm m.axis (fun l =&gt; l == m.layer) m.turn.inv.toFin4
+
+def applySSTMWord : List SSTMMove → Coloring → Coloring
+  | [], c =&gt; c
+  | m :: ms, c =&gt; applySSTMWord ms (applyInvPerm m.invPerm c)
+
+/-- Whole-cube rotations around X, Y, Z (all 4 layers rotated together). -/
+def wholeCubeRot1 (ax : Axis) (k : Fin 4) : Sticker → Sticker :=
+  slicePerm ax (fun _ =&gt; true) k
+
+/-- Generate all 24 whole-cube orientation elements as explicit words in (Axis × Fin 4). -/
+abbrev RotStep := Axis × Fin 4
+
+def applyRotSteps : List RotStep → Sticker → Sticker
+  | [], s =&gt; s
+  | (ax, k) :: rs, s =&gt; applyRotSteps rs (wholeCubeRot1 ax k s)
+
+/-- Two 4x4x4 colorings represent the same physical puzzle state iff they differ by a whole-cube rotation. -/
+def SamePhysicalCube (c1 c2 : Coloring) : Prop :=
+  ∃ rs : List RotStep, ∀ s : Sticker, c1 (applyRotSteps rs s) = c2 s
+
+/-- A coloring is solvable in at most `n` OBTM moves if some word of length ≤ `n` takes it to `solvedColor` up to whole-cube rotation. -/
+def SolvableOBTMIn (n : Nat) (c : Coloring) : Prop :=
+  ∃ w : List OBTMMove, w.length ≤ n ∧ SamePhysicalCube (applyOBTMWord w c) solvedColor
+
+/-- A coloring is reachable on the 4x4x4 cube if some OBTM move sequence produces it from `solvedColor` (note outer + wide turns generate all inner slices too: u = Uw U&#x27;). -/
+def Reachable4x4 (c : Coloring) : Prop :=
+  ∃ w : List OBTMMove, SamePhysicalCube (applyOBTMWord w solvedColor) c
+
+/-- Quarter-turn angles only (+90° or -90°). -/
+inductive QuarterTurn where
+  | q1 | q3
+  deriving DecidableEq, Repr, Inhabited
+
+def QuarterTurn.toTurn : QuarterTurn → Turn
+  | .q1 =&gt; .q1
+  | .q3 =&gt; .q3
+
+/-- Outer Block Quarter-Turn Metric (OBQTM): 24 moves (only 90° outer and 2-layer wide turns). -/
+structure OBQTMMove where
+  axis : Axis
+  block : OuterBlock
+  qturn : QuarterTurn
+  deriving DecidableEq, Repr, Inhabited
+
+def OBQTMMove.toOBTM (m : OBQTMMove) : OBTMMove :=
+  { axis := m.axis, block := m.block, turn := m.qturn.toTurn }
+
+def applyOBQTMWord : List OBQTMMove → Coloring → Coloring
+  | [], c =&gt; c
+  | m :: ms, c =&gt; applyOBQTMWord ms (applyOBTM m.toOBTM c)
+
+/-- Contiguous non-trivial block selectors on 4 layers for Block Turn Metric (BTM). -/
+inductive ContigBlock where
+  | b_m3 | b_m1 | b_p1 | b_p3
+  | b_m3_m1 | b_m1_p1 | b_p1_p3
+  | b_m3_m1_p1 | b_m1_p1_p3
+  deriving DecidableEq, Repr, Inhabited
+
+def ContigBlock.mask : ContigBlock → Layer → Bool
+  | .b_m3 =&gt; fun l =&gt; l == .m3
+  | .b_m1 =&gt; fun l =&gt; l == .m1
+  | .b_p1 =&gt; fun l =&gt; l == .p1
+  | .b_p3 =&gt; fun l =&gt; l == .p3
+  | .b_m3_m1 =&gt; fun l =&gt; l == .m3 || l == .m1
+  | .b_m1_p1 =&gt; fun l =&gt; l == .m1 || l == .p1
+  | .b_p1_p3 =&gt; fun l =&gt; l == .p1 || l == .p3
+  | .b_m3_m1_p1 =&gt; fun l =&gt; l != .p3
+  | .b_m1_p1_p3 =&gt; fun l =&gt; l != .m3
+
+/-- Block Turn Metric (BTM): any contiguous proper block of layers turned together counts as 1 move. -/
+structure BTMMove where
+  axis : Axis
+  block : ContigBlock
+  turn : Turn
+  deriving DecidableEq, Repr, Inhabited
+
+def BTMMove.invPerm (m : BTMMove) : Sticker → Sticker :=
+  slicePerm m.axis m.block.mask m.turn.inv.toFin4
+
+def applyBTMWord : List BTMMove → Coloring → Coloring
+  | [], c =&gt; c
+  | m :: ms, c =&gt; applyBTMWord ms (applyInvPerm m.invPerm c)
+
+/-- Solvability predicates across OBQTM, SSTM, and BTM. -/
+def SolvableOBQTMIn (n : Nat) (c : Coloring) : Prop :=
+  ∃ w : List OBQTMMove, w.length ≤ n ∧ SamePhysicalCube (applyOBQTMWord w c) solvedColor
+
+def SolvableSSTMIn (n : Nat) (c : Coloring) : Prop :=
+  ∃ w : List SSTMMove, w.length ≤ n ∧ SamePhysicalCube (applySSTMWord w c) solvedColor
+
+def SolvableBTMIn (n : Nat) (c : Coloring) : Prop :=
+  ∃ w : List BTMMove, w.length ≤ n ∧ SamePhysicalCube (applyBTMWord w c) solvedColor
+
+/-- God&#x27;s number in OBTM is bounded below by `L` if there exists a reachable state not solvable in `L - 1` moves. -/
+def GodsNumberOBTMAtLeast (L : Nat) : Prop :=
+  ∃ c : Coloring, Reachable4x4 c ∧ ¬ SolvableOBTMIn (L - 1) c
+
+/-- God&#x27;s number in OBTM is bounded above by `U` if every reachable state is solvable in at most `U` moves. -/
+def GodsNumberOBTMAtMost (U : Nat) : Prop :=
+  ∀ c : Coloring, Reachable4x4 c → SolvableOBTMIn U c
+
+def GodsNumberOBQTMAtLeast (L : Nat) : Prop :=
+  ∃ c : Coloring, Reachable4x4 c ∧ ¬ SolvableOBQTMIn (L - 1) c
+
+def GodsNumberSSTMAtLeast (L : Nat) : Prop :=
+  ∃ c : Coloring, Reachable4x4 c ∧ ¬ SolvableSSTMIn (L - 1) c
+
+def GodsNumberBTMAtLeast (L : Nat) : Prop :=
+  ∃ c : Coloring, Reachable4x4 c ∧ ¬ SolvableBTMIn (L - 1) c
+
+end Cube4x4
+</code></pre></details><details><summary>Audit.lean</summary><pre><code>import Cube4x4.FiberSSQTM
+#print Cube4x4.GodsNumberSSQTMAtLeast
+#print Cube4x4.SolvableSSQTMIn
+#print axioms Cube4x4.godsNumber_SSQTM_ge_38
+</code></pre></details></section><footer>Mathematical Proofs</footer></main></html>

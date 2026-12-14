@@ -1,0 +1,290 @@
+\documentclass[11pt,reqno]{amsart}
+\usepackage[margin=1.02in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs,array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+
+\hypersetup{
+  pdftitle={A Certified 38-Move Single-Slice Quarter-Turn Lower Bound for the 4x4x4 Rubik's Cube in Lean 4},
+  pdfauthor={Charlie Perrault}
+}
+
+\setlength{\emergencystretch}{2.5em}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\title[A Certified 38-Move SSQTM Lower Bound for the \texorpdfstring{$4\times 4$}{4x4} Cube]{A Certified 38-Move Single-Slice Quarter-Turn Lower Bound\\for the \texorpdfstring{$4\times 4\times 4$}{4x4x4} Rubik's Cube in Lean~4}
+
+\author{Charlie Perrault}
+\date{December 2026}
+\subjclass[2020]{Primary 20B40, 68V20; Secondary 05C12, 20F05}
+\keywords{Rubik's revenge, $4\times 4\times 4$ cube, single-slice quarter-turn metric, Cayley-graph diameter lower bound, quotient automaton, Lean 4 formalization}
+
+\begin{document}
+
+\begin{abstract}\sloppy
+We present a self-contained, dependency-free formalization in Lean~4 (\texttt{v4.36.0}) proving that the $4\times 4\times 4$ Rubik's Cube requires at least $38$ moves in the worst case under the Single-Slice Quarter-Turn Metric (SSQTM; \texttt{Cube4x4.godsNumber\_SSQTM\_ge\_38 : GodsNumberSSQTMAtLeast 38}). In SSQTM, one move rotates a single slice layer $\{-3, -1, +1, +3\}$ along $X$, $Y$, or $Z$ by $+90^\circ$ or $-90^\circ$ ($24$ unit-cost generators); a $180^\circ$ half-turn costs $2$ moves, multi-layer wide or contiguous block turns are not single moves, and equality with the solved cube is taken modulo all $24$ whole-cube rotations $C_{24}$ (\texttt{SamePhysicalCube}). Whereas canonical move-sequence counting over the full state space $N_{4\times 4} = 7!\,3^6\,24!^2 / (4!)^6 \approx 7.401 \times 10^{45}$ stops at $37$ moves ($W(36)/N_{4\times 4} = 0.806405 < 1 < 14.9336 = W(37)/N_{4\times 4}$), and both the $2$-way total-parity quotient $\mathrm{cpar} \oplus \mathrm{wpar}$ and the $4$-way $(\mathrm{cpar}, \mathrm{wpar})$ parity quotient fail at budget $37$ with ratio $1.530181 > 1$, we construct an $11{,}340$-state DBL-stabilized quotient automaton tracking the $\binom{7}{4} \cdot 3^4 = 2{,}835$ slot-and-twist configurations of a complementary corner tetrahedron jointly with corner and wing permutation parities. Compressing by axial-relabelling symmetry to $1{,}431 \times 4 = 5{,}724$ orbit-parity states and verifying a $20$-bit shifted-mantissa dynamic-programming upper-bound certificate inside the Lean kernel shows that canonical SSQTM words of cost $\le 37$ cover at most $99.371\%$ ($99.063\%$ exact) of a $6$-state target fiber of cardinality $N_{4\times 4}/1{,}890 \approx 3.916 \times 10^{42}$. By pigeonhole, some reachable $4\times 4\times 4$ coloring admits no SSQTM solution of length $\le 37$. This result is strictly a worst-case lower bound in SSQTM---distinct from BTM, SSTM, OBTM, and OBQTM figures, and not a determination of the still-open exact God's number---and makes no claim of external priority.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction, Turn Metrics, and Exact Scope}\label{sec:intro}
+
+Let $G_{4\times 4}$ denote the physical state space of the $4\times 4\times 4$ Rubik's Cube (\emph{Rubik's Revenge}) on $96$ surface stickers modulo the $24$-element chiral octahedral group $C_{24}$ of whole-cube rotations, of exact cardinality
+\begin{equation}\label{eq:N4x4}
+  N_{4\times 4} \;=\; 7! \cdot 3^6 \cdot 24! \cdot \frac{24!}{(4!)^6}
+  \;=\; 7{,}401{,}196{,}841{,}564{,}901{,}869{,}874{,}093{,}974{,}498{,}574{,}336{,}000{,}000{,}000.
+\end{equation}
+While exact God's number of the $3\times 3\times 3$ cube is $20$ in the half-turn metric~\cite{KunkleCooperman2007,KunkleCooperman2009,RKDD2014} (and $26$ in the quarter-turn metric) and the asymptotic diameter of the $n\times n\times n$ cube is $\Theta(n^2 / \log n)$~\cite{DDELW2011}, \textbf{exact God's number of the $4\times 4\times 4$ cube remains open in every standard turn metric}.
+
+Because move counts on the $4\times 4\times 4$ cube depend fundamentally on which layer combinations and turn angles count as a single move, Table~\ref{tab:metrics} contrasts all five metrics formalized in \texttt{Cube4x4/Model.lean}, \texttt{Cube4x4/MainTheorems.lean}, and \texttt{Cube4x4/FiberSSQTMBase.lean}.
+
+\begin{table}[ht]
+\centering
+\footnotesize
+\caption{Comparison of $4\times 4\times 4$ turn metrics modulo $C_{24}$, formalized lower bounds in \texttt{Cube4x4}, and known computational upper bounds. Exact God's number is open in every metric.}\label{tab:metrics}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}llcrll@{}}
+\toprule
+\textbf{Metric} & \textbf{Single-Move Layer Selection} & \textbf{Angles} & \textbf{Gens} & \textbf{Lean Lower Bound} & \textbf{Known Upper / Exact} \\
+\midrule
+SSQTM & $1$ slice in $\{-3,-1,+1,+3\}$ & $\pm 90^\circ$ & $24$ & $\ge 38$ (\texttt{godsNumber\_SSQTM\_ge\_38}) & Comp.\ $\le 106^\dagger$; exact open \\
+SSTM  & $1$ slice in $\{-3,-1,+1,+3\}$ & $\pm 90^\circ, 180^\circ$ & $36$ & $\ge 32$ (\texttt{godsNumber\_SSTM\_ge\_32}) & Comp.\ $\le 53$~\cite{Chen2015}; exact open \\
+OBTM  & Outer $\pm 3$ or $2$-wide outer & $\pm 90^\circ, 180^\circ$ & $36$ & $\ge 35$ (\texttt{godsNumber\_OBTM\_ge\_35}) & Comp.\ $\le 55$~\cite{Chen2015}; exact open \\
+OBQTM & Outer $\pm 3$ or $2$-wide outer & $\pm 90^\circ$ & $24$ & $\ge 41$ (\texttt{godsNumber\_OBQTM\_ge\_41}) & Comp.\ $\le 110^\dagger$; exact open \\
+BTM   & Contiguous $1$-, $2$-, or $3$-block & $\pm 90^\circ, 180^\circ$ & $81$ & $\ge 29$ (\texttt{godsNumber\_BTM\_ge\_29})$^\ddagger$ & Comp.\ $\le 53$; exact open \\
+\bottomrule
+\multicolumn{6}{@{}l}{\scriptsize $^\dagger$Immediate upper bound from splitting half-turns into two quarter-turns in $53$-move SSTM / $55$-move OBTM solvers~\cite{Chen2015}.}\\
+\multicolumn{6}{@{}l}{\scriptsize $^\ddagger$Canonical counting gives $\ge 29$; symmetry-quotient counting in the literature gives $\ge 30$~\cite{Rokicki2011}.}
+\end{tabular}}
+\end{table}
+
+\subsection*{Scope and Distinction from BTM, OBTM, and Exact Diameter}
+To prevent metric conflation, we emphasize four scope boundaries of our main theorem:
+\begin{enumerate}[label=(\arabic*),leftmargin=2.2em,itemsep=2pt]
+  \item \textbf{Single-slice quarter-turn cost model:} In SSQTM (\texttt{SSQTMMove}), turning a single inner or outer layer by $\pm 90^\circ$ costs $1$ move. A $180^\circ$ single-slice half-turn costs $2$ SSQTM moves, a $90^\circ$ two-layer wide turn (such as $Rw$) costs $2$ SSQTM moves, and a $180^\circ$ two-layer wide turn ($Rw^2$) costs $4$ SSQTM moves.
+  \item \textbf{Incomparability with OBTM and BTM:} Because OBTM ($36$ generators, WCA standard) and BTM ($81$ generators) permit $180^\circ$ half-turns and multi-layer block turns at unit cost, lower bounds in SSQTM do \emph{not} transfer to OBTM ($\ge 35$), SSTM ($\ge 32$), or BTM ($\ge 29$ / $30$). Conversely, OBQTM ($\ge 41$) restricts unit moves to outer and $2$-layer wide quarter-turns, so an inner slice quarter-turn costs $2$ OBQTM moves ($Uw\,U'$), making OBQTM and SSQTM distinct $24$-generator metrics.
+  \item \textbf{Existential lower bound, not exact God's number:} Theorem~\ref{thm:main} establishes \texttt{GodsNumberSSQTMAtLeast 38}, i.e., there exists a reachable $4\times 4\times 4$ coloring that cannot be solved in $\le 37$ SSQTM moves (even up to whole-cube rotation). It does \emph{not} claim that $38$ moves suffice to solve all states, and exact God's number in SSQTM remains unknown.
+  \item \textbf{Formal contribution and prior work:} Canonical-sequence and coset-counting lower bounds for $N\times N\times N$ cubes were pioneered computationally by Rokicki~\cite{Rokicki2011}. We make no claim of priority on cube lower-bound heuristics; our contribution is a complete, zero-dependency, kernel-verified proof of $\mathrm{diam}_{\mathrm{SSQTM}} \ge 38$ in Lean~4.
+\end{enumerate}
+
+\begin{theorem}[Main Formalized Lower Bound, \texttt{Cube4x4.godsNumber\_SSQTM\_ge\_38}]\label{thm:main}
+There exists a physically reachable coloring $c : \mathrm{Coloring}$ of the $4\times 4\times 4$ Rubik's Cube (\texttt{Reachable4x4 c}) such that for every SSQTM move sequence $w : \mathrm{List\;SSQTMMove}$ of length $|w| \le 37$, \texttt{applySSQTMWord w c} is not equivalent to \texttt{solvedColor} under any whole-cube rotation in $C_{24}$ ($\neg\,\mathrm{SolvableSSQTMIn}\;37\;c$).
+\end{theorem}
+
+\section{Geometric Model, Axial Canonicalization, and the Parity Barrier at 37}\label{sec:barrier}
+
+\subsection{Discrete 96-Sticker Representation and Reachability}
+In \texttt{Cube4x4/Model.lean}, surface stickers are modeled over the $6$-element coordinate type $\mathcal{C} = \{-4, -3, -1, +1, +3, +4\}$ (\texttt{Coord}). A triple $(x,y,z) \in \mathcal{C}^3$ satisfies \texttt{isValidSticker} iff one coordinate lies in $\{\pm 4\}$ (outward face normal) and two lie in $\mathcal{L} = \{-3, -1, +1, +3\}$ (\texttt{Layer}), forming the $96$-element subtype \texttt{Sticker} ($8$ corners $\times 3 + 24$ chiral wings $\times 2 + 24$ centers $\times 1$, indexed by \texttt{Index96Data.lean}). Whole-cube rotations \texttt{wholeCubeRot1} rotate all four layers simultaneously, defining physical equivalence \texttt{SamePhysicalCube c1 c2} ($\exists \rho \in C_{24},\, c_1 \circ \rho = c_2$).
+
+{\sloppy A coloring $c : \mathrm{Sticker} \to \mathrm{FaceColor}$ satisfies \texttt{Reachable4x4 c} if some OBTM word maps \texttt{solvedColor} to $c$ up to $C_{24}$ (note that outer and wide turns generate all single-slice turns via inner-slice identities $u = Uw\,U'$). In \texttt{ValidCube.lean}, \texttt{Reachability.lean}, and \texttt{MainTheorems.lean}, we prove \texttt{reachable4x4\_\allowbreak{}iff\_\allowbreak{}validCube}: $c$ is reachable if and only if (i)~its $8$ corners form a permutation of the $8$ reference cubies with total twist $\sum_{j=0}^7 t_j \equiv 0 \pmod 3$, (ii)~its $24$ ordered wing pairs form a permutation of the $24$ reference chiral wings (\texttt{validCube\_\allowbreak{}imp\_\allowbreak{}validWings24}), and (iii)~each of the $6$ colors occurs $4$ times among the $24$ centers. Fixing corner cubie $0$ (\texttt{DBL}, lying in layer $-3$ along all three axes) at slot $0$ with twist $0$ selects a unique representative in each $C_{24}$-equivalence class (\texttt{ValidCubeOriented}, \texttt{eq\_\allowbreak{}of\_\allowbreak{}samePhysicalCube\_\allowbreak{}oriented}), yielding the exact product count~\eqref{eq:N4x4}.\par}
+
+\subsection{Axial Coset Canonicalization and Exact SSQTM Step Costs}
+Commuting slice turns along the same axis $\mathrm{ax} \in \{X, Y, Z\}$ combine into a $4$-tuple of layer twists $v = (v_{-3}, v_{-1}, v_{+1}, v_{+3}) \in (\mathbb{Z}/4\mathbb{Z})^4$ ($256$ tuples). Factoring out the $4$ whole-cube rotations around $\mathrm{ax}$ shifts $v$ so that its $-3$ layer coordinate vanishes (\texttt{canonOfSlice}), leaving $64$ canonical axial cosets (\texttt{Fin 64}), i.e., $63$ nontrivial axial steps $u \in \mathrm{Fin}\,63$.
+
+In \texttt{Cube4x4/FiberSSQTMBase.lean}, \texttt{costSSQTM64} assigns to each axial coset the minimum number of single-slice quarter-turns realizing any representative modulo whole-cube rotation around $\mathrm{ax}$:
+\begin{itemize}[leftmargin=2em,nosep]
+  \item \textbf{Cost $0$ ($1$ coset):} identity $(0,0,0,0)$ (or uniform whole-cube rotation $(k,k,k,k)$).
+  \item \textbf{Cost $1$ ($8$ cosets):} $4$ single-slice $\pm 90^\circ$ turns on $\{-1,+1,+3\}$ with $v_{-3}=0$, plus $4$ cosets representing $\pm 90^\circ$ turns of layer $-3$ pushed across a $\mp 90^\circ$ whole-cube rotation.
+  \item \textbf{Cost $2$ ($22$ cosets):} $4$ single-slice $180^\circ$ half-turns ($1+1=2$) and $\binom{4}{2}\cdot 2^2 - 6 = 18$ two-slice quarter-turn combinations (after identifying whole-cube-equivalent complements).
+  \item \textbf{Cost $3$ ($24$ cosets)} and \textbf{Cost $4$ ($9$ cosets):} three- and four-slice quarter/half combinations ($1 + 8 + 22 + 24 + 9 = 64$).
+\end{itemize}
+{\sloppy Kernel \texttt{decide} proofs certify positivity \texttt{costSSQTM63\_\allowbreak{}pos}, subadditivity \texttt{costSSQTM64\_\allowbreak{}subadd}, negation/reversal symmetry \texttt{costSSQTM64\_\allowbreak{}rotInv}, and unit generator bound \texttt{costSSQTM\_\allowbreak{}move\_\allowbreak{}neg}. Consequently, inverting any SSQTM solution word $w$ of length $\le d$, pushing whole-cube rotations to the right (\texttt{pushRotStepsRaw}), merging adjacent same-axis steps (\texttt{normalizeRawAux}), and reorienting step-by-step to hold corner $0$ (\texttt{DBL}) fixed at slot $0$, twist $0$ (\texttt{reorientCanonAux}) produces an axis-alternating DBL-stabilized canonical word $\mathrm{ocw} : \mathrm{List\;CanonStep}$ of total SSQTM cost $\le d$ (\texttt{reorientCanonAux\_\allowbreak{}spec}, \texttt{reorientCanonAux\_\allowbreak{}cost}, \texttt{reorientCanonAux\_\allowbreak{}alt}).\par}
+
+\subsection{Why Naive Counting, 2-Way Parity, and 4-Way Parity All Fail at Depth 37}
+In the DBL-stabilized frame (\texttt{SubTw2835.dblStep ax u}), let $a_0(u) \in \mathbb{Z}/4\mathbb{Z}$ be the net relative twist between outer layers $+3$ and $-3$ (\texttt{a0Of u}), and let $w(u) \in \{\mathrm{false}, \mathrm{true}\}$ record whether $u$ induces an odd permutation on the $24$ chiral wings (\texttt{wparFlipOf u}). Geometrically:
+\begin{itemize}[leftmargin=2em,nosep]
+  \item An \textbf{outer-layer $\pm 90^\circ$ turn} ($\pm 3$) cycles $4$ corners ($1$ four-cycle, \emph{odd}) and $8$ wings arranged in \emph{two} disjoint $4$-cycles (\emph{even}), so $(\Delta\mathrm{cpar}, \Delta\mathrm{wpar}) = (1, 0)$.
+  \item An \textbf{inner-slice $\pm 90^\circ$ turn} ($\pm 1$) fixes all $8$ corners (\emph{even}) and cycles $4$ wings in \emph{one} $4$-cycle (\emph{odd}), so $(\Delta\mathrm{cpar}, \Delta\mathrm{wpar}) = (0, 1)$.
+\end{itemize}
+Table~\ref{tab:buckets} records the exact partition of all $63$ nontrivial axial cosets by $(c, a_0(u), w(u))$, proved in \texttt{listFiberSum\_allFin63\_ssqtm\_split}.
+
+\begin{table}[ht]
+\centering
+\footnotesize
+\caption{Exact partition of the $63$ nontrivial axial cosets $u \in \mathrm{Fin}\,63$ by SSQTM cost $c$, relative outer twist $a_0(u) \in \{0,1,2,3\}$ ($\Delta\mathrm{cpar} = a_0 \bmod 2$), and wing parity flip $w(u) = \Delta\mathrm{wpar}$.}\label{tab:buckets}
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+\textbf{SSQTM Cost $c$} & $(a_0=0, w=\mathrm{F})$ & $(a_0=0, w=\mathrm{T})$ & $(a_0=2, w=\mathrm{F})$ & $(a_0=2, w=\mathrm{T})$ & $(a_0 \in \{1,3\}, w)$ \\
+\midrule
+$c = 1$ ($8$ cosets)  & $0$ & $4$ & $0$ & $0$ & $2 + 2 = 4$ ($w = \mathrm{F}$) \\
+$c = 2$ ($22$ cosets) & $6$ & $0$ & $4$ & $0$ & $6 + 6 = 12$ ($w = \mathrm{T}$) \\
+$c = 3$ ($24$ cosets) & $0$ & $4$ & $0$ & $8$ & $6 + 6 = 12$ ($w = \mathrm{F}$) \\
+$c = 4$ ($9$ cosets)  & $1$ & $0$ & $4$ & $0$ & $2 + 2 = 4$ ($w = \mathrm{T}$) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Observe from Table~\ref{tab:buckets} that $\Delta(\mathrm{cpar} \oplus \mathrm{wpar}) \equiv c \pmod 2$ for every axial coset! Consequently, no word of odd SSQTM cost (in particular, \emph{zero} words of exact cost $37$) can reach any state with $\mathrm{cpar} \oplus \mathrm{wpar} = 0$. Nevertheless, as shown in Table~\ref{tab:barriers}, neither unpartitioned counting nor $2$-way or $4$-way parity partitioning suffices to prove $\mathrm{diam}_{\mathrm{SSQTM}} \ge 38$: because all depth-$36$ words have even cost, they concentrate entirely inside the even-XOR half $\mathrm{cpar} \oplus \mathrm{wpar} = 0$ (and split equally between $(\mathrm{cpar}, \mathrm{wpar}) = (0,0)$ and $(1,1)$), exceeding the fiber size by $53.02\%$.
+
+\begin{table}[ht]
+\centering
+\footnotesize
+\caption{Exact canonical SSQTM word counts versus target fiber cardinalities (verified in Lean and \texttt{verify/verify\_ssqtm38.py}).}\label{tab:barriers}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}llrrl@{}}
+\toprule
+\textbf{Quotient / Target Set} & \textbf{Budget} & \textbf{Target Fiber Size} & \textbf{Covering Word Count} & \textbf{Ratio / Status} \\
+\midrule
+Full cube $G_{4\times 4}$ ($1$ state) & $\le 36$ & $7.40120 \times 10^{45}$ & $5.96836 \times 10^{45}$ & $0.806405 < 1$ ($\implies \ge 37$) \\
+Full cube $G_{4\times 4}$ ($1$ state) & $\le 37$ & $7.40120 \times 10^{45}$ & $1.10527 \times 10^{47}$ & $14.93362 > 1$ (fails) \\
+$2$-way $\mathrm{cpar} \oplus \mathrm{wpar} = 0$ & $\le 37$ & $3.70060 \times 10^{45}$ & $5.66259 \times 10^{45}$ & $1.530181 > 1$ (fails) \\
+$4$-way $(\mathrm{cpar}, \mathrm{wpar}) = (0,0)$ & $\le 37$ & $1.85030 \times 10^{45}$ & $2.83129 \times 10^{45}$ & $1.530181 > 1$ (fails) \\
+$11{,}340$-state target ($6$ fibers, exact) & $\le 37$ & $3.91598 \times 10^{42}$ & $3.87928 \times 10^{42}$ & $0.990629 < 1$ ($\implies \ge 38$) \\
+$11{,}340$-state target ($20$-bit cert.) & $\le 37$ & $3.91598 \times 10^{42}$ & $3.89135 \times 10^{42}$ & $0.993711 < 1$ (Lean certified) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\section{The 11,340-State Tetrahedral-Complement Quotient and 20-Bit Certificate}\label{sec:quotient}
+
+\subsection{Construction of the \texorpdfstring{$2{,}835 \times 4 = 11{,}340$}{2835 x 4 = 11340}-State Fiber Automaton}
+To capture the geometric bottleneck between outer-slice turns (which twist and permute corners while preserving $\mathrm{wpar}$) and inner-slice turns (which flip $\mathrm{wpar}$ without moving corners), we refine $(\mathrm{cpar}, \mathrm{wpar})$ by a $2{,}835$-state corner invariant in \texttt{Cube4x4/SubTw2835.lean}.
+
+In the DBL-stabilized frame ($c$ satisfying \texttt{ValidCubeOriented}, so cubie $0$ sits at slot $0$ with twist $0$), let $S = \{1, 2, 4, 7\} \subset \mathrm{Fin}\,8$ (\texttt{SubTw2835.isS}) denote the four non-DBL corners forming an alternating tetrahedron of the cube. For any DBL-oriented valid coloring $c$, exactly $4$ of the $7$ slots $\{1, \dots, 7\}$ are occupied by cubies from $S$ (\texttt{validCorners8\_popcount4}). Encoding which $\binom{7}{4} = 35$ subset of $\{1,\dots,7\}$ holds $S$ (\texttt{maskToComb : Nat -> Fin 35}) together with the $4$-tuple of $\mathbb{Z}/3\mathbb{Z}$ twists $(t_{j_0}, t_{j_1}, t_{j_2}, t_{j_3}) \in (\mathrm{Fin}\,3)^4$ at those four slots ($3^4 = 81$) defines \texttt{encodeSubTw : (Fin 8 -> Bool) -> (Fin 8 -> Fin 3) -> Fin 2835} ($35 \times 81 = 2{,}835$).
+
+Crucially, because inner slices $\{-1, +1\}$ do not touch corners, the action of a DBL-stabilized step \texttt{dblStep ax u} on \texttt{Fin 2835} depends \emph{only} on $(\mathrm{ax}, a_0(u)) \in \mathrm{Axis} \times \mathrm{Fin}\,4$ (\texttt{step2835}). Combining \texttt{Fin 2835} with $(\mathrm{cornerOddParity}, \mathrm{wingOddParity}) \in \mathrm{Bool} \times \mathrm{Bool}$ yields the $11{,}340$-state quotient
+\[
+  \mathrm{SSQTMState} \;:=\; \mathrm{Fin}\,2835 \times \mathrm{Bool} \times \mathrm{Bool},
+\]
+with solved state $\mathrm{startFiber} = (486, \mathrm{false}, \mathrm{false})$ (\texttt{solvedColor\_fiber}) and exact transition homomorphism \texttt{evalDBLCanon\_action}.
+
+\subsection{Factored Target Fiber Injection (\texorpdfstring{$N_{\mathrm{Fiber}} = N_{4\times 4} / 1{,}890$}{NFiber = N4x4 / 1890})}
+Rather than targeting a single state of \texttt{Fin 2835}, we select the symmetric $6$-element target set
+\[
+  \mathcal{T}_{\mathrm{sub}} \;=\; \{1141, 1142, 2029, 2030, 2776, 2777\} \;\subset\; \mathrm{Fin}\,2835
+\]
+(\texttt{isTargetSubTwVal}) paired with $(\mathrm{cpar}, \mathrm{wpar}) = (\mathrm{false}, \mathrm{false})$ (\texttt{isTargetFiber}), consisting of high-twist antipodal tetrahedral states minimally populated at budget $36$. These $6$ states partition into $3$ subset masks $\{85, 102, 120\}$ (\texttt{famMask : Fin 3 -> Nat}), each realized by $4! \times 3! / 2 = 72$ even permutations of $\{1,\dots,7\}$ ($3 \times 72 = 216$ permutations in \texttt{targetPerm216}), and $2 \times 3^{3-1} = 18$ twist-sum-zero completions on the complement slots (\texttt{targetTwist18}). Pairing with even wing permutations $24!/2$ (\texttt{encodeEvenWingIdx}) and all $24!/(4!)^6$ center configurations defines
+\[
+  \texttt{encodeTargetFiber} : \mathrm{Fin}\,N_{\mathrm{Fiber}} \longrightarrow \mathrm{Coloring},
+\]
+where
+\[
+  N_{\mathrm{Fiber}} \;=\; 216 \times 18 \times \frac{24!}{2} \times \frac{24!}{(4!)^6}
+  \;=\; 3{,}915{,}977{,}164{,}849{,}154{,}428{,}504{,}811{,}626{,}718{,}822{,}400{,}000{,}000.
+\]
+{\sloppy Theorems \texttt{encodeTargetFiber\_\allowbreak{}reachable}, \texttt{encodeTargetFiber\_\allowbreak{}validOriented}, \texttt{encodeTargetFiber\_\allowbreak{}isTarget}, and \texttt{encodeTargetFiber\_\allowbreak{}inj} prove that \texttt{encodeTargetFiber} injects $\mathrm{Fin}\,N_{\mathrm{Fiber}}$ into physically distinct ($C_{24}$-inequivalent) reachable colorings lying inside the target fiber.\par}
+
+\subsection{Axial-Orbit Compression and 20-Bit Shifted-Mantissa Certificate}
+In an axis-alternating canonical word, after a step along $\mathrm{prevAx} \in \{X, Y, Z\}$, the next step chooses from the two orthogonal axes $(o_1, o_2) = \mathrm{otherAxes}(\mathrm{prevAx})$. Quotienting $\mathrm{Axis} \times \mathrm{Fin}\,2835$ ($8{,}505$ pairs) by the cube symmetries exchanging $o_1$ and $o_2$ compresses the corner state space to $1{,}431$ half-orbits (\texttt{orbHalf}, verified homomorphically in \texttt{SubTw2835.orbHom\_unpack}, mapping $\mathcal{T}_{\mathrm{sub}}$ to the $3$ half-orbits $\{745, 746, 1403\}$), and hence compresses the full DP table to $1{,}431 \times 4 = 5{,}724$ states $j = 4i + p$ ($0 \le i < 1431$, $0 \le p < 4$).
+
+Storing exact $142$-bit integers across $37 \times 5{,}724 = 211{,}788$ states in Lean source would inflate kernel memory. Instead, for each budget $0 \le B \le 36$ and state $0 \le j < 5{,}724$, \texttt{FiberSSQTMData.lean} and \texttt{FiberSSQTMQuads.lean} store a $20$-bit unsigned mantissa $M_{B,j} = \mathrm{certM}(B,j) < 2^{20}$ and a per-row binary shift $s_B = \mathrm{certShift}(B)$, defining the upper-bound table
+\[
+  \widehat{W}(B, j) \;:=\; \mathrm{certVal}(B, j) \;=\; M_{B,j} \cdot 2^{s_B}.
+\]
+Four parity lanes ($4 \times 20 = 80$ bits) pack into a quad, and four quads ($320$ bits) pack into a single hexadecimal literal \texttt{certQuadChunk\_$B$}. Using call-by-value \texttt{cbvNat} let-bindings to prevent WHNF term duplication and binary \texttt{checkTree} balanced-tree reflection sharded across \texttt{FiberSSQTMCert0.lean}--\texttt{FiberSSQTMCert5.lean}, theorem \texttt{certStep\_le} verifies all $36 \times 5{,}724 = 206{,}064$ inductive step inequalities $\mathrm{certRHS}(B,j) \le \mathrm{certVal}(B,j)$ alongside the $5{,}724$ base cases $B = 0$ (\texttt{fastOrbCert0\_sound}).
+
+Induction on $B \le 36$ (\texttt{countSSQTMTargetAux\_le\_cert}) bounds the exact canonical-word counter \texttt{countSSQTMTargetAux} at every state, and summing over all $3 \times 63 = 189$ initial steps from $\mathrm{startFiber}$ (\texttt{countSSQTMTarget\_37\_lt} and \texttt{finalBound\_lt}) establishes:
+{\small\begin{align*}
+  \multicolumn{2}{@{}l}{$\texttt{countSSQTMTargetAux 37 37 none startFiber}$} \\
+  &\quad = 3{,}879{,}278{,}747{,}134{,}074{,}433{,}701{,}756{,}589{,}366{,}838{,}155{,}776{,}000 \\
+  &\quad \le \sum_{\mathrm{ax} \in \{X,Y,Z\}} \mathrm{finalAxSum}(\mathrm{ax}) \\
+  &\quad = 3{,}891{,}349{,}743{,}453{,}144{,}972{,}003{,}592{,}509{,}030{,}866{,}356{,}273{,}152 \\
+  &\quad < 3{,}915{,}977{,}164{,}849{,}154{,}428{,}504{,}811{,}626{,}718{,}822{,}400{,}000{,}000 = N_{\mathrm{Fiber}}.
+\end{align*}}
+{\sloppy Combining \texttt{countSSQTMTarget\_\allowbreak{}37\_lt} with the covering surjection \texttt{solvableSSQTM\_\allowbreak{}target\_\allowbreak{}covered} and \texttt{quotient\_\allowbreak{}pigeonhole} yields \texttt{Cube4x4.godsNumber\_\allowbreak{}SSQTM\_\allowbreak{}ge\_38} (Theorem~\ref{thm:main}).\par}
+
+\section{Lean 4 Package Architecture, Kernel Audit, and Reproducibility}\label{sec:lean}
+
+{\sloppy The companion Lean~4 package \texttt{Cube4x4} compiles on pinned toolchain \texttt{leanprover/\allowbreak{}lean4:v4.36.0} (\texttt{fixedToolchain = true} in \texttt{lake-manifest.json}) with \textbf{zero external dependencies} across $34$ Lean source files totaling $33{,}913$ lines (Table~\ref{tab:modules}).\par}
+
+\begin{table}[ht]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\caption{Complete $34$-file module architecture of the standalone \texttt{Cube4x4} Lean~4 package ($33{,}913$ lines, zero external dependencies).}\label{tab:modules}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.38\linewidth}r>{\raggedright\arraybackslash}p{0.49\linewidth}@{}}
+\toprule
+\textbf{Module(s)} & \textbf{Lines} & \textbf{Formalized Content} \\
+\midrule
+\texttt{Cube4x4.lean}, \texttt{Audit.lean} & $11$ & Library root target and kernel \texttt{\#print} / \texttt{\#print axioms} audit \\
+\texttt{Cube4x4/Model.lean}, \texttt{Index96Data.lean} & $762$ & Discrete 3D coordinates, $96$-sticker bijection, SSQTM/SSTM/OBTM/OBQTM/BTM moves, $C_{24}$ equivalence \\
+\texttt{Cube4x4/Pigeonhole.lean}, \texttt{Combinatorics.lean}, \texttt{PermCount.lean}, \texttt{Generic3Cycle.lean} & $1{,}020$ & Quotient pigeonhole theorem, finite bijections, Lehmer permutation decoding, and $3$-cycle primitives \\
+\texttt{Cube4x4/CornerParityData.lean}, \texttt{CornerParity.lean}, \texttt{MoveInvariantsData.lean}, \texttt{ValidCube.lean} & $806$ & Corner twist $\mathbb{Z}/3\mathbb{Z}$ algebra, generator invariants, and \texttt{ValidCube} predicate \\
+\texttt{Cube4x4/Rot24Data.lean}, \texttt{Rot24.lean} & $451$ & Canonical $24$-element whole-cube rotation table and DBL orientation fixing \\
+\texttt{Cube4x4/GeneratorsData.lean}, \texttt{Solver.lean}, \texttt{Reachability.lean} & $2{,}920$ & Constructive commutator reachability engine (\texttt{ValidCube <-> Reachable4x4}) \\
+\texttt{Cube4x4/AxialCount.lean}, \texttt{Bounds.lean}, \texttt{EncodeCube4.lean}, \texttt{MainTheorems.lean} & $2{,}468$ & $64$-coset axial normalization, injective $N_{4\times 4}$ encoder, and baseline bounds (OBTM $\ge 35$, OBQTM $\ge 41$, SSTM $\ge 32$, BTM $\ge 29$) \\
+\texttt{Cube4x4/FiberBTMData.lean}, \texttt{SubTw2835.lean} & $2{,}506$ & $2{,}835$-state tetrahedral-complement $\times$ twist automaton, DBL canonical step action, and $1{,}431$-orbit homomorphism \\
+\texttt{Cube4x4/FiberSSQTMData.lean}, \texttt{FiberSSQTMQuads.lean} & $18{,}426$ & Packed orbit transitions, $216 \times 18$ target tables, and $320$-bit quad chunks for the $20$-bit SSQTM certificate \\
+\texttt{Cube4x4/FiberSSQTMBase.lean}, \texttt{FiberSSQTMDefs.lean} & $1{,}729$ & \texttt{SSQTMMove}, $24$-wing inversion parity, factored $N_{\mathrm{Fiber}}$ injection, $15$-bucket split, and \texttt{fastOrbCert\_sound} \\
+\texttt{Cube4x4/FiberSSQTMCert0..5.lean} ($6$ files) & $2{,}336$ & Sharded kernel \texttt{decide} proofs of \texttt{hCert\_0..36} across all $37$ DP rows \\
+\texttt{Cube4x4/FiberSSQTM.lean} & $478$ & Inductive certificate bound \texttt{countSSQTMTarget\_37\_lt} and main theorem \texttt{Cube4x4.godsNumber\_SSQTM\_ge\_38} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection*{Reproducible Build, Fresh Kernel Replay, and Certificate Audit}
+From the package root, run:
+\begin{verbatim}
+lake build
+lake env lean -DwarningAsError=true Cube4x4.lean
+lake env lean -DwarningAsError=true Audit.lean
+lake env leanchecker --fresh Cube4x4
+python verify/verify_ssqtm38.py
+\end{verbatim}
+Running \texttt{lake env lean -DwarningAsError=true Audit.lean} emits the verbatim kernel verification:
+{\small
+\begin{verbatim}
+def Cube4x4.GodsNumberSSQTMAtLeast : Nat -> Prop :=
+fun L => exists c, Cube4x4.Reachable4x4 c /\ ~Cube4x4.SolvableSSQTMIn (L - 1) c
+def Cube4x4.SolvableSSQTMIn : Nat -> Cube4x4.Coloring -> Prop :=
+fun n c => exists w, w.length <= n /\
+  Cube4x4.SamePhysicalCube (Cube4x4.applySSQTMWord w c) Cube4x4.solvedColor
+'Cube4x4.godsNumber_SSQTM_ge_38' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+\end{verbatim}
+}
+\noindent(printed with Unicode \texttt{\string\to}, \texttt{\string\exists}, \texttt{\string\and}, \texttt{\string\neg}, \texttt{\string\le} by Lean), confirming zero \texttt{sorryAx}, zero \texttt{Lean.ofReduceBool} (\texttt{native\_decide}), and zero custom axioms, while \texttt{leanchecker --fresh Cube4x4} replays all $34$ compiled modules from a clean kernel environment and \texttt{verify/verify\_ssqtm38.py} independently checks all $206{,}064$ DP step inequalities and $5{,}724$ base inequalities in exact Python integer arithmetic.
+
+\subsection*{Acknowledgements}
+AI assistance from Gemini Carbon 4 was used in quotient-automaton design, certificate generation, Lean~4 formalization, and manuscript preparation. No claim of external priority is made.
+
+\begin{thebibliography}{9}
+
+\bibitem{Chen2015}
+S.~Chen,
+\emph{A 53-move single-slice / 55-move outer-block four-stage solver for the $4\times 4\times 4$ Rubik's Cube},
+\texttt{cube20.org} / Speedsolving \& Cube Lovers technical documentation (with T.~Rokicki and C.~Tsai), 2015,
+\url{https://github.com/cs0x7f/TPR-4x4x4-Solver}.
+
+\bibitem{DDELW2011}
+E.~D.~Demaine, M.~L.~Demaine, S.~Eisenstat, A.~Lubiw, and A.~Winslow,
+\emph{Algorithms for solving Rubik's cubes},
+in \emph{Algorithms --- ESA 2011}, Lecture Notes in Computer Science, vol.~6942, Springer, 2011, pp.~689--700,
+\url{https://doi.org/10.1007/978-3-642-23719-5_58}.
+
+\bibitem{KunkleCooperman2007}
+D.~Kunkle and G.~Cooperman,
+\emph{Twenty-six moves suffice for Rubik's Cube},
+in \emph{Proceedings of the 2007 International Symposium on Symbolic and Algebraic Computation (ISSAC 2007)}, ACM, 2007, pp.~235--242,
+\url{https://doi.org/10.1145/1277548.1277581}.
+
+\bibitem{KunkleCooperman2009}
+D.~Kunkle and G.~Cooperman,
+\emph{Harnessing parallel disks to solve Rubik's Cube},
+\emph{Journal of Symbolic Computation} \textbf{44} (2009), no.~7, 872--890,
+\url{https://doi.org/10.1016/j.jsc.2008.04.013}.
+
+\bibitem{Rokicki2011}
+T.~Rokicki,
+\emph{Lower bounds on God's number for the $4\times 4\times 4$ and $N\times N\times N$ Rubik's Cube},
+canonical move-sequence growth enumeration, Domain of the Cube / \texttt{cube20.org}, 2011.
+
+\bibitem{RKDD2014}
+T.~Rokicki, H.~Kociemba, M.~Davidson, and J.~Dethridge,
+\emph{The diameter of the Rubik's Cube group is twenty},
+\emph{SIAM Review} \textbf{56} (2014), no.~4, 645--670,
+\url{https://doi.org/10.1137/140973499}.
+
+\end{thebibliography}
+
+\end{document}
