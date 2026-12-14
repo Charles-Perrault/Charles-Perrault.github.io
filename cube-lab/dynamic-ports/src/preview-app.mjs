@@ -16,6 +16,7 @@ import { quadstarPort } from './quadstar-port.mjs';
 import { tetragramPort } from './tetragram-port.mjs';
 import { octicPort } from './octic-port.mjs';
 import { rotocrystalPort } from './rotocrystal-port.mjs';
+import { pebbleZockPort } from './pebble-zock-port.mjs';
 import { GUNNER_PORTS } from './gunner-ports.mjs?v=hexa-ports-1';
 import { createDynamicSimulator } from './dynamic-simulator.mjs?v=tetragram-port-1';
 import { buildProjectedTiles, createCameraBasis, handleCanvasDragTurn, pickTileAt } from './viewport-controller.mjs?v=hexa-ports-1';
@@ -34,7 +35,7 @@ const historyEl = get('history');
 const defaultColors = ['#e94549', '#f08e39', '#4882d8', '#42ad68', '#e9d24c', '#f5f1e7', '#9058ce', '#ed85b7'];
 const colorAt = (sim, idx) => sim.palette?.[idx] ?? defaultColors[idx] ?? `hsl(${(idx * 137.508) % 360}, 58%, 55%)`;
 
-const allEntries = [...GUNNER_PORTS, trajberPort, comboctahedronPort, hexagramOctahedronPort, kCubePort, lighthouseCubePort, meltyDPort, mystruncatedCubePort, stickeredTripodPort, triamondPort, pyraminxWithHexagonsPort, spikyDinoPort, quadstarPort, tetragramPort, octicPort, rotocrystalPort, ...bandagePorts()];
+const allEntries = [...GUNNER_PORTS, trajberPort, comboctahedronPort, hexagramOctahedronPort, kCubePort, lighthouseCubePort, meltyDPort, mystruncatedCubePort, stickeredTripodPort, triamondPort, pyraminxWithHexagonsPort, spikyDinoPort, quadstarPort, tetragramPort, octicPort, rotocrystalPort, pebbleZockPort, ...bandagePorts()];
 let sim = createDynamicSimulator(GUNNER_PORTS[0].spec);
 let yaw = 0.68, pitch = 0.48, zoom = 1.0;
 let projectedTiles = [];
