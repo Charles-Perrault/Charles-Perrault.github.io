@@ -13,8 +13,9 @@ import { triamondPort } from './triamond-port.mjs';
 import { pyraminxWithHexagonsPort } from './pyraminx-with-hexagons-port.mjs';
 import { spikyDinoPort } from './spiky-dino-port.mjs';
 import { quadstarPort } from './quadstar-port.mjs';
+import { tetragramPort } from './tetragram-port.mjs';
 import { GUNNER_PORTS } from './gunner-ports.mjs?v=hexa-ports-1';
-import { createDynamicSimulator } from './dynamic-simulator.mjs?v=lighthouse-port-1';
+import { createDynamicSimulator } from './dynamic-simulator.mjs?v=tetragram-port-1';
 import { buildProjectedTiles, createCameraBasis, handleCanvasDragTurn, pickTileAt } from './viewport-controller.mjs?v=hexa-ports-1';
 
 const get = id => document.getElementById(id);
@@ -31,7 +32,7 @@ const historyEl = get('history');
 const defaultColors = ['#e94549', '#f08e39', '#4882d8', '#42ad68', '#e9d24c', '#f5f1e7', '#9058ce', '#ed85b7'];
 const colorAt = (sim, idx) => sim.palette?.[idx] ?? defaultColors[idx] ?? `hsl(${(idx * 137.508) % 360}, 58%, 55%)`;
 
-const allEntries = [...GUNNER_PORTS, trajberPort, comboctahedronPort, hexagramOctahedronPort, kCubePort, lighthouseCubePort, meltyDPort, mystruncatedCubePort, stickeredTripodPort, triamondPort, pyraminxWithHexagonsPort, spikyDinoPort, quadstarPort, ...bandagePorts()];
+const allEntries = [...GUNNER_PORTS, trajberPort, comboctahedronPort, hexagramOctahedronPort, kCubePort, lighthouseCubePort, meltyDPort, mystruncatedCubePort, stickeredTripodPort, triamondPort, pyraminxWithHexagonsPort, spikyDinoPort, quadstarPort, tetragramPort, ...bandagePorts()];
 let sim = createDynamicSimulator(GUNNER_PORTS[0].spec);
 let yaw = 0.68, pitch = 0.48, zoom = 1.0;
 let projectedTiles = [];
@@ -99,6 +100,7 @@ solveButton.onclick = async () => {
 
 function addDarkBodies(sim, spec) {
   if (!spec.showCutFaces && !/^(hexa|bandaged)-/.test(spec.id)) return;
+  sim.hideHomeCutFaces = spec.hideHomeCutFaces === true;
   sim.bodyTiles = sim.parts.flatMap((part, index) => part.visible
     ? part.faces.filter(f => f.color < 0).map(f => ({
       id: -1, part: index, polygon: f.polygon,
@@ -130,7 +132,9 @@ function draw() {
   camera = createCameraBasis(yaw, pitch, zoom, w, h);
   const active = playback?.current ?? null;
   const fraction = playback?.fraction ?? 0;
-  projectedTiles = buildProjectedTiles(sim, camera, active, fraction);
+  const drawSim = sim.hideHomeCutFaces && !active && !sim.isJumbled()
+    ? { ...sim, bodyTiles: null } : sim;
+  projectedTiles = buildProjectedTiles(drawSim, camera, active, fraction);
 
   for (const entry of projectedTiles) {
     drawPath(entry.screen);

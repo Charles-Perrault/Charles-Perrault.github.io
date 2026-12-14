@@ -526,7 +526,26 @@ export function createDynamicSimulator(rawSpec) {
     ? new Set(stickers.map(t => paintedPlane(unit3(t.normal), t.center)))
     : null;
 
+  // Some saved states have several colors on one plane. Compare the actual
+  // painted polygons, not the generic one-color-per-plane solved heuristic.
+  const savedStickerKey = (tile, pose, color) => {
+    const points = tile.polygon.map(point =>
+      transformPointMat4(pose, point).map(v => Math.round(v * 1e4)).join(','),
+    ).sort();
+    return color + ':' + points.join(';');
+  };
+  const savedStickerLayout = rawSpec.solvedRule === 'saved-sticker-layout'
+    ? stickers.map(tile => savedStickerKey(tile, IDENTITY_MAT4, home[tile.id])).sort()
+    : null;
+
   function isSolved() {
+    if (savedStickerLayout) {
+      const current = stickers.map(tile =>
+        savedStickerKey(tile, worldPoseForPart(tile.part), state[tile.id]),
+      ).sort();
+      return current.every((key, i) => key === savedStickerLayout[i]);
+    }
+
     if (rawSpec.solvedRule === 'same-or-opposite-direction-per-color') {
       const byColor = new Map();
       for (const tile of stickers) {
