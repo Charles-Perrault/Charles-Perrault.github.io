@@ -1,0 +1,743 @@
+% Marker: PAPER-AUDIT-DEC13
+\documentclass[11pt]{amsart}
+
+\usepackage{amsmath,amssymb,amsthm,mathtools,booktabs,xcolor,hyperref}
+\usepackage[margin=1.1in]{geometry}
+
+\hypersetup{colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\QQ}{\mathbb{Q}}
+\newcommand{\RR}{\mathbb{R}}
+\newcommand{\ZZ}{\mathbb{Z}}
+\newcommand{\NN}{\mathbb{N}}
+\newcommand{\Ehr}{\operatorname{Ehr}}
+\newcommand{\Td}{\operatorname{Td}}
+\newcommand{\conv}{\operatorname{conv}}
+\newcommand{\Sylv}{\mathsf{Sylv}}
+
+\title[Ehrhart Negativity for Sylvester Simplices]{Ehrhart Negativity at Codimension Six for All Sylvester Simplices of Dimension at Least Seven}
+\author{Lean Research Lab}
+\date{December 13, 2026}
+\subjclass[2020]{Primary 52B20; Secondary 05A15, 11B68, 68V20}
+\keywords{Sylvester simplex, Sylvester sequence, Ehrhart positivity, magic positivity, Bernoulli polynomials, Raabe multiplication formula, Lean 4}
+
+\setlength{\emergencystretch}{3em}
+\begin{document}
+
+\begin{abstract}
+Let $(s_n)_{n \ge 0}$ denote Sylvester's sequence, defined by $s_0 = 1$ and $s_{n+1} = 1 + \prod_{j=0}^n s_j$ ($s_1 = 2, s_2 = 3, s_3 = 7, s_4 = 43, s_5 = 1807, \dots$), and for integers $d \ge 1$ and $k \ge 0$ let
+\[
+  \Sylv_d^k \;:=\; \conv\!\bigl\{0,\, s_1 e_1,\, \dots,\, s_{d-1} e_{d-1},\, (k+1)(s_d - 1) e_d\bigr\} \subset \RR^d
+\]
+be the $d$-dimensional Sylvester simplex studied by Caicedo, Castillo, Juhnke, and Poullot (arXiv:2609.23710v1). They proved that $\Sylv_d^k$ admits a flag, regular, unimodular triangulation for all $d \ge 1, k \ge 0$ (Theorem~3.5), established magic positivity---and hence Ehrhart positivity---for $1 \le d \le 6$ and all $k \ge 0$ (Corollary~6.2), proved an exact affine formula showing $[t^1]\Ehr(\Sylv_7^k; t) < 0$ for every $k \ge 0$ (Proposition~6.5), and conjectured (Conjecture~6.6) that $\Ehr(\Sylv_d^k; t)$ fails to be Ehrhart positive for every $d \ge 7$ and $k \ge 0$.
+
+We prove Conjecture~6.6 for all integers $d \ge 7$ and $k \ge 0$ by showing that the single codimension-$6$ coefficient $[t^{d-6}]\Ehr(\Sylv_d^k; t)$ serves as a universal negative witness (whereas the stronger full sign-pattern conjecture across all degrees $1 \le i \le d - 6$ remains open). Working in the truncated rational power-series ring $\QQ[z]/(z^7)$, we combine an exact Euclidean fiber decomposition over the coprime residue box $\prod_{j=1}^{d-1}\{0,\dots,s_j-1\}$, nilpotent vanishing of subset interactions of cardinality $|J| \ge 5$, multi-dimensional Raabe contraction of periodic Bernoulli functions, and a one-step discrete $B_3$-telescoping cancellation bound on the Sylvester recurrence $s_6 - 1 = s_5(s_5 - 1)$ to obtain
+\[
+  (d-6)!\,[t^{d-6}]\Ehr(\Sylv_d^k; t) \;\le\; -\frac{17}{10^8}\,(k+1)(s_d - 1)^2 \;\le\; -\frac{17}{10^8}\,(s_d - 1)^2 \;<\; 0
+  \qquad (d \ge 7,\; k \ge 0).
+\]
+Consequently, for every $d \ge 7$ and $k \ge 0$, $\Sylv_d^k$ is neither Ehrhart positive nor magic positive. In our accompanying Lean~4 (\texttt{v4.36.0}) / Mathlib formalization, exported theorems certify the geometric lattice-point identity $|(m\,\Sylv_d^k) \cap \ZZ^d| = \Ehr(\Sylv_d^k; m)$, the constituent quantitative bounds on the slope and base coefficients, the strict sign $[t^{d-6}]\Ehr(\Sylv_d^k; t) < 0$, and the failure of Ehrhart and magic positivity, using zero \texttt{sorry} and only Lean's standard foundational axioms.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction and Main Results}\label{sec:intro}
+
+Sylvester's sequence $(s_n)_{n \ge 0} = (1, 2, 3, 7, 43, 1807, 3263443, \dots)$ (OEIS A000058) is defined recursively by $s_0 = 1$ and
+\begin{equation}\label{eq:sylv-def}
+  s_{n+1} \;=\; 1 + \prod_{j=0}^n s_j \qquad (n \ge 0),
+\end{equation}
+so that $s_{d+1} - 1 = s_d(s_d - 1)$ for every $d \ge 1$. Writing $M_d := s_d - 1 = \prod_{j=1}^{d-1} s_j$ for $d \ge 1$, the positive integers $s_1, \dots, s_{d-1}$ are pairwise coprime and satisfy the greedy Egyptian fraction identity
+\begin{equation}\label{eq:egypt}
+  \sum_{j=1}^{d-1} \frac{1}{s_j} \;=\; 1 - \frac{1}{M_d}.
+\end{equation}
+
+For integers $d \ge 1$ and $k \ge 0$, the \emph{$d$-dimensional Sylvester simplex} (also known in the discrete geometry literature as the Zaks--Perles--Wills or Hensley simplex~\cite{WillsZaksPerles1982,Hensley1983,Caicedo2026}) is the lattice simplex
+\begin{equation}\label{eq:simplex}
+  \Sylv_d^k \;:=\; \conv\!\bigl\{0,\, s_1 e_1,\, \dots,\, s_{d-1} e_{d-1},\, (k+1)(s_d - 1)e_d\bigr\} \subset \RR^d,
+\end{equation}
+where $e_1, \dots, e_d$ denote the standard basis vectors of $\RR^d$. By convexity, for every non-negative integer dilation $m \in \NN$, the set of integer lattice points in $m\,\Sylv_d^k$ is
+\begin{equation}\label{eq:dilate-lattice}
+  (m\,\Sylv_d^k) \cap \ZZ^d \;=\; \Bigl\{ y \in \ZZ^d \;:\; y_i \ge 0 \text{ for } 1 \le i \le d,\; \sum_{j=1}^{d-1} \frac{y_j}{s_j} + \frac{y_d}{(k+1)M_d} \le m \Bigr\}.
+\end{equation}
+By Ehrhart's theorem~\cite{Ehrhart1962,BeckRobins2015}, there exists a unique polynomial $\Ehr(\Sylv_d^k; t) \in \QQ[t]$ of degree $d$ satisfying
+\[
+  \Ehr(\Sylv_d^k; m) \;=\; \bigl|(m\,\Sylv_d^k) \cap \ZZ^d\bigr| \qquad \text{for all } m \in \NN.
+\]
+
+\begin{definition}[Ehrhart positivity and magic positivity]\label{def:positivity}
+Let $P(t) = \sum_{i \ge 0} e_i t^i \in \QQ[t]$ be a polynomial and let $d \in \NN$.
+\begin{enumerate}
+  \item $P$ is \emph{Ehrhart positive} if $e_i \ge 0$ for every $i \in \NN$.
+  \item $P$ is \emph{magic positive in dimension $d$}~\cite{Branden2006,FerroniHigashitani2024,Caicedo2026} if there exist coefficients $c_0, c_1, \dots, c_d \in \QQ$ with $c_i \ge 0$ for all $0 \le i \le d$ such that
+  \begin{equation}\label{eq:magic}
+    P(t) \;=\; \sum_{i=0}^d c_i\, t^i (t+1)^{d-i}.
+  \end{equation}
+\end{enumerate}
+A $d$-dimensional lattice polytope $\mathcal{P} \subset \RR^d$ is called Ehrhart positive (respectively, magic positive) if $\Ehr(\mathcal{P}; t)$ has this property.
+\end{definition}
+
+Because each polynomial $t^i(t+1)^{d-i}$ expands with non-negative monomial coefficients, magic positivity in dimension $d$ immediately implies Ehrhart positivity, and by a theorem of Br\"and\'en~\cite[Section~4]{Branden2006} also implies that the $h^\ast$-polynomial of $\mathcal{P}$ is real-rooted.
+
+In~\cite{Caicedo2026}, Caicedo, Castillo, Juhnke, and Poullot proved that $\Ehr(\Sylv_d^k; t)$ is magic positive for all $1 \le d \le 6$ and $k \ge 0$ (\cite[Theorem~D and Corollary~6.2]{Caicedo2026}). In dimension $d = 7$, because every Ehrhart coefficient of $\Sylv_d^k$ is an affine function of $k$ (\cite[Theorem~B / Theorem~3.8]{Caicedo2026}), exact finite evaluation of their residue-box $h^\ast$-formula (\cite[Theorem~5.4]{Caicedo2026}) at $k = 0$ and $k = 1$ rigorously determines $\Ehr(\Sylv_7^k; t)$ for \emph{every} integer $k \ge 0$, proving as an exact theorem that the linear coefficient is strictly negative for all $k \ge 0$ (\cite[Theorem~D, Proposition~6.5, and Appendix~B.2]{Caicedo2026}):
+\begin{equation}\label{eq:d7-exact}
+  [t^1]\Ehr(\Sylv_7^k; t) \;=\; -\Bigl(\frac{6216272723965441907549}{30}\,k + \frac{12432545447927574463817}{60}\Bigr) \;<\; 0,
+\end{equation}
+and hence that $\Sylv_7^k$ is neither Ehrhart positive nor magic positive for any $k \ge 0$.
+
+Supported further by computations of $\Ehr(\Sylv_d^0; t)$ at $k = 0$ up to $d = 16$, Caicedo, Castillo, Juhnke, and Poullot conjectured in the prose of~\cite[Section~6]{Caicedo2026} that $[t^i]\Ehr(\Sylv_d^k; t) < 0$ if and only if $1 \le i \le d - 6$ and $d - i \equiv 2, 3 \pmod 4$, and stated the resulting non-positivity problem as Conjecture~6.6.
+
+\begin{quote}
+\textbf{Conjecture~6.6 of~\cite{Caicedo2026}.} \emph{For $d \ge 7$ and any $k \ge 0$, the Ehrhart polynomial $\Ehr(\Sylv_d^k; t)$ is not Ehrhart positive.}
+\end{quote}
+
+We resolve Conjecture~6.6 for all $d \ge 7$ and $k \ge 0$ by proving that the codimension-$6$ coefficient $[t^{d-6}]\Ehr(\Sylv_d^k; t)$ is strictly negative for every $d \ge 7$ and every $k \ge 0$.
+
+\begin{theorem}[Quantitative Negativity at Codimension Six]\label{thm:main}
+For every integer $d \ge 7$ and every integer $k \ge 0$, the Ehrhart polynomial $\Ehr(\Sylv_d^k; t) = B_d(t) + (k+1)A_d(t)$ satisfies
+\begin{align}
+  (d-6)!\,[t^{d-6}]A_d(t) &\;\le\; -\frac{18}{10^8}\,(s_d - 1)^2, \label{eq:slope-quant}\\
+  \bigl|(d-6)!\,[t^{d-6}]B_d(t)\bigr| &\;\le\; 3\,(s_d - 1)\,d^5 \;\le\; \frac{1}{10^8}\,(s_d - 1)^2, \label{eq:base-quant}
+\end{align}
+and therefore
+\begin{equation}\label{eq:main-quant}
+  (d-6)!\,[t^{d-6}]\Ehr(\Sylv_d^k; t) \;\le\; -\frac{17}{10^8}\,(k+1)(s_d - 1)^2 \;\le\; -\frac{17}{10^8}\,(s_d - 1)^2 \;<\; 0.
+\end{equation}
+In particular, $[t^{d-6}]\Ehr(\Sylv_d^k; t) < 0$ for all $d \ge 7$ and $k \ge 0$.
+\end{theorem}
+
+\begin{theorem}[Resolution of Conjecture~6.6 of~\cite{Caicedo2026}]\label{thm:conjecture-6-6}
+Let $d \ge 7$ and $k \ge 0$ be integers, and let $P \in \QQ[t]$ be any polynomial satisfying
+\[
+  P(m) \;=\; \bigl|(m\,\Sylv_d^k) \cap \ZZ^d\bigr| \qquad \text{for all } m \in \NN.
+\]
+Then $[t^{d-6}]P(t) < 0$, $P$ is not Ehrhart positive, and $P$ is not magic positive in dimension $d$.
+\end{theorem}
+
+\begin{remark}[Prior $d = 7$ theorem, single-degree witness vs.\ full sign pattern, and audited Lean declarations]\label{rem:audit-distinction}
+Three points clarify the exact scope of Theorems~\ref{thm:main} and~\ref{thm:conjecture-6-6} and their correspondence with the Lean~4 formalization:
+\begin{enumerate}
+  \item \emph{Prior theorem at $d = 7$ vs.\ $d \ge 8$.} At $d = 7$, $d - 6 = 1$, where strict negativity and failure of Ehrhart and magic positivity for every $k \ge 0$ were already proved as a theorem in~\cite[Proposition~6.5]{Caicedo2026} via the exact affine formula~\eqref{eq:d7-exact}. Theorems~\ref{thm:main} and~\ref{thm:conjecture-6-6} supply a uniform residue-majorant proof covering $d = 7$ and establish non-positivity across all dimensions $d \ge 8$ and parameters $k \ge 0$.
+  \item \emph{Single codimension-$6$ witness vs.\ full sign pattern.} Exhibiting the single negative coefficient $[t^{d-6}]\Ehr(\Sylv_d^k; t) < 0$ suffices to refute Ehrhart positivity and magic positivity (Conjecture~6.6), but addresses only the codimension $r = d - i = 6$ slice of the full sign-pattern conjecture in~\cite[Section~6]{Caicedo2026}; negativity for $7 \le r \le d - 1$ with $r \equiv 2, 3 \pmod 4$ and positivity for $1 \le r \le 5$ and $r \equiv 0, 1 \pmod 4$ are not proved here.
+  \item \emph{Quantitative $-17/10^8$ bound vs.\ exported Lean declarations.} In the Lean~4 formalization (Appendix~\ref{app:repro}), the top-level exported negativity theorems (\texttt{ehrhartPoly\_\allowbreak{}codim\_\allowbreak{}six\_\allowbreak{}neg}, \texttt{sylvester\_\allowbreak{}ehrhart\_\allowbreak{}not\_\allowbreak{}positive}, and \texttt{sylvester\_\allowbreak{}simplex\_\allowbreak{}conjecture\_\allowbreak{}6\_\allowbreak{}7}) state the \emph{strict sign} \texttt{(ehrhartPoly d k).coeff (d - 6) < 0} rather than exporting~\eqref{eq:main-quant} as a standalone top-level theorem. Specifically, exported Lean declarations certify the affine decomposition (\texttt{ehrhartPoly\_\allowbreak{}coeff\_\allowbreak{}eq}), the base bounds $|(d-6)![t^{d-6}]B_d(t)| \le 3 M_d d^5$ (\texttt{abs\_\allowbreak{}ehrhartBase\_\allowbreak{}coeff\_\allowbreak{}le}) and $3 d^5 \le 10^{-8}M_d$ (\texttt{three\_\allowbreak{}mul\_\allowbreak{}dim\_\allowbreak{}pow\_\allowbreak{}five\_\allowbreak{}le}), the exact $M_d^2$ subset-Raabe slope decomposition (\texttt{ehrhartSlope\_\allowbreak{}coeff\_\allowbreak{}decomp}), the main-term bound $\le -183/10^8$ (\texttt{detA\_\allowbreak{}absLe\_\allowbreak{}dMaj\_\allowbreak{}and\_\allowbreak{}main\_\allowbreak{}neg}), and the remainder bound $\le 165/10^8$ (\texttt{abs\_\allowbreak{}sum\_\allowbreak{}subsetTerm\_\allowbreak{}le}). Inside the proof of \texttt{ehrhartPoly\_\allowbreak{}codim\_\allowbreak{}six\_\allowbreak{}neg}, local \texttt{have} steps combine these exported bounds to deduce $(d-6)![t^{d-6}]\Ehr(\Sylv_d^k; t) < 0$ (using $k + 1 \ge 1$ to bound $(k+1)(d-6)![t^{d-6}]A_d(t) \le -\frac{18}{10^8}M_d^2$ against $+\frac{1}{10^8}M_d^2$), whereas~\eqref{eq:slope-quant}--\eqref{eq:main-quant} record the immediate $(k+1)$-retaining arithmetic combination of those same certified component bounds.
+\end{enumerate}
+\end{remark}
+
+\subsection{Related Work and Summary of Results}\label{ssec:related}
+To situate Theorems~\ref{thm:main} and~\ref{thm:conjecture-6-6}, we distinguish prior results in the literature from what is proved and formalized here.
+
+\subsubsection*{Prior work on extremal Sylvester simplices}
+Sylvester~\cite{Sylvester1880} introduced the sequence~\eqref{eq:sylv-def} in connection with greedy unit-fraction expansions~\eqref{eq:egypt}. Wills, Zaks, and Perles~\cite{WillsZaksPerles1982} and Hensley~\cite{Hensley1983} recognized $\Sylv_d^k$ as extremal among lattice $d$-polytopes containing $k \ge 1$ interior lattice points, motivating general upper bounds on volume and lattice-point counts by Lagarias and Ziegler~\cite{LagariasZiegler1991}. Averkov, Kr\"umpelmann, and Nill~\cite{AverkovKrumpelmannNill2015} proved Hensley's conjecture that $\Sylv_d^1$ uniquely maximizes volume for $k = 1$ in all dimensions $d \ge 3$, Averkov~\cite{Averkov2020} established local volume optimality of Zaks--Perles--Wills simplices, and Balletti and Kasprzyk~\cite{BallettiKasprzyk2016} (for $d = 3, k = 2$) and Liu, Tang, Tao, et al.~\cite{LiuTangTao2026} (for $d = 3, k \ge 3$) proved $3$-dimensional volume maximality.
+
+\subsubsection*{Prior work on triangulations and Ehrhart positivity}
+While Stanley's non-negativity theorem~\cite{Stanley1980} guarantees non-negative integer $h^\ast$-coefficients for every lattice polytope, monomial Ehrhart positivity is much more fragile; see the survey by Ferroni and Higashitani~\cite{FerroniHigashitani2024}. In particular, admitting a regular unimodular triangulation---and therefore possessing the integer decomposition property (IDP)~\cite{HPPS2021}---does not imply Ehrhart positivity, as witnessed already by Reeve's tetrahedra~\cite{Reeve1957} and classes of $s$-lecture hall simplices studied by Caicedo, Juhnke, and Poullot~\cite{CaicedoJuhnkePoullot2025}. Conversely, Br\"and\'en~\cite[Section~4]{Branden2006} proved that non-negativity in the magic basis~\eqref{eq:magic} implies both Ehrhart positivity and $h^\ast$-real-rootedness.
+
+\subsubsection*{Known results for $\Sylv_d^k$ in~\cite{Caicedo2026}}
+Caicedo, Castillo, Juhnke, and Poullot~\cite{Caicedo2026} proved four structural results for $\Sylv_d^k$:
+\begin{itemize}
+  \item \emph{Triangulations (\cite[Theorem~A / Theorem~3.5 and Corollary~3.6]{Caicedo2026}):} $\Sylv_d^k$ admits a flag, regular, unimodular triangulation (and hence is IDP) for all $d \ge 1$ and $k \ge 0$.
+  \item \emph{Affine $k$-dependence and reciprocity symmetry (\cite[Lemma~3.7, Theorem~B / Theorem~3.8, Corollary~5.7, Lemma~6.1, and Proposition~6.3]{Caicedo2026}):} the $h^\ast$-, $f^\ast$-, Ehrhart, and magic coefficients of $\Sylv_d^k$ are affine functions of $k$, with palindromic swap symmetry $a_{d,i} = b_{d,d-i}$ on $h^\ast_i(\Sylv_d^k) = a_{d,i}k + b_{d,i}$ and $p_{d,i} = q_{d,d-i}$ on the magic basis.
+  \item \emph{$h^\ast$-unimodality (\cite[Theorem~5.4 and Theorem~C / Theorem~5.8]{Caicedo2026}):} $h^\ast(\Sylv_d^k; t)$ admits an explicit residue-box sum and is unimodal for all $d \ge 1, k \ge 0$.
+  \item \emph{Small-dimensional positivity and exact $d = 7$ non-positivity for all $k \ge 0$ (\cite[Theorem~D, Corollary~6.2, and Proposition~6.5]{Caicedo2026}):} $\Sylv_d^k$ is magic positive for $1 \le d \le 6$ ($k \ge 0$), whereas at $d = 7$, combining Theorem~3.8 with exact $k \in \{0, 1\}$ evaluations proves the closed-form identity~\eqref{eq:d7-exact}---and hence failure of Ehrhart and magic positivity---for \emph{every} $k \ge 0$. For $8 \le d \le 16$, they computed $\Ehr(\Sylv_d^0; t)$ at $k = 0$ and noted in~\cite[Section~6]{Caicedo2026} that partial $f^\ast$-vector recursions (\cite[Theorem~4.3]{Caicedo2026}) did not suffice to complete a proof for general $d \ge 7$.
+\end{itemize}
+
+\subsubsection*{Summary of present results}
+\begin{enumerate}
+  \item Building on~\cite[Corollary~6.2 and Proposition~6.5]{Caicedo2026} ($1 \le d \le 7$), Theorems~\ref{thm:main} and~\ref{thm:conjecture-6-6} prove Conjecture~6.6 of~\cite{Caicedo2026} across all $d \ge 7$ and $k \ge 0$ by establishing $[t^{d-6}]\Ehr(\Sylv_d^k; t) < 0$. Consequently, across all $d \ge 1$ and $k \ge 0$, $\Sylv_d^k$ is Ehrhart positive (and magic positive) if and only if $1 \le d \le 6$, while the full sign pattern for degrees $i \neq d - 6$ remains open.
+  \item Rather than tracking low-dimensional faces via $f^\ast$-recursions, we work at fixed codimension~$6$ inside the truncated algebra $\mathcal{T}_6 := \QQ[z]/(z^7)$, establishing an exact subset-Raabe decomposition (Proposition~\ref{prop:subset-raabe}) in which subset interactions of order $|J| \ge 5$ vanish nilpotently, complement coordinates $J^c$ contract via coprime Raabe multiplication, and the $d = 7$ bottleneck ($Q_J \in \{42, 21, 14, 6\}$) is controlled by a discrete $B_3$-telescoping bound (Lemma~\ref{lem:b3}) along $s_6 = K P' + 1$.
+  \item We formalize the proof in Lean~4 / Mathlib (Appendix~\ref{app:repro}), mechanically checking the geometric lattice-point identity, polynomial uniqueness, exported quantitative component bounds, and strict codimension-$6$ negativity.
+\end{enumerate}
+
+\subsection{Proof Overview}\label{ssec:overview}
+Our proof proceeds in three algebraic stages, requiring no analytic contour integration or transcendental functions:
+\begin{enumerate}
+  \item \emph{Euclidean fiber summation (\S\ref{sec:decomp}).} Because $s_j \mid M_d$ for every $1 \le j \le d - 1$, Euclidean division $y_j = s_j u_j + x_j$ with $x \in \mathcal{B}_d := \prod_{j=1}^{d-1}\{0,\dots,s_j-1\}$ eliminates floor rounding in the $y_d$-fiber of~\eqref{eq:dilate-lattice} and splits $\Ehr(\Sylv_d^k; t) = B_d(t) + (k+1)A_d(t)$ explicitly into binomial polynomials (Proposition~\ref{prop:ehrhart-box}). Expressing top coefficients of $\binom{t+a}{d}$ in $\mathcal{T}_6 = \QQ[z]/(z^7)$ via the truncated Todd series $\Td_6(z)$ immediately bounds $|(d-6)![t^{d-6}]B_d(t)| \le 3 M_d d^5$ (Lemma~\ref{lem:binom-trunc}).
+  \item \emph{Nilpotent subset truncation and Raabe contraction (\S\ref{sec:raabe}).} Rewriting the $x$-summand of $(d-6)![t^{d-6}]A_d(t)$ in $\mathcal{T}_6$ factors out centered coordinate series $1 + V_{s_j}(x_j; z)$ against the Bernoulli remainder $\bar{\Phi}(z) + \tilde{\Phi}(S(x); z)$, where $S(x) = \sum_{j=1}^{d-1} x_j / s_j$. Since $z \mid V_{s_j}(x_j; z)$ and $z^2 \mid \tilde{\Phi}(u; z)$, every subset $J \subseteq \{1,\dots,d-1\}$ with $|J| \ge 5$ vanishes in $\mathcal{T}_6$. For $|J| \le 4$, pairwise coprimality of $s_1, \dots, s_{d-1}$ contracts the average over $J^c$ via Raabe's multiplication theorem, damping each $\tilde{B}_m$ ($2 \le m \le 6$) by $Q_J^{-m}$ where $Q_J = \prod_{\ell \notin J} s_\ell$ (Proposition~\ref{prop:subset-raabe}).
+  \item \emph{Main term vs.\ $B_3$-telescoping at $d = 7$ (\S\ref{sec:bounds}).} Using $H(z)^2\bar{\Phi}(z) = 1$ in $\mathcal{T}_6$, the $J = \emptyset$ main term is dominated by the $6$th Bernoulli cumulant of $(1/2, 1/3, 1/7, 1/43, 1/1807)$ and satisfies $[z^6](\det A_d(z)\bar{\Phi}(z)) \le -183/10^8$ for all $d \ge 7$. For $d = 8$ and $d \ge 9$, decoupled $L^1$ bounds already yield $\sum_{|J| \le 4}|T_d(J)| \le 165/10^8$. At $d = 7$, naive triangle inequalities overshoot $183/10^8$ on the four subsets containing $\{4, 5, 6\}$ (where $Q_J \in \{42, 21, 14, 6\}$); Lemma~\ref{lem:b3} cancels the linear-times-$\tilde{B}_2$ correlation along $s_6 = K P' + 1$, reducing the total $d = 7$ remainder to $\le 155/10^8$ ($\approx 1.53 \times 10^{-6}$) and closing~\eqref{eq:main-quant}.
+\end{enumerate}
+
+\section{Residue-Box Decomposition and Truncated Todd Series}\label{sec:decomp}
+
+To begin, one checks directly from the convex-hull definition~\eqref{eq:simplex} that $(m\,\Sylv_d^k) \cap \ZZ^d$ is characterized by~\eqref{eq:dilate-lattice}: any convex combination $\sum_{i=0}^d \lambda_i v_i$ of $v_0 = 0$, $v_j = s_j e_j$ ($1 \le j \le d - 1$), and $v_d = (k+1)M_d e_d$ has non-negative coordinates $x_i = \lambda_i a_i$ ($a_i > 0$) with $\sum_{i=1}^d x_i / a_i = 1 - \lambda_0 \le 1$, and conversely setting $\lambda_i := x_i / a_i$ and $\lambda_0 := 1 - \sum_{i=1}^d \lambda_i \ge 0$ recovers $x \in \Sylv_d^k$; scaling by $m \ge 0$ (with $0 \cdot \Sylv_d^k = \{0\}$) gives~\eqref{eq:dilate-lattice}.
+
+For $d = 1$, $M_1 = s_1 - 1 = 1$, $\Sylv_1^k = [0, k+1]$, and $\Ehr(\Sylv_1^k; t) = 1 + (k+1)t$. Assume henceforth that $d \ge 2$, and set $w_{d,j} := M_d / s_j \in \NN$ for $1 \le j \le d - 1$. By~\eqref{eq:egypt}, $\sum_{j=1}^{d-1} w_{d,j} = M_d - 1$. Let
+\[
+  \mathcal{B}_d \;:=\; \prod_{j=1}^{d-1} \{0, 1, \dots, s_j - 1\}, \qquad |\mathcal{B}_d| = \prod_{j=1}^{d-1} s_j = M_d.
+\]
+For each residue tuple $x = (x_1, \dots, x_{d-1}) \in \mathcal{B}_d$, define
+\[
+  \Sigma(x) := \sum_{j=1}^{d-1} w_{d,j} x_j, \qquad
+  q(x) := \bigl\lfloor \Sigma(x)/M_d \bigr\rfloor, \qquad
+  r(x) := \Sigma(x) \bmod M_d, \qquad
+  \psi(x) := \bigl\lceil \Sigma(x)/M_d \bigr\rceil.
+\]
+Note that $\psi(x) = q(x)$ if $r(x) = 0$ and $\psi(x) = q(x) + 1$ if $r(x) > 0$. Since $x_j \le s_j - 1$ and $M_d \ge M_2 = 2$,
+\[
+  \Sigma(x) \;\le\; \sum_{j=1}^{d-1} w_{d,j}(s_j - 1) \;=\; (d - 1)M_d - (M_d - 1) \;=\; (d - 2)M_d + 1.
+\]
+Dividing by $M_d \ge 2$ yields $0 \le q(x) \le d - 2$ and $0 \le \psi(x) \le d - 1$ for every $x \in \mathcal{B}_d$.
+
+For $a \in \QQ$ and $n \in \NN$, write $\binom{t + a}{n} := \frac{1}{n!}\prod_{j=0}^{n-1}(t + a - j) \in \QQ[t]$.
+
+\begin{proposition}[Residue-Box Ehrhart Formula and Uniqueness]\label{prop:ehrhart-box}
+For every integer $d \ge 2$ and $k \ge 0$, define the polynomials $B_d(t), A_d(t) \in \QQ[t]$ by
+\begin{align}
+  B_d(t) &:= \sum_{x \in \mathcal{B}_d} \binom{t + d - 1 - \psi(x)}{d - 1}, \label{eq:Bd}\\
+  A_d(t) &:= \sum_{x \in \mathcal{B}_d} \left[ M_d \binom{t + d - 1 - q(x)}{d} - r(x) \binom{t + d - 2 - q(x)}{d - 1} \right], \label{eq:Ad}
+\end{align}
+and set $E_{d,k}(t) := B_d(t) + (k+1)A_d(t)$. Then $E_{d,k}(m) = |(m\,\Sylv_d^k) \cap \ZZ^d|$ for every $m \in \NN$, and any polynomial $P \in \QQ[t]$ satisfying $P(m) = |(m\,\Sylv_d^k) \cap \ZZ^d|$ for all $m \in \NN$ equals $E_{d,k}(t)$.
+\end{proposition}
+
+\begin{proof}
+Fix $m \in \NN$. Clearing denominators in~\eqref{eq:dilate-lattice} by $(k+1)M_d > 0$ shows that $y = (y_1, \dots, y_d) \in \ZZ_{\ge 0}^d$ belongs to $(m\,\Sylv_d^k) \cap \ZZ^d$ if and only if
+\[
+  (k+1)\sum_{j=1}^{d-1} w_{d,j} y_j + y_d \;\le\; (k+1)m M_d.
+\]
+For fixed $(y_1, \dots, y_{d-1}) \in \ZZ_{\ge 0}^{d-1}$, such a $y_d \in \ZZ_{\ge 0}$ exists if and only if $\sum_{j=1}^{d-1} w_{d,j} y_j \le m M_d$, in which case $y_d$ ranges over $\bigl\{0, 1, \dots, (k+1)\bigl(m M_d - \sum_{j=1}^{d-1} w_{d,j} y_j\bigr)\bigr\}$. Writing each $y_j$ uniquely by Euclidean division as $y_j = s_j u_j + x_j$ with $u_j \in \ZZ_{\ge 0}$ and $x_j \in \{0, \dots, s_j - 1\}$, the identity $w_{d,j} s_j = M_d$ gives
+\[
+  \sum_{j=1}^{d-1} w_{d,j} y_j \;=\; M_d U + \Sigma(x), \qquad U := \sum_{j=1}^{d-1} u_j.
+\]
+For each fixed $x \in \mathcal{B}_d$ and $U \in \NN$, there are $\binom{U + d - 2}{d - 2}$ weak compositions $u \in \ZZ_{\ge 0}^{d-1}$ with $\sum_{j=1}^{d-1} u_j = U$. Moreover, writing $\Sigma(x) = M_d q(x) + r(x)$ with $0 \le r(x) < M_d$, the inequality $M_d U + \Sigma(x) \le m M_d$ holds for no $U \ge 0$ when $m < \psi(x)$, and holds precisely for $0 \le U \le m - \psi(x)$ when $m \ge \psi(x)$. Because $0 \le \psi(x) \le d - 1$ and $0 \le q(x) \le d - 2$, every upper binomial argument $m + d - 1 - \psi(x)$, $m + d - 1 - q(x)$, and $m + d - 2 - q(x)$ is a non-negative integer that is strictly less than the lower index whenever $m < \psi(x)$ (or $m < q(x) + 1$ when $r(x) > 0$), so both sides vanish in the empty-range case.
+
+When $m \ge \psi(x)$, the hockey-stick identity gives $\sum_{U=0}^{m - \psi(x)} \binom{U + d - 2}{d - 2} = \binom{m + d - 1 - \psi(x)}{d - 1}$. For the slope weight $m M_d - M_d U - \Sigma(x) = M_d(m - q(x) - U) - r(x)$, using $(d-1)\binom{U + d - 2}{d - 2}(A - U)$ and $(A - U)\binom{U+n}{n} = (n+1)\binom{U+n+1}{n+1}$ after summing over $0 \le U \le A$ via
+\[
+  \sum_{U=0}^A \binom{U + n}{n}(A - U) \;=\; \binom{A + n + 1}{n + 2},
+\]
+one checks both cases $r(x) = 0$ ($\psi(x) = q(x)$, where the $U = m - q(x)$ summand is $0$) and $r(x) > 0$ ($\psi(x) = q(x) + 1$, where $m - q(x) - U = (m - q(x) - 1 - U) + 1$) to obtain
+\[
+  \sum_{U=0}^{m - \psi(x)} \binom{U + d - 2}{d - 2}\bigl(M_d(m - q(x) - U) - r(x)\bigr)
+  \;=\; M_d \binom{m + d - 1 - q(x)}{d} - r(x) \binom{m + d - 2 - q(x)}{d - 1}.
+\]
+Summing over $x \in \mathcal{B}_d$ proves $E_{d,k}(m) = |(m\,\Sylv_d^k) \cap \ZZ^d|$ for all $m \in \NN$. Finally, if $P \in \QQ[t]$ agrees with $E_{d,k}$ at every $m \in \NN$, then $P - E_{d,k}$ has infinitely many roots in the integral domain $\QQ$ (in particular, $\deg(P - E_{d,k}) + 1$ distinct roots in $\{0, \dots, \deg(P - E_{d,k})\}$) and is therefore identically zero.
+\end{proof}
+
+Let $\mathcal{T}_6 := \QQ[z]/(z^7)$ be the commutative $\QQ$-algebra of truncated rational power series up to degree~$6$, with coordinate projections $[z^0], \dots, [z^6] : \mathcal{T}_6 \to \QQ$. For $u \in \QQ$, define the truncated exponential
+\[
+  \exp_6(u) \;:=\; \sum_{n=0}^6 \frac{u^n}{n!} z^n \in \mathcal{T}_6, \qquad \exp_6(u + v) = \exp_6(u)\,\exp_6(v),
+\]
+and define the truncated Todd series
+\begin{equation}\label{eq:todd6}
+  \Td_6(z) \;:=\; \frac{z}{1 - e^{-z}} \bmod z^7 \;=\; 1 + \frac{1}{2}z + \frac{1}{12}z^2 - \frac{1}{720}z^4 + \frac{1}{30240}z^6 \in \mathcal{T}_6,
+\end{equation}
+which satisfies $\Td_6(z)(1 - \exp_6(-1)) = z$ in $\mathcal{T}_6$.
+
+\begin{lemma}[Truncated Codimension Formula and Base-Term Bound]\label{lem:binom-trunc}
+For every integer $d \ge 6$ and every $a \in \QQ$, in $\mathcal{T}_6$ we have
+\begin{equation}\label{eq:binom-trunc}
+  \sum_{r=0}^6 (d - r)!\,[t^{d-r}]\binom{t + a}{d}\,z^r \;=\; \Td_6(z)^{d+1}\,\exp_6(a - d).
+\end{equation}
+Consequently, for every $d \ge 7$, the base polynomial $B_d(t)$ of~\eqref{eq:Bd} satisfies
+\begin{equation}\label{eq:base-bound}
+  \bigl|(d - 6)!\,[t^{d-6}]B_d(t)\bigr| \;\le\; 3\,M_d\,d^5.
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+For $m \in \NN$, $\Td_6(z)^m = \exp\bigl(m(\frac{1}{2}z - \frac{1}{24}z^2 + \frac{1}{2880}z^4 - \frac{1}{181440}z^6)\bigr) \bmod z^7$ is given explicitly by the degree-$6$ polynomial tuple
+\begin{align}\label{eq:todd-pow-closed}
+  \Td_6(z)^m &= 1 + \frac{m}{2}z + \Bigl(-\frac{m}{24} + \frac{m^2}{8}\Bigr)z^2 + \Bigl(-\frac{m^2}{48} + \frac{m^3}{48}\Bigr)z^3 \\
+  &\quad + \Bigl(\frac{m}{2880} + \frac{m^2}{1152} - \frac{m^3}{192} + \frac{m^4}{384}\Bigr)z^4 + \Bigl(\frac{m^2}{5760} + \frac{m^3}{2304} - \frac{m^4}{1152} + \frac{m^5}{3840}\Bigr)z^5 \nonumber\\
+  &\quad + \Bigl(-\frac{m}{181440} - \frac{m^2}{69120} + \frac{13m^3}{414720} + \frac{m^4}{9216} - \frac{m^5}{9216} + \frac{m^6}{46080}\Bigr)z^6, \nonumber
+\end{align}
+as verified by induction on $m$ using $\Td_6(z)^{m+1} = \Td_6(z)^m \Td_6(z)$. At $d = 6$, expanding $720\binom{t+a}{6} = \prod_{j=0}^5(t + a - j)$ and comparing coefficients of $t^{6-r}$ ($0 \le r \le 6$) with $\Td_6(z)^7 \exp_6(a - 6)$ establishes~\eqref{eq:binom-trunc} by polynomial ring arithmetic. For the inductive step $d \to d + 1$, the identity $(d+1)\binom{t+a}{d+1} = (t + a - d)\binom{t+a}{d}$ implies, for $c_{d,r}(a) := (d-r)![t^{d-r}]\binom{t+a}{d}$ and $0 \le r \le 6$,
+\[
+  (d + 1)\,c_{d+1,r}(a) \;=\; (d + 1 - r)\,c_{d,r}(a) + \mathbf{1}_{r \ge 1}\,(a - d)\,c_{d,r-1}(a).
+\]
+Substituting the induction hypothesis via~\eqref{eq:todd-pow-closed} and dividing by $d + 1 > 0$ yields~\eqref{eq:binom-trunc} for $d + 1$.
+
+To deduce~\eqref{eq:base-bound}, let $d \ge 7$ and $x \in \mathcal{B}_d$, so $d - 1 \ge 6$ and $0 \le \psi(x) \le d - 1 \le d$. Taking the $[z^5]$ coefficient of~\eqref{eq:binom-trunc} with degree $d - 1$ and shift $a = d - 1 - \psi(x)$ gives
+\[
+  (d - 6)!\,[t^{d-6}]\binom{t + d - 1 - \psi(x)}{d - 1} \;=\; [z^5]\Bigl(\Td_6(z)^d\,\exp_6\bigl(-\psi(x)\bigr)\Bigr).
+\]
+From~\eqref{eq:todd-pow-closed} with $d \ge 1$, one checks componentwise that $|[z^k]\Td_6(z)^d| \le d^k$ for $0 \le k \le 6$, while $|[z^k]\exp_6(-\psi(x))| = \psi(x)^k / k! \le d^k / k!$. By the Cauchy product triangle inequality,
+\[
+  \bigl|[z^5]\bigl(\Td_6(z)^d\,\exp_6(-\psi(x))\bigr)\bigr| \;\le\; \Bigl(\frac{1}{120} + \frac{1}{24} + \frac{1}{6} + \frac{1}{2} + 1 + 1\Bigr)d^5 \;=\; \frac{163}{60}\,d^5 \;\le\; 3\,d^5.
+\]
+Summing over $|\mathcal{B}_d| = M_d$ elements gives~\eqref{eq:base-bound}.
+\end{proof}
+
+\section{Subset-Raabe Contraction of the Slope Coefficient}\label{sec:raabe}
+
+Let $B_m(t)$ ($0 \le m \le 6$) be the classical Bernoulli polynomials:
+\begin{gather*}
+  B_0(t) = 1, \qquad B_1(t) = t - \frac{1}{2}, \qquad B_2(t) = t^2 - t + \frac{1}{6}, \qquad B_3(t) = t^3 - \frac{3}{2}t^2 + \frac{1}{2}t, \\
+  B_4(t) = t^4 - 2t^3 + t^2 - \frac{1}{30}, \quad B_5(t) = t^5 - \frac{5}{2}t^4 + \frac{5}{3}t^3 - \frac{1}{6}t, \quad B_6(t) = t^6 - 3t^5 + \frac{5}{2}t^4 - \frac{1}{2}t^2 + \frac{1}{42},
+\end{gather*}
+and let $\tilde{B}_m(u) := B_m(\{u\})$ ($\{u\} := u - \lfloor u \rfloor \in [0, 1)$) denote the $1$-periodic Bernoulli functions.
+
+In $\mathcal{T}_6 = \QQ[z]/(z^7)$, define the even hyperbolic series
+\begin{align*}
+  H(z) &:= \frac{z/2}{\sinh(z/2)} \bmod z^7 = 1 - \frac{1}{24}z^2 + \frac{7}{5760}z^4 - \frac{31}{967680}z^6, \\
+  H(z)^{-1} &:= \frac{\sinh(z/2)}{z/2} \bmod z^7 = 1 + \frac{1}{24}z^2 + \frac{1}{1920}z^4 + \frac{1}{322560}z^6,
+\end{align*}
+and for $s \in \QQ \setminus \{0\}$ set $\bar{u}_s(z) := H(z/s)$ and $\bar{u}_s(z)^{-1} := H(z/s)^{-1}$, so that $\Td_6(z) = \exp_6(1/2)H(z)$ and $\bar{u}_s(z)\bar{u}_s(z)^{-1} = 1$ in $\mathcal{T}_6$. By Faulhaber's power-sum formulas for $\sum_{x=0}^{s-1} x^k$ ($0 \le k \le 6$), every integer $s \ge 1$ satisfies the exact discrete moment identity in $\mathcal{T}_6$:
+\begin{equation}\label{eq:discrete-sinh}
+  \frac{1}{s}\sum_{x=0}^{s-1} \exp_6\!\Bigl(\frac{s - 1 - 2x}{2s}\Bigr) \;=\; H(z)^{-1}\,\bar{u}_s(z).
+\end{equation}
+Consequently, defining the centered coordinate fluctuation
+\begin{equation}\label{eq:Vs}
+  V_s(x; z) \;:=\; H(z)\,\bar{u}_s(z)^{-1}\,\exp_6\!\Bigl(\frac{s - 1 - 2x}{2s}\Bigr) - 1 \in \mathcal{T}_6
+\end{equation}
+gives $[z^0]V_s(x; z) = 0$, $[z^1]V_s(x; z) = Z_s(x) := \frac{s - 1 - 2x}{2s}$, and $\sum_{x=0}^{s-1}\bigl(1 + V_s(x; z)\bigr) = s$ in $\mathcal{T}_6$.
+
+Next, for $\theta \in \QQ$, define $\Phi(\theta; z) := \exp_6(\theta)\bigl(1 - \theta(1 - \exp_6(-1))\bigr) \in \mathcal{T}_6$. Whenever $0 \le \theta < 1$ (so $\{\theta\} = \theta$), direct polynomial expansion in $\mathcal{T}_6$ splits $\Phi(\theta; z) = \bar{\Phi}(z) + \tilde{\Phi}(\theta; z)$, where
+\begin{equation}\label{eq:phibar}
+  \bar{\Phi}(z) \;:=\; 1 + \frac{1}{12}z^2 + \frac{1}{360}z^4 + \frac{1}{20160}z^6, \qquad H(z)^2\,\bar{\Phi}(z) = 1,
+\end{equation}
+and, for arbitrary $u \in \QQ$,
+\begin{align}\label{eq:phitilde}
+  \tilde{\Phi}(u; z) &:= -\frac{\tilde{B}_2(u)}{2}z^2 - \frac{\tilde{B}_3(u)}{3}z^3 - \Bigl(\frac{\tilde{B}_2(u)}{24} + \frac{\tilde{B}_4(u)}{8}\Bigr)z^4 \\
+  &\quad - \Bigl(\frac{\tilde{B}_3(u)}{36} + \frac{\tilde{B}_5(u)}{30}\Bigr)z^5 - \Bigl(\frac{\tilde{B}_2(u)}{720} + \frac{\tilde{B}_4(u)}{96} + \frac{\tilde{B}_6(u)}{144}\Bigr)z^6. \nonumber
+\end{align}
+For any integer $Q \ge 1$, let $\tilde{\Phi}_{[Q]}(u; z) \in \mathcal{T}_6$ denote~\eqref{eq:phitilde} with each $\tilde{B}_m(u)$ replaced by $Q^{-m}\tilde{B}_m(u)$.
+
+\begin{lemma}[Coprime Raabe Contraction]\label{lem:raabe}
+Let $1 \le m \le 6$, let $N \ge 1$ and $R \ge 0$ be coprime integers ($\gcd(R, N) = 1$), and let $\alpha \in \QQ$. Then
+\begin{equation}\label{eq:raabe-1d}
+  \frac{1}{N}\sum_{x=0}^{N-1} \tilde{B}_m\!\Bigl(\alpha + \frac{R x}{N}\Bigr) \;=\; \frac{1}{N^m}\,\tilde{B}_m(N\alpha).
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+Because $\gcd(R, N) = 1$, multiplication $x \mapsto R x \bmod N$ is injective and hence bijective on $\{0, \dots, N-1\}$; by $1$-periodicity of $\tilde{B}_m$, the left-hand side of~\eqref{eq:raabe-1d} equals $\frac{1}{N}\sum_{r=0}^{N-1} \tilde{B}_m(\alpha + r/N)$. Write $N\alpha = q_0 + u$ with $q_0 = \lfloor N\alpha \rfloor \in \ZZ$ and $u = \{N\alpha\} \in [0, 1)$, and set $r_0 := q_0 \bmod N \in \{0, \dots, N-1\}$. As $r$ ranges over $\{0, \dots, N-1\}$, $s := (r_0 + r) \bmod N$ also ranges bijectively over $\{0, \dots, N-1\}$, with $\alpha + r/N \equiv (u + s)/N \pmod 1$. Since $0 \le (u + s)/N < 1$, we have $\tilde{B}_m((u + s)/N) = B_m((u + s)/N)$, and expanding $B_m((u + s)/N)$ via Faulhaber's formulas for $1 \le m \le 6$ yields $N^{1-m} B_m(u) = N^{1-m}\tilde{B}_m(N\alpha)$.
+\end{proof}
+
+\begin{proposition}[Exact Subset-Raabe Decomposition]\label{prop:subset-raabe}
+Let $d \ge 7$, and define in $\mathcal{T}_6$ the series
+\begin{equation}\label{eq:detA}
+  \det A_d(z) \;:=\; \exp_6\!\Bigl(\frac{1}{2} - \frac{1}{2 M_d}\Bigr)\,H(z)^2 \prod_{j=1}^{d-1} \bar{u}_{s_j}(z).
+\end{equation}
+For each subset $J \subseteq \{1, \dots, d - 1\}$, set $P_J := \prod_{j \in J} s_j$, $Q_J := \prod_{\ell \notin J} s_\ell = M_d / P_J$, and $\mathcal{B}_{d,J} := \prod_{j \in J} \{0, \dots, s_j - 1\}$, and define
+\begin{equation}\label{eq:TJ}
+  T_d(J) \;:=\; \frac{1}{P_J} \sum_{u \in \mathcal{B}_{d,J}} [z^6]\!\left(\det A_d(z) \Bigl(\prod_{j \in J} V_{s_j}(u_j; z)\Bigr) \tilde{\Phi}_{[Q_J]}\!\Bigl(Q_J \sum_{j \in J} \frac{u_j}{s_j};\, z\Bigr)\right).
+\end{equation}
+Then the slope polynomial $A_d(t)$ of~\eqref{eq:Ad} satisfies
+\begin{equation}\label{eq:slope-decomp}
+  (d - 6)!\,[t^{d-6}]A_d(t) \;=\; M_d^2\!\left([z^6]\bigl(\det A_d(z)\,\bar{\Phi}(z)\bigr) + \sum_{\substack{J \subseteq \{1,\dots,d-1\} \\ |J| \le 4}} T_d(J)\right).
+\end{equation}
+\end{proposition}
+
+\begin{proof}
+Fix $x \in \mathcal{B}_d$, and set $\theta(x) := r(x)/M_d \in [0, 1)$ and $S(x) := \sum_{j=1}^{d-1} x_j / s_j = \Sigma(x)/M_d = q(x) + \theta(x)$. Applying the $[z^6]$ coefficient of~\eqref{eq:binom-trunc} to $\binom{t + d - 1 - q(x)}{d}$ and the $[z^5]$ coefficient of~\eqref{eq:binom-trunc} (multiplied by $z = \Td_6(z)(1 - \exp_6(-1))$) to $\binom{t + d - 2 - q(x)}{d - 1}$ expresses the $x$-summand of $(d-6)![t^{d-6}]A_d(t)$ as
+\[
+  M_d\,[z^6]\Bigl(\Td_6(z)^{d+1}\,\exp_6(-1 - S(x))\,\Phi(\theta(x); z)\Bigr).
+\]
+Using~\eqref{eq:egypt}, we compute
+\[
+  \frac{d + 1}{2} - 1 - S(x) \;=\; \Bigl(\frac{1}{2} - \frac{1}{2M_d}\Bigr) + \sum_{j=1}^{d-1} \frac{s_j - 1 - 2x_j}{2s_j}.
+\]
+Factoring $\Td_6(z)^{d+1} = \exp_6((d+1)/2)H(z)^2 \prod_{j=1}^{d-1} H(z)$ and inserting $1 = \bar{u}_{s_j}(z)\bar{u}_{s_j}(z)^{-1}$ in each coordinate yields
+\[
+  \Td_6(z)^{d+1}\,\exp_6(-1 - S(x)) \;=\; \det A_d(z) \prod_{j=1}^{d-1} \bigl(1 + V_{s_j}(x_j; z)\bigr).
+\]
+Moreover, since $0 \le \theta(x) < 1$ and $S(x) = \theta(x) + q(x)$ with $q(x) \in \NN$, $1$-periodicity of $\tilde{B}_m$ gives $\Phi(\theta(x); z) = \bar{\Phi}(z) + \tilde{\Phi}(S(x); z)$.
+
+Summing the $\bar{\Phi}(z)$ term over $x \in \mathcal{B}_d$ factors across coordinates via $\sum_{x_j=0}^{s_j-1}(1 + V_{s_j}(x_j; z)) = s_j$, producing $M_d \cdot (\prod_{j=1}^{d-1} s_j) [z^6](\det A_d(z)\bar{\Phi}(z)) = M_d^2 [z^6](\det A_d(z)\bar{\Phi}(z))$.
+
+For the $\tilde{\Phi}(S(x); z)$ term, expand $\prod_{j=1}^{d-1}(1 + V_{s_j}(x_j; z)) = \sum_{J \subseteq \{1,\dots,d-1\}} \prod_{j \in J} V_{s_j}(x_j; z)$. Because $[z^0]V_{s_j}(x_j; z) = 0$ for every $j$ and $[z^0]\tilde{\Phi}(u; z) = [z^1]\tilde{\Phi}(u; z) = 0$, the product $(\prod_{j \in J} V_{s_j}(x_j; z))\tilde{\Phi}(S(x); z)$ has vanishing coefficients up to $z^{|J| + 1}$, and hence equals $0$ in $\mathcal{T}_6 = \QQ[z]/(z^7)$ whenever $|J| \ge 5$.
+
+For each remaining subset $|J| \le 4$, factor $\mathcal{B}_d = \mathcal{B}_{d,J} \times \mathcal{B}_{d,J^c}$ with $x = (u, v)$. Since the Sylvester numbers $s_1, \dots, s_{d-1}$ are pairwise coprime, inducting over $K \subseteq J^c$ via Lemma~\ref{lem:raabe} (where at step $a \in K$, $\prod_{\ell \in K \setminus \{a\}} s_\ell$ is coprime to $s_a$) gives
+\[
+  \frac{1}{Q_J}\sum_{v \in \mathcal{B}_{d,J^c}} \tilde{B}_m\!\Bigl(\sum_{j \in J} \frac{u_j}{s_j} + \sum_{\ell \in J^c} \frac{v_\ell}{s_\ell}\Bigr) \;=\; \frac{1}{Q_J^m}\,\tilde{B}_m\!\Bigl(Q_J \sum_{j \in J} \frac{u_j}{s_j}\Bigr) \qquad (1 \le m \le 6),
+\]
+and hence $\frac{1}{Q_J}\sum_{v \in \mathcal{B}_{d,J^c}} \tilde{\Phi}(S(u, v); z) = \tilde{\Phi}_{[Q_J]}(Q_J \sum_{j \in J} u_j / s_j; z)$. Multiplying by $M_d Q_J = M_d^2 / P_J$ yields~\eqref{eq:slope-decomp}.
+\end{proof}
+
+\section{Uniform Majorants, $B_3$-Telescoping, and Proof of Main Theorems}\label{sec:bounds}
+
+For $p, W \in \mathcal{T}_6$, write $|p| \preceq W$ if $|[z^k]p| \le [z^k]W$ for every $0 \le k \le 6$; this relation is preserved under addition and Cauchy multiplication ($|p_1| \preceq W_1,\, |p_2| \preceq W_2 \implies |p_1 p_2| \preceq W_1 W_2$).
+
+\subsection{Main Term and Majorant of $\det A_d(z)$}\label{ssec:main-term}
+By~\eqref{eq:phibar}, $H(z)^2\bar{\Phi}(z) = 1$ in $\mathcal{T}_6$, so
+\[
+  \det A_d(z)\,\bar{\Phi}(z) \;=\; \exp_6\!\Bigl(\frac{1}{2} - \frac{1}{2M_d}\Bigr) \prod_{j=1}^{d-1} \bar{u}_{s_j}(z).
+\]
+Factor $\prod_{j=1}^{d-1} \bar{u}_{s_j}(z) = P_5(z)\,U_{\ge 6,d}(z)$ where $P_5(z) := \bar{u}_2(z)\bar{u}_3(z)\bar{u}_7(z)\bar{u}_{43}(z)\bar{u}_{1807}(z)$ and $U_{\ge 6,d}(z) := \prod_{i=6}^{d-1} \bar{u}_{s_i}(z)$. Direct rational arithmetic in $\mathcal{T}_6$ gives
+\begin{align*}
+  P_5(z) &= 1 - \frac{4068963915745}{255601288496736}z^2 + \frac{2853012076039736714016077}{18666291051769047725337901056}z^4 \\
+  &\quad - \frac{276360143538343503070786672826990802035}{233785274170075839422047984365156779600707584}z^6,
+\end{align*}
+and hence
+\[
+  [z^6]\bigl(\exp_6(1/2)\,P_5(z)\bigr)
+  \;=\; -\frac{2140951943744375243227565510665454128771}{1168926370850379197110239921825783898003537920}
+  \;\le\; -\frac{18315}{10^{10}}.
+\]
+For $i \ge 6$, the recurrence $s_{i+1} - 1 = s_i(s_i - 1)$ implies
+\[
+  \frac{1}{s_i^6} \;\le\; \frac{1}{s_i^4} \;\le\; \frac{1}{s_i^2} \;\le\; \frac{1}{s_i} \;=\; \frac{1}{s_i - 1} - \frac{1}{s_{i+1} - 1}.
+\]
+Setting $\varepsilon_d := \frac{1}{s_6 - 1} - \frac{1}{s_d - 1} \in \bigl[0, \frac{1}{3263442}\bigr]$ for $d \ge 6$, induction on $d$ gives $|U_{\ge 6,d}(z) - 1| \preceq (0, 0, \varepsilon_d/24, 0, \varepsilon_d/300, 0, \varepsilon_d/4000)$. Since $\eta_d := \frac{1}{2M_d} \le \frac{1}{2M_7} = \frac{1}{21300113901612} < \frac{1}{2 \times 10^{13}}$ for all $d \ge 7$, perturbing $\exp_6(1/2)P_5(z)$ and $\exp_6(1/2)H(z)^2 P_5(z)$ by $R_d(z) := \exp_6(-\eta_d)U_{\ge 6,d}(z) - 1$ yields, uniformly for every $d \ge 7$,
+\begin{equation}\label{eq:main-neg}
+  [z^6]\bigl(\det A_d(z)\,\bar{\Phi}(z)\bigr) \;\le\; -\frac{18315}{10^{10}} + \frac{1}{10^9} \;\le\; -\frac{183}{10^8}
+\end{equation}
+and the componentwise majorant
+\begin{equation}\label{eq:dmaj}
+  |\det A_d(z)| \;\preceq\; D_{\mathrm{maj}} := \Bigl(1,\, \frac{1}{2},\, \frac{1}{32},\, \frac{1}{32},\, \frac{1}{200},\, \frac{1}{900},\, \frac{1}{4000}\Bigr).
+\end{equation}
+
+\subsection{Universal $L^1$ Subset Bound and Discrete $B_3$-Telescoping}\label{ssec:b3}
+On $t \in [0, 1]$, elementary sum-of-squares certificates give $|B_m(t)| \le b_m$ ($1 \le m \le 6$) with
+\[
+  (b_1, b_2, b_3, b_4, b_5, b_6) \;:=\; \Bigl(\frac{1}{2},\, \frac{1}{6},\, \frac{1}{16},\, \frac{1}{30},\, \frac{7}{192},\, \frac{1}{42}\Bigr),
+\]
+hence $|\tilde{B}_m(u)| \le b_m$ for all $u \in \QQ$. Likewise, for every integer $s \ge 2$ and $0 \le x < s$, $|Z_s(x)| \le \frac{1}{2}$, $|H(z)\bar{u}_s(z)^{-1}| \preceq (1, 0, \frac{1}{24}, 0, \frac{7}{5760}, 0, \frac{31}{967680})$ (using $0 \le s^{-2} \le \frac{1}{4}$), and splitting the sum of $|Z_s(x)|$ at $\lfloor s/2 \rfloor$ gives
+\[
+  \frac{1}{s}\sum_{x=0}^{s-1} |Z_s(x)| \;=\; \frac{1}{4} - \frac{(s - 2\lfloor s/2\rfloor)^2}{4s^2} \;\le\; \frac{1}{4}.
+\]
+Therefore the coordinate average of $|V_s(x; z)| := (|[z^k]V_s(x; z)|)_{k=0}^6$ satisfies, for every $s \ge 2$,
+\begin{equation}\label{eq:wl1}
+  \frac{1}{s}\sum_{x=0}^{s-1} |V_s(x; z)| \;\preceq\; W_{L^1} := \Bigl(0,\, \frac{1}{4},\, \frac{1}{6},\, \frac{1}{24},\, \frac{13}{1440},\, \frac{1}{576},\, \frac{19}{60480}\Bigr).
+\end{equation}
+For $Q_{\min} \ge 1$, let $\tilde{\Phi}_{\mathrm{maj}}(Q_{\min}) \in \mathcal{T}_6$ be obtained from~\eqref{eq:phitilde} by replacing each $-\tilde{B}_m(u)$ with $+Q_{\min}^{-m} b_m$. Whenever $Q_J \ge Q_{\min} \ge 1$, $|\tilde{\Phi}_{[Q_J]}(u; z)| \preceq \tilde{\Phi}_{\mathrm{maj}}(Q_{\min})$ uniformly in $u \in \QQ$, which decouples the coordinates $j \in J$ in~\eqref{eq:TJ} and yields the universal $L^1$ subset bound
+\begin{equation}\label{eq:naive}
+  |T_d(J)| \;\le\; \mathcal{N}(|J|, Q_{\min}) \;:=\; [z^6]\bigl(D_{\mathrm{maj}}\,W_{L^1}^{|J|}\,\tilde{\Phi}_{\mathrm{maj}}(Q_{\min})\bigr).
+\end{equation}
+Note also that for $Q \ge 1806$, $Q^{-m} \le (1806/Q)^2 \cdot 1806^{-m}$ for every $m \ge 2$, whence
+\begin{equation}\label{eq:naive-scale}
+  \mathcal{N}(r, Q) \;\le\; \mathcal{N}(r, 1806)\Bigl(\frac{1806}{Q}\Bigr)^2 \qquad (Q \ge 1806).
+\end{equation}
+
+At $d = 7$, the four subsets $J \subseteq \{1,\dots,6\}$ of size $|J| \le 4$ containing $\{4, 5, 6\}$ have small complement products $Q_J \in \{42, 21, 14, 6\}$, for which~\eqref{eq:naive} slightly exceeds $183/10^8$. Because $s_6 = M_6 + 1 = Q_J P_{J \setminus \{6\}} + 1$, the $x_6$-coordinate sum has the form $N = K P + 1$ with $P \ge 43 \cdot 1807 = 77701$, where the linear component $Z_N(x)$ of $V_N(x; z)$ oscillates slowly across $K$ near-periods of $\tilde{B}_2(\beta + K x / N)$ and cancels to order $O(1/K + 1/P^2 + 1/N)$.
+
+\begin{lemma}[Discrete $B_3$-Telescoping Bound]\label{lem:b3}
+Let $P \ge 2$ and $K \ge 1$ be integers, and set $N := K P + 1$. For every integer $Q \ge 0$ with $Q \equiv K \pmod N$ and every $\beta \in \QQ$,
+\begin{equation}\label{eq:b3}
+  \left|\frac{1}{N}\sum_{x=0}^{N-1} \frac{N - 1 - 2x}{2N}\,\tilde{B}_2\!\Bigl(\beta + \frac{Q x}{N}\Bigr)\right|
+  \;\le\; \frac{1}{48 K} + \frac{1}{12 P^2} + \frac{2}{N}.
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+Since $K < K P + 1 = N$, we have $Q \equiv K \pmod N$, so $1$-periodicity of $\tilde{B}_2$ replaces $Q$ with $K$. Isolate the endpoint $x = K P$, whose summand has absolute value at most $\frac{1}{2}\cdot\frac{1}{6} = \frac{1}{12}$, and reindex $0 \le x < K P$ by Euclidean division $x = q P + r$ ($0 \le q < K$, $0 \le r < P$).
+
+Observe that $\tilde{B}_2$ is $1$-Lipschitz on $\QQ$: for $u, v \in [0, 1)$, $|B_2(u) - B_2(v)| = |u - v|\,|u + v - 1| \le |u - v|$, and since $B_2(1) = B_2(0) = \frac{1}{6}$, comparing any $x \le y$ in $\QQ$ directly (when $\lfloor x \rfloor = \lfloor y \rfloor$), across $\lceil x \rceil$ (when $\lfloor y \rfloor = \lfloor x \rfloor + 1$), or via $|\tilde{B}_2(x) - \tilde{B}_2(y)| \le \frac{1}{6} + \frac{1}{6} \le 1 \le y - x$ (when $\lfloor y \rfloor \ge \lfloor x \rfloor + 2$) gives $|\tilde{B}_2(x) - \tilde{B}_2(y)| \le |x - y|$ for all $x, y \in \QQ$. Setting $\beta_q := \beta + \frac{K q P}{N}$ and noting $\frac{K(qP + r)}{N} - \bigl(\beta_q - \beta + \frac{r}{P}\bigr) = -\frac{r}{PN}$, replacing $\tilde{B}_2(\beta + K(qP + r)/N)$ with $\tilde{B}_2(\beta_q + r/P)$ incurs total error
+\[
+  |E_{\mathrm{lip}}| \;\le\; \sum_{q=0}^{K-1}\sum_{r=0}^{P-1} \frac{1}{2}\cdot\frac{r}{PN} \;=\; \frac{K(P - 1)}{4N} \;\le\; \frac{1}{2}.
+\]
+
+Next, split the linear weight $Z_N(qP + r) = Z_N(qP) - r/N$: 
+\begin{enumerate}
+  \item For the $Z_N(qP)$ piece, Lemma~\ref{lem:raabe} gives $\sum_{r=0}^{P-1}\tilde{B}_2(\beta_q + r/P) = P^{-1}\tilde{B}_2(P\beta_q)$, so
+  \[
+    |E_{\mathrm{const}}| \;\le\; \sum_{q=0}^{K-1} |Z_N(qP)|\cdot\frac{|\tilde{B}_2(P\beta_q)|}{P} \;\le\; \frac{K}{12 P}.
+  \]
+  \item For the $-r/N$ piece, fix $q$ and set $a_r := \tilde{B}_3(\beta_q + r/P)$. On $[0, 1)$, the polynomial Taylor identity
+  \[
+    B_3\!\Bigl(w + \frac{1}{P}\Bigr) - B_3(w) \;=\; \frac{3}{P}B_2(w) + \frac{3}{P^2}B_1(w) + \frac{1}{P^3}
+  \]
+  compares with the periodic difference $a_{r+1} - a_r$ via $B_3(t - 1) - B_3(t) = -3(t - 1)^2$: writing $u_r := \{\beta_q + r/P\} \in [0, 1)$, we have $a_{r+1} - a_r = B_3(u_r + 1/P) - B_3(u_r) - \mathbf{1}_{u_r + 1/P \ge 1}\,3(u_r + 1/P - 1)^2$. Crucially, at most one index $r \in \{0, \dots, P - 1\}$ satisfies $u_r \ge 1 - 1/P$: indeed, writing $P\beta_q = m_0 + \delta$ ($m_0 \in \ZZ$, $\delta \in [0, 1)$), $u_r = ((m_0 + r) \bmod P + \delta)/P \ge 1 - 1/P$ holds only when $(m_0 + r) \bmod P = P - 1$, which determines $r \in \{0, \dots, P - 1\}$ uniquely, and there $0 \le u_r + 1/P - 1 < 1/P$ so $3(u_r + 1/P - 1)^2 \le 3/P^2$.
+
+  Applying discrete summation by parts $\sum_{r=0}^{P-1} r(a_{r+1} - a_r) = P a_0 - \sum_{r=0}^{P-1} a_r$ (since $a_P = a_0$ by $1$-periodicity), where $\sum_{r=0}^{P-1} a_r = P^{-2}\tilde{B}_3(P\beta_q)$ by Lemma~\ref{lem:raabe}, $|a_0| \le \frac{1}{16}$, $\sum_{r=0}^{P-1} r|\tilde{B}_1(\beta_q + r/P)| \le \frac{P(P-1)}{4}$, and the single wrap-around index has $r < P$, we obtain
+  \[
+    \left|\frac{3}{P}\sum_{r=0}^{P-1} r\,\tilde{B}_2\!\Bigl(\beta_q + \frac{r}{P}\Bigr)\right|
+    \;\le\; \frac{P}{16} + \frac{1}{16 P^2} + \frac{3(P - 1)}{4 P} + \frac{P - 1}{2 P^2} + \frac{3}{P}
+    \;\le\; \frac{P}{16} + 1 + \frac{4}{P}.
+  \]
+  Multiplying by $P/3$ gives $\bigl|\sum_{r=0}^{P-1} r\,\tilde{B}_2(\beta_q + r/P)\bigr| \le \frac{P^2}{48} + \frac{P}{3} + \frac{4}{3}$, so summing over $0 \le q < K$ yields $|E_{\mathrm{lin}}| \le \frac{K}{N}\bigl(\frac{P^2}{48} + \frac{P}{3} + \frac{4}{3}\bigr)$.
+\end{enumerate}
+Combining the endpoint $\frac{1}{12}$, $|E_{\mathrm{lip}}| \le \frac{1}{2}$, $|E_{\mathrm{const}}|$, and $|E_{\mathrm{lin}}|$, and dividing by $N = K P + 1$ (using $K P \le N$ and $2K \le K P \le N$), gives
+\[
+  \frac{1}{N}\Bigl(\frac{1}{2} + \frac{1}{12} + \frac{K}{12 P} + \frac{K}{N}\Bigl(\frac{P^2}{48} + \frac{P}{3} + \frac{4}{3}\Bigr)\Bigr)
+  \;\le\; \frac{7}{12 N} + \frac{1}{12 P^2} + \frac{1}{48 K} + \frac{1}{N}
+  \;\le\; \frac{1}{48 K} + \frac{1}{12 P^2} + \frac{2}{N}.
+  \qedhere
+\]
+\end{proof}
+
+At $d = 7$, whenever $6 \in J \subseteq \{1, \dots, 6\}$ and $P' := \prod_{j \in J \setminus \{6\}} s_j \ge 2$, we split $V_{s_6}(x_6; z) = Z_{s_6}(x_6)z + V_{s_6}^{\ge 2}(x_6; z)$, where $|V_{s_6}^{\ge 2}(x_6; z)| \preceq W_{\ge 2} := (0, 0, \frac{1}{6}, \frac{1}{24}, \frac{13}{1440}, \frac{1}{576}, \frac{19}{60480})$. Bounding the $V_{s_6}^{\ge 2}$ part by $L^1$ decouples it as $[z^6](D_{\mathrm{maj}} W_{L^1}^{|J|-1} W_{\ge 2} \tilde{\Phi}_{\mathrm{maj}}(K))$ ($K := Q_J$), while on the $Z_{s_6}(x_6)z$ part we bound the $\tilde{B}_2$ channel by $e_b(P', K) := \frac{1}{48K} + \frac{1}{12(P')^2} + \frac{2}{K P' + 1}$ via Lemma~\ref{lem:b3} (as $s_6 = K P' + 1$) and the $\tilde{B}_3, \dots, \tilde{B}_6$ channels by $\frac{1}{4} b_m$, obtaining
+\begin{equation}\label{eq:b3-subset}
+\begin{aligned}  |T_7(J)| &\;\le\; \mathcal{B}_3(|J|, P', K) \;:=\; [z^6]\bigl(D_{\mathrm{maj}} W_{L^1}^{|J|-1} W_{\ge 2} \tilde{\Phi}_{\mathrm{maj}}(K)\bigr)\\
+ &\qquad {}+ [z^6]\bigl(D_{\mathrm{maj}} W_{L^1}^{|J|-1} z\,\tilde{\Phi}_{Z_1,\mathrm{maj}}(K, e_b(P', K))\bigr).\end{aligned}
+\end{equation}
+
+\subsection{Closing All Dimensions $d \ge 7$}\label{ssec:regimes}
+
+\begin{proposition}[Uniform Subset-Remainder Bound]\label{prop:rem-bound}
+For every integer $d \ge 7$,
+\begin{equation}\label{eq:rem-165}
+  \left|\sum_{\substack{J \subseteq \{1,\dots,d-1\} \\ |J| \le 4}} T_d(J)\right| \;\le\; \frac{165}{10^8}.
+\end{equation}
+\end{proposition}
+
+\begin{proof}
+We treat $d = 7$, $d = 8$, and $d \ge 9$ separately using exact rational arithmetic on the powers $D_{\mathrm{maj}} W_{L^1}^r$ ($0 \le r \le 4$).
+
+\emph{Case 1: $d = 7$.} Partition $\mathcal{S}_7 := \{J \subseteq \{1,\dots,6\} : |J| \le 4\}$ into three disjoint families:
+\begin{enumerate}
+  \item $\mathcal{F}_{B_3} := \bigl\{\{4,5,6\},\, \{1,4,5,6\},\, \{2,4,5,6\},\, \{3,4,5,6\}\bigr\}$. Applying~\eqref{eq:b3-subset} with $(|J|, P', K)$ equal to $(3, 43\cdot 1807, 42)$, $(4, 2\cdot 43\cdot 1807, 21)$, $(4, 3\cdot 43\cdot 1807, 14)$, and $(4, 7\cdot 43\cdot 1807, 6)$ gives
+  \[
+    \sum_{J \in \mathcal{F}_{B_3}} |T_7(J)| \;\le\; 1.343198 \times 10^{-6} \;\le\; \frac{135}{10^8}.
+  \]
+  \item $\mathcal{F}_{\mathrm{mid}} := \bigl\{\{5,6\},\, \{1,5,6\},\, \{2,5,6\},\, \{3,5,6\},\, \{1,2,5,6\},\, \{1,3,5,6\},\, \{2,3,5,6\}\bigr\}$ (every remaining $|J| \le 4$ containing $\{5, 6\}$). Their complement products are $Q_J \in \{1806, 602, 430, 258, 301, 129, 86\}$, and~\eqref{eq:naive} gives
+  \[
+    \sum_{J \in \mathcal{F}_{\mathrm{mid}}} |T_7(J)| \;\le\; 1.45173 \times 10^{-7} \;\le\; \frac{15}{10^8}.
+  \]
+  \item $\mathcal{F}_{\mathrm{rest}} := \mathcal{S}_7 \setminus (\mathcal{F}_{B_3} \cup \mathcal{F}_{\mathrm{mid}})$. Every $J \in \mathcal{F}_{\mathrm{rest}}$ either omits $6$ (so $Q_J \ge s_6 = 3263443$) or contains $6$, omits $5$, and has $|J^c| = 6 - |J| \ge 2$ (so $J^c$ contains $5$ and at least one index $a \neq 5$, giving $Q_J \ge 2 s_5 = 3614$). Since $\max_{0 \le r \le 4} \mathcal{N}(r, 3614) \le 7/10^{10}$ and $|\mathcal{F}_{\mathrm{rest}}| \le 2^6 = 64$, we obtain $\sum_{J \in \mathcal{F}_{\mathrm{rest}}} |T_7(J)| \le 64 \cdot \frac{7}{10^{10}} \le \frac{5}{10^8}$.
+\end{enumerate}
+Summing the three parts gives $\sum_{J \in \mathcal{S}_7} |T_7(J)| \le \frac{155}{10^8} \le \frac{165}{10^8}$.
+
+\emph{Case 2: $d = 8$.} Partition $\mathcal{S}_8 := \{J \subseteq \{1,\dots,7\} : |J| \le 4\}$ into:
+\begin{enumerate}
+  \item $J_{\mathrm{top}} := \{4, 5, 6, 7\}$, which has $Q_{J_{\mathrm{top}}} = 2\cdot 3\cdot 7 = 42$ and $|T_8(J_{\mathrm{top}})| \le \mathcal{N}(4, 42) < \frac{19}{10^8}$.
+  \item $\mathcal{S}_{8,4} := \{J \in \mathcal{S}_8 : |J| = 4,\, J \neq J_{\mathrm{top}}\}$. For each $J \in \mathcal{S}_{8,4}$, $|J^c| = 3$ and $J_{\mathrm{top}} \not\subseteq J$, so $J^c$ has three elements $a < b < c$ in $\{1,\dots,7\}$ with $c \ge 4$, forcing $s_a \ge 2$, $s_b \ge 3$, $s_c \ge 43$, and $Q_J \ge 2\cdot 3\cdot 43 = 258$. Since $\mathcal{N}(4, 258) \le \frac{5}{10^9}$ and $|\mathcal{S}_{8,4}| \le 2^7 = 128$, this family contributes at most $128 \cdot \frac{5}{10^9} = \frac{64}{10^8}$.
+  \item $\mathcal{S}_{8,\le 3} := \{J \in \mathcal{S}_8 : |J| \le 3\}$. Either $\{1, 2, 3, 4\} \subseteq J^c$ ($Q_J \ge 2\cdot 3\cdot 7\cdot 43 = 1806$) or $J$ contains an element of $\{1,2,3,4\}$ and therefore cannot contain all three of $\{5,6,7\}$, giving some $h \in J^c \cap \{5,6,7\}$ with $Q_J \ge s_h \ge s_5 = 1807 > 1806$. Since $\max_{0 \le r \le 3} \mathcal{N}(r, 1806) \le \frac{3}{10^9}$ and $|\mathcal{S}_{8,\le 3}| \le 128$, this family contributes at most $128 \cdot \frac{3}{10^9} \le \frac{39}{10^8}$.
+\end{enumerate}
+Summing gives $\sum_{J \in \mathcal{S}_8} |T_8(J)| \le \frac{122}{10^8} \le \frac{165}{10^8}$.
+
+\emph{Case 3: $d \ge 9$.} Let $I_{\mathrm{high}} := \{d - 4, d - 3, d - 2, d - 1\}$. For any $J \subseteq \{1,\dots,d-1\}$ with $|J| \le 4$: if $I_{\mathrm{high}} \subseteq J$, then $J = I_{\mathrm{high}}$ so $J^c = \{1, \dots, d - 5\}$ and $Q_J = M_{d-4}$; otherwise there is $h \in I_{\mathrm{high}} \setminus J$, giving $Q_J \ge s_h \ge s_{d-4} > M_{d-4}$. Thus $Q_J \ge M_{d-4} \ge M_5 = 1806$ for every $|J| \le 4$. Grouping by $r = |J| \in \{0, 1, 2, 3, 4\}$, where $\binom{d-1}{r} \le (d-1)^r \le d^r$ and $(d/9)^r \le (d/9)^4$, equations~\eqref{eq:naive} and~\eqref{eq:naive-scale} give
+\[
+  \sum_{|J| \le 4} |T_d(J)| \;\le\; \sum_{r=0}^4 d^r\,\mathcal{N}(r, M_{d-4})
+  \;\le\; \Bigl(\sum_{r=0}^4 9^r\,\mathcal{N}(r, 1806)\Bigr) \Bigl(\frac{d}{9}\Bigr)^4 \Bigl(\frac{1806}{M_{d-4}}\Bigr)^2.
+\]
+At $d = 9$, $(9/9)^4 (1806/M_5)^2 = 1$; for $d \ge 9$, $((d+1)/d)^4 = (1 + 1/d)^4 \le (10/9)^4 < 4 \le s_{d-4}^2 = (M_{d-3}/M_{d-4})^2$, so induction gives $(d/9)^4(1806/M_{d-4})^2 \le 1$ for all $d \ge 9$. Evaluating the rational sum yields
+\[
+  \sum_{r=0}^4 9^r\,\mathcal{N}(r, 1806) \;=\; 1.599815\dots \times 10^{-6} \;\le\; \frac{165}{10^8}. \qedhere
+\]
+\end{proof}
+
+\begin{proof}[Proof of Theorems~\ref{thm:main} and~\ref{thm:conjecture-6-6}]
+Let $d \ge 7$ and $k \ge 0$. Combining Proposition~\ref{prop:subset-raabe}, \eqref{eq:main-neg}, and Proposition~\ref{prop:rem-bound} gives
+\[
+  (d - 6)!\,[t^{d-6}]A_d(t) \;\le\; M_d^2\Bigl(-\frac{183}{10^8} + \frac{165}{10^8}\Bigr) \;=\; -\frac{18}{10^8}\,M_d^2,
+\]
+proving~\eqref{eq:slope-quant}. For the base polynomial $B_d(t)$, we verify $3 d^5 \le \frac{1}{10^8} M_d$ for all $d \ge 7$ by induction: at $d = 7$, $3 \cdot 7^5 = 50421 \le \frac{10650056950806}{10^8} = 106500.56950806$, and for $d \ge 7$, $(d+1)^5 \le 4 d^5$ while $M_{d+1} = s_d M_d \ge 4 M_d$. Together with Lemma~\ref{lem:binom-trunc}, this proves~\eqref{eq:base-quant}. Since $k + 1 \ge 1$, $|(d - 6)![t^{d-6}]B_d(t)| \le \frac{1}{10^8}M_d^2 \le \frac{1}{10^8}(k+1)M_d^2$, so Proposition~\ref{prop:ehrhart-box} yields
+\[
+\begin{aligned}  (d - 6)!\,[t^{d-6}]\Ehr(\Sylv_d^k; t) &\;=\; (d - 6)!\,[t^{d-6}]B_d(t) + (k+1)\,(d - 6)!\,[t^{d-6}]A_d(t)\\
+  &\;\le\; -\frac{17}{10^8}(k+1)M_d^2 \;\le\; -\frac{17}{10^8}M_d^2 \;<\; 0,\end{aligned}
+\]
+and dividing by $(d - 6)! > 0$ gives $[t^{d-6}]\Ehr(\Sylv_d^k; t) < 0$, completing Theorem~\ref{thm:main}.
+
+For Theorem~\ref{thm:conjecture-6-6}, if $P \in \QQ[t]$ satisfies $P(m) = |(m\,\Sylv_d^k) \cap \ZZ^d|$ for all $m \in \NN$, Proposition~\ref{prop:ehrhart-box} gives $P(t) = \Ehr(\Sylv_d^k; t)$, so $[t^{d-6}]P(t) < 0$. Hence $P$ fails Definition~\ref{def:positivity}(1) at index $i = d - 6$. Since every magic-positive polynomial in dimension $d$ is Ehrhart positive, $P$ also fails Definition~\ref{def:positivity}(2).
+\end{proof}
+
+\section{Assumptions, Scope Limitations, and Open Problems}\label{sec:limitations}
+
+\subsection{Explicit Assumptions and Conventions}\label{ssec:assumptions}
+\begin{enumerate}
+  \item \emph{Parameter ranges.} All main negativity theorems assume integers $d \ge 7$ and $k \ge 0$. For $1 \le d \le 6$ and $k \ge 0$, $\Sylv_d^k$ was already proved to be magic positive and Ehrhart positive in~\cite[Corollary~6.2]{Caicedo2026}, and for $d = 7$ and $k \ge 0$ non-positivity was already proved in~\cite[Proposition~6.5]{Caicedo2026}; hence the dimension threshold $d = 7$ is sharp for every $k \ge 0$. The degenerate parameter $k = -1$ (the $(d-1)$-dimensional base simplex $\Sylv_d^{-1} \subset \RR^{d-1} \times \{0\}$ of~\cite[Remark~4.2]{Caicedo2026}) is not a full-dimensional $d$-simplex; its $(d-1)$-dimensional Ehrhart polynomial is our $B_d(t)$, whose codimension-$5$ coefficient $[t^{d-6}]B_d(t)$ is positive for small $d$ and bounded in magnitude by $10^{-8} M_d^2$.
+  \item \emph{Positivity conventions.} Following~\cite[Section~6]{Caicedo2026} and~\cite{FerroniHigashitani2024}, Ehrhart positivity in Definition~\ref{def:positivity} means weak coefficient non-negativity ($e_i \ge 0$ for all $i$). Showing $[t^{d-6}]\Ehr(\Sylv_d^k; t) < 0$ refutes both weak and strict Ehrhart positivity.
+\end{enumerate}
+
+\subsection{Unresolved Cases and Methodological Scope}\label{ssec:open}
+While Theorems~\ref{thm:main} and~\ref{thm:conjecture-6-6} settle Conjecture~6.6 of~\cite{Caicedo2026}, several closely related conjectures in~\cite{Caicedo2026} remain unresolved:
+\begin{enumerate}
+  \item \emph{Full sign-pattern conjecture across all degrees $0 \le i \le d$.} Based on the proved all-$k$ formula at $d = 7$ (\cite[Proposition~6.5 and Appendix~B.2]{Caicedo2026}) and computations of $\Ehr(\Sylv_d^0; t)$ at $k = 0$ for $8 \le d \le 16$, Caicedo, Castillo, Juhnke, and Poullot~\cite[Section~6]{Caicedo2026} conjectured that $[t^{d-r}]\Ehr(\Sylv_d^k; t) < 0$ \emph{if and only if} $6 \le r \le d - 1$ and $r \equiv 2, 3 \pmod 4$. Extending Proposition~\ref{prop:subset-raabe} from $\mathcal{T}_6$ to $\mathcal{T}_r := \QQ[z]/(z^{r+1})$ explains why $4$-periodicity governs any \emph{fixed} codimension $r \ge 6$: subset terms with $|J| \ge r - 1$ vanish nilpotently, and in $\QQ[[z]]$ the cumulant series
+  \[
+    \log\prod_{j \ge 1} H(z/s_j) \;=\; -\sum_{m \ge 1} \frac{B_{2m}}{2m\,(2m)!}\Bigl(\sum_{j \ge 1} s_j^{-2m}\Bigr) z^{2m}
+  \]
+  has coefficients alternating in sign as $(-1)^m$, producing negative even coefficients at $r \equiv 2 \pmod 4$ ($r \ge 6$) and, after multiplication by $e^{z/2} = 1 + \frac{1}{2}z + \cdots$, negative odd coefficients at $r \equiv 3 \pmod 4$.
+
+  Nevertheless, our theorems prove \emph{only} the single codimension-$6$ witness $r = 6$ ($i = d - 6$). Both remaining parts of the full sign-pattern conjecture are unresolved here:
+  \begin{itemize}
+    \item \emph{Higher negative codimensions:} proving $[t^{d-r}]\Ehr(\Sylv_d^k; t) < 0$ for all $7 \le r \le d - 1$ with $r \equiv 2, 3 \pmod 4$ (in particular, low-degree coefficients such as $[t^1]\Ehr(\Sylv_d^k; t)$ for $d \ge 8$, where $r = d - 1$ grows with $d$, nilpotent truncation requires $\QQ[z]/(z^d)$, and subsets of size $|J| = d - 3$ leave bounded complement products $Q_J = O(1)$).
+    \item \emph{Positive codimensions:} proving $[t^{d-r}]\Ehr(\Sylv_d^k; t) \ge 0$ (or $> 0$) for $1 \le r \le 5$ and for $6 \le r \le d - 1$ with $r \equiv 0, 1 \pmod 4$.
+  \end{itemize}
+  \item \emph{Real-rootedness of $h^\ast(\Sylv_d^k; t)$ (\cite[Conjecture~6.7]{Caicedo2026}).} Caicedo et al.\ conjectured (Conjecture~6.7 in~\cite{Caicedo2026}) that $h^\ast(\Sylv_d^k; t)$ is real-rooted for every $d \ge 1$ and $k \ge 0$ (proved via magic positivity for $1 \le d \le 6$ and all $k \ge 0$ in~\cite[Corollary~6.2]{Caicedo2026}, and checked computationally at $k = 0$ for $d \le 16$). Proposition~6.5 of~\cite{Caicedo2026} (at $d = 7$) together with Theorem~\ref{thm:conjecture-6-6} (for all $d \ge 7$) shows that magic positivity fails for \emph{every} $d \ge 7$ and $k \ge 0$, ruling out the magic-basis sufficient condition of~\cite[Section~4]{Branden2006} in all dimensions $d \ge 7$; any proof of Conjecture~6.7 must work directly on $h^\ast(\Sylv_d^k; t)$.
+  \item \emph{Volume and $h^\ast$-vector maximality (\cite[Conjectures~1.1 and~1.2]{Caicedo2026}).} Whether $\Sylv_d^k$ maximizes normalized volume ($d \ge 4, k \ge 2$) and every $h_i^\ast$-coefficient ($d \ge 3, k \ge 1$) among lattice $d$-polytopes with $k$ interior lattice points remains open.
+\end{enumerate}
+
+\appendix
+\section{Lean 4 Formalization and Reproducibility Audit}\label{app:repro}
+
+The mathematical definitions, quantitative component bounds, and strict-sign negativity theorems in Sections~\ref{sec:intro}--\ref{sec:bounds} are formalized and mechanically checked in Lean~4 on top of Mathlib inside the standalone package \texttt{SylvesterEhrhartNegativity}.
+
+\subsection{Pinned Toolchain and Package Manifest}
+\begin{itemize}
+  \item \textbf{Lean 4 toolchain (\texttt{lean-toolchain}):} \texttt{leanprover/\allowbreak{}lean4:v4.36.0}
+  \item \textbf{Mathlib revision (\texttt{lakefile.toml} / \texttt{lake-manifest.json}):} \texttt{leanprover-community/\allowbreak{}mathlib4} at tag \texttt{v4.36.0} (Git commit \texttt{fc4f59e577feb1a4956671bc04ac18aaaf8cd842})
+  \item \textbf{Compiler options (\texttt{lakefile.toml}):} \texttt{pp.unicode.fun = true}, \texttt{relaxedAutoImplicit = false}, \texttt{maxSynthPendingDepth = 3}
+\end{itemize}
+
+\subsection{Module-by-Module Declaration Mapping}
+Table~\ref{tab:lean} maps the mathematical results of this paper to their certified Lean~4 declarations in the namespace \texttt{SylvesterEhrhart}.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{lp{5.2cm}p{5.8cm}}
+\toprule
+Lean Module & Principal Declarations & Certified Mathematical Content \\
+\midrule
+\texttt{SylvesterSeq.lean} & \texttt{sylvester}, \texttt{sylvester\_\allowbreak{}rec\_\allowbreak{}mul}, \texttt{sylvester\_\allowbreak{}coprime}, \texttt{sylvester\_\allowbreak{}egyptian\_\allowbreak{}sum} & Recurrence~\eqref{eq:sylv-def}, quadratic identity $s_{d+1}-1 = s_d(s_d-1)$, pairwise coprimality, and Egyptian sum~\eqref{eq:egypt} \\
+\texttt{SimplexEhrhart.lean} & \texttt{sylvesterSimplex}, \texttt{sylvesterLatticeSet}, \texttt{ehrhartPoly}, \texttt{ehrhartPoly\_\allowbreak{}eval\_\allowbreak{}nat}, \texttt{ehrhartPoly\_\allowbreak{}unique} & Convex-hull simplex~\eqref{eq:simplex}, lattice-point characterization~\eqref{eq:dilate-lattice}, Definition~\ref{def:positivity}, and Proposition~\ref{prop:ehrhart-box} \\
+\texttt{BernoulliRaabe.lean} & \texttt{abs\_\allowbreak{}bernTilde\_\allowbreak{}le}, \texttt{bernTilde\_\allowbreak{}raabe\_\allowbreak{}coprime}, \texttt{abs\_\allowbreak{}weighted\_\allowbreak{}bernTilde\_\allowbreak{}two\_\allowbreak{}le} & Supremum/Lipschitz bounds on $\tilde{B}_m$, Lemma~\ref{lem:raabe}, and discrete $B_3$-telescoping (Lemma~\ref{lem:b3}) \\
+\texttt{TruncSeries.lean} & \texttt{Trunc6}, \texttt{binomTrunc\_\allowbreak{}eq}, \texttt{sum\_\allowbreak{}exp6\_\allowbreak{}centered}, \texttt{avg\_\allowbreak{}abs\_\allowbreak{}Z\_\allowbreak{}le\_\allowbreak{}quarter} & Commutative ring $\QQ[z]/(z^7)$, codimension Todd formula~\eqref{eq:binom-trunc}, discrete moment~\eqref{eq:discrete-sinh}, and $L^1$ coordinate bounds \\
+\texttt{Decomposition.lean} & \texttt{ehrhartPoly\_\allowbreak{}coeff\_\allowbreak{}eq}, \texttt{abs\_\allowbreak{}ehrhartBase\_\allowbreak{}coeff\_\allowbreak{}le}, \texttt{ehrhartSlope\_\allowbreak{}coeff\_\allowbreak{}decomp} & Affine split, base bound~\eqref{eq:base-bound}, nilpotent vanishing ($|J| \ge 5$), and Proposition~\ref{prop:subset-raabe} \\
+\texttt{SubsetBounds.lean} & \texttt{abs\_\allowbreak{}subsetTerm\_\allowbreak{}le\_\allowbreak{}naive}, \texttt{abs\_\allowbreak{}subsetTerm\_\allowbreak{}d7\_\allowbreak{}b3} & Universal $L^1$ subset bound~\eqref{eq:naive} and $d = 7$ $B_3$-telescoping subset bound~\eqref{eq:b3-subset} \\
+\texttt{NegativityProof.lean} & \texttt{detA\_\allowbreak{}absLe\_\allowbreak{}dMaj\_\allowbreak{}and\_\allowbreak{}main\_\allowbreak{}neg}, \texttt{abs\_\allowbreak{}sum\_\allowbreak{}subsetTerm\_\allowbreak{}le}, \texttt{three\_\allowbreak{}mul\_\allowbreak{}dim\_\allowbreak{}pow\_\allowbreak{}five\_\allowbreak{}le}, \texttt{ehrhartPoly\_\allowbreak{}codim\_\allowbreak{}six\_\allowbreak{}neg}, \texttt{sylvester\_\allowbreak{}simplex\_\allowbreak{}conjecture\_\allowbreak{}6\_\allowbreak{}7} & Main-term bound~\eqref{eq:main-neg}, Proposition~\ref{prop:rem-bound}, $3d^5 \le 10^{-8}M_d$, strict sign $[t^{d-6}]\Ehr < 0$, and Theorem~\ref{thm:conjecture-6-6} \\
+\bottomrule
+\end{tabular}
+\caption{Correspondence between paper statements and Lean~4 declarations in \texttt{SylvesterEhrhartNegativity}.}\label{tab:lean}
+\end{table}
+
+\emph{Identifier note:} All literal Lean declaration names from the checked source files are preserved unchanged; in particular, \texttt{SylvesterEhrhart.sylvester\_\allowbreak{}simplex\_\allowbreak{}conjecture\_\allowbreak{}6\_\allowbreak{}7} is the literal Lean theorem identifier certifying Theorem~\ref{thm:conjecture-6-6} (Conjecture~6.6 of~\cite{Caicedo2026}).
+
+\emph{Audit distinction between exported component bounds and the strict-sign theorems:} As noted in Remark~\ref{rem:audit-distinction}(3), the combined quantitative inequality~\eqref{eq:main-quant} with constant $-17/10^8$ does \emph{not} appear as a standalone exported Lean declaration. Instead, exported declarations in \texttt{Decomposition.lean} and \texttt{NegativityProof.lean} certify each quantitative component:
+{\small\begin{verbatim}
+theorem SylvesterEhrhart.ehrhartPoly_coeff_eq : forall {d : Nat},
+  2 <= d -> forall (k i : Nat),
+    (ehrhartPoly d k).coeff i =
+      (ehrhartBase d).coeff i + (k + 1 : Rat) * (ehrhartSlope d).coeff i
+
+theorem SylvesterEhrhart.abs_ehrhartBase_coeff_le : forall {d : Nat},
+  7 <= d ->
+    |((d - 6).factorial : Rat) * (ehrhartBase d).coeff (d - 6)| <=
+      3 * (sylvesterM d : Rat) * (d : Rat) ^ 5
+
+theorem SylvesterEhrhart.three_mul_dim_pow_five_le : forall {d : Nat},
+  7 <= d -> 3 * (d : Rat) ^ 5 <= (1 / 100000000) * (sylvesterM d : Rat)
+
+theorem SylvesterEhrhart.ehrhartSlope_coeff_decomp : forall {d : Nat},
+  7 <= d ->
+    ((d - 6).factorial : Rat) * (ehrhartSlope d).coeff (d - 6) =
+      ((sylvesterM d : Rat) ^ 2) *
+        ((detA d * phiBar).c6 +
+          sum J in Finset.univ.powerset.filter (fun J => J.card <= 4), subsetTerm d J)
+
+theorem SylvesterEhrhart.detA_absLe_dMaj_and_main_neg : forall {d : Nat},
+  7 <= d -> AbsLe (detA d) dMaj /\ (detA d * phiBar).c6 <= -183 / 100000000
+
+theorem SylvesterEhrhart.abs_sum_subsetTerm_le : forall {d : Nat},
+  7 <= d ->
+    |sum J in Finset.univ.powerset.filter (fun J => J.card <= 4), subsetTerm d J| <=
+      165 / 100000000
+\end{verbatim}}
+and the top-level geometric and strict-sign theorems in \texttt{SimplexEhrhart.lean} and \texttt{NegativityProof.lean} have the exact certified type signatures:
+{\small\begin{verbatim}
+theorem SylvesterEhrhart.ehrhartPoly_eval_nat : forall {d : Nat},
+  1 <= d -> forall (k m : Nat),
+    (ehrhartPoly d k).eval (m : Rat) = ((sylvesterLatticeSet d k m).ncard : Rat)
+
+theorem SylvesterEhrhart.ehrhartPoly_unique : forall {d : Nat},
+  1 <= d -> forall (k : Nat) (P : Polynomial Rat),
+    (forall m : Nat, P.eval (m : Rat) = ((sylvesterLatticeSet d k m).ncard : Rat)) ->
+      P = ehrhartPoly d k
+
+theorem SylvesterEhrhart.ehrhartPoly_codim_six_neg : forall {d : Nat},
+  7 <= d -> forall (k : Nat), (ehrhartPoly d k).coeff (d - 6) < 0
+
+theorem SylvesterEhrhart.sylvester_ehrhart_not_positive : forall {d : Nat},
+  7 <= d -> forall (k : Nat),
+    (ehrhartPoly d k).coeff (d - 6) < 0 /\
+      ~ IsEhrhartPositive (ehrhartPoly d k) /\
+      ~ IsMagicPositive d (ehrhartPoly d k)
+
+theorem SylvesterEhrhart.sylvester_simplex_conjecture_6_7 : forall {d : Nat},
+  7 <= d -> forall (k : Nat) (P : Polynomial Rat),
+    (forall m : Nat, P.eval (m : Rat) = ((sylvesterLatticeSet d k m).ncard : Rat)) ->
+      P.coeff (d - 6) < 0 /\ ~ IsEhrhartPositive P /\ ~ IsMagicPositive d P
+\end{verbatim}}
+Inside the proof of \texttt{ehrhartPoly\_\allowbreak{}codim\_\allowbreak{}six\_\allowbreak{}neg} (lines 1189--1219 of \texttt{NegativityProof.lean}), internal \texttt{have} hypotheses \texttt{hslope\_\allowbreak{}neg}, \texttt{hk\_\allowbreak{}slope}, and \texttt{hbase\_\allowbreak{}le} establish $(d-6)![t^{d-6}]A_d(t) \le -(18/10^8)M_d^2$, $(k+1)(d-6)![t^{d-6}]A_d(t) \le -(18/10^8)M_d^2$, and $(d-6)![t^{d-6}]B_d(t) \le (1/10^8)M_d^2$, from which \texttt{linarith} concludes $(d-6)![t^{d-6}]\Ehr(\Sylv_d^k; t) < 0$ and hence \texttt{(ehrhartPoly d k).coeff (d - 6) < 0}.
+
+\subsection{Build Command and Axiom Audit}
+From the project root \texttt{proof-3-3-\allowbreak{}sylvester-\allowbreak{}ehrhart-\allowbreak{}negativity}, the formalization is built and audited via:
+{\small\begin{verbatim}
+lake build
+lake env lean scratch/AxiomCheck.lean
+\end{verbatim}}
+Both commands exit with code \texttt{0} (3,218 build jobs, zero \texttt{sorry}, zero \texttt{admit}). Running \texttt{\#print axioms} on \texttt{ehrhartPoly\_\allowbreak{}eval\_\allowbreak{}nat}, \texttt{ehrhartPoly\_\allowbreak{}unique}, \texttt{ehrhartPoly\_\allowbreak{}coeff\_\allowbreak{}eq}, \texttt{abs\_\allowbreak{}ehrhartBase\_\allowbreak{}coeff\_\allowbreak{}le}, \texttt{three\_\allowbreak{}mul\_\allowbreak{}dim\_\allowbreak{}pow\_\allowbreak{}five\_\allowbreak{}le}, \texttt{ehrhartSlope\_\allowbreak{}coeff\_\allowbreak{}decomp}, \texttt{detA\_\allowbreak{}absLe\_\allowbreak{}dMaj\_\allowbreak{}and\_\allowbreak{}main\_\allowbreak{}neg}, \texttt{abs\_\allowbreak{}sum\_\allowbreak{}subsetTerm\_\allowbreak{}le}, \texttt{ehrhartPoly\_\allowbreak{}codim\_\allowbreak{}six\_\allowbreak{}neg}, \texttt{sylvester\_\allowbreak{}ehrhart\_\allowbreak{}not\_\allowbreak{}positive}, and \texttt{sylvester\_\allowbreak{}simplex\_\allowbreak{}conjecture\_\allowbreak{}6\_\allowbreak{}7} reports for every declaration:
+{\small\begin{verbatim}
+depends on axioms: [propext, Classical.choice, Quot.sound]
+\end{verbatim}}
+confirming zero custom axioms and zero native-evaluation trust axioms (\texttt{Lean.ofReduceBool} / \texttt{Lean.trustCompiler}).
+
+\begin{thebibliography}{99}
+
+\bibitem{Averkov2020}
+G.~Averkov,
+Local optimality of Zaks--Perles--Wills simplices,
+\emph{Adv.\ in Appl.\ Math.} \textbf{112} (2020), 101943.
+
+\bibitem{AverkovKrumpelmannNill2015}
+G.~Averkov, J.~Kr\"umpelmann, and B.~Nill,
+Largest integral simplices with one interior integral point: Solution of Hensley's conjecture and related results,
+\emph{Adv.\ Math.} \textbf{274} (2015), 118--166.
+
+\bibitem{BallettiKasprzyk2016}
+G.~Balletti and A.~M.~Kasprzyk,
+Three-dimensional lattice polytopes with two interior lattice points,
+preprint, arXiv:1612.08918 (2016).
+
+\bibitem{BeckRobins2015}
+M.~Beck and S.~Robins,
+\emph{Computing the Continuous Discretely: Integer-Point Enumeration in Polyhedra},
+2nd ed., Undergraduate Texts in Mathematics, Springer, New York, 2015.
+
+\bibitem{Branden2006}
+P.~Br\"and\'en,
+On linear transformations preserving the P\'olya frequency property,
+\emph{Trans.\ Amer.\ Math.\ Soc.} \textbf{358} (2006), no.~8, 3697--3716.
+
+\bibitem{Caicedo2026}
+J.~B.~Caicedo, F.~Castillo, M.~Juhnke, and G.~Poullot,
+Sylvester simplices: Triangulations and Ehrhart-theoretic aspects,
+preprint, arXiv:2609.23710v1 (2026), \url{https://arxiv.org/abs/2609.23710v1}.
+
+\bibitem{CaicedoJuhnkePoullot2025}
+J.~B.~Caicedo, M.~Juhnke, and G.~Poullot,
+Ehrhart non-positivity and unimodular triangulations for classes of $s$-lecture hall simplices,
+preprint, arXiv:2508.18890 (2025).
+
+\bibitem{Ehrhart1962}
+E.~Ehrhart,
+Sur les poly\`edres rationnels homoth\'etiques \`a $n$ dimensions,
+\emph{C.~R.\ Acad.\ Sci.\ Paris} \textbf{254} (1962), 616--618.
+
+\bibitem{FerroniHigashitani2024}
+L.~Ferroni and A.~Higashitani,
+Examples and counterexamples in Ehrhart theory,
+\emph{EMS Surv.\ Math.\ Sci.} (2024), arXiv:2307.10852.
+
+\bibitem{HPPS2021}
+C.~Haase, A.~Paffenholz, L.~C.~Piechnik, and F.~Santos,
+Existence of unimodular triangulations---positive results,
+\emph{Mem.\ Amer.\ Math.\ Soc.} \textbf{270} (2021), no.~1321, v+83.
+
+\bibitem{Hensley1983}
+D.~Hensley,
+Lattice vertex polytopes with interior lattice points,
+\emph{Pacific J.\ Math.} \textbf{105} (1983), no.~1, 183--191.
+
+\bibitem{LagariasZiegler1991}
+J.~C.~Lagarias and G.~M.~Ziegler,
+Bounds for lattice polytopes containing a fixed number of interior points in a sublattice,
+\emph{Canad.\ J.\ Math.} \textbf{43} (1991), no.~5, 1022--1035.
+
+\bibitem{LiuTangTao2026}
+F.~Liu, J.~Tang, S.~Tao, et al.,
+The Zaks--Perles--Wills volume conjecture I,
+preprint, arXiv:2611.22337v2 (2026).
+
+\bibitem{Reeve1957}
+J.~E.~Reeve,
+On the volume of lattice polyhedra,
+\emph{Proc.\ London Math.\ Soc.\ (3)} \textbf{7} (1957), 378--395.
+
+\bibitem{Stanley1980}
+R.~P.~Stanley,
+Decompositions of rational convex polytopes,
+\emph{Ann.\ Discrete Math.} \textbf{6} (1980), 333--342.
+
+\bibitem{Sylvester1880}
+J.~J.~Sylvester,
+On a point in the theory of vulgar fractions,
+\emph{Amer.\ J.\ Math.} \textbf{3} (1880), no.~4, 332--335.
+
+\bibitem{WillsZaksPerles1982}
+J.~M.~Wills, J.~Zaks, and M.~A.~Perles,
+On lattice polytopes having interior lattice points,
+\emph{Elem.\ Math.} \textbf{37} (1982), 44--45.
+
+\end{thebibliography}
+
+\end{document}

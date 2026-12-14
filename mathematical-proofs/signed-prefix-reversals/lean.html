@@ -1,0 +1,3804 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lean proof: Three Signed Prefix Reversals</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title">🤓 Lean proof: Three Signed Prefix Reversals</h1><nav class="bar" aria-label="File actions"><a href="../">← File list</a><a href="./">Read paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><details open><summary>SignedPrefixReversals.lean</summary><pre><code>/-
+Copyright (c) 2026 Lean Research Lab. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Lean Research Lab
+-/
+module
+
+public import SignedPrefixReversals.Defs
+public import SignedPrefixReversals.Submodules
+public import SignedPrefixReversals.Cocycle
+public import SignedPrefixReversals.Trichotomy
+public import SignedPrefixReversals.Generation
+public import SignedPrefixReversals.Audit
+
+/-!
+# Three Signed Prefix Reversals in Hyperoctahedral Groups
+
+Root module exporting the formalization of signed prefix reversals in `B_n`.
+-/
+</code></pre></details><details><summary>SignedPrefixReversals/Defs.lean</summary><pre><code>/-
+Copyright (c) 2026 Lean Research Lab. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Lean Research Lab
+-/
+module
+
+public import Mathlib.Data.ZMod.Basic
+public import Mathlib.GroupTheory.Perm.Sign
+public import Mathlib.GroupTheory.SemidirectProduct
+public import Mathlib.GroupTheory.SpecificGroups.Alternating
+public import Mathlib.LinearAlgebra.Dimension.Finrank
+
+/-!
+# Hyperoctahedral Groups and Signed Prefix Reversals
+
+This file defines unoriented prefix reversals `prefixRev n t` in `Equiv.Perm (Fin n)`,
+the hyperoctahedral group `SignedPerm n` (`B_n = (ℤ/2ℤ)^n ⋊ S_n`) together with its explicit
+isomorphism to Mathlib&#x27;s `SemidirectProduct`, signed (burnt) prefix reversals `signedPrefixRev n t`,
+the generated subgroups `unsignedSubgroup n k m` and `signedSubgroup n k m`, and the pure sign-flip
+kernel `signKernel n k m` as an `𝔽₂`-submodule of `Fin n → ZMod 2`.
+-/
+
+@[expose] public section
+
+namespace SignedPrefixReversals
+
+open Equiv Equiv.Perm Finset BigOperators
+
+/-- Left permutation action of `S_n` on `Fin n → ZMod 2` given by `(σ • v) i = v (σ⁻¹ i)`. -/
+def permAct {n : ℕ} (σ : Perm (Fin n)) (v : Fin n → ZMod 2) : Fin n → ZMod 2 :=
+  fun i ↦ v (σ⁻¹ i)
+
+@[simp]
+theorem permAct_apply {n : ℕ} (σ : Perm (Fin n)) (v : Fin n → ZMod 2) (i : Fin n) :
+    permAct σ v i = v (σ⁻¹ i) := rfl
+
+@[simp]
+theorem permAct_one {n : ℕ} (v : Fin n → ZMod 2) : permAct (1 : Perm (Fin n)) v = v := by
+  ext i
+  simp
+
+@[simp]
+theorem permAct_mul {n : ℕ} (σ τ : Perm (Fin n)) (v : Fin n → ZMod 2) :
+    permAct (σ * τ) v = permAct σ (permAct τ v) := by
+  ext i
+  simp [Perm.mul_def]
+
+@[simp]
+theorem permAct_zero {n : ℕ} (σ : Perm (Fin n)) : permAct σ (0 : Fin n → ZMod 2) = 0 := by
+  ext i
+  simp
+
+@[simp]
+theorem permAct_add {n : ℕ} (σ : Perm (Fin n)) (u v : Fin n → ZMod 2) :
+    permAct σ (u + v) = permAct σ u + permAct σ v := by
+  ext i
+  simp
+
+theorem sum_permAct {n : ℕ} (σ : Perm (Fin n)) (v : Fin n → ZMod 2) :
+    (∑ i : Fin n, permAct σ v i) = ∑ i : Fin n, v i :=
+  Equiv.sum_comp σ⁻¹ v
+
+theorem zmod2_add_self (x : ZMod 2) : x + x = 0 :=
+  CharTwo.add_self_eq_zero x
+
+theorem zmod2_eq_zero_or_one (x : ZMod 2) : x = 0 ∨ x = 1 := by
+  fin_cases x
+  · left; rfl
+  · right; rfl
+
+theorem zmod2_add_eq_zero_iff (x y : ZMod 2) : x + y = 0 ↔ x = y := by
+  rcases zmod2_eq_zero_or_one x with rfl | rfl &lt;;&gt;
+    rcases zmod2_eq_zero_or_one y with rfl | rfl &lt;;&gt; decide
+
+theorem zmod2_neg_eq_self (x : ZMod 2) : -x = x := by
+  rw [neg_eq_iff_add_eq_zero]
+  exact zmod2_add_self x
+
+theorem vec_add_self {n : ℕ} (v : Fin n → ZMod 2) : v + v = 0 := by
+  ext i
+  exact zmod2_add_self (v i)
+
+theorem vec_neg_eq_self {n : ℕ} (v : Fin n → ZMod 2) : -v = v := by
+  ext i
+  exact zmod2_neg_eq_self (v i)
+
+/-- The hyperoctahedral group `B_n = (ℤ/2ℤ)^n ⋊ S_n` of signed permutations of `Fin n`. -/
+@[ext]
+structure SignedPerm (n : ℕ) where
+  /-- Sign-flip vector in `𝔽₂^n` applied at output positions. -/
+  signs : Fin n → ZMod 2
+  /-- Underlying permutation in `S_n`. -/
+  perm : Perm (Fin n)
+  deriving DecidableEq
+
+namespace SignedPerm
+
+/-- Equivalence between `SignedPerm n` and `(Fin n → ZMod 2) × Perm (Fin n)`. -/
+def equivProd (n : ℕ) : SignedPerm n ≃ (Fin n → ZMod 2) × Perm (Fin n) where
+  toFun g := (g.signs, g.perm)
+  invFun p := ⟨p.1, p.2⟩
+  left_inv g := by cases g; rfl
+  right_inv p := by cases p; rfl
+
+instance {n : ℕ} : Fintype (SignedPerm n) :=
+  Fintype.ofEquiv ((Fin n → ZMod 2) × Perm (Fin n)) (equivProd n).symm
+
+instance {n : ℕ} : One (SignedPerm n) where
+  one := ⟨0, 1⟩
+
+instance {n : ℕ} : Mul (SignedPerm n) where
+  mul a b := ⟨a.signs + permAct a.perm b.signs, a.perm * b.perm⟩
+
+instance {n : ℕ} : Inv (SignedPerm n) where
+  inv a := ⟨permAct a.perm⁻¹ a.signs, a.perm⁻¹⟩
+
+@[simp] theorem one_signs {n : ℕ} : (1 : SignedPerm n).signs = 0 := rfl
+@[simp] theorem one_perm {n : ℕ} : (1 : SignedPerm n).perm = 1 := rfl
+@[simp] theorem mul_signs {n : ℕ} (a b : SignedPerm n) :
+    (a * b).signs = a.signs + permAct a.perm b.signs := rfl
+@[simp] theorem mul_perm {n : ℕ} (a b : SignedPerm n) :
+    (a * b).perm = a.perm * b.perm := rfl
+@[simp] theorem inv_signs {n : ℕ} (a : SignedPerm n) :
+    a⁻¹.signs = permAct a.perm⁻¹ a.signs := rfl
+@[simp] theorem inv_perm {n : ℕ} (a : SignedPerm n) :
+    a⁻¹.perm = a.perm⁻¹ := rfl
+
+instance {n : ℕ} : Group (SignedPerm n) where
+  mul_assoc a b c := by
+    ext i
+    · simp [add_assoc]
+    · simp [mul_assoc]
+  one_mul a := by
+    ext i &lt;;&gt; simp
+  mul_one a := by
+    ext i &lt;;&gt; simp
+  inv_mul_cancel a := by
+    ext i
+    · simp [zmod2_add_self]
+    · simp
+
+theorem card_eq (n : ℕ) : Fintype.card (SignedPerm n) = 2 ^ n * n.factorial := by
+  rw [Fintype.card_congr (equivProd n), Fintype.card_prod, Fintype.card_fun, ZMod.card,
+    Fintype.card_perm, Fintype.card_fin]
+
+/-- Canonical projection homomorphism `B_n →* S_n`. -/
+def permHom (n : ℕ) : SignedPerm n →* Perm (Fin n) where
+  toFun := SignedPerm.perm
+  map_one&#x27; := rfl
+  map_mul&#x27; _ _ := rfl
+
+@[simp]
+theorem permHom_apply {n : ℕ} (g : SignedPerm n) : permHom n g = g.perm := rfl
+
+/-- Action homomorphism `S_n →* MulAut (Multiplicative (Fin n → ZMod 2))` for the semidirect
+product realization of `B_n`. -/
+def permMulAut (n : ℕ) : Perm (Fin n) →* MulAut (Multiplicative (Fin n → ZMod 2)) where
+  toFun σ :=
+    { toFun := fun v ↦ Multiplicative.ofAdd (permAct σ (Multiplicative.toAdd v))
+      invFun := fun v ↦ Multiplicative.ofAdd (permAct σ⁻¹ (Multiplicative.toAdd v))
+      left_inv := fun v ↦ by
+        change Multiplicative.ofAdd (permAct σ⁻¹ (permAct σ (Multiplicative.toAdd v))) = v
+        rw [← permAct_mul, inv_mul_cancel, permAct_one, ofAdd_toAdd]
+      right_inv := fun v ↦ by
+        change Multiplicative.ofAdd (permAct σ (permAct σ⁻¹ (Multiplicative.toAdd v))) = v
+        rw [← permAct_mul, mul_inv_cancel, permAct_one, ofAdd_toAdd]
+      map_mul&#x27; := fun u v ↦ by
+        change Multiplicative.ofAdd
+          (permAct σ (Multiplicative.toAdd u + Multiplicative.toAdd v)) = _
+        rw [permAct_add, ofAdd_add] }
+  map_one&#x27; := by
+    ext v x
+    simp [MulAut.one_apply]
+  map_mul&#x27; σ τ := by
+    ext v x
+    simp [MulAut.mul_apply, Perm.mul_def]
+
+/-- Canonical group isomorphism `SignedPerm n ≃* (𝔽₂^n) ⋊ S_n`. -/
+def equivSemidirectProduct (n : ℕ) :
+    SignedPerm n ≃* Multiplicative (Fin n → ZMod 2) ⋊[permMulAut n] Perm (Fin n) where
+  toFun g := ⟨Multiplicative.ofAdd g.signs, g.perm⟩
+  invFun p := ⟨Multiplicative.toAdd p.left, p.right⟩
+  left_inv g := by cases g; rfl
+  right_inv p := by cases p; rfl
+  map_mul&#x27; _ _ := by
+    ext &lt;;&gt; rfl
+
+end SignedPerm
+
+/-- Underlying function of the unoriented prefix reversal `r_t` on `Fin n`:
+reverses `0, …, t - 1` when `t ≤ n` (and acts as identity if `t &gt; n`). -/
+def prefixRevFun (n t : ℕ) (i : Fin n) : Fin n :=
+  if h : t ≤ n ∧ (i : ℕ) &lt; t then
+    ⟨t - 1 - (i : ℕ), by omega⟩
+  else
+    i
+
+theorem prefixRevFun_involutive (n t : ℕ) : Function.Involutive (prefixRevFun n t) := by
+  intro i
+  unfold prefixRevFun
+  by_cases h : t ≤ n ∧ (i : ℕ) &lt; t
+  · rw [dite_eq_left_of_eq_true (eq_true h)]
+    have h2 : t ≤ n ∧ t - 1 - (i : ℕ) &lt; t := by omega
+    rw [dite_eq_left_of_eq_true (eq_true h2)]
+    ext
+    dsimp
+    omega
+  · rw [dite_eq_right_of_eq_false (eq_false h), dite_eq_right_of_eq_false (eq_false h)]
+
+/-- Unoriented prefix reversal `r_t ∈ S_n`. -/
+def prefixRev (n t : ℕ) : Perm (Fin n) :=
+  (prefixRevFun_involutive n t).toPerm
+
+@[simp]
+theorem prefixRev_apply (n t : ℕ) (i : Fin n) :
+    prefixRev n t i = prefixRevFun n t i :=
+  congr_fun (Function.Involutive.coe_toPerm (prefixRevFun_involutive n t)) i
+
+theorem prefixRev_apply_lt {n t : ℕ} (ht : t ≤ n) {i : Fin n} (hi : (i : ℕ) &lt; t) :
+    ((prefixRev n t i : Fin n) : ℕ) = t - 1 - (i : ℕ) := by
+  have h : t ≤ n ∧ (i : ℕ) &lt; t := ⟨ht, hi⟩
+  rw [prefixRev_apply, prefixRevFun, dite_eq_left_of_eq_true (eq_true h)]
+
+theorem prefixRev_apply_ge {n t : ℕ} {i : Fin n} (hi : t ≤ (i : ℕ)) :
+    prefixRev n t i = i := by
+  have h : ¬ (t ≤ n ∧ (i : ℕ) &lt; t) := by omega
+  rw [prefixRev_apply, prefixRevFun, dite_eq_right_of_eq_false (eq_false h)]
+
+@[simp]
+theorem prefixRev_mul_self (n t : ℕ) : prefixRev n t * prefixRev n t = 1 := by
+  ext i
+  simp [Perm.mul_def, prefixRevFun_involutive n t i]
+
+@[simp]
+theorem prefixRev_inv (n t : ℕ) : (prefixRev n t)⁻¹ = prefixRev n t :=
+  inv_eq_of_mul_eq_one_right (prefixRev_mul_self n t)
+
+@[simp]
+theorem prefixRev_zero (n : ℕ) : prefixRev n 0 = 1 := by
+  ext i
+  simp [prefixRevFun]
+
+@[simp]
+theorem prefixRev_one (n : ℕ) : prefixRev n 1 = 1 := by
+  ext i
+  rw [prefixRev_apply, Perm.one_apply]
+  unfold prefixRevFun
+  split_ifs with h
+  · dsimp
+    omega
+  · rfl
+
+/-- Sign indicator vector `e_{≤ t} ∈ 𝔽₂^n` negating the first `t` positions. -/
+def prefixSignVec (n t : ℕ) : Fin n → ZMod 2 :=
+  fun i ↦ if (i : ℕ) &lt; t then 1 else 0
+
+@[simp]
+theorem prefixSignVec_apply (n t : ℕ) (i : Fin n) :
+    prefixSignVec n t i = if (i : ℕ) &lt; t then 1 else 0 := rfl
+
+theorem permAct_prefixRev_prefixSignVec {n t : ℕ} (ht : t ≤ n) :
+    permAct (prefixRev n t) (prefixSignVec n t) = prefixSignVec n t := by
+  ext i
+  rw [permAct_apply, prefixRev_inv]
+  by_cases hi : (i : ℕ) &lt; t
+  · have hval := prefixRev_apply_lt ht hi
+    have hlt : ((prefixRev n t i : Fin n) : ℕ) &lt; t := by omega
+    rw [prefixSignVec_apply, prefixSignVec_apply]
+    simp only [hlt, hi, ↓reduceIte]
+  · have hge : t ≤ (i : ℕ) := by omega
+    rw [prefixRev_apply_ge hge]
+
+/-- Signed (burnt) prefix reversal `r̃_t = (e_{≤ t}, r_t) ∈ B_n`. -/
+def signedPrefixRev (n t : ℕ) : SignedPerm n :=
+  ⟨prefixSignVec n t, prefixRev n t⟩
+
+@[simp]
+theorem signedPrefixRev_signs (n t : ℕ) : (signedPrefixRev n t).signs = prefixSignVec n t := rfl
+
+@[simp]
+theorem signedPrefixRev_perm (n t : ℕ) : (signedPrefixRev n t).perm = prefixRev n t := rfl
+
+theorem signedPrefixRev_mul_self {n t : ℕ} (ht : t ≤ n) :
+    signedPrefixRev n t * signedPrefixRev n t = 1 := by
+  ext i
+  · change (prefixSignVec n t + permAct (prefixRev n t) (prefixSignVec n t)) i = 0
+    rw [permAct_prefixRev_prefixSignVec ht, vec_add_self]
+    rfl
+  · simp
+
+theorem signedPrefixRev_inv {n t : ℕ} (ht : t ≤ n) :
+    (signedPrefixRev n t)⁻¹ = signedPrefixRev n t :=
+  inv_eq_of_mul_eq_one_right (signedPrefixRev_mul_self ht)
+
+/-- Unoriented 3-prefix-reversal subgroup `H = ⟨r_k, r_m, r_n⟩ ≤ S_n`. -/
+def unsignedSubgroup (n k m : ℕ) : Subgroup (Perm (Fin n)) :=
+  Subgroup.closure ({prefixRev n k, prefixRev n m, prefixRev n n} : Set (Perm (Fin n)))
+
+/-- Signed 3-prefix-reversal subgroup `H̃ = ⟨r̃_k, r̃_m, r̃_n⟩ ≤ B_n`. -/
+def signedSubgroup (n k m : ℕ) : Subgroup (SignedPerm n) :=
+  Subgroup.closure ({signedPrefixRev n k, signedPrefixRev n m, signedPrefixRev n n} :
+    Set (SignedPerm n))
+
+theorem map_permHom_signedSubgroup (n k m : ℕ) :
+    (signedSubgroup n k m).map (SignedPerm.permHom n) = unsignedSubgroup n k m := by
+  unfold signedSubgroup unsignedSubgroup
+  rw [MonoidHom.map_closure]
+  simp
+
+theorem mem_unsignedSubgroup_iff_exists_signs {n k m : ℕ} {σ : Perm (Fin n)} :
+    σ ∈ unsignedSubgroup n k m ↔
+      ∃ ε : Fin n → ZMod 2, (⟨ε, σ⟩ : SignedPerm n) ∈ signedSubgroup n k m := by
+  rw [← map_permHom_signedSubgroup n k m, Subgroup.mem_map]
+  constructor
+  · rintro ⟨⟨ε, τ⟩, hg, rfl⟩
+    exact ⟨ε, hg⟩
+  · rintro ⟨ε, hg⟩
+    exact ⟨⟨ε, σ⟩, hg, rfl⟩
+
+/-- Pure sign-flip kernel `K = { v ∈ 𝔽₂^n | (v, 1) ∈ H̃ }` as an `𝔽₂`-submodule. -/
+def signKernel (n k m : ℕ) : Submodule (ZMod 2) (Fin n → ZMod 2) where
+  carrier := { v | (⟨v, 1⟩ : SignedPerm n) ∈ signedSubgroup n k m }
+  zero_mem&#x27; := (signedSubgroup n k m).one_mem
+  add_mem&#x27; {u v} hu hv := by
+    have hmul := (signedSubgroup n k m).mul_mem hu hv
+    have heq : (⟨u, 1⟩ : SignedPerm n) * ⟨v, 1⟩ = ⟨u + v, 1⟩ := by
+      ext &lt;;&gt; simp
+    rwa [heq] at hmul
+  smul_mem&#x27; c v hv := by
+    rcases zmod2_eq_zero_or_one c with rfl | rfl
+    · rw [zero_smul]
+      exact (signedSubgroup n k m).one_mem
+    · rw [one_smul]
+      exact hv
+
+@[simp]
+theorem mem_signKernel_iff {n k m : ℕ} {v : Fin n → ZMod 2} :
+    v ∈ signKernel n k m ↔ (⟨v, 1⟩ : SignedPerm n) ∈ signedSubgroup n k m := Iff.rfl
+
+theorem signKernel_permAct_mem {n k m : ℕ} {σ : Perm (Fin n)}
+    (hσ : σ ∈ unsignedSubgroup n k m) {v : Fin n → ZMod 2} (hv : v ∈ signKernel n k m) :
+    permAct σ v ∈ signKernel n k m := by
+  obtain ⟨ε, hε⟩ := mem_unsignedSubgroup_iff_exists_signs.mp hσ
+  have hconj : (⟨ε, σ⟩ : SignedPerm n) * ⟨v, 1⟩ * (⟨ε, σ⟩ : SignedPerm n)⁻¹ ∈
+      signedSubgroup n k m :=
+    (signedSubgroup n k m).mul_mem ((signedSubgroup n k m).mul_mem hε hv)
+      ((signedSubgroup n k m).inv_mem hε)
+  have heq : (⟨ε, σ⟩ : SignedPerm n) * ⟨v, 1⟩ * (⟨ε, σ⟩ : SignedPerm n)⁻¹ =
+      ⟨permAct σ v, 1⟩ := by
+    ext i
+    · simp only [SignedPerm.mul_signs, SignedPerm.mul_perm, mul_one, SignedPerm.inv_signs,
+        ← permAct_mul, mul_inv_cancel, permAct_one, Pi.add_apply, permAct_apply]
+      rw [add_assoc, add_comm (v (σ⁻¹ i)) (ε i), ← add_assoc, zmod2_add_self, zero_add]
+    · simp
+  rw [mem_signKernel_iff, ← heq]
+  exact hconj
+
+/-- Expressing `r_t` (`t ≤ n`) as the product of `⌊t/2⌋` disjoint swaps `(j, t - 1 - j)`. -/
+def prefixRevSwapProd (n t : ℕ) (ht : t ≤ n) : Perm (Fin n) :=
+  ((List.range (t / 2)).map fun j ↦
+    if hj : j &lt; t / 2 then
+      Equiv.swap (⟨j, by omega⟩ : Fin n) (⟨t - 1 - j, by omega⟩ : Fin n)
+    else 1).prod
+
+theorem prefixRev_eq_swapProd {n t : ℕ} (ht : t ≤ n) :
+    prefixRev n t = prefixRevSwapProd n t ht := by
+  have haux : ∀ (m : ℕ), m ≤ t / 2 → ∀ (x : Fin n),
+      (((List.range m).map fun j ↦
+        if hj : j &lt; t / 2 then
+          Equiv.swap (⟨j, by omega⟩ : Fin n) (⟨t - 1 - j, by omega⟩ : Fin n)
+        else 1).prod x : Fin n) =
+      if h1 : (x : ℕ) &lt; m ∨ (t - m ≤ (x : ℕ) ∧ (x : ℕ) &lt; t) then
+        ⟨t - 1 - (x : ℕ), by omega⟩
+      else x := by
+    intro m hm
+    induction m with
+    | zero =&gt;
+      intro x
+      have hfalse : ¬ ((x : ℕ) &lt; 0 ∨ (t - 0 ≤ (x : ℕ) ∧ (x : ℕ) &lt; t)) := by omega
+      rw [List.range_zero, List.map_nil, List.prod_nil, Perm.one_apply,
+        dite_eq_right_of_eq_false (eq_false hfalse)]
+    | succ m ih =&gt;
+      intro x
+      rw [List.range_succ, List.map_append, List.prod_append, List.map_singleton,
+        List.prod_singleton, Perm.mul_apply]
+      have hm&#x27; : m &lt; t / 2 := by omega
+      rw [dite_eq_left_of_eq_true (eq_true hm&#x27;)]
+      set a : Fin n := ⟨m, by omega⟩
+      set b : Fin n := ⟨t - 1 - m, by omega⟩
+      by_cases hxa : x = a
+      · rw [hxa, Equiv.swap_apply_left, ih (by omega) b]
+        have hnot : ¬ ((b : ℕ) &lt; m ∨ (t - m ≤ (b : ℕ) ∧ (b : ℕ) &lt; t)) := by
+          change ¬ (t - 1 - m &lt; m ∨ (t - m ≤ t - 1 - m ∧ t - 1 - m &lt; t))
+          omega
+        have hyes : (a : ℕ) &lt; m + 1 ∨ (t - (m + 1) ≤ (a : ℕ) ∧ (a : ℕ) &lt; t) := by
+          change m &lt; m + 1 ∨ (t - (m + 1) ≤ m ∧ m &lt; t)
+          omega
+        rw [dite_eq_right_of_eq_false (eq_false hnot), dite_eq_left_of_eq_true (eq_true hyes)]
+      · by_cases hxb : x = b
+        · rw [hxb, Equiv.swap_apply_right, ih (by omega) a]
+          have hnot : ¬ ((a : ℕ) &lt; m ∨ (t - m ≤ (a : ℕ) ∧ (a : ℕ) &lt; t)) := by
+            change ¬ (m &lt; m ∨ (t - m ≤ m ∧ m &lt; t))
+            omega
+          have hyes : (b : ℕ) &lt; m + 1 ∨ (t - (m + 1) ≤ (b : ℕ) ∧ (b : ℕ) &lt; t) := by
+            change t - 1 - m &lt; m + 1 ∨ (t - (m + 1) ≤ t - 1 - m ∧ t - 1 - m &lt; t)
+            omega
+          rw [dite_eq_right_of_eq_false (eq_false hnot), dite_eq_left_of_eq_true (eq_true hyes)]
+          ext
+          change m = t - 1 - (t - 1 - m)
+          omega
+        · rw [Equiv.swap_apply_of_ne_of_ne hxa hxb, ih (by omega) x]
+          have hxam : (x : ℕ) ≠ m := fun h ↦ hxa (Fin.ext h)
+          have hxbm : (x : ℕ) ≠ t - 1 - m := fun h ↦ hxb (Fin.ext h)
+          by_cases hprev : (x : ℕ) &lt; m ∨ (t - m ≤ (x : ℕ) ∧ (x : ℕ) &lt; t)
+          · have hnext : (x : ℕ) &lt; m + 1 ∨ (t - (m + 1) ≤ (x : ℕ) ∧ (x : ℕ) &lt; t) := by omega
+            rw [dite_eq_left_of_eq_true (eq_true hprev), dite_eq_left_of_eq_true (eq_true hnext)]
+          · have hnext : ¬ ((x : ℕ) &lt; m + 1 ∨ (t - (m + 1) ≤ (x : ℕ) ∧ (x : ℕ) &lt; t)) := by omega
+            rw [dite_eq_right_of_eq_false (eq_false hprev),
+              dite_eq_right_of_eq_false (eq_false hnext)]
+  ext i
+  unfold prefixRevSwapProd
+  rw [haux (t / 2) le_rfl i, prefixRev_apply, prefixRevFun]
+  by_cases hi : (i : ℕ) &lt; t
+  · have hcond : t ≤ n ∧ (i : ℕ) &lt; t := ⟨ht, hi⟩
+    rw [dite_eq_left_of_eq_true (eq_true hcond)]
+    by_cases hmid : (i : ℕ) &lt; t / 2 ∨ (t - t / 2 ≤ (i : ℕ) ∧ (i : ℕ) &lt; t)
+    · rw [dite_eq_left_of_eq_true (eq_true hmid)]
+    · rw [dite_eq_right_of_eq_false (eq_false hmid)]
+      dsimp
+      omega
+  · have hcond : ¬ (t ≤ n ∧ (i : ℕ) &lt; t) := by omega
+    have hmid : ¬ ((i : ℕ) &lt; t / 2 ∨ (t - t / 2 ≤ (i : ℕ) ∧ (i : ℕ) &lt; t)) := by omega
+    rw [dite_eq_right_of_eq_false (eq_false hcond), dite_eq_right_of_eq_false (eq_false hmid)]
+
+theorem sign_prefixRev {n t : ℕ} (ht : t ≤ n) :
+    Perm.sign (prefixRev n t) = (-1 : ℤˣ) ^ (t / 2) := by
+  rw [prefixRev_eq_swapProd ht]
+  unfold prefixRevSwapProd
+  set l := (List.range (t / 2)).map fun j ↦
+    if hj : j &lt; t / 2 then
+      Equiv.swap (⟨j, by omega⟩ : Fin n) (⟨t - 1 - j, by omega⟩ : Fin n)
+    else 1
+  have hl : ∀ g ∈ l, g.IsSwap := by
+    intro g hg
+    rw [List.mem_map] at hg
+    obtain ⟨j, hj_mem, rfl⟩ := hg
+    have hj : j &lt; t / 2 := List.mem_range.mp hj_mem
+    simp only [hj, dite_true]
+    refine ⟨⟨j, by omega⟩, ⟨t - 1 - j, by omega⟩, ?_, rfl⟩
+    intro heq
+    have hval := congr_arg Fin.val heq
+    dsimp at hval
+    omega
+  rw [Perm.sign_prod_list_swap hl]
+  simp [l]
+
+theorem prefixRev_mem_alternatingGroup_iff {n t : ℕ} (ht : t ≤ n) :
+    prefixRev n t ∈ alternatingGroup (Fin n) ↔ (t % 4 = 0 ∨ t % 4 = 1) := by
+  rw [Perm.mem_alternatingGroup, sign_prefixRev ht, neg_one_pow_eq_one_iff_even (by decide)]
+  rw [Nat.even_iff]
+  omega
+
+end SignedPrefixReversals
+</code></pre></details><details><summary>SignedPrefixReversals/Audit.lean</summary><pre><code>/-
+Copyright (c) 2026 Lean Research Lab. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Lean Research Lab
+-/
+module
+
+public import SignedPrefixReversals.Generation
+
+/-!
+# Axiom Audit for Main Theorems
+
+Verifies via `#print axioms` that every main theorem and structural isomorphism in
+`SignedPrefixReversals` depends only on standard Lean foundational axioms
+(`propext`, `Classical.choice`, `Quot.sound`) with zero `sorry`, `admit`, `native_decide`,
+or custom axioms.
+-/
+
+@[expose] public section
+
+set_option linter.hashCommand false
+
+namespace SignedPrefixReversals
+
+#print axioms SignedPerm.card_eq
+#print axioms SignedPerm.equivSemidirectProduct
+#print axioms sign_prefixRev
+#print axioms an_invariant_submodule_classification
+#print axioms finrank_diagSubmodule
+#print axioms finrank_evenSumSubmodule
+#print axioms first_cohomology_quot_diag_trivial
+#print axioms not_alternating_le_of_all_even
+#print axioms k_eq_one_not_alternating_le
+#print axioms twisted_coboundary_invariant
+#print axioms demazure_parity_invariant
+#print axioms signKernel_le_diag_iff
+#print axioms signKernel_le_evenSum_iff
+#print axioms signKernel_eq_bot_iff
+#print axioms signKernel_eq_diag_iff
+#print axioms signKernel_eq_evenSum_iff
+#print axioms signKernel_eq_top_iff
+#print axioms signedSubgroupEquivUnsignedOfBot
+#print axioms signedSubgroupEquivProdOfDiag
+#print axioms signKernel_classification
+#print axioms k_eq_one_signedSubgroup_ne_top
+#print axioms signedSubgroup_eq_top_iff
+#print axioms mod_four_two_signed_iff_unsigned
+#print axioms signedSubgroup_eq_top_iff_of_blanco
+#print axioms even_two_pred_generates_hyperoctahedral
+#print axioms odd_two_pred_collapses_to_diag
+#print axioms odd_three_pred_generates_hyperoctahedral
+#print axioms div_four_four_pred_collapses_to_evenSum
+#print axioms split_collapse_four_eight_eleven
+
+end SignedPrefixReversals
+</code></pre></details><details><summary>SignedPrefixReversals/Basic.lean</summary><pre><code>def hello := &quot;world&quot;
+</code></pre></details><details><summary>SignedPrefixReversals/Cocycle.lean</summary><pre><code>/-
+Copyright (c) 2026 Lean Research Lab. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Lean Research Lab
+-/
+module
+
+public import SignedPrefixReversals.Submodules
+
+/-!
+# Cohomology of `𝔽₂^n / ⟨1⟩` and `𝔽₂`-Characters over `A_n`
+
+This file establishes three key algebraic ingredients for the sign-kernel classification:
+1. Classification of `𝔽₂`-valued homomorphisms on any subgroup `H ≤ S_n` containing `A_n`:
+   every such homomorphism is either `0` or `permParity`.
+2. The consecutive-pair imprimitivity obstruction (`not_alternating_le_of_all_even`): when `n ≥ 4`
+   and `k, m, n` are all even, `⟨r_k, r_m, r_n⟩` preserves `{2q, 2q + 1}` pairs and therefore
+   cannot contain `A_n`.
+3. Vanishing of first cohomology `H¹(H, 𝔽₂^n / ⟨1⟩) = 0` for `n ≥ 5` and `A_n ≤ H`: every
+   crossed homomorphism `f : H → (𝔽₂^n)` modulo `diagSubmodule n` is a coboundary
+   `σ ↦ v + σ • v` modulo `diagSubmodule n`.
+-/
+
+@[expose] public section
+
+namespace SignedPrefixReversals
+
+open Equiv Equiv.Perm Finset BigOperators
+
+/-- Additive permutation parity `permParity : S_n → ZMod 2` (`0` on `A_n`, `1` on `S_n \ A_n`). -/
+def permParity {n : ℕ} (σ : Perm (Fin n)) : ZMod 2 :=
+  if Perm.sign σ = 1 then 0 else 1
+
+@[simp]
+theorem permParity_one (n : ℕ) : permParity (1 : Perm (Fin n)) = 0 := by
+  simp [permParity]
+
+theorem permParity_eq_zero_iff {n : ℕ} {σ : Perm (Fin n)} :
+    permParity σ = 0 ↔ σ ∈ alternatingGroup (Fin n) := by
+  unfold permParity
+  rw [Perm.mem_alternatingGroup]
+  rcases Int.units_eq_one_or (Perm.sign σ) with h | h &lt;;&gt; simp [h]
+
+theorem permParity_eq_one_iff {n : ℕ} {σ : Perm (Fin n)} :
+    permParity σ = 1 ↔ σ ∉ alternatingGroup (Fin n) := by
+  constructor
+  · intro h1 hmem
+    have h0 := permParity_eq_zero_iff.mpr hmem
+    rw [h1] at h0
+    exact one_ne_zero h0
+  · intro hnot
+    rcases zmod2_eq_zero_or_one (permParity σ) with h0 | h1
+    · exact False.elim (hnot (permParity_eq_zero_iff.mp h0))
+    · exact h1
+
+theorem permParity_mul {n : ℕ} (σ τ : Perm (Fin n)) :
+    permParity (σ * τ) = permParity σ + permParity τ := by
+  unfold permParity
+  rw [map_mul]
+  rcases Int.units_eq_one_or (Perm.sign σ) with hσ | hσ
+  · rcases Int.units_eq_one_or (Perm.sign τ) with hτ | hτ
+    · rw [hσ, hτ]; decide
+    · rw [hσ, hτ]; decide
+  · rcases Int.units_eq_one_or (Perm.sign τ) with hτ | hτ
+    · rw [hσ, hτ]; decide
+    · rw [hσ, hτ]; decide
+
+@[simp]
+theorem permParity_inv {n : ℕ} (σ : Perm (Fin n)) :
+    permParity σ⁻¹ = permParity σ := by
+  have h := permParity_mul σ σ⁻¹
+  rw [mul_inv_cancel, permParity_one, eq_comm, zmod2_add_eq_zero_iff] at h
+  exact h.symm
+
+theorem sum_prefixSignVec {n t : ℕ} (ht : t ≤ n) :
+    (∑ i : Fin n, prefixSignVec n t i) = (t : ZMod 2) := by
+  induction t with
+  | zero =&gt;
+    simp [prefixSignVec]
+  | succ t ih =&gt;
+    have hdecomp : prefixSignVec n (t + 1) =
+        prefixSignVec n t + indicatorVec (⟨t, ht⟩ : Fin n) := by
+      ext i
+      simp only [Pi.add_apply, prefixSignVec_apply, indicatorVec_apply]
+      by_cases hit : (i : ℕ) &lt; t
+      · have hne : i ≠ ⟨t, ht⟩ := fun h ↦ by
+          have hv := congr_arg Fin.val h
+          dsimp at hv
+          omega
+        have hit1 : (i : ℕ) &lt; t + 1 := by omega
+        simp only [hit1, hit, hne, ↓reduceIte, add_zero]
+      · by_cases hieq : (i : ℕ) = t
+        · have hi_fin : i = ⟨t, ht⟩ := Fin.ext hieq
+          have hit1 : (i : ℕ) &lt; t + 1 := by omega
+          simp only [hit1, hit, ↓reduceIte, zero_add]
+          simp only [hi_fin, ↓reduceIte]
+        · have hne : i ≠ ⟨t, ht⟩ := fun h ↦ hieq (congr_arg Fin.val h)
+          have hit1 : ¬ ((i : ℕ) &lt; t + 1) := by omega
+          simp only [hit1, hit, hne, ↓reduceIte, add_zero]
+    rw [hdecomp]
+    change (∑ i : Fin n, (prefixSignVec n t i + indicatorVec ⟨t, ht⟩ i)) = ((t + 1 : ℕ) : ZMod 2)
+    rw [Finset.sum_add_distrib, ih (by omega), sum_indicatorVec, Nat.cast_add, Nat.cast_one]
+
+theorem sum_prefixSignVec_eq_permParity_iff {n t : ℕ} (ht : t ≤ n) :
+    (∑ i : Fin n, prefixSignVec n t i) = permParity (prefixRev n t) ↔
+      (t % 4 = 0 ∨ t % 4 = 3) := by
+  rw [sum_prefixSignVec ht]
+  have hiff0 : ((t : ZMod 2) = 0 ↔ permParity (prefixRev n t) = 0) ↔
+      (t : ZMod 2) = permParity (prefixRev n t) := by
+    rcases zmod2_eq_zero_or_one (t : ZMod 2) with hx | hx &lt;;&gt;
+      rcases zmod2_eq_zero_or_one (permParity (prefixRev n t)) with hy | hy &lt;;&gt;
+      simp [hx, hy]
+  rw [← hiff0, ZMod.natCast_eq_zero_iff, Nat.dvd_iff_mod_eq_zero,
+    permParity_eq_zero_iff, prefixRev_mem_alternatingGroup_iff ht]
+  omega
+
+/-- Every homomorphism `H → ZMod 2` on a subgroup `H ≥ A_n` vanishes on `A_n`, hence equals
+either `0` or `permParity`. -/
+theorem zmod2_hom_on_alternating_eq_zero {n : ℕ} {H : Subgroup (Perm (Fin n))}
+    (hA : alternatingGroup (Fin n) ≤ H) {φ : H → ZMod 2}
+    (hφ : ∀ x y : H, φ (x * y) = φ x + φ y) {σ : Perm (Fin n)}
+    (hσ : σ ∈ alternatingGroup (Fin n)) :
+    φ ⟨σ, hA hσ⟩ = 0 := by
+  have hφ1 : φ 1 = 0 := by
+    have h := hφ 1 1
+    rw [mul_one] at h
+    have h2 : φ 1 + φ 1 = 0 := zmod2_add_self (φ 1)
+    rw [← h] at h2
+    exact h2
+  have hcube : ∀ (g : Perm (Fin n)) (hg : Perm.IsThreeCycle g),
+      φ ⟨g, hA (Perm.IsThreeCycle.mem_alternatingGroup hg)⟩ = 0 := by
+    intro g hg
+    let x : H := ⟨g, hA (Perm.IsThreeCycle.mem_alternatingGroup hg)⟩
+    have hord : g ^ 3 = 1 := by
+      rw [← hg.orderOf]
+      exact pow_orderOf_eq_one g
+    have hx3 : x * x * x = 1 := by
+      apply Subtype.ext
+      change g * g * g = 1
+      rw [← pow_two, ← pow_succ, hord]
+    have hsum : φ (x * x * x) = φ x := by
+      rw [hφ (x * x) x, hφ x x, zmod2_add_self, zero_add]
+    rw [hx3, hφ1] at hsum
+    exact hsum.symm
+  let K : Subgroup (Perm (Fin n)) :=
+    { carrier := { g | ∃ hg : g ∈ H, φ ⟨g, hg⟩ = 0 }
+      one_mem&#x27; := ⟨H.one_mem, hφ1⟩
+      mul_mem&#x27; := by
+        rintro a b ⟨ha, hφa⟩ ⟨hb, hφb⟩
+        refine ⟨H.mul_mem ha hb, ?_⟩
+        change φ (⟨a, ha⟩ * ⟨b, hb⟩) = 0
+        rw [hφ, hφa, hφb, add_zero]
+      inv_mem&#x27; := by
+        rintro a ⟨ha, hφa⟩
+        refine ⟨H.inv_mem ha, ?_⟩
+        have hmul := hφ ⟨a, ha⟩ ⟨a⁻¹, H.inv_mem ha⟩
+        have hone : (⟨a, ha⟩ : H) * ⟨a⁻¹, H.inv_mem ha⟩ = 1 := by ext; simp
+        rw [hone, hφ1, hφa, zero_add] at hmul
+        exact hmul.symm }
+  have hle : alternatingGroup (Fin n) ≤ K := by
+    rw [← Perm.closure_three_cycles_eq_alternating, Subgroup.closure_le]
+    intro g hg
+    exact ⟨hA (Perm.IsThreeCycle.mem_alternatingGroup hg), hcube g hg⟩
+  obtain ⟨_, h0⟩ := hle hσ
+  exact h0
+
+theorem zmod2_hom_eq_zero_or_permParity {n : ℕ} {H : Subgroup (Perm (Fin n))}
+    (hA : alternatingGroup (Fin n) ≤ H) {φ : H → ZMod 2}
+    (hφ : ∀ x y : H, φ (x * y) = φ x + φ y) :
+    (∀ g : H, φ g = 0) ∨ (∀ g : H, φ g = permParity g.1) := by
+  by_cases hall : ∀ g : H, φ g = 0
+  · exact Or.inl hall
+  · right
+    push Not at hall
+    obtain ⟨g₀, hg₀_ne⟩ := hall
+    have hg₀_one : φ g₀ = 1 := by
+      rcases zmod2_eq_zero_or_one (φ g₀) with h0 | h1
+      · exact False.elim (hg₀_ne h0)
+      · exact h1
+    have hg₀_notA : g₀.1 ∉ alternatingGroup (Fin n) := by
+      intro hmem
+      have hz := zmod2_hom_on_alternating_eq_zero hA hφ hmem
+      have heq : (⟨g₀.1, hA hmem⟩ : H) = g₀ := Subtype.ext rfl
+      rw [heq, hg₀_one] at hz
+      exact one_ne_zero hz
+    have hg₀_par : permParity g₀.1 = 1 := permParity_eq_one_iff.mpr hg₀_notA
+    intro g
+    by_cases hgA : g.1 ∈ alternatingGroup (Fin n)
+    · have hz := zmod2_hom_on_alternating_eq_zero hA hφ hgA
+      have heq : (⟨g.1, hA hgA⟩ : H) = g := Subtype.ext rfl
+      rw [heq] at hz
+      rw [hz, permParity_eq_zero_iff.mpr hgA]
+    · have hg_par : permParity g.1 = 1 := permParity_eq_one_iff.mpr hgA
+      have hprod_par : permParity ((g * g₀⁻¹).1) = 0 := by
+        change permParity (g.1 * g₀.1⁻¹) = 0
+        rw [permParity_mul, permParity_inv, hg_par, hg₀_par]
+        decide
+      have hprodA : (g * g₀⁻¹).1 ∈ alternatingGroup (Fin n) :=
+        permParity_eq_zero_iff.mp hprod_par
+      have hz := zmod2_hom_on_alternating_eq_zero hA hφ hprodA
+      have heq : (⟨(g * g₀⁻¹).1, hA hprodA⟩ : H) = g * g₀⁻¹ := Subtype.ext rfl
+      rw [heq] at hz
+      have hmul := hφ (g * g₀⁻¹) g₀
+      rw [inv_mul_cancel_right, hz, zero_add, hg₀_one] at hmul
+      rw [hmul, hg_par]
+
+/-- Consecutive-pair block relation `(i : ℕ) / 2 = (j : ℕ) / 2` is preserved by even-length
+prefix reversals, ruling out `A_n ≤ ⟨r_k, r_m, r_n⟩` when `k, m, n` are all even (`n ≥ 4`). -/
+def preservesConsecPairs {n : ℕ} (σ : Perm (Fin n)) : Prop :=
+  ∀ i j : Fin n, ((σ i : Fin n) : ℕ) / 2 = ((σ j : Fin n) : ℕ) / 2 ↔ (i : ℕ) / 2 = (j : ℕ) / 2
+
+theorem prefixRev_preservesConsecPairs {n t : ℕ} (ht : Even t) :
+    preservesConsecPairs (prefixRev n t) := by
+  have hfwd : ∀ i j : Fin n, (i : ℕ) / 2 = (j : ℕ) / 2 →
+      ((prefixRev n t i : Fin n) : ℕ) / 2 = ((prefixRev n t j : Fin n) : ℕ) / 2 := by
+    intro i j hij
+    obtain ⟨s, rfl⟩ := ht
+    by_cases hle : s + s ≤ n
+    · by_cases hi : (i : ℕ) &lt; s + s
+      · have hj : (j : ℕ) &lt; s + s := by omega
+        rw [prefixRev_apply_lt hle hi, prefixRev_apply_lt hle hj]
+        omega
+      · have hgi : s + s ≤ (i : ℕ) := by omega
+        have hgj : s + s ≤ (j : ℕ) := by omega
+        rw [prefixRev_apply_ge hgi, prefixRev_apply_ge hgj, hij]
+    · have h1 : ¬ (s + s ≤ n ∧ (i : ℕ) &lt; s + s) := by omega
+      have h2 : ¬ (s + s ≤ n ∧ (j : ℕ) &lt; s + s) := by omega
+      rw [prefixRev_apply, prefixRev_apply, prefixRevFun, prefixRevFun,
+        dite_eq_right_of_eq_false (eq_false h1), dite_eq_right_of_eq_false (eq_false h2), hij]
+  intro i j
+  refine ⟨fun h ↦ ?_, hfwd i j⟩
+  have h&#x27; := hfwd (prefixRev n t i) (prefixRev n t j) h
+  have hinv_i : prefixRev n t (prefixRev n t i) = i := prefixRevFun_involutive n t i
+  have hinv_j : prefixRev n t (prefixRev n t j) = j := prefixRevFun_involutive n t j
+  rwa [hinv_i, hinv_j] at h&#x27;
+
+theorem not_alternating_le_of_all_even {n k m : ℕ} (hn : 4 ≤ n)
+    (hk : Even k) (hm : Even m) (hn_even : Even n) :
+    ¬ (alternatingGroup (Fin n) ≤ unsignedSubgroup n k m) := by
+  intro hA
+  let P : Subgroup (Perm (Fin n)) :=
+    { carrier := { σ | preservesConsecPairs σ }
+      one_mem&#x27; := fun _ _ ↦ Iff.rfl
+      mul_mem&#x27; := fun {a b} ha hb i j ↦ (ha (b i) (b j)).trans (hb i j)
+      inv_mem&#x27; := fun {a} ha i j ↦ by
+        have h := (ha (a⁻¹ i) (a⁻¹ j)).symm
+        simpa using h }
+  have hH_le : unsignedSubgroup n k m ≤ P := by
+    unfold unsignedSubgroup
+    rw [Subgroup.closure_le]
+    intro σ hσ
+    rcases hσ with rfl | rfl | rfl
+    · exact prefixRev_preservesConsecPairs hk
+    · exact prefixRev_preservesConsecPairs hm
+    · exact prefixRev_preservesConsecPairs hn_even
+  let i₀ : Fin n := ⟨0, by omega⟩
+  let i₁ : Fin n := ⟨1, by omega⟩
+  let i₂ : Fin n := ⟨2, by omega⟩
+  have h01_ne : i₀ ≠ i₁ := by
+    intro h; have := congr_arg Fin.val h; dsimp [i₀, i₁] at this; omega
+  have h12_ne : i₁ ≠ i₂ := by
+    intro h; have := congr_arg Fin.val h; dsimp [i₁, i₂] at this; omega
+  have h02_ne : i₀ ≠ i₂ := by
+    intro h; have := congr_arg Fin.val h; dsimp [i₀, i₂] at this; omega
+  let c : Perm (Fin n) := Equiv.swap i₀ i₁ * Equiv.swap i₁ i₂
+  have hcA : c ∈ alternatingGroup (Fin n) :=
+    Perm.mul_mem_alternatingGroup_of_isSwap ⟨i₀, i₁, h01_ne, rfl⟩ ⟨i₁, i₂, h12_ne, rfl⟩
+  have hcP : preservesConsecPairs c := hH_le (hA hcA)
+  have h01 : (i₀ : ℕ) / 2 = (i₁ : ℕ) / 2 := by dsimp [i₀, i₁]
+  have himg := (hcP i₀ i₁).mpr h01
+  have hc0 : c i₀ = i₁ := by
+    change Equiv.swap i₀ i₁ (Equiv.swap i₁ i₂ i₀) = i₁
+    rw [Equiv.swap_apply_of_ne_of_ne h01_ne h02_ne, Equiv.swap_apply_left]
+  have hc1 : c i₁ = i₂ := by
+    change Equiv.swap i₀ i₁ (Equiv.swap i₁ i₂ i₁) = i₂
+    rw [Equiv.swap_apply_left, Equiv.swap_apply_of_ne_of_ne h02_ne.symm h12_ne.symm]
+  rw [hc0, hc1] at himg
+  change (1 : ℕ) / 2 = (2 : ℕ) / 2 at himg
+  omega
+
+/-- Any subgroup of `Perm (Fin n)` (`n ≥ 3`) containing all basic 3-cycles
+`swap 0 i * swap 0 1` (`2 ≤ i &lt; n`) contains `alternatingGroup (Fin n)`. -/
+theorem alternatingGroup_le_of_basic_threeCycles {n : ℕ} (hn : 3 ≤ n)
+    {H : Subgroup (Perm (Fin n))}
+    (hs : ∀ i : Fin n, 2 ≤ (i : ℕ) →
+      Equiv.swap (⟨0, by omega⟩ : Fin n) i * Equiv.swap ⟨0, by omega⟩ ⟨1, by omega⟩ ∈ H) :
+    alternatingGroup (Fin n) ≤ H := by
+  let i₀ : Fin n := ⟨0, by omega⟩
+  let i₁ : Fin n := ⟨1, by omega⟩
+  have hi₀₁ : i₀ ≠ i₁ := by intro h; have := congr_arg Fin.val h; dsimp [i₀, i₁] at this; omega
+  let s : Fin n → Perm (Fin n) := fun i ↦ Equiv.swap i₀ i * Equiv.swap i₀ i₁
+  have hs_act₀ : ∀ i : Fin n, 2 ≤ (i : ℕ) → s i i₀ = i₁ := by
+    intro i hi
+    have h1i : i₁ ≠ i := by intro h; have := congr_arg Fin.val h; dsimp [i₁] at this; omega
+    change Equiv.swap i₀ i (Equiv.swap i₀ i₁ i₀) = i₁
+    rw [Equiv.swap_apply_left, Equiv.swap_apply_of_ne_of_ne hi₀₁.symm h1i]
+  have hs_act₁ : ∀ i : Fin n, 2 ≤ (i : ℕ) → s i i₁ = i := by
+    intro i _
+    change Equiv.swap i₀ i (Equiv.swap i₀ i₁ i₁) = i
+    rw [Equiv.swap_apply_right, Equiv.swap_apply_left]
+  have hs_acti : ∀ i : Fin n, 2 ≤ (i : ℕ) → s i i = i₀ := by
+    intro i hi
+    have hi0 : i ≠ i₀ := by intro h; have := congr_arg Fin.val h; dsimp [i₀] at this; omega
+    have hi1 : i ≠ i₁ := by intro h; have := congr_arg Fin.val h; dsimp [i₁] at this; omega
+    change Equiv.swap i₀ i (Equiv.swap i₀ i₁ i) = i₀
+    rw [Equiv.swap_apply_of_ne_of_ne hi0 hi1, Equiv.swap_apply_right]
+  have hs_fix : ∀ (i x : Fin n), x ≠ i₀ → x ≠ i₁ → x ≠ i → s i x = x := by
+    intro i x hx0 hx1 hxi
+    change Equiv.swap i₀ i (Equiv.swap i₀ i₁ x) = x
+    rw [Equiv.swap_apply_of_ne_of_ne hx0 hx1, Equiv.swap_apply_of_ne_of_ne hx0 hxi]
+  have hs_inv₀ : ∀ i : Fin n, 2 ≤ (i : ℕ) → (s i)⁻¹ i₀ = i := fun i hi ↦
+    Perm.inv_eq_iff_eq.mpr (hs_acti i hi).symm
+  have hs_inv₁ : ∀ i : Fin n, 2 ≤ (i : ℕ) → (s i)⁻¹ i₁ = i₀ := fun i hi ↦
+    Perm.inv_eq_iff_eq.mpr (hs_act₀ i hi).symm
+  have hs_invi : ∀ i : Fin n, 2 ≤ (i : ℕ) → (s i)⁻¹ i = i₁ := fun i hi ↦
+    Perm.inv_eq_iff_eq.mpr (hs_act₁ i hi).symm
+  have hs_inv_fix : ∀ (i x : Fin n), x ≠ i₀ → x ≠ i₁ → x ≠ i → (s i)⁻¹ x = x :=
+    fun i x h0 h1 hi ↦ Perm.inv_eq_iff_eq.mpr (hs_fix i x h0 h1 hi).symm
+  have hpair : ∀ a b : Fin n, a ≠ b → Equiv.swap i₀ i₁ * Equiv.swap a b ∈ H := by
+    have haux0 : ∀ b : Fin n, 2 ≤ (b : ℕ) → Equiv.swap i₀ i₁ * Equiv.swap i₀ b ∈ H := by
+      intro b hb
+      have heq : Equiv.swap i₀ i₁ * Equiv.swap i₀ b = (s b)⁻¹ := by simp [s, mul_inv_rev]
+      rw [heq]
+      exact H.inv_mem (hs b hb)
+    have haux1 : ∀ b : Fin n, 2 ≤ (b : ℕ) → Equiv.swap i₀ i₁ * Equiv.swap i₁ b ∈ H := by
+      intro b hb
+      have heq : Equiv.swap i₀ i₁ * Equiv.swap i₁ b = s b := by
+        ext x
+        simp only [Perm.mul_apply]
+        by_cases hx0 : x = i₀
+        · rw [hx0]
+          have h0b : i₀ ≠ b := by intro h; have := congr_arg Fin.val h; dsimp [i₀] at this; omega
+          rw [Equiv.swap_apply_of_ne_of_ne hi₀₁ h0b, Equiv.swap_apply_left, hs_act₀ b hb]
+        · by_cases hx1 : x = i₁
+          · rw [hx1]
+            have hb0 : b ≠ i₀ := by
+              intro h; have := congr_arg Fin.val h; dsimp [i₀] at this; omega
+            have hb1 : b ≠ i₁ := by
+              intro h; have := congr_arg Fin.val h; dsimp [i₁] at this; omega
+            rw [Equiv.swap_apply_left, Equiv.swap_apply_of_ne_of_ne hb0 hb1, hs_act₁ b hb]
+          · by_cases hxb : x = b
+            · rw [hxb, Equiv.swap_apply_right, Equiv.swap_apply_right, hs_acti b hb]
+            · rw [Equiv.swap_apply_of_ne_of_ne hx1 hxb,
+                Equiv.swap_apply_of_ne_of_ne hx0 hx1, hs_fix b x hx0 hx1 hxb]
+      rw [heq]
+      exact hs b hb
+    have haux2 : ∀ a b : Fin n, 2 ≤ (a : ℕ) → 2 ≤ (b : ℕ) → a ≠ b →
+        Equiv.swap i₀ i₁ * Equiv.swap a b ∈ H := by
+      intro a b ha hb hab
+      have heq : Equiv.swap i₀ i₁ * Equiv.swap a b = s a * (s a * s b) * (s a)⁻¹ := by
+        have ha0 : a ≠ i₀ := by
+          intro h; have := congr_arg Fin.val h; dsimp [i₀] at this; omega
+        have ha1 : a ≠ i₁ := by
+          intro h; have := congr_arg Fin.val h; dsimp [i₁] at this; omega
+        have hb0 : b ≠ i₀ := by
+          intro h; have := congr_arg Fin.val h; dsimp [i₀] at this; omega
+        have hb1 : b ≠ i₁ := by
+          intro h; have := congr_arg Fin.val h; dsimp [i₁] at this; omega
+        ext x
+        simp only [Perm.mul_apply]
+        by_cases hx0 : x = i₀
+        · rw [hx0, Equiv.swap_apply_of_ne_of_ne ha0.symm hb0.symm, Equiv.swap_apply_left,
+            hs_inv₀ a ha, hs_fix b a ha0 ha1 hab, hs_acti a ha, hs_act₀ a ha]
+        · by_cases hx1 : x = i₁
+          · rw [hx1, Equiv.swap_apply_of_ne_of_ne ha1.symm hb1.symm, Equiv.swap_apply_right,
+              hs_inv₁ a ha, hs_act₀ b hb, hs_act₁ a ha, hs_acti a ha]
+          · by_cases hxa : x = a
+            · rw [hxa, Equiv.swap_apply_left, Equiv.swap_apply_of_ne_of_ne hb0 hb1,
+                hs_invi a ha, hs_act₁ b hb, hs_fix a b hb0 hb1 hab.symm,
+                hs_fix a b hb0 hb1 hab.symm]
+            · by_cases hxb : x = b
+              · rw [hxb, Equiv.swap_apply_right, Equiv.swap_apply_of_ne_of_ne ha0 ha1,
+                  hs_inv_fix a b hb0 hb1 hab.symm, hs_acti b hb, hs_act₀ a ha,
+                  hs_act₁ a ha]
+              · rw [Equiv.swap_apply_of_ne_of_ne hxa hxb,
+                  Equiv.swap_apply_of_ne_of_ne hx0 hx1,
+                  hs_inv_fix a x hx0 hx1 hxa, hs_fix b x hx0 hx1 hxb,
+                  hs_fix a x hx0 hx1 hxa, hs_fix a x hx0 hx1 hxa]
+      rw [heq]
+      exact H.mul_mem (H.mul_mem (hs a ha) (H.mul_mem (hs a ha) (hs b hb))) (H.inv_mem (hs a ha))
+    intro a b hab
+    by_cases ha0 : (a : ℕ) = 0
+    · have ha_eq : a = i₀ := Fin.ext ha0
+      subst ha_eq
+      by_cases hb1 : (b : ℕ) = 1
+      · have hb_eq : b = i₁ := Fin.ext hb1
+        subst hb_eq
+        simp [H.one_mem]
+      · have hb0 : (b : ℕ) ≠ 0 := fun h ↦ hab (Fin.ext h.symm)
+        exact haux0 b (by omega)
+    · by_cases hb0 : (b : ℕ) = 0
+      · have hb_eq : b = i₀ := Fin.ext hb0
+        subst hb_eq
+        rw [Equiv.swap_comm a i₀]
+        by_cases ha1 : (a : ℕ) = 1
+        · have ha_eq : a = i₁ := Fin.ext ha1
+          subst ha_eq
+          simp [H.one_mem]
+        · exact haux0 a (by omega)
+      · by_cases ha1 : (a : ℕ) = 1
+        · have ha_eq : a = i₁ := Fin.ext ha1
+          subst ha_eq
+          have hb1 : (b : ℕ) ≠ 1 := fun h ↦ hab (Fin.ext h.symm)
+          exact haux1 b (by omega)
+        · by_cases hb1 : (b : ℕ) = 1
+          · have hb_eq : b = i₁ := Fin.ext hb1
+            subst hb_eq
+            rw [Equiv.swap_comm a i₁]
+            exact haux1 a (by omega)
+          · exact haux2 a b (by omega) (by omega) hab
+  intro σ hσ
+  obtain ⟨l, rfl, hl⟩ := Perm.truncSwapFactors σ
+  obtain ⟨m, hm⟩ := (Perm.prod_list_swap_mem_alternatingGroup_iff_even_length hl).mp hσ
+  rw [← two_mul] at hm
+  suffices hind : ∀ (k : ℕ) (L : List (Perm (Fin n))),
+      (∀ g ∈ L, g.IsSwap) → L.length = 2 * k → L.prod ∈ H from hind m l hl hm
+  intro k
+  induction k with
+  | zero =&gt;
+    intro L _ hlen
+    simp [List.length_eq_zero_iff.mp hlen, H.one_mem]
+  | succ k ih =&gt;
+    intro L hL hlen
+    rw [Nat.mul_succ] at hlen
+    obtain ⟨g₁, L₁, rfl⟩ := List.exists_of_length_succ L hlen
+    rw [List.length_cons, Nat.succ_inj] at hlen
+    obtain ⟨g₂, L₂, rfl⟩ := List.exists_of_length_succ L₁ hlen
+    rw [List.length_cons, Nat.succ_inj] at hlen
+    obtain ⟨a, b, hab, rfl⟩ := hL g₁ (by simp)
+    obtain ⟨c, d, hcd, rfl⟩ := hL g₂ (by simp)
+    rw [List.prod_cons, List.prod_cons, ← mul_assoc]
+    have hg₁₂ : Equiv.swap a b * Equiv.swap c d ∈ H := by
+      have heq : Equiv.swap a b * Equiv.swap c d =
+          (Equiv.swap i₀ i₁ * Equiv.swap a b)⁻¹ * (Equiv.swap i₀ i₁ * Equiv.swap c d) := by
+        simp [mul_inv_rev, mul_assoc]
+      rw [heq]
+      exact H.mul_mem (H.inv_mem (hpair a b hab)) (hpair c d hcd)
+    exact H.mul_mem hg₁₂ (ih L₂ (fun g hg ↦ hL g (by simp [hg])) hlen)
+
+/-- **Vanishing of First Cohomology `H¹(H, 𝔽₂^n / ⟨1⟩) = 0`** (`n ≥ 5`, `A_n ≤ H`):-
+Every 1-cocycle `f : H → (Fin n → ZMod 2)` modulo `diagSubmodule n` is a coboundary. -/
+theorem first_cohomology_quot_diag_trivial {n : ℕ} (hn : 5 ≤ n)
+    {H : Subgroup (Perm (Fin n))} (hA : alternatingGroup (Fin n) ≤ H)
+    {f : H → (Fin n → ZMod 2)}
+    (hf : ∀ g₁ g₂ : H, f (g₁ * g₂) + f g₁ + permAct g₁.1 (f g₂) ∈ diagSubmodule n) :
+    ∃ v : Fin n → ZMod 2, ∀ g : H, f g + v + permAct g.1 v ∈ diagSubmodule n := by
+  let i₀ : Fin n := ⟨0, by omega⟩
+  let i₁ : Fin n := ⟨1, by omega⟩
+  let i₂ : Fin n := ⟨2, by omega⟩
+  have hi₀₁ : i₀ ≠ i₁ := by intro h; have := congr_arg Fin.val h; dsimp [i₀, i₁] at this; omega
+  have hf1 : f 1 ∈ diagSubmodule n := by
+    have h := hf 1 1
+    simpa [vec_add_self] using h
+  let s : Fin n → Perm (Fin n) := fun i ↦ Equiv.swap i₀ i * Equiv.swap i₀ i₁
+  have hs_memA : ∀ i : Fin n, 2 ≤ (i : ℕ) → s i ∈ alternatingGroup (Fin n) := by
+    intro i hi
+    have hi₀ : i₀ ≠ i := by intro h; have := congr_arg Fin.val h; dsimp [i₀] at this; omega
+    exact Perm.mul_mem_alternatingGroup_of_isSwap ⟨i₀, i, hi₀, rfl⟩ ⟨i₀, i₁, hi₀₁, rfl⟩
+  have hs_act₀ : ∀ i : Fin n, 2 ≤ (i : ℕ) → s i i₀ = i₁ := by
+    intro i hi
+    have h1i : i₁ ≠ i := by intro h; have := congr_arg Fin.val h; dsimp [i₁] at this; omega
+    change Equiv.swap i₀ i (Equiv.swap i₀ i₁ i₀) = i₁
+    rw [Equiv.swap_apply_left, Equiv.swap_apply_of_ne_of_ne hi₀₁.symm h1i]
+  have hs_act₁ : ∀ i : Fin n, 2 ≤ (i : ℕ) → s i i₁ = i := by
+    intro i _
+    change Equiv.swap i₀ i (Equiv.swap i₀ i₁ i₁) = i
+    rw [Equiv.swap_apply_right, Equiv.swap_apply_left]
+  have hs_acti : ∀ i : Fin n, 2 ≤ (i : ℕ) → s i i = i₀ := by
+    intro i hi
+    have hi0 : i ≠ i₀ := by intro h; have := congr_arg Fin.val h; dsimp [i₀] at this; omega
+    have hi1 : i ≠ i₁ := by intro h; have := congr_arg Fin.val h; dsimp [i₁] at this; omega
+    change Equiv.swap i₀ i (Equiv.swap i₀ i₁ i) = i₀
+    rw [Equiv.swap_apply_of_ne_of_ne hi0 hi1, Equiv.swap_apply_right]
+  have hs_fix : ∀ (i x : Fin n), x ≠ i₀ → x ≠ i₁ → x ≠ i → s i x = x := by
+    intro i x hx0 hx1 hxi
+    change Equiv.swap i₀ i (Equiv.swap i₀ i₁ x) = x
+    rw [Equiv.swap_apply_of_ne_of_ne hx0 hx1, Equiv.swap_apply_of_ne_of_ne hx0 hxi]
+  have hs_inv₀ : ∀ i : Fin n, 2 ≤ (i : ℕ) → (s i)⁻¹ i₀ = i := fun i hi ↦
+    Perm.inv_eq_iff_eq.mpr (hs_acti i hi).symm
+  have hs_inv₁ : ∀ i : Fin n, 2 ≤ (i : ℕ) → (s i)⁻¹ i₁ = i₀ := fun i hi ↦
+    Perm.inv_eq_iff_eq.mpr (hs_act₀ i hi).symm
+  have hs_invi : ∀ i : Fin n, 2 ≤ (i : ℕ) → (s i)⁻¹ i = i₁ := fun i hi ↦
+    Perm.inv_eq_iff_eq.mpr (hs_act₁ i hi).symm
+  have hs_inv_fix : ∀ (i x : Fin n), x ≠ i₀ → x ≠ i₁ → x ≠ i → (s i)⁻¹ x = x :=
+    fun i x h0 h1 hi ↦ Perm.inv_eq_iff_eq.mpr (hs_fix i x h0 h1 hi).symm
+  have hs_cube : ∀ i : Fin n, 2 ≤ (i : ℕ) → s i * s i * s i = 1 := by
+    intro i hi
+    ext x
+    simp only [Perm.mul_apply, Perm.one_apply]
+    by_cases hx0 : x = i₀
+    · rw [hx0, hs_act₀ i hi, hs_act₁ i hi, hs_acti i hi]
+    · by_cases hx1 : x = i₁
+      · rw [hx1, hs_act₁ i hi, hs_acti i hi, hs_act₀ i hi]
+      · by_cases hxi : x = i
+        · rw [hxi, hs_acti i hi, hs_act₀ i hi, hs_act₁ i hi]
+        · rw [hs_fix i x hx0 hx1 hxi, hs_fix i x hx0 hx1 hxi, hs_fix i x hx0 hx1 hxi]
+  have hw_exists : ∀ (i : Fin n) (hi : 2 ≤ (i : ℕ)),
+      ∃ w : Fin n → ZMod 2,
+        f ⟨s i, hA (hs_memA i hi)⟩ + w ∈ diagSubmodule n ∧
+        (∀ x : Fin n, x ≠ i₀ → x ≠ i₁ → x ≠ i → w x = 0) ∧
+        w i = w i₀ + w i₁ := by
+    intro i hi
+    let g : H := ⟨s i, hA (hs_memA i hi)⟩
+    let u := f g
+    have h12 := hf g g
+    have hperm_diag : permAct g.1 (f (g * g) + u + permAct g.1 u) ∈ diagSubmodule n := by
+      obtain ⟨c, hc⟩ := h12
+      exact ⟨c, fun x ↦ hc (g.1⁻¹ x)⟩
+    have hsum_diag : u + permAct (s i) u + permAct (s i * s i) u ∈ diagSubmodule n := by
+      have ha := hf g (g * g)
+      have hg3&#x27; : g * (g * g) = 1 := by
+        rw [← mul_assoc]
+        exact Subtype.ext (hs_cube i hi)
+      rw [hg3&#x27;] at ha
+      have hcomb := (diagSubmodule n).add_mem ((diagSubmodule n).add_mem hf1 ha) hperm_diag
+      have heq : f 1 + (f 1 + u + permAct (s i) (f (g * g))) +
+          permAct (s i) (f (g * g) + u + permAct (s i) u) =
+          u + permAct (s i) u + permAct (s i * s i) u := by
+        ext x
+        simp only [Pi.add_apply, permAct_apply, mul_inv_rev, Perm.mul_apply]
+        calc f 1 x + (f 1 x + u x + f (g * g) ((s i)⁻¹ x)) +
+              (f (g * g) ((s i)⁻¹ x) + u ((s i)⁻¹ x) + u ((s i)⁻¹ ((s i)⁻¹ x)))
+            = (f 1 x + f 1 x) + (f (g * g) ((s i)⁻¹ x) + f (g * g) ((s i)⁻¹ x)) +
+              (u x + u ((s i)⁻¹ x) + u ((s i)⁻¹ ((s i)⁻¹ x))) := by ring
+          _ = u x + u ((s i)⁻¹ x) + u ((s i)⁻¹ ((s i)⁻¹ x)) := by simp [zmod2_add_self]
+      rwa [heq] at hcomb
+    obtain ⟨c, hc⟩ := hsum_diag
+    let w : Fin n → ZMod 2 := fun x ↦ u x + c
+    refine ⟨w, ?_, ?_, ?_⟩
+    · refine ⟨c, fun x ↦ ?_⟩
+      change u x + (u x + c) = c
+      rw [← add_assoc, zmod2_add_self, zero_add]
+    · intro x hx0 hx1 hxi
+      have hcx := hc x
+      simp only [Pi.add_apply, permAct_apply, mul_inv_rev, Perm.mul_apply,
+        hs_inv_fix i x hx0 hx1 hxi] at hcx
+      rw [zmod2_add_self, zero_add] at hcx
+      change u x + c = 0
+      rw [hcx, zmod2_add_self]
+    · have hc0 := hc i₀
+      simp only [Pi.add_apply, permAct_apply, mul_inv_rev, Perm.mul_apply,
+        hs_inv₀ i hi, hs_invi i hi] at hc0
+      change u i + c = (u i₀ + c) + (u i₁ + c)
+      calc u i + c = u i + (u i₀ + u i + u i₁) + (c + c) := by rw [← hc0, zmod2_add_self, add_zero]
+        _ = (u i + u i) + (u i₀ + c) + (u i₁ + c) := by ring
+        _ = (u i₀ + c) + (u i₁ + c) := by simp [zmod2_add_self]
+  let w : Fin n → (Fin n → ZMod 2) := fun i ↦
+    if hi : 2 ≤ (i : ℕ) then Classical.choose (hw_exists i hi) else 0
+  have hw_spec : ∀ (i : Fin n) (hi : 2 ≤ (i : ℕ)),
+      f ⟨s i, hA (hs_memA i hi)⟩ + w i ∈ diagSubmodule n ∧
+      (∀ x : Fin n, x ≠ i₀ → x ≠ i₁ → x ≠ i → w i x = 0) ∧
+      w i i = w i i₀ + w i i₁ := by
+    intro i hi
+    have hdef : w i = Classical.choose (hw_exists i hi) :=
+      dite_eq_left_of_eq_true (eq_true hi)
+    rw [hdef]
+    exact Classical.choose_spec (hw_exists i hi)
+  have hw_const₁ : ∀ (i j : Fin n), 2 ≤ (i : ℕ) → 2 ≤ (j : ℕ) → w i i₁ = w j i₁ := by
+    intro i j hi hj
+    by_cases hij : i = j
+    · rw [hij]
+    · let t : Perm (Fin n) := s i * s j
+      have ht_act₀ : t i₀ = i := by
+        change s i (s j i₀) = i
+        rw [hs_act₀ j hj, hs_act₁ i hi]
+      have ht_acti : t i = i₀ := by
+        change s i (s j i) = i₀
+        have hi0 : i ≠ i₀ := by intro h; have := congr_arg Fin.val h; dsimp [i₀] at this; omega
+        have hi1 : i ≠ i₁ := by intro h; have := congr_arg Fin.val h; dsimp [i₁] at this; omega
+        rw [hs_fix j i hi0 hi1 hij, hs_acti i hi]
+      have ht_act₁ : t i₁ = j := by
+        change s i (s j i₁) = j
+        have hj0 : j ≠ i₀ := by intro h; have := congr_arg Fin.val h; dsimp [i₀] at this; omega
+        have hj1 : j ≠ i₁ := by intro h; have := congr_arg Fin.val h; dsimp [i₁] at this; omega
+        rw [hs_act₁ j hj, hs_fix i j hj0 hj1 (Ne.symm hij)]
+      have ht_actj : t j = i₁ := by
+        change s i (s j j) = i₁
+        rw [hs_acti j hj, hs_act₀ i hi]
+      have ht_fix : ∀ x : Fin n, x ≠ i₀ → x ≠ i₁ → x ≠ i → x ≠ j → t x = x := by
+        intro x hx0 hx1 hxi hxj
+        change s i (s j x) = x
+        rw [hs_fix j x hx0 hx1 hxj, hs_fix i x hx0 hx1 hxi]
+      have ht_sq : t * t = 1 := by
+        ext x
+        simp only [Perm.mul_apply, Perm.one_apply]
+        by_cases hx0 : x = i₀
+        · rw [hx0, ht_act₀, ht_acti]
+        · by_cases hx1 : x = i₁
+          · rw [hx1, ht_act₁, ht_actj]
+          · by_cases hxi : x = i
+            · rw [hxi, ht_acti, ht_act₀]
+            · by_cases hxj : x = j
+              · rw [hxj, ht_actj, ht_act₁]
+              · rw [ht_fix x hx0 hx1 hxi hxj, ht_fix x hx0 hx1 hxi hxj]
+      have ht_inv : t⁻¹ = t := inv_eq_of_mul_eq_one_right ht_sq
+      let gi : H := ⟨s i, hA (hs_memA i hi)⟩
+      let gj : H := ⟨s j, hA (hs_memA j hj)⟩
+      let gt : H := gi * gj
+      let q : Fin n → ZMod 2 := w i + permAct (s i) (w j)
+      have hft_q : f gt + q ∈ diagSubmodule n := by
+        have hcoc := hf gi gj
+        have hwi := (hw_spec i hi).1
+        have hwj : permAct (s i) (f gj + w j) ∈ diagSubmodule n := by
+          obtain ⟨c, hc⟩ := (hw_spec j hj).1
+          exact ⟨c, fun x ↦ hc ((s i)⁻¹ x)⟩
+        have hsum := (diagSubmodule n).add_mem ((diagSubmodule n).add_mem hcoc hwi) hwj
+        have heq : (f gt + f gi + permAct (s i) (f gj)) + (f gi + w i) +
+            permAct (s i) (f gj + w j) = f gt + q := by
+          ext x
+          simp only [q, Pi.add_apply, permAct_apply]
+          calc (f gt x + f gi x + f gj ((s i)⁻¹ x)) + (f gi x + w i x) +
+                (f gj ((s i)⁻¹ x) + w j ((s i)⁻¹ x))
+              = (f gi x + f gi x) + (f gj ((s i)⁻¹ x) + f gj ((s i)⁻¹ x)) +
+                (f gt x + (w i x + w j ((s i)⁻¹ x))) := by ring
+            _ = f gt x + (w i x + w j ((s i)⁻¹ x)) := by simp [zmod2_add_self]
+        rwa [heq] at hsum
+      have hgt_sq : gt * gt = 1 := Subtype.ext ht_sq
+      have hq_diag : q + permAct t q ∈ diagSubmodule n := by
+        have hcoc2 := hf gt gt
+        rw [hgt_sq] at hcoc2
+        have hpt : permAct t (f gt + q) ∈ diagSubmodule n := by
+          obtain ⟨c, hc⟩ := hft_q
+          exact ⟨c, fun x ↦ hc (t⁻¹ x)⟩
+        have hsum := (diagSubmodule n).add_mem
+          ((diagSubmodule n).add_mem ((diagSubmodule n).add_mem hf1 hcoc2) hft_q) hpt
+        change f 1 + (f 1 + f gt + permAct t (f gt)) + (f gt + q) +
+          permAct t (f gt + q) ∈ diagSubmodule n at hsum
+        have heq : f 1 + (f 1 + f gt + permAct t (f gt)) + (f gt + q) +
+            permAct t (f gt + q) = q + permAct t q := by
+          ext x
+          simp only [Pi.add_apply, permAct_apply]
+          calc f 1 x + (f 1 x + f gt x + f gt (t⁻¹ x)) + (f gt x + q x) +
+                (f gt (t⁻¹ x) + q (t⁻¹ x))
+              = (f 1 x + f 1 x) + (f gt x + f gt x) + (f gt (t⁻¹ x) + f gt (t⁻¹ x)) +
+                (q x + q (t⁻¹ x)) := by ring
+            _ = q x + q (t⁻¹ x) := by simp [zmod2_add_self]
+        rwa [heq] at hsum
+      obtain ⟨d, hd⟩ := hq_diag
+      have hcard_lt :
+          ({i₀, i₁, i, j} : Finset (Fin n)).card &lt; (Finset.univ : Finset (Fin n)).card := by
+        have hle4 : ({i₀, i₁, i, j} : Finset (Fin n)).card ≤ 4 := by
+          refine (Finset.card_insert_le _ _).trans ?_
+          refine Nat.add_le_add_right ((Finset.card_insert_le _ _).trans ?_) 1
+          refine Nat.add_le_add_right ((Finset.card_insert_le _ _).trans ?_) 1
+          simp
+        rw [Finset.card_univ, Fintype.card_fin]
+        omega
+      obtain ⟨z, _, hz_not⟩ := Finset.exists_mem_notMem_of_card_lt_card hcard_lt
+      have hz0 : z ≠ i₀ := fun h ↦ hz_not (by simp [h])
+      have hz1 : z ≠ i₁ := fun h ↦ hz_not (by simp [h])
+      have hzi : z ≠ i := fun h ↦ hz_not (by simp [h])
+      have hzj : z ≠ j := fun h ↦ hz_not (by simp [h])
+      have hqz : q z = 0 := by
+        simp only [q, Pi.add_apply, permAct_apply, hs_inv_fix i z hz0 hz1 hzi,
+          (hw_spec i hi).2.1 z hz0 hz1 hzi, (hw_spec j hj).2.1 z hz0 hz1 hzj, add_zero]
+      have hdz : d = 0 := by
+        have h := hd z
+        simp only [Pi.add_apply, permAct_apply, ht_inv, ht_fix z hz0 hz1 hzi hzj,
+          hqz, add_zero] at h
+        exact h.symm
+      have hd1 := hd i₁
+      rw [hdz] at hd1
+      simp only [Pi.add_apply, permAct_apply, ht_inv, ht_act₁] at hd1
+      have hq1 : q i₁ = w i i₁ + w j i₀ := by
+        simp only [q, Pi.add_apply, permAct_apply, hs_inv₁ i hi]
+      have hj0 : j ≠ i₀ := by intro h; have := congr_arg Fin.val h; dsimp [i₀] at this; omega
+      have hj1 : j ≠ i₁ := by intro h; have := congr_arg Fin.val h; dsimp [i₁] at this; omega
+      have hqj : q j = w j i₀ + w j i₁ := by
+        simp only [q, Pi.add_apply, permAct_apply, hs_inv_fix i j hj0 hj1 (Ne.symm hij),
+          (hw_spec i hi).2.1 j hj0 hj1 (Ne.symm hij), zero_add, (hw_spec j hj).2.2]
+      rw [hq1, hqj] at hd1
+      have hcancel : w i i₁ + w j i₁ = 0 := by
+        calc w i i₁ + w j i₁
+            = w i i₁ + w j i₁ + (w j i₀ + w j i₀) := by rw [zmod2_add_self, add_zero]
+          _ = (w i i₁ + w j i₀) + (w j i₀ + w j i₁) := by ring
+          _ = 0 := hd1
+      exact zmod2_add_eq_zero_iff _ _ |&gt;.mp hcancel
+  let v : Fin n → ZMod 2 := fun x ↦
+    if (x : ℕ) = 0 then 0
+    else if (x : ℕ) = 1 then w i₂ i₁
+    else w x i₀
+  have hv0 : v i₀ = 0 := by simp [v, i₀]
+  have hv1 : v i₁ = w i₂ i₁ := by simp [v, i₁]
+  have hvi : ∀ x : Fin n, 2 ≤ (x : ℕ) → v x = w x i₀ := by
+    intro x hx
+    have hx0 : (x : ℕ) ≠ 0 := by omega
+    have hx1 : (x : ℕ) ≠ 1 := by omega
+    simp [v, hx0, hx1]
+  let f&#x27; : H → (Fin n → ZMod 2) := fun g ↦ f g + v + permAct g.1 v
+  refine ⟨v, ?_⟩
+  have hf&#x27; : ∀ g₁ g₂ : H, f&#x27; (g₁ * g₂) + f&#x27; g₁ + permAct g₁.1 (f&#x27; g₂) ∈ diagSubmodule n := by
+    intro g₁ g₂
+    have heq : f&#x27; (g₁ * g₂) + f&#x27; g₁ + permAct g₁.1 (f&#x27; g₂) =
+        f (g₁ * g₂) + f g₁ + permAct g₁.1 (f g₂) := by
+      ext x
+      simp only [f&#x27;, Pi.add_apply, permAct_apply, Subgroup.coe_mul, mul_inv_rev, Perm.mul_apply]
+      calc (f (g₁ * g₂) x + v x + v (g₂.1⁻¹ (g₁.1⁻¹ x))) +
+            (f g₁ x + v x + v (g₁.1⁻¹ x)) +
+            (f g₂ (g₁.1⁻¹ x) + v (g₁.1⁻¹ x) + v (g₂.1⁻¹ (g₁.1⁻¹ x)))
+          = (v x + v x) + (v (g₁.1⁻¹ x) + v (g₁.1⁻¹ x)) +
+            (v (g₂.1⁻¹ (g₁.1⁻¹ x)) + v (g₂.1⁻¹ (g₁.1⁻¹ x))) +
+            (f (g₁ * g₂) x + f g₁ x + f g₂ (g₁.1⁻¹ x)) := by ring
+        _ = f (g₁ * g₂) x + f g₁ x + f g₂ (g₁.1⁻¹ x) := by simp [zmod2_add_self]
+    rw [heq]
+    exact hf g₁ g₂
+  have hf&#x27;1 : f&#x27; 1 ∈ diagSubmodule n := by
+    have heq : f&#x27; 1 = f 1 := by
+      unfold f&#x27;
+      rw [Subgroup.coe_one, permAct_one, add_assoc, vec_add_self, add_zero]
+    rwa [heq]
+  let G₀ : Subgroup (Perm (Fin n)) :=
+    { carrier := { σ | ∃ hσ : σ ∈ H, f&#x27; ⟨σ, hσ⟩ ∈ diagSubmodule n }
+      one_mem&#x27; := ⟨H.one_mem, hf&#x27;1⟩
+      mul_mem&#x27; := by
+        rintro a b ⟨ha, hfa⟩ ⟨hb, hfb⟩
+        refine ⟨H.mul_mem ha hb, ?_⟩
+        have hcoc := hf&#x27; ⟨a, ha⟩ ⟨b, hb⟩
+        have hpb : permAct a (f&#x27; ⟨b, hb⟩) ∈ diagSubmodule n := by
+          obtain ⟨c, hc⟩ := hfb
+          exact ⟨c, fun x ↦ hc (a⁻¹ x)⟩
+        have hsum := (diagSubmodule n).add_mem ((diagSubmodule n).add_mem hcoc hfa) hpb
+        have heq : f&#x27; (⟨a, ha⟩ * ⟨b, hb⟩) + f&#x27; ⟨a, ha⟩ + permAct a (f&#x27; ⟨b, hb⟩) +
+            f&#x27; ⟨a, ha⟩ + permAct a (f&#x27; ⟨b, hb⟩) = f&#x27; ⟨a * b, H.mul_mem ha hb⟩ := by
+          ext x
+          change (f&#x27; ⟨a * b, H.mul_mem ha hb⟩ x + f&#x27; ⟨a, ha⟩ x + f&#x27; ⟨b, hb⟩ (a⁻¹ x)) +
+            f&#x27; ⟨a, ha⟩ x + f&#x27; ⟨b, hb⟩ (a⁻¹ x) = f&#x27; ⟨a * b, H.mul_mem ha hb⟩ x
+          calc (f&#x27; ⟨a * b, H.mul_mem ha hb⟩ x + f&#x27; ⟨a, ha⟩ x + f&#x27; ⟨b, hb⟩ (a⁻¹ x)) +
+                f&#x27; ⟨a, ha⟩ x + f&#x27; ⟨b, hb⟩ (a⁻¹ x)
+              = (f&#x27; ⟨a, ha⟩ x + f&#x27; ⟨a, ha⟩ x) + (f&#x27; ⟨b, hb⟩ (a⁻¹ x) + f&#x27; ⟨b, hb⟩ (a⁻¹ x)) +
+                f&#x27; ⟨a * b, H.mul_mem ha hb⟩ x := by ring
+            _ = f&#x27; ⟨a * b, H.mul_mem ha hb⟩ x := by simp [zmod2_add_self]
+        rwa [heq] at hsum
+      inv_mem&#x27; := by
+        rintro a ⟨ha, hfa⟩
+        refine ⟨H.inv_mem ha, ?_⟩
+        have hcoc := hf&#x27; ⟨a⁻¹, H.inv_mem ha⟩ ⟨a, ha⟩
+        have hpa : permAct a⁻¹ (f&#x27; ⟨a, ha⟩) ∈ diagSubmodule n := by
+          obtain ⟨c, hc⟩ := hfa
+          exact ⟨c, fun x ↦ hc ((a⁻¹)⁻¹ x)⟩
+        have hone : (⟨a⁻¹, H.inv_mem ha⟩ : H) * ⟨a, ha⟩ = 1 := by ext; simp
+        rw [hone] at hcoc
+        have hsum := (diagSubmodule n).add_mem ((diagSubmodule n).add_mem hf&#x27;1 hcoc) hpa
+        have heq : f&#x27; 1 + (f&#x27; 1 + f&#x27; ⟨a⁻¹, H.inv_mem ha⟩ + permAct a⁻¹ (f&#x27; ⟨a, ha⟩)) +
+            permAct a⁻¹ (f&#x27; ⟨a, ha⟩) = f&#x27; ⟨a⁻¹, H.inv_mem ha⟩ := by
+          ext x
+          simp only [Pi.add_apply, permAct_apply]
+          calc f&#x27; 1 x + (f&#x27; 1 x + f&#x27; ⟨a⁻¹, H.inv_mem ha⟩ x + f&#x27; ⟨a, ha⟩ ((a⁻¹)⁻¹ x)) +
+                f&#x27; ⟨a, ha⟩ ((a⁻¹)⁻¹ x)
+              = (f&#x27; 1 x + f&#x27; 1 x) + (f&#x27; ⟨a, ha⟩ ((a⁻¹)⁻¹ x) + f&#x27; ⟨a, ha⟩ ((a⁻¹)⁻¹ x)) +
+                f&#x27; ⟨a⁻¹, H.inv_mem ha⟩ x := by ring
+            _ = f&#x27; ⟨a⁻¹, H.inv_mem ha⟩ x := by simp [zmod2_add_self]
+        rwa [heq] at hsum }
+  have hs_G₀ : ∀ i : Fin n, 2 ≤ (i : ℕ) → s i ∈ G₀ := by
+    intro i hi
+    refine ⟨hA (hs_memA i hi), ?_⟩
+    have hcob : v + permAct (s i) v = w i := by
+      ext x
+      simp only [Pi.add_apply, permAct_apply]
+      by_cases hx0 : x = i₀
+      · rw [hx0, hv0, hs_inv₀ i hi, hvi i hi, zero_add]
+      · by_cases hx1 : x = i₁
+        · rw [hx1, hv1, hs_inv₁ i hi, hv0, add_zero, hw_const₁ i₂ i (by dsimp [i₂]; omega) hi]
+        · by_cases hxi : x = i
+          · rw [hxi, hvi i hi, hs_invi i hi, hv1, hw_const₁ i₂ i (by dsimp [i₂]; omega) hi,
+              (hw_spec i hi).2.2]
+          · rw [hs_inv_fix i x hx0 hx1 hxi, zmod2_add_self,
+              (hw_spec i hi).2.1 x hx0 hx1 hxi]
+    have hf&#x27;_eq : f&#x27; ⟨s i, hA (hs_memA i hi)⟩ = f ⟨s i, hA (hs_memA i hi)⟩ + w i := by
+      unfold f&#x27;
+      rw [add_assoc, hcob]
+    rw [hf&#x27;_eq]
+    exact (hw_spec i hi).1
+  have hA_le_G₀ : alternatingGroup (Fin n) ≤ G₀ :=
+    alternatingGroup_le_of_basic_threeCycles (by omega) hs_G₀
+  intro g
+  let u := f&#x27; g
+  have hu_inv : ∀ τ ∈ alternatingGroup (Fin n), u + permAct τ u ∈ diagSubmodule n := by
+    intro τ hτ
+    let ρ : Perm (Fin n) := g.1⁻¹ * τ * g.1
+    have hρ : ρ ∈ alternatingGroup (Fin n) := by
+      rw [Perm.mem_alternatingGroup] at hτ ⊢
+      simp [ρ, map_mul, hτ]
+    obtain ⟨_, hf&#x27;τ⟩ := hA_le_G₀ hτ
+    obtain ⟨_, hf&#x27;ρ⟩ := hA_le_G₀ hρ
+    let gτ : H := ⟨τ, hA hτ⟩
+    let gρ : H := ⟨ρ, hA hρ⟩
+    have hcomm : g * gρ = gτ * g := by
+      ext x
+      simp [gτ, gρ, ρ, mul_assoc]
+    have hcoc_l := hf&#x27; g gρ
+    have hcoc_r := hf&#x27; gτ g
+    rw [hcomm] at hcoc_l
+    have hpρ : permAct g.1 (f&#x27; gρ) ∈ diagSubmodule n := by
+      obtain ⟨c, hc⟩ := hf&#x27;ρ
+      exact ⟨c, fun x ↦ hc (g.1⁻¹ x)⟩
+    have hsum := (diagSubmodule n).add_mem
+      ((diagSubmodule n).add_mem ((diagSubmodule n).add_mem hcoc_l hpρ) hcoc_r) hf&#x27;τ
+    have heq : (f&#x27; (gτ * g) + u + permAct g.1 (f&#x27; gρ)) + permAct g.1 (f&#x27; gρ) +
+        (f&#x27; (gτ * g) + f&#x27; gτ + permAct τ u) + f&#x27; gτ = u + permAct τ u := by
+      ext x
+      simp only [u, Pi.add_apply, permAct_apply]
+      calc (f&#x27; (gτ * g) x + f&#x27; g x + f&#x27; gρ (g.1⁻¹ x)) + f&#x27; gρ (g.1⁻¹ x) +
+            (f&#x27; (gτ * g) x + f&#x27; gτ x + f&#x27; g (τ⁻¹ x)) + f&#x27; gτ x
+          = (f&#x27; (gτ * g) x + f&#x27; (gτ * g) x) + (f&#x27; gρ (g.1⁻¹ x) + f&#x27; gρ (g.1⁻¹ x)) +
+            (f&#x27; gτ x + f&#x27; gτ x) + (f&#x27; g x + f&#x27; g (τ⁻¹ x)) := by ring
+        _ = f&#x27; g x + f&#x27; g (τ⁻¹ x) := by simp [zmod2_add_self]
+    rwa [heq] at hsum
+  refine ⟨u i₀, fun x ↦ ?_⟩
+  by_cases hx0 : x = i₀
+  · rw [hx0]
+  · have hlt1 : ({i₀, x} : Finset (Fin n)).card &lt; (Finset.univ : Finset (Fin n)).card := by
+      have hle2 : ({i₀, x} : Finset (Fin n)).card ≤ 2 := Finset.card_le_two
+      rw [Finset.card_univ, Fintype.card_fin]
+      omega
+    obtain ⟨p, _, hp_not⟩ := Finset.exists_mem_notMem_of_card_lt_card hlt1
+    have hp0 : p ≠ i₀ := fun h ↦ hp_not (by simp [h])
+    have hpx : p ≠ x := fun h ↦ hp_not (by simp [h])
+    have hlt2 : ({i₀, x, p} : Finset (Fin n)).card &lt; (Finset.univ : Finset (Fin n)).card := by
+      have hle3 : ({i₀, x, p} : Finset (Fin n)).card ≤ 3 := Finset.card_le_three
+      rw [Finset.card_univ, Fintype.card_fin]
+      omega
+    obtain ⟨q, _, hq_not⟩ := Finset.exists_mem_notMem_of_card_lt_card hlt2
+    have hq0 : q ≠ i₀ := fun h ↦ hq_not (by simp [h])
+    have hqx : q ≠ x := fun h ↦ hq_not (by simp [h])
+    have hqp : q ≠ p := fun h ↦ hq_not (by simp [h])
+    let τ : Perm (Fin n) := Equiv.swap i₀ x * Equiv.swap x p
+    have hτA : τ ∈ alternatingGroup (Fin n) :=
+      Perm.mul_mem_alternatingGroup_of_isSwap ⟨i₀, x, Ne.symm hx0, rfl⟩ ⟨x, p, Ne.symm hpx, rfl⟩
+    obtain ⟨c, hc⟩ := hu_inv τ hτA
+    have hτq : τ⁻¹ q = q := by
+      have hq_eq : τ q = q := by
+        change Equiv.swap i₀ x (Equiv.swap x p q) = q
+        rw [Equiv.swap_apply_of_ne_of_ne hqx hqp, Equiv.swap_apply_of_ne_of_ne hq0 hqx]
+      exact Perm.inv_eq_iff_eq.mpr hq_eq.symm
+    have hc0 : c = 0 := by
+      have h := hc q
+      simp only [Pi.add_apply, permAct_apply, hτq, zmod2_add_self] at h
+      exact h.symm
+    have hτx : τ⁻¹ x = i₀ := by
+      have hx_eq : τ i₀ = x := by
+        change Equiv.swap i₀ x (Equiv.swap x p i₀) = x
+        rw [Equiv.swap_apply_of_ne_of_ne (Ne.symm hx0) hp0.symm, Equiv.swap_apply_left]
+      exact Perm.inv_eq_iff_eq.mpr hx_eq.symm
+    have hcx := hc x
+    rw [hc0] at hcx
+    simp only [Pi.add_apply, permAct_apply, hτx] at hcx
+    exact zmod2_add_eq_zero_iff (u x) (u i₀) |&gt;.mp hcx
+
+end SignedPrefixReversals
+</code></pre></details><details><summary>SignedPrefixReversals/Generation.lean</summary><pre><code>/-
+Copyright (c) 2026 Lean Research Lab. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Lean Research Lab
+-/
+module
+
+public import SignedPrefixReversals.Trichotomy
+public import Mathlib.GroupTheory.Perm.Closure
+public import Mathlib.GroupTheory.Perm.ClosureSwap
+
+/-!
+# Hyperoctahedral Generation Criterion and Explicit Realizations of All Four Regimes
+
+This file proves:
+1. Non-generation for `k = 1` (`k_eq_one_signedSubgroup_ne_top`): for all `n ≥ 4` and any `m`,
+   `signedSubgroup n 1 m ≠ ⊤`.
+2. Exact Criterion for Generating `B_n` (`signedSubgroup_eq_top_iff`): for `n ≥ 4` and
+   `1 ≤ k &lt; m &lt; n`, `⟨r̃_k, r̃_m, r̃_n⟩ = B_n` iff `2 ≤ k`, `⟨r_k, r_m, r_n⟩ = S_n`,
+   `¬ (Odd n ∧ Even k ∧ Even m)`, and `¬ ({k, m, n} ⊆ {0, 3} mod 4)`.
+3. Unconditional realizations of all four sign-kernel regimes with `H = S_n`:
+   - **Regime Ia (`K = ⊥`, `finrank = 0`, `H̃ ≃* S_11`)**: `(k, m, n) = (4, 8, 11)`.
+   - **Regime Ib (`K = diagSubmodule n`, `finrank = 1`, `H̃ ≃* Z_2 × S_n`)**: `(2, n - 1, n)`
+     for every odd `n ≥ 5`.
+   - **Regime II (`K = evenSumSubmodule n`, `finrank = n - 1`)**: `(4, n - 1, n)` for every
+     `n ≥ 8` with `n % 4 = 0`.
+   - **Regime III (`K = ⊤`, `finrank = n`, `H̃ = B_n`)**: `(2, n - 1, n)` for every even `n ≥ 4`
+     and `(3, n - 1, n)` for every odd `n ≥ 5`.
+-/
+
+@[expose] public section
+
+namespace SignedPrefixReversals
+
+open Equiv Equiv.Perm Finset BigOperators
+
+/-! ### Section 1: Non-Generation for `k = 1` and Exact `B_n` Generation Criterion -/
+
+/-- **Dihedral Non-Generation Theorem (`k = 1`)**:-
+For every `n ≥ 4` and every `m`, `⟨r̃_1, r̃_m, r̃_n⟩` is a proper subgroup of `B_n`. -/
+theorem k_eq_one_signedSubgroup_ne_top {n : ℕ} (hn : 4 ≤ n) (m : ℕ) :
+    signedSubgroup n 1 m ≠ ⊤ := by
+  intro htop
+  have hU : unsignedSubgroup n 1 m = ⊤ := by
+    rw [eq_top_iff]
+    intro σ _
+    rw [mem_unsignedSubgroup_iff_exists_signs]
+    refine ⟨0, ?_⟩
+    rw [htop]
+    trivial
+  apply k_eq_one_not_alternating_le hn (m := m)
+  rw [hU]
+  exact le_top
+
+/-- **Exact Hyperoctahedral Generation Criterion (Part c)**:-
+For `4 ≤ n` and `1 ≤ k &lt; m &lt; n`, the signed prefix reversals `{r̃_k, r̃_m, r̃_n}` generate the
+full hyperoctahedral group `B_n` if and only if `2 ≤ k`, `{r_k, r_m, r_n}` generates `S_n`,
+it is not the case that `n` is odd and `k, m` are both even, and `{k, m, n}` is not contained
+in `{0, 3}` modulo `4`. -/
+theorem signedSubgroup_eq_top_iff {n k m : ℕ} (hn : 4 ≤ n) (hk : 1 ≤ k) (hkm : k &lt; m)
+    (hmn : m &lt; n) :
+    signedSubgroup n k m = ⊤ ↔
+      (2 ≤ k ∧
+       unsignedSubgroup n k m = ⊤ ∧
+       ¬ (Odd n ∧ Even k ∧ Even m) ∧
+       ¬ ((k % 4 = 0 ∨ k % 4 = 3) ∧ (m % 4 = 0 ∨ m % 4 = 3) ∧ (n % 4 = 0 ∨ n % 4 = 3))) := by
+  constructor
+  · intro htop
+    have hk2 : 2 ≤ k := by
+      by_contra hnot2
+      have hk1 : k = 1 := by omega
+      subst hk1
+      exact k_eq_one_signedSubgroup_ne_top hn m htop
+    have hU : unsignedSubgroup n k m = ⊤ := by
+      rw [eq_top_iff]
+      intro σ _
+      rw [mem_unsignedSubgroup_iff_exists_signs]
+      refine ⟨0, ?_⟩
+      rw [htop]
+      trivial
+    have hA : alternatingGroup (Fin n) ≤ unsignedSubgroup n k m := by
+      rw [hU]
+      exact le_top
+    have hK : signKernel n k m = ⊤ := by
+      rw [eq_top_iff]
+      intro v _
+      rw [mem_signKernel_iff, htop]
+      trivial
+    obtain ⟨hnot1, hnot2⟩ := (signKernel_eq_top_iff hn hk hkm hmn hA).mp hK
+    exact ⟨hk2, hU, hnot1, hnot2⟩
+  · rintro ⟨_, hU, hnot1, hnot2⟩
+    have hA : alternatingGroup (Fin n) ≤ unsignedSubgroup n k m := by
+      rw [hU]
+      exact le_top
+    have hK : signKernel n k m = ⊤ :=
+      (signKernel_eq_top_iff hn hk hkm hmn hA).mpr ⟨hnot1, hnot2⟩
+    rw [eq_top_iff]
+    intro g _
+    rw [mem_signedSubgroup_iff_perm_mem_of_signKernel_eq_top hK, hU]
+    trivial
+
+/-- **Unconditional `n ≡ 2 (mod 4)` Automatic Lifting Corollary**:-
+Whenever `n ≥ 6` satisfies `n % 4 = 2`, both cohomological sign-kernel obstructions vanish
+identically, so `{r̃_k, r̃_m, r̃_n}` generates `B_n` if and only if `{r_k, r_m, r_n}`
+generates `S_n`. -/
+theorem mod_four_two_signed_iff_unsigned {n k m : ℕ} (hn : 4 ≤ n) (hn2 : n % 4 = 2)
+    (hk : 1 ≤ k) (hkm : k &lt; m) (hmn : m &lt; n) :
+    signedSubgroup n k m = ⊤ ↔ unsignedSubgroup n k m = ⊤ := by
+  rw [signedSubgroup_eq_top_iff hn hk hkm hmn]
+  constructor
+  · rintro ⟨_, hU, _, _⟩
+    exact hU
+  · intro hU
+    have hk2 : 2 ≤ k := by
+      by_contra hnot2
+      have hk1 : k = 1 := by omega
+      subst hk1
+      apply k_eq_one_not_alternating_le hn (m := m)
+      rw [hU]
+      exact le_top
+    refine ⟨hk2, hU, ?_, ?_⟩
+    · rintro ⟨hodd, _, _⟩
+      rw [Nat.odd_iff] at hodd
+      omega
+    · rintro ⟨_, _, hn_mod⟩
+      omega
+
+/-- The arithmetic predicate of Blanco, Golubyatnikov, Konstantinova, Luo, and Maslova
+(`arXiv:2612.09987`, Theorem 2) characterizing `unsignedSubgroup n k m = ⊤` for `n ≥ 4`. -/
+def BlancoUnsignedCriterion (n k m : ℕ) : Prop :=
+  2 ≤ k ∧ k &lt; m ∧ m &lt; n ∧
+  (Odd n → n - 1 ≤ k + m) ∧
+  (Even n → n ≤ k + m) ∧
+  (Even (m - k) → Odd n ∧ Even m) ∧
+  ¬ ((k % 4 = 0 ∨ k % 4 = 1) ∧ (m % 4 = 0 ∨ m % 4 = 1) ∧ (n % 4 = 0 ∨ n % 4 = 1)) ∧
+  Nat.Coprime (n - k) (m - k) ∧
+  (k + m = n - 1 → ¬ ((n - m) ∣ n))
+
+/-- Combining `signedSubgroup_eq_top_iff` with the unoriented criterion of `arXiv:2612.09987`. -/
+theorem signedSubgroup_eq_top_iff_of_blanco {n k m : ℕ} (hn : 4 ≤ n) (hk : 1 ≤ k)
+    (hkm : k &lt; m) (hmn : m &lt; n)
+    (hBlanco : unsignedSubgroup n k m = ⊤ ↔ BlancoUnsignedCriterion n k m) :
+    signedSubgroup n k m = ⊤ ↔
+      (BlancoUnsignedCriterion n k m ∧
+       ¬ (Odd n ∧ Even k ∧ Even m) ∧
+       ¬ ((k % 4 = 0 ∨ k % 4 = 3) ∧ (m % 4 = 0 ∨ m % 4 = 3) ∧ (n % 4 = 0 ∨ n % 4 = 3))) := by
+  rw [signedSubgroup_eq_top_iff hn hk hkm hmn, hBlanco]
+  constructor
+  · rintro ⟨_, hB, h1, h2⟩
+    exact ⟨hB, h1, h2⟩
+  · rintro ⟨hB, h1, h2⟩
+    exact ⟨hB.1, hB, h1, h2⟩
+
+/-! ### Section 2: Cyclic-Shift and Swap Generation Lemmas in `S_n` -/
+
+theorem conj_swap_eq {n : ℕ} (g : Perm (Fin n)) (x y : Fin n) :
+    g * Equiv.swap x y * g⁻¹ = Equiv.swap (g x) (g y) := by
+  ext z
+  simp only [Perm.mul_apply]
+  by_cases hzx : g⁻¹ z = x
+  · have hz : z = g x := Perm.inv_eq_iff_eq.mp hzx
+    rw [hzx, Equiv.swap_apply_left, hz, Equiv.swap_apply_left]
+  · by_cases hzy : g⁻¹ z = y
+    · have hz : z = g y := Perm.inv_eq_iff_eq.mp hzy
+      rw [hzy, Equiv.swap_apply_right, hz, Equiv.swap_apply_right]
+    · have hne1 : z ≠ g x := fun h ↦ hzx (Perm.inv_eq_iff_eq.mpr h)
+      have hne2 : z ≠ g y := fun h ↦ hzy (Perm.inv_eq_iff_eq.mpr h)
+      have hgz : g (g⁻¹ z) = z := by
+        change (g * g⁻¹) z = z
+        rw [mul_inv_cancel, Perm.one_apply]
+      rw [Equiv.swap_apply_of_ne_of_ne hzx hzy, Equiv.swap_apply_of_ne_of_ne hne1 hne2, hgz]
+
+/-- The `n`-cycle `c = r_n * r_{n - 1}` sending `i ↦ i + 1 mod n`. -/
+def cyclicShift (n : ℕ) : Perm (Fin n) :=
+  prefixRev n n * prefixRev n (n - 1)
+
+theorem cyclicShift_mem_unsignedSubgroup_pred (n k : ℕ) :
+    cyclicShift n ∈ unsignedSubgroup n k (n - 1) :=
+  (unsignedSubgroup n k (n - 1)).mul_mem
+    (Subgroup.subset_closure (by simp))
+    (Subgroup.subset_closure (by simp))
+
+theorem cyclicShift_apply_lt {n : ℕ} {i : Fin n} (hi : (i : ℕ) + 1 &lt; n) :
+    ((cyclicShift n i : Fin n) : ℕ) = (i : ℕ) + 1 := by
+  unfold cyclicShift
+  rw [Perm.mul_apply]
+  have hlt1 : (i : ℕ) &lt; n - 1 := by omega
+  have h1 := prefixRev_apply_lt (by omega : n - 1 ≤ n) hlt1
+  set j : Fin n := prefixRev n (n - 1) i
+  have h2 := prefixRev_apply_lt le_rfl j.isLt
+  omega
+
+theorem cyclicShift_apply_last {n : ℕ} (hn : 1 ≤ n) :
+    cyclicShift n ⟨n - 1, by omega⟩ = ⟨0, by omega⟩ := by
+  unfold cyclicShift
+  rw [Perm.mul_apply]
+  have hfix : prefixRev n (n - 1) ⟨n - 1, by omega⟩ = ⟨n - 1, by omega⟩ :=
+    prefixRev_apply_ge (by dsimp; omega)
+  rw [hfix]
+  ext
+  rw [prefixRev_apply_lt le_rfl (by dsimp; omega)]
+  dsimp
+  omega
+
+theorem cyclicShift_pow_zero {n : ℕ} (hn : 1 ≤ n) :
+    ∀ (j : ℕ) (hj : j &lt; n), (cyclicShift n ^ j) ⟨0, hn⟩ = ⟨j, hj⟩ := by
+  intro j
+  induction j with
+  | zero =&gt;
+    intro _
+    simp
+  | succ j ih =&gt;
+    intro hj1
+    rw [pow_succ&#x27;, Perm.mul_apply, ih (by omega)]
+    ext
+    rw [cyclicShift_apply_lt (by dsimp; omega)]
+
+theorem eq_top_of_cyclicShift_and_swap01 {n : ℕ} (hn : 2 ≤ n) {H : Subgroup (Perm (Fin n))}
+    (hc : cyclicShift n ∈ H)
+    (hs : Equiv.swap (⟨0, by omega⟩ : Fin n) ⟨1, by omega⟩ ∈ H) :
+    H = ⊤ := by
+  let i₀ : Fin n := ⟨0, by omega⟩
+  let i₁ : Fin n := ⟨1, by omega⟩
+  have hadj : ∀ (j : ℕ) (hj : j + 1 &lt; n),
+      Equiv.swap (⟨j, by omega⟩ : Fin n) ⟨j + 1, hj⟩ ∈ H := by
+    intro j hj
+    have hcj : cyclicShift n ^ j ∈ H := H.pow_mem hc j
+    have hconj := H.mul_mem (H.mul_mem hcj hs) (H.inv_mem hcj)
+    rw [conj_swap_eq] at hconj
+    have himg0 : (cyclicShift n ^ j) i₀ = ⟨j, by omega⟩ :=
+      cyclicShift_pow_zero (by omega) j (by omega)
+    have himg1 : (cyclicShift n ^ j) i₁ = ⟨j + 1, hj⟩ := by
+      have hi1 : i₁ = cyclicShift n i₀ := by
+        ext
+        rw [cyclicShift_apply_lt (by dsimp [i₀]; omega)]
+      rw [hi1, ← Perm.mul_apply, ← pow_succ, cyclicShift_pow_zero (by omega) (j + 1) hj]
+    rwa [himg0, himg1] at hconj
+  have hfrom0 : ∀ (j : ℕ) (hj : j &lt; n), Equiv.swap i₀ ⟨j, hj⟩ ∈ H := by
+    intro j
+    induction j with
+    | zero =&gt;
+      intro _
+      change Equiv.swap i₀ i₀ ∈ H
+      rw [Equiv.swap_self]
+      exact H.one_mem
+    | succ j ih =&gt;
+      intro hj1
+      exact SubmonoidClass.swap_mem_trans H (ih (by omega)) (hadj j hj1)
+  have hall : ∀ x y : Fin n, Equiv.swap x y ∈ H := by
+    intro x y
+    have hx : Equiv.swap x i₀ ∈ H := by
+      rw [Equiv.swap_comm]
+      exact hfrom0 x.1 x.isLt
+    exact SubmonoidClass.swap_mem_trans H hx (hfrom0 y.1 y.isLt)
+  rw [eq_top_iff, ← Perm.closure_isSwap, Subgroup.closure_le]
+  rintro σ ⟨x, y, _, rfl⟩
+  exact hall x y
+
+/-! ### Section 3: Explicit Infinite Families Realizing Regimes Ib, II, and III -/
+
+theorem prefixRev_two_eq_swap {n : ℕ} (hn : 2 ≤ n) :
+    prefixRev n 2 = Equiv.swap (⟨0, by omega⟩ : Fin n) ⟨1, by omega⟩ := by
+  rw [prefixRev_eq_swapProd hn]
+  unfold prefixRevSwapProd
+  simp
+
+theorem prefixRev_three_eq_swap {n : ℕ} (hn : 3 ≤ n) :
+    prefixRev n 3 = Equiv.swap (⟨0, by omega⟩ : Fin n) ⟨2, by omega⟩ := by
+  rw [prefixRev_eq_swapProd hn]
+  unfold prefixRevSwapProd
+  simp
+
+/-- Unoriented Bass-Sudborough family `(2, n - 1, n)` generates `S_n` for all `n ≥ 4`. -/
+theorem unsignedSubgroup_two_pred_eq_top {n : ℕ} (hn : 4 ≤ n) :
+    unsignedSubgroup n 2 (n - 1) = ⊤ := by
+  apply eq_top_of_cyclicShift_and_swap01 (by omega)
+  · exact cyclicShift_mem_unsignedSubgroup_pred n 2
+  · rw [← prefixRev_two_eq_swap (by omega)]
+    exact Subgroup.subset_closure (by simp)
+
+/-- **Infinite Family in Regime III (Even `n ≥ 4`)**:
+For every even `n ≥ 4`, `{r̃_2, r̃_{n - 1}, r̃_n}` generates `B_n`. -/
+theorem even_two_pred_generates_hyperoctahedral {n : ℕ} (hn : 4 ≤ n) (heven : Even n) :
+    signedSubgroup n 2 (n - 1) = ⊤ := by
+  rw [signedSubgroup_eq_top_iff hn (by omega) (by omega) (by omega)]
+  refine ⟨by omega, unsignedSubgroup_two_pred_eq_top hn, ?_, ?_⟩
+  · rintro ⟨hodd, _, _⟩
+    exact (Nat.not_odd_iff_even.mpr heven) hodd
+  · rintro ⟨hk4, _, _⟩
+    omega
+
+/-- **Infinite Family in Regime Ib (Odd `n ≥ 5`)**:
+For every odd `n ≥ 5`, `{r_2, r_{n - 1}, r_n}` generates `S_n`, while `{r̃_2, r̃_{n - 1}, r̃_n}`
+collapses to `K = diagSubmodule n` (`finrank = 1`) with `H̃ ≃* Z_2 × S_n`. -/
+theorem odd_two_pred_collapses_to_diag {n : ℕ} (hn : 5 ≤ n) (hodd : Odd n) :
+    unsignedSubgroup n 2 (n - 1) = ⊤ ∧
+    signKernel n 2 (n - 1) = diagSubmodule n ∧
+    Module.finrank (ZMod 2) (signKernel n 2 (n - 1)) = 1 ∧
+    Nonempty (signedSubgroup n 2 (n - 1) ≃*
+      Multiplicative (ZMod 2) × Perm (Fin n)) := by
+  have hU := unsignedSubgroup_two_pred_eq_top (by omega : 4 ≤ n)
+  have hA : alternatingGroup (Fin n) ≤ unsignedSubgroup n 2 (n - 1) := by
+    rw [hU]
+    exact le_top
+  have hke : Even 2 := by decide
+  have hme : Even (n - 1) := by
+    obtain ⟨s, rfl⟩ := hodd
+    exact ⟨s, by omega⟩
+  have hclass := (signKernel_classification (by omega) (by omega) (by omega) (by omega) hA).2.1
+  have hdiag_pair := hclass.mpr ⟨hodd, hke, hme, by omega⟩
+  refine ⟨hU, hdiag_pair.1, hdiag_pair.2, ?_⟩
+  let e1 := signedSubgroupEquivProdOfDiag (by omega) (by omega) (by omega) hodd hke hme
+    hdiag_pair.1
+  have eU : unsignedSubgroup n 2 (n - 1) ≃* Perm (Fin n) :=
+    (MulEquiv.subgroupCongr hU).trans Subgroup.topEquiv
+  exact ⟨e1.trans (MulEquiv.prodCongr (MulEquiv.refl _) eU)⟩
+
+/-- Unoriented family `(3, n - 1, n)` generates `S_n` for all odd `n ≥ 5`. -/
+theorem unsignedSubgroup_three_pred_eq_top_of_odd {n : ℕ} (hn : 5 ≤ n) (hodd : Odd n) :
+    unsignedSubgroup n 3 (n - 1) = ⊤ := by
+  set H := unsignedSubgroup n 3 (n - 1)
+  have hc : cyclicShift n ∈ H := cyclicShift_mem_unsignedSubgroup_pred n 3
+  have hs02 : Equiv.swap (⟨0, by omega⟩ : Fin n) ⟨2, by omega⟩ ∈ H := by
+    rw [← prefixRev_three_eq_swap (by omega)]
+    exact Subgroup.subset_closure (by simp)
+  obtain ⟨s, hs_eq⟩ := hodd
+  have heven_chain : ∀ (j : ℕ) (_ : j ≤ s),
+      Equiv.swap (⟨0, by omega⟩ : Fin n) ⟨2 * j, by omega⟩ ∈ H := by
+    intro j
+    induction j with
+    | zero =&gt;
+      intro _
+      simp only [Nat.mul_zero]
+      rw [Equiv.swap_self]
+      exact H.one_mem
+    | succ j ih =&gt;
+      intro hj1
+      have hstep : Equiv.swap (⟨2 * j, by omega⟩ : Fin n) ⟨2 * (j + 1), by omega⟩ ∈ H := by
+        have hcpow : cyclicShift n ^ (2 * j) ∈ H := H.pow_mem hc (2 * j)
+        have hconj := H.mul_mem (H.mul_mem hcpow hs02) (H.inv_mem hcpow)
+        rw [conj_swap_eq] at hconj
+        have h0 : (cyclicShift n ^ (2 * j)) ⟨0, by omega⟩ = ⟨2 * j, by omega⟩ :=
+          cyclicShift_pow_zero (by omega) (2 * j) (by omega)
+        have h2 : (cyclicShift n ^ (2 * j)) ⟨2, by omega⟩ = ⟨2 * (j + 1), by omega⟩ := by
+          have hi2 : (⟨2, by omega⟩ : Fin n) = (cyclicShift n ^ 2) ⟨0, by omega⟩ :=
+            (cyclicShift_pow_zero (by omega) 2 (by omega)).symm
+          rw [hi2, ← Perm.mul_apply, ← pow_add,
+            cyclicShift_pow_zero (by omega) (2 * j + 2) (by omega)]
+          ext
+          dsimp
+          omega
+        rwa [h0, h2] at hconj
+      exact SubmonoidClass.swap_mem_trans H (ih (by omega)) hstep
+  have hlast : Equiv.swap (⟨0, by omega⟩ : Fin n) ⟨n - 1, by omega⟩ ∈ H := by
+    have h := heven_chain s le_rfl
+    have heq : (⟨2 * s, by omega⟩ : Fin n) = ⟨n - 1, by omega⟩ := by
+      ext; dsimp; omega
+    rwa [heq] at h
+  have hs01 : Equiv.swap (⟨0, by omega⟩ : Fin n) ⟨1, by omega⟩ ∈ H := by
+    have hconj := H.mul_mem (H.mul_mem hc hlast) (H.inv_mem hc)
+    rw [conj_swap_eq] at hconj
+    have h0 : cyclicShift n ⟨0, by omega⟩ = ⟨1, by omega⟩ := by
+      ext; rw [cyclicShift_apply_lt (by dsimp; omega)]
+    have hn1 : cyclicShift n ⟨n - 1, by omega⟩ = ⟨0, by omega⟩ :=
+      cyclicShift_apply_last (by omega)
+    rw [h0, hn1, Equiv.swap_comm] at hconj
+    exact hconj
+  exact eq_top_of_cyclicShift_and_swap01 (by omega) hc hs01
+
+/-- **Infinite Family in Regime III (Odd `n ≥ 5`)**:
+For every odd `n ≥ 5`, `{r̃_3, r̃_{n - 1}, r̃_n}` generates `B_n`. -/
+theorem odd_three_pred_generates_hyperoctahedral {n : ℕ} (hn : 5 ≤ n) (hodd : Odd n) :
+    signedSubgroup n 3 (n - 1) = ⊤ := by
+  rw [signedSubgroup_eq_top_iff (by omega) (by omega) (by omega) (by omega)]
+  refine ⟨by omega, unsignedSubgroup_three_pred_eq_top_of_odd hn hodd, ?_, ?_⟩
+  · rintro ⟨_, hk_even, _⟩
+    rw [Nat.even_iff] at hk_even
+    omega
+  · obtain ⟨s, rfl⟩ := hodd
+    omega
+
+/-- Unoriented family `(4, n - 1, n)` generates `S_n` for all even `n ≥ 6`. -/
+theorem unsignedSubgroup_four_pred_eq_top_of_even {n : ℕ} (hn : 6 ≤ n) (heven : Even n) :
+    unsignedSubgroup n 4 (n - 1) = ⊤ := by
+  set H := unsignedSubgroup n 4 (n - 1)
+  have hc : cyclicShift n ∈ H := cyclicShift_mem_unsignedSubgroup_pred n 4
+  have hr4 : prefixRev n 4 ∈ H := Subgroup.subset_closure (by simp)
+  set a : Perm (Fin n) := prefixRev n 4 * cyclicShift n
+  have haH : a ∈ H := H.mul_mem hr4 hc
+  -- Compute `a` explicitly on `Fin n`.
+  let i₀ : Fin n := ⟨0, by omega⟩
+  let i₁ : Fin n := ⟨1, by omega⟩
+  let i₂ : Fin n := ⟨2, by omega⟩
+  let i₃ : Fin n := ⟨3, by omega⟩
+  let i₄ : Fin n := ⟨4, by omega⟩
+  have ha0 : a i₀ = i₂ := by
+    change prefixRev n 4 (cyclicShift n i₀) = i₂
+    have hc0 : cyclicShift n i₀ = i₁ := by
+      ext; rw [cyclicShift_apply_lt (by dsimp [i₀]; omega)]
+    rw [hc0]
+    ext
+    rw [prefixRev_apply_lt (by omega) (by dsimp [i₁]; omega)]
+    rfl
+  have ha1 : a i₁ = i₁ := by
+    change prefixRev n 4 (cyclicShift n i₁) = i₁
+    have hc1 : cyclicShift n i₁ = i₂ := by
+      ext; rw [cyclicShift_apply_lt (by dsimp [i₁]; omega)]
+    rw [hc1]
+    ext
+    rw [prefixRev_apply_lt (by omega) (by dsimp [i₂]; omega)]
+    rfl
+  have ha2 : a i₂ = i₀ := by
+    change prefixRev n 4 (cyclicShift n i₂) = i₀
+    have hc2 : cyclicShift n i₂ = i₃ := by
+      ext; rw [cyclicShift_apply_lt (by dsimp [i₂]; omega)]
+    rw [hc2]
+    ext
+    rw [prefixRev_apply_lt (by omega) (by dsimp [i₃]; omega)]
+    rfl
+  have ha_ge3_lt : ∀ (x : Fin n), 3 ≤ (x : ℕ) → (hxl : (x : ℕ) + 1 &lt; n) →
+      a x = ⟨(x : ℕ) + 1, hxl⟩ := by
+    intro x hx3 hxl
+    change prefixRev n 4 (cyclicShift n x) = ⟨(x : ℕ) + 1, hxl⟩
+    have hcx : cyclicShift n x = ⟨(x : ℕ) + 1, hxl⟩ := by
+      ext; rw [cyclicShift_apply_lt hxl]
+    rw [hcx, prefixRev_apply_ge (by dsimp; omega)]
+  have ha_last : a ⟨n - 1, by omega⟩ = i₃ := by
+    change prefixRev n 4 (cyclicShift n ⟨n - 1, by omega⟩) = i₃
+    rw [cyclicShift_apply_last (by omega)]
+    ext
+    rw [prefixRev_apply_lt (by omega) (by dsimp [i₀]; omega)]
+    rfl
+  -- Powers of `a` on `i₀, i₁, i₂` and on `{3, …, n - 1}`.
+  have hapow_02 : ∀ m : ℕ,
+      (a ^ m) i₀ = (if Even m then i₀ else i₂) ∧
+      (a ^ m) i₂ = (if Even m then i₂ else i₀) := by
+    intro m
+    induction m with
+    | zero =&gt; simp
+    | succ m ih =&gt;
+      constructor
+      · rw [pow_succ&#x27;, Perm.mul_apply, ih.1]
+        by_cases hm : Even m
+        · have hm1 : ¬ Even (m + 1) := by rw [Nat.even_iff] at hm ⊢; omega
+          simp only [hm, hm1, ↓reduceIte, ha0]
+        · have hm1 : Even (m + 1) := by rw [Nat.even_iff] at hm ⊢; omega
+          simp only [hm, hm1, ↓reduceIte, ha2]
+      · rw [pow_succ&#x27;, Perm.mul_apply, ih.2]
+        by_cases hm : Even m
+        · have hm1 : ¬ Even (m + 1) := by rw [Nat.even_iff] at hm ⊢; omega
+          simp only [hm, hm1, ↓reduceIte, ha2]
+        · have hm1 : Even (m + 1) := by rw [Nat.even_iff] at hm ⊢; omega
+          simp only [hm, hm1, ↓reduceIte, ha0]
+  have hapow_1 : ∀ m : ℕ, (a ^ m) i₁ = i₁ := by
+    intro m
+    induction m with
+    | zero =&gt; simp
+    | succ m ih =&gt; rw [pow_succ&#x27;, Perm.mul_apply, ih, ha1]
+  have hapow_step : ∀ (j m : ℕ) (hjm : 3 + j + m &lt; n),
+      (a ^ m) ⟨3 + j, by omega⟩ = ⟨3 + j + m, hjm⟩ := by
+    intro j m
+    induction m with
+    | zero =&gt;
+      intro _
+      simp
+    | succ m ih =&gt;
+      intro hjm
+      rw [pow_succ&#x27;, Perm.mul_apply, ih (by omega),
+        ha_ge3_lt ⟨3 + j + m, by omega⟩ (by dsimp; omega) (by dsimp; omega)]
+      ext
+      dsimp
+      omega
+  have han3_eq_swap02 : a ^ (n - 3) = Equiv.swap i₀ i₂ := by
+    have hnot_even : ¬ Even (n - 3) := by
+      obtain ⟨s, rfl⟩ := heven
+      rw [Nat.even_iff]
+      omega
+    have h02 : i₀ ≠ i₂ := by intro h; have := congr_arg Fin.val h; dsimp [i₀, i₂] at this; omega
+    have h10 : i₁ ≠ i₀ := by intro h; have := congr_arg Fin.val h; dsimp [i₀, i₁] at this; omega
+    have h12 : i₁ ≠ i₂ := by intro h; have := congr_arg Fin.val h; dsimp [i₁, i₂] at this; omega
+    ext x
+    by_cases hx0 : x = i₀
+    · rw [hx0, (hapow_02 (n - 3)).1, Equiv.swap_apply_left]
+      simp only [hnot_even, ↓reduceIte]
+    · by_cases hx1 : x = i₁
+      · rw [hx1, hapow_1, Equiv.swap_apply_of_ne_of_ne h10 h12]
+      · by_cases hx2 : x = i₂
+        · rw [hx2, (hapow_02 (n - 3)).2, Equiv.swap_apply_right]
+          simp only [hnot_even, ↓reduceIte]
+        · have hx3 : 3 ≤ (x : ℕ) := by
+            have hne0 : (x : ℕ) ≠ 0 := fun h ↦ hx0 (Fin.ext h)
+            have hne1 : (x : ℕ) ≠ 1 := fun h ↦ hx1 (Fin.ext h)
+            have hne2 : (x : ℕ) ≠ 2 := fun h ↦ hx2 (Fin.ext h)
+            omega
+          let j := (x : ℕ) - 3
+          have hxj : x = ⟨3 + j, by omega⟩ := by ext; dsimp [j]; omega
+          have hsplit : n - 3 = j + (1 + (n - 4 - j)) := by omega
+          have h_to_last : (a ^ (n - 4 - j)) x = ⟨n - 1, by omega⟩ := by
+            calc (a ^ (n - 4 - j)) x
+                = (a ^ (n - 4 - j)) ⟨3 + j, by omega⟩ := congr_arg (a ^ (n - 4 - j)) hxj
+              _ = ⟨3 + j + (n - 4 - j), by omega⟩ := hapow_step j (n - 4 - j) (by omega)
+              _ = ⟨n - 1, by omega⟩ := by ext; dsimp; omega
+          have h_wrap : (a ^ (1 + (n - 4 - j))) x = i₃ := by
+            rw [pow_add, pow_one, Perm.mul_apply, h_to_last, ha_last]
+          have h_back : (a ^ (n - 3)) x = x := by
+            rw [hsplit, pow_add, Perm.mul_apply, h_wrap]
+            have hi3 : i₃ = ⟨3 + 0, by omega⟩ := rfl
+            rw [hi3, hapow_step 0 j (by omega)]
+            ext; dsimp [j]; omega
+          rw [h_back, Equiv.swap_apply_of_ne_of_ne hx0 hx2]
+  have hs02 : Equiv.swap i₀ i₂ ∈ H := by
+    rw [← han3_eq_swap02]
+    exact H.pow_mem haH (n - 3)
+  have hs13 : Equiv.swap i₁ i₃ ∈ H := by
+    have hconj := H.mul_mem (H.mul_mem hc hs02) (H.inv_mem hc)
+    rw [conj_swap_eq] at hconj
+    have hc0 : cyclicShift n i₀ = i₁ := by
+      ext; rw [cyclicShift_apply_lt (by dsimp [i₀]; omega)]
+    have hc2 : cyclicShift n i₂ = i₃ := by
+      ext; rw [cyclicShift_apply_lt (by dsimp [i₂]; omega)]
+    rwa [hc0, hc2] at hconj
+  have hs24 : Equiv.swap i₂ i₄ ∈ H := by
+    have hconj := H.mul_mem (H.mul_mem hc hs13) (H.inv_mem hc)
+    rw [conj_swap_eq] at hconj
+    have hc1 : cyclicShift n i₁ = i₂ := by
+      ext; rw [cyclicShift_apply_lt (by dsimp [i₁]; omega)]
+    have hc3 : cyclicShift n i₃ = i₄ := by
+      ext; rw [cyclicShift_apply_lt (by dsimp [i₃]; omega)]
+    rwa [hc1, hc3] at hconj
+  have hs14 : Equiv.swap i₁ i₄ ∈ H := by
+    have hconj := H.mul_mem (H.mul_mem hr4 hs24) (H.inv_mem hr4)
+    rw [conj_swap_eq] at hconj
+    have hr4_2 : prefixRev n 4 i₂ = i₁ := by
+      ext; rw [prefixRev_apply_lt (by omega) (by dsimp [i₂]; omega)]; rfl
+    have hr4_4 : prefixRev n 4 i₄ = i₄ :=
+      prefixRev_apply_ge (by dsimp [i₄]; omega)
+    rwa [hr4_2, hr4_4] at hconj
+  have hs34 : Equiv.swap i₃ i₄ ∈ H := by
+    have hs31 : Equiv.swap i₃ i₁ ∈ H := by rwa [Equiv.swap_comm]
+    exact SubmonoidClass.swap_mem_trans H hs31 hs14
+  have hs01 : Equiv.swap i₀ i₁ ∈ H := by
+    have hc3 : (cyclicShift n ^ 3)⁻¹ ∈ H := H.inv_mem (H.pow_mem hc 3)
+    have hconj := H.mul_mem (H.mul_mem hc3 hs34) (H.inv_mem hc3)
+    rw [conj_swap_eq] at hconj
+    have himg0 : (cyclicShift n ^ 3)⁻¹ i₃ = i₀ := by
+      apply Perm.inv_eq_iff_eq.mpr
+      exact (cyclicShift_pow_zero (by omega) 3 (by omega)).symm
+    have himg1 : (cyclicShift n ^ 3)⁻¹ i₄ = i₁ := by
+      apply Perm.inv_eq_iff_eq.mpr
+      have hi1 : i₁ = cyclicShift n i₀ := by
+        ext; rw [cyclicShift_apply_lt (by dsimp [i₀]; omega)]
+      rw [hi1, ← Perm.mul_apply, ← pow_succ]
+      exact (cyclicShift_pow_zero (by omega) 4 (by omega)).symm
+    rwa [himg0, himg1] at hconj
+  exact eq_top_of_cyclicShift_and_swap01 (by omega) hc hs01
+
+/-- **Infinite Family in Regime II (`n ≥ 8`, `n % 4 = 0`)**:
+For every multiple of `4` with `n ≥ 8`, `{r_4, r_{n - 1}, r_n}` generates `S_n`, while
+`{r̃_4, r̃_{n - 1}, r̃_n}` has sign kernel `evenSumSubmodule n` of dimension `n - 1`. -/
+theorem div_four_four_pred_collapses_to_evenSum {n : ℕ} (hn : 8 ≤ n) (hn4 : n % 4 = 0) :
+    unsignedSubgroup n 4 (n - 1) = ⊤ ∧
+    signKernel n 4 (n - 1) = evenSumSubmodule n ∧
+    Module.finrank (ZMod 2) (signKernel n 4 (n - 1)) = n - 1 ∧
+    signedSubgroup n 4 (n - 1) ≠ ⊤ := by
+  have heven : Even n := Nat.even_iff.mpr (by omega)
+  have hU := unsignedSubgroup_four_pred_eq_top_of_even (by omega) heven
+  have hA : alternatingGroup (Fin n) ≤ unsignedSubgroup n 4 (n - 1) := by
+    rw [hU]
+    exact le_top
+  have hclass := (signKernel_classification (by omega) (by omega) (by omega) (by omega) hA).2.2.1
+  have hnot_odd_ev : ¬ (Odd n ∧ Even 4 ∧ Even (n - 1)) := by
+    rintro ⟨hodd, _, _⟩
+    exact (Nat.not_odd_iff_even.mpr heven) hodd
+  have heven_pair := hclass.mpr ⟨hnot_odd_ev, by omega, by omega, Or.inl hn4⟩
+  have hne_top : signedSubgroup n 4 (n - 1) ≠ ⊤ := by
+    intro htop
+    rw [signedSubgroup_eq_top_iff (by omega) (by omega) (by omega) (by omega)] at htop
+    rcases htop with ⟨_, _, _, hnot_mod⟩
+    exact hnot_mod ⟨by omega, by omega, Or.inl hn4⟩
+  exact ⟨hU, heven_pair.1, heven_pair.2, hne_top⟩
+
+/-! ### Section 4: Unconditional Realization of Regime Ia (`K = ⊥`) at `(4, 8, 11)` -/
+
+theorem eq_top_of_alternatingGroup_le_of_notMem {n : ℕ} {H : Subgroup (Perm (Fin n))}
+    (hA : alternatingGroup (Fin n) ≤ H) {g : Perm (Fin n)} (hgH : g ∈ H)
+    (hgA : g ∉ alternatingGroup (Fin n)) :
+    H = ⊤ := by
+  rw [eq_top_iff]
+  intro σ _
+  by_cases hσA : σ ∈ alternatingGroup (Fin n)
+  · exact hA hσA
+  · have hparσ : permParity σ = 1 := permParity_eq_one_iff.mpr hσA
+    have hparg : permParity g = 1 := permParity_eq_one_iff.mpr hgA
+    have hprod_par : permParity (σ * g⁻¹) = 0 := by
+      rw [permParity_mul, permParity_inv, hparσ, hparg]
+      decide
+    have hprodA : σ * g⁻¹ ∈ alternatingGroup (Fin n) := permParity_eq_zero_iff.mp hprod_par
+    have hmem := H.mul_mem (hA hprodA) hgH
+    rwa [inv_mul_cancel_right] at hmem
+
+/-- Unoriented generation `unsignedSubgroup 11 4 8 = ⊤` (`S_11`). -/
+theorem unsignedSubgroup_11_4_8_eq_top : unsignedSubgroup 11 4 8 = ⊤ := by
+  set H := unsignedSubgroup 11 4 8
+  have hr4 : prefixRev 11 4 ∈ H := Subgroup.subset_closure (by simp)
+  have hr8 : prefixRev 11 8 ∈ H := Subgroup.subset_closure (by simp)
+  have hr11 : prefixRev 11 11 ∈ H := Subgroup.subset_closure (by simp)
+  obtain ⟨q, hq, hq_def⟩ : ∃ q : Perm (Fin 11),
+      q ∈ H ∧ q = prefixRev 11 4 * prefixRev 11 11 * prefixRev 11 8 :=
+    ⟨_, H.mul_mem (H.mul_mem hr4 hr11) hr8, rfl⟩
+  have hq_val : ∀ x : Fin 11,
+      ((q x : Fin 11) : ℕ) = if (x : ℕ) = 0 then 0 else ((x : ℕ) + 2) % 10 + 1 := by
+    intro x
+    rw [hq_def, Perm.mul_apply, Perm.mul_apply]
+    by_cases hx0 : (x : ℕ) = 0
+    · have h1 := prefixRev_apply_lt (by omega : 8 ≤ 11) (by omega : (x : ℕ) &lt; 8)
+      set y1 := prefixRev 11 8 x
+      have h2 := prefixRev_apply_lt (le_rfl : 11 ≤ 11) y1.isLt
+      set y2 := prefixRev 11 11 y1
+      have h3 := prefixRev_apply_lt (by omega : 4 ≤ 11) (by omega : (y2 : ℕ) &lt; 4)
+      simp only [hx0, ↓reduceIte]
+      omega
+    · by_cases hx8 : (x : ℕ) &lt; 8
+      · have h1 := prefixRev_apply_lt (by omega : 8 ≤ 11) hx8
+        set y1 := prefixRev 11 8 x
+        have h2 := prefixRev_apply_lt (le_rfl : 11 ≤ 11) y1.isLt
+        set y2 := prefixRev 11 11 y1
+        have h3 : prefixRev 11 4 y2 = y2 := prefixRev_apply_ge (by omega : 4 ≤ (y2 : ℕ))
+        rw [h3]
+        simp only [hx0, ↓reduceIte]
+        omega
+      · have h1 : prefixRev 11 8 x = x := prefixRev_apply_ge (by omega : 8 ≤ (x : ℕ))
+        rw [h1]
+        have h2 := prefixRev_apply_lt (le_rfl : 11 ≤ 11) x.isLt
+        set y2 := prefixRev 11 11 x
+        have h3 := prefixRev_apply_lt (by omega : 4 ≤ 11) (by omega : (y2 : ℕ) &lt; 4)
+        simp only [hx0, ↓reduceIte]
+        omega
+  have hq_pow : ∀ (k : ℕ) (x : Fin 11),
+      (((q ^ k) x : Fin 11) : ℕ) =
+        if (x : ℕ) = 0 then 0 else ((x : ℕ) - 1 + 3 * k) % 10 + 1 := by
+    intro k
+    induction k with
+    | zero =&gt;
+      intro x
+      simp only [pow_zero, Perm.one_apply, Nat.mul_zero, add_zero]
+      have hx_lt : (x : ℕ) &lt; 11 := x.isLt
+      split_ifs with hx0 &lt;;&gt; omega
+    | succ k ih =&gt;
+      intro x
+      rw [pow_succ&#x27;, Perm.mul_apply, hq_val ((q ^ k) x)]
+      have hih := ih x
+      have hx_lt : (x : ℕ) &lt; 11 := x.isLt
+      by_cases hx0 : (x : ℕ) = 0
+      · simp only [hx0, ↓reduceIte] at hih ⊢
+        simp only [hih, ↓reduceIte]
+      · simp only [hx0, ↓reduceIte] at hih ⊢
+        rw [hih]
+        have hnz : ((x : ℕ) - 1 + 3 * k) % 10 + 1 ≠ 0 := by omega
+        simp only [hnz, ↓reduceIte]
+        omega
+  obtain ⟨pCycle, hP, hp_def⟩ : ∃ pCycle : Perm (Fin 11), pCycle ∈ H ∧ pCycle = q ^ 7 :=
+    ⟨q ^ 7, H.pow_mem hq 7, rfl⟩
+  have hp0 : pCycle 0 = 0 := by
+    ext
+    rw [hp_def, hq_pow 7 0]
+    decide
+  have hp_pos : ∀ x : Fin 11, (x : ℕ) ≠ 0 →
+      ((pCycle x : Fin 11) : ℕ) = (x : ℕ) % 10 + 1 := by
+    intro x hx0
+    have h := hq_pow 7 x
+    have hx_lt : (x : ℕ) &lt; 11 := x.isLt
+    simp only [hx0, ↓reduceIte] at h
+    rw [hp_def, h]
+    omega
+  have hp1 : pCycle 1 = 2 := by
+    ext
+    have h := hp_pos 1 (by decide)
+    change ((pCycle 1 : Fin 11) : ℕ) = 2
+    rw [h]
+    decide
+  have hp9 : pCycle 9 = 10 := by
+    ext
+    have h := hp_pos 9 (by decide)
+    change ((pCycle 9 : Fin 11) : ℕ) = 10
+    rw [h]
+    decide
+  have hp10 : pCycle 10 = 1 := by
+    ext
+    have h := hp_pos 10 (by decide)
+    change ((pCycle 10 : Fin 11) : ℕ) = 1
+    rw [h]
+    decide
+  have hp_shift : ∀ (j : ℕ) (hj : j &lt; 9),
+      pCycle ⟨j + 1, by omega⟩ = ⟨j + 2, by omega⟩ := by
+    intro j hj
+    ext
+    have h := hp_pos ⟨j + 1, by omega⟩ (by dsimp; omega)
+    rw [h]
+    dsimp
+    omega
+  obtain ⟨u1, hu1, hu1_def⟩ : ∃ u1 : Perm (Fin 11), u1 ∈ H ∧ u1 = prefixRev 11 11 * pCycle :=
+    ⟨_, H.mul_mem hr11 hP, rfl⟩
+  have hu1_val : ∀ x : Fin 11,
+      ((u1 x : Fin 11) : ℕ) =
+        if (x : ℕ) = 0 then 10
+        else if (x : ℕ) = 9 then 0
+        else if (x : ℕ) = 10 then 9
+        else 9 - (x : ℕ) := by
+    intro x
+    have hrev : ((u1 x : Fin 11) : ℕ) = 10 - ((pCycle x : Fin 11) : ℕ) := by
+      rw [hu1_def, Perm.mul_apply]
+      have h := prefixRev_apply_lt (le_rfl : 11 ≤ 11) (pCycle x).isLt
+      omega
+    rw [hrev]
+    have hx_lt : (x : ℕ) &lt; 11 := x.isLt
+    by_cases hx0 : (x : ℕ) = 0
+    · have hp : ((pCycle x : Fin 11) : ℕ) = 0 := by
+        have hxeq : x = 0 := Fin.ext hx0
+        rw [hxeq, hp0]
+        rfl
+      rw [hp]
+      simp only [hx0, ↓reduceIte]
+    · rw [hp_pos x hx0]
+      simp only [hx0, ↓reduceIte]
+      split_ifs &lt;;&gt; omega
+  have hu1_0 : u1 0 = 10 := by
+    ext; rw [hu1_val 0]; decide
+  have hu1_9 : u1 9 = 0 := by
+    ext; rw [hu1_val 9]; decide
+  have hu1_10 : u1 10 = 9 := by
+    ext; rw [hu1_val 10]; decide
+  have hc_eq : u1 * u1 = Equiv.swap (0 : Fin 11) 10 * Equiv.swap 0 9 := by
+    ext x
+    change ((u1 (u1 x) : Fin 11) : ℕ) =
+      ((Equiv.swap (0 : Fin 11) 10 (Equiv.swap (0 : Fin 11) 9 x) : Fin 11) : ℕ)
+    by_cases hx0 : (x : ℕ) = 0
+    · have hxeq : x = 0 := Fin.ext hx0
+      rw [hxeq, hu1_0, hu1_10]
+      decide
+    · by_cases hx9 : (x : ℕ) = 9
+      · have hxeq : x = 9 := Fin.ext hx9
+        rw [hxeq, hu1_9, hu1_0]
+        decide
+      · by_cases hx10 : (x : ℕ) = 10
+        · have hxeq : x = 10 := Fin.ext hx10
+          rw [hxeq, hu1_10, hu1_9]
+          decide
+        · have h1 := hu1_val x
+          have h2 := hu1_val (u1 x)
+          have hx_lt : (x : ℕ) &lt; 11 := x.isLt
+          have hne0 : x ≠ 0 := fun h ↦ hx0 (congr_arg Fin.val h)
+          have hne9 : x ≠ 9 := fun h ↦ hx9 (congr_arg Fin.val h)
+          have hne10 : x ≠ 10 := fun h ↦ hx10 (congr_arg Fin.val h)
+          rw [Equiv.swap_apply_of_ne_of_ne hne0 hne9, Equiv.swap_apply_of_ne_of_ne hne0 hne10]
+          simp only [hx0, hx9, hx10, ↓reduceIte] at h1
+          have hu_ne0 : ((u1 x : Fin 11) : ℕ) ≠ 0 := by omega
+          have hu_ne9 : ((u1 x : Fin 11) : ℕ) ≠ 9 := by omega
+          have hu_ne10 : ((u1 x : Fin 11) : ℕ) ≠ 10 := by omega
+          simp only [hu_ne0, hu_ne9, hu_ne10, ↓reduceIte] at h2
+          omega
+  have hc : Equiv.swap (0 : Fin 11) 10 * Equiv.swap 0 9 ∈ H := by
+    rw [← hc_eq]
+    exact H.mul_mem hu1 hu1
+  have hc1 : Equiv.swap (0 : Fin 11) 1 * Equiv.swap 0 10 ∈ H := by
+    have hconj := H.mul_mem (H.mul_mem hP hc) (H.inv_mem hP)
+    have hsplit : pCycle * (Equiv.swap (0 : Fin 11) 10 * Equiv.swap 0 9) * pCycle⁻¹ =
+        (pCycle * Equiv.swap (0 : Fin 11) 10 * pCycle⁻¹) *
+        (pCycle * Equiv.swap 0 9 * pCycle⁻¹) := by group
+    rw [hsplit, conj_swap_eq, conj_swap_eq, hp0, hp10, hp9] at hconj
+    exact hconj
+  let s2 : Perm (Fin 11) := Equiv.swap 0 2 * Equiv.swap 0 1
+  have hs2 : s2 ∈ H := by
+    have hconj := H.mul_mem (H.mul_mem hP hc1) (H.inv_mem hP)
+    have hsplit : pCycle * (Equiv.swap (0 : Fin 11) 1 * Equiv.swap 0 10) * pCycle⁻¹ =
+        (pCycle * Equiv.swap (0 : Fin 11) 1 * pCycle⁻¹) *
+        (pCycle * Equiv.swap 0 10 * pCycle⁻¹) := by group
+    rw [hsplit, conj_swap_eq, conj_swap_eq, hp0, hp1, hp10] at hconj
+    exact hconj
+  have hall_t : ∀ (m : ℕ) (hm : m &lt; 9),
+      Equiv.swap (0 : Fin 11) ⟨m + 2, by omega⟩ *
+        Equiv.swap 0 ⟨m + 1, by omega⟩ ∈ H := by
+    intro m
+    induction m with
+    | zero =&gt;
+      intro _
+      exact hs2
+    | succ m ih =&gt;
+      intro hm1
+      have hm8 : m &lt; 8 := by omega
+      have hprev := ih (by omega)
+      have hconj := H.mul_mem (H.mul_mem hP hprev) (H.inv_mem hP)
+      have hsplit : pCycle *
+          (Equiv.swap (0 : Fin 11) ⟨m + 2, by omega⟩ * Equiv.swap 0 ⟨m + 1, by omega⟩) *
+          pCycle⁻¹ =
+          (pCycle * Equiv.swap (0 : Fin 11) ⟨m + 2, by omega⟩ * pCycle⁻¹) *
+          (pCycle * Equiv.swap 0 ⟨m + 1, by omega⟩ * pCycle⁻¹) := by group
+      rw [hsplit, conj_swap_eq, conj_swap_eq, hp0,
+        hp_shift (m + 1) (by omega), hp_shift m (by omega)] at hconj
+      exact hconj
+  have hall_s : ∀ (m : ℕ) (hm : m &lt; 9),
+      Equiv.swap (0 : Fin 11) ⟨m + 2, by omega⟩ * Equiv.swap 0 1 ∈ H := by
+    intro m
+    induction m with
+    | zero =&gt;
+      intro _
+      exact hs2
+    | succ m ih =&gt;
+      intro hm1
+      have ht_next := hall_t (m + 1) hm1
+      have hprod := H.mul_mem ht_next (ih (by omega))
+      have hcancel :
+          (Equiv.swap (0 : Fin 11) ⟨m + 3, by omega⟩ * Equiv.swap 0 ⟨m + 2, by omega⟩) *
+          (Equiv.swap 0 ⟨m + 2, by omega⟩ * Equiv.swap 0 1) =
+          Equiv.swap (0 : Fin 11) ⟨m + 3, by omega⟩ * Equiv.swap 0 1 := by
+        simp [mul_assoc]
+      rwa [hcancel] at hprod
+  have hA : alternatingGroup (Fin 11) ≤ H := by
+    apply alternatingGroup_le_of_basic_threeCycles (by decide)
+    intro i hi
+    let m := (i : ℕ) - 2
+    have hm9 : m &lt; 9 := by omega
+    have hi_eq : i = ⟨m + 2, by omega⟩ := by ext; dsimp [m]; omega
+    rw [hi_eq]
+    exact hall_s m hm9
+  have hr11_notA : prefixRev 11 11 ∉ alternatingGroup (Fin 11) := by
+    rw [prefixRev_mem_alternatingGroup_iff le_rfl]
+    omega
+  exact eq_top_of_alternatingGroup_le_of_notMem hA hr11 hr11_notA
+
+/-- **Unconditional Realization of Regime Ia (Minimal Split Collapse `(4, 8, 11)`)**:
+For `(k, m, n) = (4, 8, 11)`, `{r_4, r_8, r_{11}}` generates `S_{11}`, the pure sign-flip kernel
+collapses completely to `K = ⊥` (`finrank = 0`), and `H̃ ≃* S_{11}` is an isomorphic split lift
+of `S_{11}` inside `B_{11}`. -/
+theorem split_collapse_four_eight_eleven :
+    unsignedSubgroup 11 4 8 = ⊤ ∧
+    signKernel 11 4 8 = ⊥ ∧
+    Module.finrank (ZMod 2) (signKernel 11 4 8) = 0 ∧
+    Nonempty (signedSubgroup 11 4 8 ≃* Perm (Fin 11)) := by
+  have hU := unsignedSubgroup_11_4_8_eq_top
+  have hA : alternatingGroup (Fin 11) ≤ unsignedSubgroup 11 4 8 := by
+    rw [hU]
+    exact le_top
+  have hclass := (signKernel_classification (by decide) (by decide) (by decide) (by decide) hA).1
+  have hbot_pair := hclass.mpr ⟨by decide, by decide, by decide⟩
+  let e1 := signedSubgroupEquivUnsignedOfBot hbot_pair.1
+  have eU : unsignedSubgroup 11 4 8 ≃* Perm (Fin 11) :=
+    (MulEquiv.subgroupCongr hU).trans Subgroup.topEquiv
+  exact ⟨hU, hbot_pair.1, hbot_pair.2, ⟨e1.trans eU⟩⟩
+
+end SignedPrefixReversals
+</code></pre></details><details><summary>SignedPrefixReversals/Submodules.lean</summary><pre><code>/-
+Copyright (c) 2026 Lean Research Lab. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Lean Research Lab
+-/
+module
+
+public import SignedPrefixReversals.Defs
+public import Mathlib.LinearAlgebra.Dimension.Constructions
+public import Mathlib.LinearAlgebra.Dimension.DivisionRing
+
+/-!
+# `𝔽₂[A_n]`-Submodule Classification of `𝔽₂^n`
+
+For every `n ≥ 5`, we prove that the only `alternatingGroup (Fin n)`-invariant `𝔽₂`-subspaces
+of `Fin n → ZMod 2` are the four canonical subspaces:
+1. `⊥` (`{0}`, dimension `0`),
+2. `diagSubmodule n` (`⟨1⟩ = {0, 1}`, dimension `1`),
+3. `evenSumSubmodule n` (`1^⊥ = { v | ∑ i, v i = 0 }`, dimension `n - 1`),
+4. `⊤` (`𝔽₂^n`, dimension `n`).
+-/
+
+@[expose] public section
+
+namespace SignedPrefixReversals
+
+open Equiv Equiv.Perm Finset BigOperators
+
+instance : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+
+/-- Constant all-ones vector `1 ∈ 𝔽₂^n`. -/
+def allOnesVec (n : ℕ) : Fin n → ZMod 2 :=
+  fun _ ↦ 1
+
+@[simp]
+theorem allOnesVec_apply (n : ℕ) (i : Fin n) : allOnesVec n i = 1 := rfl
+
+@[simp]
+theorem permAct_allOnesVec {n : ℕ} (σ : Perm (Fin n)) :
+    permAct σ (allOnesVec n) = allOnesVec n := rfl
+
+theorem prefixSignVec_self (n : ℕ) : prefixSignVec n n = allOnesVec n := by
+  ext i
+  simp [i.isLt]
+
+/-- Standard basis indicator vector `e_i ∈ 𝔽₂^n`. -/
+def indicatorVec {n : ℕ} (i : Fin n) : Fin n → ZMod 2 :=
+  fun x ↦ if x = i then 1 else 0
+
+@[simp]
+theorem indicatorVec_apply {n : ℕ} (i x : Fin n) :
+    indicatorVec i x = if x = i then 1 else 0 := rfl
+
+theorem sum_indicatorVec {n : ℕ} (i : Fin n) :
+    (∑ x : Fin n, indicatorVec i x) = 1 := by
+  simp [indicatorVec]
+
+theorem permAct_indicatorVec {n : ℕ} (σ : Perm (Fin n)) (i : Fin n) :
+    permAct σ (indicatorVec i) = indicatorVec (σ i) := by
+  ext x
+  simp only [permAct_apply, indicatorVec_apply]
+  have hiff : σ⁻¹ x = i ↔ x = σ i := Perm.inv_eq_iff_eq
+  by_cases hx : x = σ i
+  · have hx&#x27; : σ⁻¹ x = i := hiff.mpr hx
+    rw [hx&#x27;, hx]
+    simp
+  · have hx&#x27; : σ⁻¹ x ≠ i := fun h ↦ hx (hiff.mp h)
+    simp only [hx, hx&#x27;, ↓reduceIte]
+
+/-- Weight-two root vector `e_i + e_j ∈ 𝔽₂^n`. -/
+def pairVec {n : ℕ} (i j : Fin n) : Fin n → ZMod 2 :=
+  indicatorVec i + indicatorVec j
+
+@[simp]
+theorem pairVec_self {n : ℕ} (i : Fin n) : pairVec i i = 0 :=
+  vec_add_self (indicatorVec i)
+
+theorem pairVec_comm {n : ℕ} (i j : Fin n) : pairVec i j = pairVec j i :=
+  add_comm _ _
+
+theorem permAct_pairVec {n : ℕ} (σ : Perm (Fin n)) (i j : Fin n) :
+    permAct σ (pairVec i j) = pairVec (σ i) (σ j) := by
+  unfold pairVec
+  rw [permAct_add, permAct_indicatorVec, permAct_indicatorVec]
+
+/-- Diagonal 1-dimensional subspace `⟨1⟩ = {0, 1}` of constant vectors in `𝔽₂^n`. -/
+def diagSubmodule (n : ℕ) : Submodule (ZMod 2) (Fin n → ZMod 2) where
+  carrier := { v | ∃ c : ZMod 2, ∀ i : Fin n, v i = c }
+  zero_mem&#x27; := ⟨0, fun _ ↦ rfl⟩
+  add_mem&#x27; := by
+    rintro u v ⟨c₁, hc₁⟩ ⟨c₂, hc₂⟩
+    exact ⟨c₁ + c₂, fun i ↦ by simp [hc₁ i, hc₂ i]⟩
+  smul_mem&#x27; := by
+    rintro r v ⟨c, hc⟩
+    exact ⟨r * c, fun i ↦ by simp [hc i]⟩
+
+@[simp]
+theorem mem_diagSubmodule_iff {n : ℕ} {v : Fin n → ZMod 2} :
+    v ∈ diagSubmodule n ↔ ∃ c : ZMod 2, ∀ i : Fin n, v i = c := Iff.rfl
+
+theorem allOnesVec_mem_diagSubmodule (n : ℕ) : allOnesVec n ∈ diagSubmodule n :=
+  ⟨1, fun _ ↦ rfl⟩
+
+theorem diagSubmodule_eq_span (n : ℕ) :
+    diagSubmodule n = Submodule.span (ZMod 2) {allOnesVec n} := by
+  ext v
+  rw [mem_diagSubmodule_iff, Submodule.mem_span_singleton]
+  constructor
+  · rintro ⟨c, hc⟩
+    refine ⟨c, ?_⟩
+    ext i
+    simp [hc i]
+  · rintro ⟨c, rfl⟩
+    exact ⟨c, fun i ↦ by simp⟩
+
+theorem mem_diagSubmodule_eq_zero_or_allOnes {n : ℕ} {v : Fin n → ZMod 2}
+    (hv : v ∈ diagSubmodule n) : v = 0 ∨ v = allOnesVec n := by
+  obtain ⟨c, hc⟩ := hv
+  rcases zmod2_eq_zero_or_one c with rfl | rfl
+  · left; ext i; exact hc i
+  · right; ext i; exact hc i
+
+/-- Even-weight hyperplane `1^⊥ = { v ∈ 𝔽₂^n | ∑ i, v i = 0 }`. -/
+def evenSumSubmodule (n : ℕ) : Submodule (ZMod 2) (Fin n → ZMod 2) where
+  carrier := { v | (∑ i : Fin n, v i) = 0 }
+  zero_mem&#x27; := by simp
+  add_mem&#x27; := by
+    intro u v hu hv
+    change (∑ i : Fin n, (u i + v i)) = 0
+    rw [Finset.sum_add_distrib, hu, hv, add_zero]
+  smul_mem&#x27; := by
+    intro c v hv
+    change (∑ i : Fin n, c * v i) = 0
+    rw [← Finset.mul_sum, hv, mul_zero]
+
+@[simp]
+theorem mem_evenSumSubmodule_iff {n : ℕ} {v : Fin n → ZMod 2} :
+    v ∈ evenSumSubmodule n ↔ (∑ i : Fin n, v i) = 0 := Iff.rfl
+
+theorem pairVec_mem_evenSumSubmodule {n : ℕ} (i j : Fin n) :
+    pairVec i j ∈ evenSumSubmodule n := by
+  rw [mem_evenSumSubmodule_iff]
+  unfold pairVec
+  change (∑ x : Fin n, (indicatorVec i x + indicatorVec j x)) = 0
+  rw [Finset.sum_add_distrib, sum_indicatorVec, sum_indicatorVec]
+  decide
+
+theorem sum_allOnesVec (n : ℕ) : (∑ _ : Fin n, (1 : ZMod 2)) = (n : ZMod 2) := by
+  simp
+
+theorem allOnesVec_mem_evenSum_iff (n : ℕ) :
+    allOnesVec n ∈ evenSumSubmodule n ↔ Even n := by
+  rw [mem_evenSumSubmodule_iff]
+  change (∑ _ : Fin n, (1 : ZMod 2)) = 0 ↔ Even n
+  rw [sum_allOnesVec, ZMod.natCast_eq_zero_iff, even_iff_two_dvd]
+
+/-- Dimension formulas over `𝔽₂` for the ambient space and its four canonical submodules. -/
+theorem finrank_ambient (n : ℕ) :
+    Module.finrank (ZMod 2) (Fin n → ZMod 2) = n := by
+  have h := finrank_span_eq_card (Pi.basisFun (ZMod 2) (Fin n)).linearIndependent
+  rw [(Pi.basisFun (ZMod 2) (Fin n)).span_eq, finrank_top, Fintype.card_fin] at h
+  exact h
+
+theorem finrank_bot_submodule (n : ℕ) :
+    Module.finrank (ZMod 2) (⊥ : Submodule (ZMod 2) (Fin n → ZMod 2)) = 0 :=
+  Module.finrank_eq_of_rank_eq (n := 0) (by simp)
+
+theorem finrank_top_submodule (n : ℕ) :
+    Module.finrank (ZMod 2) (⊤ : Submodule (ZMod 2) (Fin n → ZMod 2)) = n := by
+  rw [finrank_top, finrank_ambient]
+
+theorem finrank_diagSubmodule {n : ℕ} (hn : 1 ≤ n) :
+    Module.finrank (ZMod 2) (diagSubmodule n) = 1 := by
+  let i₀ : Fin n := ⟨0, by omega⟩
+  let e : diagSubmodule n ≃ₗ[ZMod 2] ZMod 2 :=
+    { toFun := fun v ↦ v.1 i₀
+      map_add&#x27; := fun _ _ ↦ rfl
+      map_smul&#x27; := fun _ _ ↦ rfl
+      invFun := fun c ↦ ⟨fun _ ↦ c, ⟨c, fun _ ↦ rfl⟩⟩
+      left_inv := fun v ↦ by
+        obtain ⟨c, hc⟩ := v.2
+        ext j
+        dsimp
+        rw [hc i₀, hc j]
+      right_inv := fun _ ↦ rfl }
+  rw [e.finrank_eq, CommSemiring.finrank_self]
+
+theorem finrank_evenSumSubmodule {n : ℕ} (hn : 1 ≤ n) :
+    Module.finrank (ZMod 2) (evenSumSubmodule n) = n - 1 := by
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : n ≠ 0)
+  let extendVec : (Fin m → ZMod 2) → (Fin (m + 1) → ZMod 2) := fun w i ↦
+    if hi : (i : ℕ) &lt; m then w ⟨i, hi⟩ else ∑ j : Fin m, w j
+  have hext_mem : ∀ w : Fin m → ZMod 2, extendVec w ∈ evenSumSubmodule (m + 1) := by
+    intro w
+    rw [mem_evenSumSubmodule_iff, Fin.sum_univ_castSucc]
+    have h1 : (∑ j : Fin m, extendVec w j.castSucc) = ∑ j : Fin m, w j := by
+      refine Finset.sum_congr rfl fun j _ ↦ ?_
+      simp [extendVec]
+    have h2 : extendVec w (Fin.last m) = ∑ j : Fin m, w j := by
+      simp [extendVec]
+    rw [h1, h2, zmod2_add_self]
+  let e : (Fin m → ZMod 2) ≃ₗ[ZMod 2] evenSumSubmodule (m + 1) :=
+    { toFun := fun w ↦ ⟨extendVec w, hext_mem w⟩
+      map_add&#x27; := fun w₁ w₂ ↦ by
+        ext i
+        change extendVec (w₁ + w₂) i = extendVec w₁ i + extendVec w₂ i
+        by_cases hi : (i : ℕ) &lt; m
+        · simp [extendVec, hi]
+        · simp [extendVec, hi, Finset.sum_add_distrib]
+      map_smul&#x27; := fun c w ↦ by
+        ext i
+        change extendVec (c • w) i = c * extendVec w i
+        by_cases hi : (i : ℕ) &lt; m
+        · simp [extendVec, hi]
+        · simp [extendVec, hi, Finset.mul_sum]
+      invFun := fun v j ↦ v.1 j.castSucc
+      left_inv := fun w ↦ by
+        ext j
+        simp [extendVec]
+      right_inv := fun v ↦ by
+        ext i
+        by_cases hi : (i : ℕ) &lt; m
+        · simp [extendVec, hi]
+        · have hi_eq : i = Fin.last m := by
+            ext
+            simp only [Fin.val_last]
+            omega
+          rw [hi_eq]
+          have hv0 : (∑ x : Fin (m + 1), v.1 x) = 0 := v.2
+          rw [Fin.sum_univ_castSucc, zmod2_add_eq_zero_iff] at hv0
+          simp [extendVec, hv0] }
+  rw [← e.finrank_eq, finrank_ambient]
+  omega
+
+/-- Any submodule containing all root vectors `e_i + e_j` contains `evenSumSubmodule n`. -/
+theorem evenSum_le_of_all_pairVec {n : ℕ} {U : Submodule (ZMod 2) (Fin n → ZMod 2)}
+    (hpair : ∀ i j : Fin n, pairVec i j ∈ U) : evenSumSubmodule n ≤ U := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · intro v _
+    have hv : v = 0 := Subsingleton.elim v 0
+    rw [hv]
+    exact U.zero_mem
+  · intro v hv
+    let i₀ : Fin n := ⟨0, hn⟩
+    have hdecomp : v = ∑ i : Fin n, v i • pairVec i i₀ := by
+      ext x
+      rw [Finset.sum_apply]
+      have hsplit : (∑ i : Fin n, (v i • pairVec i i₀) x) =
+          (∑ i : Fin n, v i * indicatorVec i x) + (∑ i : Fin n, v i) * indicatorVec i₀ x := by
+        rw [Finset.sum_mul, ← Finset.sum_add_distrib]
+        refine Finset.sum_congr rfl fun i _ ↦ ?_
+        simp [pairVec, mul_add]
+      rw [hsplit, hv, zero_mul, add_zero]
+      have hsingle : (∑ i : Fin n, v i * indicatorVec i x) = v x := by
+        simp [indicatorVec]
+      exact hsingle.symm
+    rw [hdecomp]
+    exact U.sum_mem fun i _ ↦ U.smul_mem (v i) (hpair i i₀)
+
+/-- An `A_n`-invariant submodule containing one nontrivial root vector `e_i + e_j` (`i ≠ j`)
+contains all root vectors (`n ≥ 3`). -/
+theorem all_pairVec_of_one_pairVec {n : ℕ} {U : Submodule (ZMod 2) (Fin n → ZMod 2)}
+    (hinv : ∀ σ ∈ alternatingGroup (Fin n), ∀ u ∈ U, permAct σ u ∈ U)
+    {i j : Fin n} (hij : i ≠ j) (hmem : pairVec i j ∈ U) :
+    ∀ x y : Fin n, pairVec x y ∈ U := by
+  have hstep : ∀ {a b c : Fin n}, a ≠ b → c ≠ a → c ≠ b → pairVec a b ∈ U →
+      pairVec b c ∈ U := by
+    intro a b c hab hca hcb hab_mem
+    let σ : Perm (Fin n) := Equiv.swap a b * Equiv.swap b c
+    have hσ : σ ∈ alternatingGroup (Fin n) :=
+      Perm.mul_mem_alternatingGroup_of_isSwap ⟨a, b, hab, rfl⟩ ⟨b, c, hcb.symm, rfl⟩
+    have hact := hinv σ hσ (pairVec a b) hab_mem
+    rw [permAct_pairVec] at hact
+    have hσa : σ a = b := by
+      change Equiv.swap a b (Equiv.swap b c a) = b
+      rw [Equiv.swap_apply_of_ne_of_ne hab hca.symm, Equiv.swap_apply_left]
+    have hσb : σ b = c := by
+      change Equiv.swap a b (Equiv.swap b c b) = c
+      rw [Equiv.swap_apply_left, Equiv.swap_apply_of_ne_of_ne hca hcb]
+    rwa [hσa, hσb] at hact
+  have hfrom_i : ∀ z : Fin n, z ≠ i → pairVec i z ∈ U := by
+    intro z hzi
+    by_cases hzj : z = j
+    · rwa [hzj]
+    · exact hstep hij.symm hzj hzi (by rwa [pairVec_comm])
+  intro x y
+  by_cases hxy : x = y
+  · rw [hxy, pairVec_self]
+    exact U.zero_mem
+  · by_cases hxi : x = i
+    · rw [hxi]
+      exact hfrom_i y (by omega)
+    · by_cases hyi : y = i
+      · rw [hyi, pairVec_comm]
+        exact hfrom_i x hxi
+      · have hix : pairVec i x ∈ U := hfrom_i x hxi
+        exact hstep (Ne.symm hxi) hyi (Ne.symm hxy) hix
+
+/-- If `n ≥ 5` and an `A_n`-invariant submodule `U` contains `v ∉ diagSubmodule n`, then `U`
+contains some root vector `e_i + e_j` with `i ≠ j`. -/
+theorem exists_pairVec_of_not_mem_diag {n : ℕ} (hn : 5 ≤ n)
+    {U : Submodule (ZMod 2) (Fin n → ZMod 2)}
+    (hinv : ∀ σ ∈ alternatingGroup (Fin n), ∀ u ∈ U, permAct σ u ∈ U)
+    {v : Fin n → ZMod 2} (hvU : v ∈ U) (hv : v ∉ diagSubmodule n) :
+    ∃ i j : Fin n, i ≠ j ∧ pairVec i j ∈ U := by
+  let i₀ : Fin n := ⟨0, by omega⟩
+  have hnotconst : ∃ j : Fin n, v j ≠ v i₀ := by
+    by_contra! hall
+    exact hv ⟨v i₀, hall⟩
+  obtain ⟨j, hj⟩ := hnotconst
+  have hij₀ : i₀ ≠ j := fun h ↦ hj (congr_arg v h.symm)
+  have hcompl_card : 3 ≤ (Finset.univ \ ({i₀, j} : Finset (Fin n))).card := by
+    have hsub : ({i₀, j} : Finset (Fin n)).card = 2 := Finset.card_pair hij₀
+    rw [Finset.card_sdiff, Finset.inter_univ, Finset.card_univ, Fintype.card_fin, hsub]
+    omega
+  -- Extract three distinct elements outside `{i₀, j}`.
+  obtain ⟨s₃, hs₃_sub, hs₃_card⟩ :=
+    Finset.exists_subset_card_eq hcompl_card
+  rw [Finset.card_eq_three] at hs₃_card
+  obtain ⟨a, b, c, hab, hac, hbc, rfl⟩ := hs₃_card
+  have ha_mem : a ∈ Finset.univ \ ({i₀, j} : Finset (Fin n)) := hs₃_sub (by simp)
+  have hb_mem : b ∈ Finset.univ \ ({i₀, j} : Finset (Fin n)) := hs₃_sub (by simp)
+  have hc_mem : c ∈ Finset.univ \ ({i₀, j} : Finset (Fin n)) := hs₃_sub (by simp)
+  -- Among `v a, v b, v c ∈ ZMod 2`, at least two values are equal.
+  have hpigeon : (a ≠ b ∧ a ∉ ({i₀, j} : Finset (Fin n)) ∧
+      b ∉ ({i₀, j} : Finset (Fin n)) ∧ v a = v b) ∨
+      (a ≠ c ∧ a ∉ ({i₀, j} : Finset (Fin n)) ∧
+      c ∉ ({i₀, j} : Finset (Fin n)) ∧ v a = v c) ∨
+      (b ≠ c ∧ b ∉ ({i₀, j} : Finset (Fin n)) ∧
+      c ∉ ({i₀, j} : Finset (Fin n)) ∧ v b = v c) := by
+    have ha&#x27; : a ∉ ({i₀, j} : Finset (Fin n)) := (Finset.mem_sdiff.mp ha_mem).2
+    have hb&#x27; : b ∉ ({i₀, j} : Finset (Fin n)) := (Finset.mem_sdiff.mp hb_mem).2
+    have hc&#x27; : c ∉ ({i₀, j} : Finset (Fin n)) := (Finset.mem_sdiff.mp hc_mem).2
+    rcases zmod2_eq_zero_or_one (v a) with hva | hva &lt;;&gt;
+      rcases zmod2_eq_zero_or_one (v b) with hvb | hvb &lt;;&gt;
+      rcases zmod2_eq_zero_or_one (v c) with hvc | hvc
+    · exact Or.inl ⟨hab, ha&#x27;, hb&#x27;, hva.trans hvb.symm⟩
+    · exact Or.inl ⟨hab, ha&#x27;, hb&#x27;, hva.trans hvb.symm⟩
+    · exact Or.inr (Or.inl ⟨hac, ha&#x27;, hc&#x27;, hva.trans hvc.symm⟩)
+    · exact Or.inr (Or.inr ⟨hbc, hb&#x27;, hc&#x27;, hvb.trans hvc.symm⟩)
+    · exact Or.inr (Or.inr ⟨hbc, hb&#x27;, hc&#x27;, hvb.trans hvc.symm⟩)
+    · exact Or.inr (Or.inl ⟨hac, ha&#x27;, hc&#x27;, hva.trans hvc.symm⟩)
+    · exact Or.inl ⟨hab, ha&#x27;, hb&#x27;, hva.trans hvb.symm⟩
+    · exact Or.inl ⟨hab, ha&#x27;, hb&#x27;, hva.trans hvb.symm⟩
+  have hex : ∃ p q : Fin n, p ≠ q ∧ p ∉ ({i₀, j} : Finset (Fin n)) ∧
+      q ∉ ({i₀, j} : Finset (Fin n)) ∧ v p = v q := by
+    rcases hpigeon with h | h | h
+    · exact ⟨a, b, h⟩
+    · exact ⟨a, c, h⟩
+    · exact ⟨b, c, h⟩
+  obtain ⟨p, q, hpq, hp_out, hq_out, hvpq⟩ := hex
+  have hpi₀ : p ≠ i₀ := fun h ↦ hp_out (by simp [h])
+  have hpj : p ≠ j := fun h ↦ hp_out (by simp [h])
+  have hqi₀ : q ≠ i₀ := fun h ↦ hq_out (by simp [h])
+  have hqj : q ≠ j := fun h ↦ hq_out (by simp [h])
+  let σ : Perm (Fin n) := Equiv.swap i₀ j * Equiv.swap p q
+  have hσ : σ ∈ alternatingGroup (Fin n) :=
+    Perm.mul_mem_alternatingGroup_of_isSwap ⟨i₀, j, hij₀, rfl⟩ ⟨p, q, hpq, rfl⟩
+  have hdiff_mem : v + permAct σ v ∈ U := U.add_mem hvU (hinv σ hσ v hvU)
+  have hsum_ij : v i₀ + v j = 1 := by
+    rcases zmod2_eq_zero_or_one (v i₀) with h0 | h1 &lt;;&gt;
+      rcases zmod2_eq_zero_or_one (v j) with hj0 | hj1
+    · exfalso; exact hj (hj0.trans h0.symm)
+    · rw [h0, hj1]; rfl
+    · rw [h1, hj0]; rfl
+    · exfalso; exact hj (hj1.trans h1.symm)
+  have hdiff_eq : v + permAct σ v = pairVec i₀ j := by
+    ext x
+    have hinv_σ : σ⁻¹ = Equiv.swap p q * Equiv.swap i₀ j := by
+      simp [σ, mul_inv_rev]
+    change v x + v (σ⁻¹ x) = indicatorVec i₀ x + indicatorVec j x
+    rw [hinv_σ, Perm.mul_apply]
+    by_cases hxi₀ : x = i₀
+    · subst hxi₀
+      rw [Equiv.swap_apply_left, Equiv.swap_apply_of_ne_of_ne hpj.symm hqj.symm]
+      simp only [indicatorVec_apply, hij₀, ↓reduceIte, add_zero, hsum_ij]
+    · by_cases hxj : x = j
+      · subst hxj
+        rw [Equiv.swap_apply_right, Equiv.swap_apply_of_ne_of_ne hpi₀.symm hqi₀.symm]
+        simp only [indicatorVec_apply, hij₀.symm, ↓reduceIte, zero_add]
+        rw [add_comm, hsum_ij]
+      · rw [Equiv.swap_apply_of_ne_of_ne hxi₀ hxj]
+        simp only [indicatorVec_apply, hxi₀, hxj, ↓reduceIte, add_zero]
+        by_cases hxp : x = p
+        · subst hxp
+          rw [Equiv.swap_apply_left, hvpq, zmod2_add_self]
+        · by_cases hxq : x = q
+          · subst hxq
+            rw [Equiv.swap_apply_right, hvpq, zmod2_add_self]
+          · rw [Equiv.swap_apply_of_ne_of_ne hxp hxq, zmod2_add_self]
+  refine ⟨i₀, j, hij₀, ?_⟩
+  rwa [← hdiff_eq]
+
+/-- **Main Submodule Classification Theorem (Part a)**:
+For every `n ≥ 5`, any `alternatingGroup (Fin n)`-invariant `𝔽₂`-submodule of `Fin n → ZMod 2`
+is equal to `⊥`, `diagSubmodule n`, `evenSumSubmodule n`, or `⊤`. -/
+theorem an_invariant_submodule_classification {n : ℕ} (hn : 5 ≤ n)
+    (U : Submodule (ZMod 2) (Fin n → ZMod 2))
+    (hinv : ∀ σ ∈ alternatingGroup (Fin n), ∀ u ∈ U, permAct σ u ∈ U) :
+    U = ⊥ ∨ U = diagSubmodule n ∨ U = evenSumSubmodule n ∨ U = ⊤ := by
+  by_cases hle_diag : U ≤ diagSubmodule n
+  · by_cases h1 : allOnesVec n ∈ U
+    · right; left
+      apply le_antisymm hle_diag
+      rw [diagSubmodule_eq_span, Submodule.span_singleton_le_iff_mem]
+      exact h1
+    · left
+      rw [eq_bot_iff]
+      intro v hv
+      rcases mem_diagSubmodule_eq_zero_or_allOnes (hle_diag hv) with rfl | rfl
+      · exact rfl
+      · exact False.elim (h1 hv)
+  · have hnot : ∃ v ∈ U, v ∉ diagSubmodule n := by
+      by_contra! hall
+      exact hle_diag hall
+    obtain ⟨v, hvU, hvnot⟩ := hnot
+    obtain ⟨i, j, hij, hpij⟩ := exists_pairVec_of_not_mem_diag hn hinv hvU hvnot
+    have hall_pairs := all_pairVec_of_one_pairVec hinv hij hpij
+    have heven_le : evenSumSubmodule n ≤ U := evenSum_le_of_all_pairVec hall_pairs
+    by_cases hU_le_even : U ≤ evenSumSubmodule n
+    · right; right; left
+      exact le_antisymm hU_le_even heven_le
+    · right; right; right
+      have hex_odd : ∃ w ∈ U, w ∉ evenSumSubmodule n := by
+        by_contra! hall
+        exact hU_le_even hall
+      obtain ⟨w, hwU, hwnot⟩ := hex_odd
+      have hw_sum : (∑ x : Fin n, w x) = 1 := by
+        rcases zmod2_eq_zero_or_one (∑ x : Fin n, w x) with h0 | h1
+        · exact False.elim (hwnot h0)
+        · exact h1
+      rw [eq_top_iff]
+      intro u _
+      rcases zmod2_eq_zero_or_one (∑ x : Fin n, u x) with hu0 | hu1
+      · exact heven_le hu0
+      · have huw : u + w ∈ evenSumSubmodule n := by
+          rw [mem_evenSumSubmodule_iff]
+          change (∑ x : Fin n, (u x + w x)) = 0
+          rw [Finset.sum_add_distrib, hu1, hw_sum]
+          decide
+        have huwU : u + w ∈ U := heven_le huw
+        have heq : u + w + w = u := by
+          rw [add_assoc, vec_add_self, add_zero]
+        rw [← heq]
+        exact U.add_mem huwU hwU
+
+end SignedPrefixReversals
+</code></pre></details><details><summary>SignedPrefixReversals/Trichotomy.lean</summary><pre><code>/-
+Copyright (c) 2026 Lean Research Lab. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Lean Research Lab
+-/
+module
+
+public import SignedPrefixReversals.Cocycle
+
+/-!
+# Cohomological Sign-Kernel Classification Theorem
+
+Given `4 ≤ n` and `1 ≤ k &lt; m &lt; n` such that `A_n ≤ H = ⟨r_k, r_m, r_n⟩`, we prove:
+1. The `k = 1` dihedral obstruction (`k_eq_one_not_alternating_le`): all squares in
+   `⟨r_1, r_m, r_n⟩` commute, so `A_n ≤ H` never holds for `n ≥ 4`.
+2. Direct `n = 4` base case (`signKernel_four_two_three_eq_top`): `signKernel 4 2 3 = ⊤`.
+3. Exact criteria for `K ≤ diagSubmodule n` (`Odd n ∧ Even k ∧ Even m`) and
+   `K ≤ evenSumSubmodule n` (`{k % 4, m % 4, n % 4} ⊆ {0, 3}`).
+4. Exact refinement within `Odd n ∧ Even k ∧ Even m`:
+   - `K = ⊥` (`H̃ ≃* H`, `finrank = 0`) iff `k % 4 = 0 ∧ m % 4 = 0 ∧ n % 4 = 3`;
+   - `K = diagSubmodule n` (`H̃ ≃* Multiplicative (ZMod 2) × H`, `finrank = 1`) otherwise.
+5. Master classification (`signKernel_classification`) across all four submodules for all `n ≥ 4`.
+-/
+
+@[expose] public section
+
+namespace SignedPrefixReversals
+
+open Equiv Equiv.Perm Finset BigOperators
+
+/-! ### Section 1: The `k = 1` Dihedral Obstruction (`n ≥ 4`) -/
+
+theorem zpow_conj_inv_of_involutions {G : Type*} [Group G] {a b : G}
+    (ha : a * a = 1) (hb : b * b = 1) (z : ℤ) :
+    a * (a * b) ^ z * a = (a * b) ^ (-z) := by
+  have hainv : a⁻¹ = a := inv_eq_of_mul_eq_one_right ha
+  have hbinv : b⁻¹ = b := inv_eq_of_mul_eq_one_right hb
+  have hbase : a * (a * b) * a⁻¹ = (a * b)⁻¹ := by
+    rw [hainv, mul_inv_rev, hainv, hbinv, ← mul_assoc, ha, one_mul]
+  let φ : G →* G :=
+    { toFun := fun x ↦ a * x * a⁻¹
+      map_one&#x27; := by simp
+      map_mul&#x27; := fun x y ↦ by group }
+  have hz := map_zpow φ (a * b) z
+  change a * (a * b) ^ z * a⁻¹ = (a * (a * b) * a⁻¹) ^ z at hz
+  rw [hainv] at hbase hz
+  rw [hz, hbase, inv_zpow, ← zpow_neg]
+
+theorem unsignedSubgroup_one_squares_comm (n m : ℕ) :
+    ∀ x ∈ unsignedSubgroup n 1 m, ∀ y ∈ unsignedSubgroup n 1 m,
+      (x ^ 2) * (y ^ 2) = (y ^ 2) * (x ^ 2) := by
+  set a := prefixRev n m
+  set b := prefixRev n n
+  have ha : a * a = 1 := prefixRev_mul_self n m
+  have hb : b * b = 1 := prefixRev_mul_self n n
+  have hainv : a⁻¹ = a := prefixRev_inv n m
+  let D : Subgroup (Perm (Fin n)) :=
+    { carrier := { g | ∃ z : ℤ, g = (a * b) ^ z ∨ g = a * (a * b) ^ z }
+      one_mem&#x27; := ⟨0, Or.inl (by simp)⟩
+      mul_mem&#x27; := by
+        rintro x y ⟨z₁, hx | hx⟩ ⟨z₂, hy | hy⟩
+        · exact ⟨z₁ + z₂, Or.inl (by rw [hx, hy, ← zpow_add])⟩
+        · refine ⟨z₂ - z₁, Or.inr ?_⟩
+          rw [hx, hy]
+          have hconj := zpow_conj_inv_of_involutions ha hb (-z₁)
+          rw [neg_neg] at hconj
+          calc (a * b) ^ z₁ * (a * (a * b) ^ z₂)
+              = (a * (a * b) ^ (-z₁) * a) * (a * (a * b) ^ z₂) := by rw [hconj]
+            _ = a * ((a * b) ^ (-z₁) * ((a * a) * (a * b) ^ z₂)) := by group
+            _ = a * ((a * b) ^ (-z₁) * (a * b) ^ z₂) := by rw [ha, one_mul]
+            _ = a * (a * b) ^ (-z₁ + z₂) := by rw [← zpow_add]
+            _ = a * (a * b) ^ (z₂ - z₁) := by ring_nf
+        · exact ⟨z₁ + z₂, Or.inr (by rw [hx, hy, mul_assoc, ← zpow_add])⟩
+        · refine ⟨z₂ - z₁, Or.inl ?_⟩
+          rw [hx, hy]
+          have hconj := zpow_conj_inv_of_involutions ha hb z₁
+          calc a * (a * b) ^ z₁ * (a * (a * b) ^ z₂)
+              = (a * (a * b) ^ z₁ * a) * (a * b) ^ z₂ := by group
+            _ = (a * b) ^ (-z₁) * (a * b) ^ z₂ := by rw [hconj]
+            _ = (a * b) ^ (-z₁ + z₂) := by rw [← zpow_add]
+            _ = (a * b) ^ (z₂ - z₁) := by ring_nf
+      inv_mem&#x27; := by
+        rintro x ⟨z, hx | hx⟩
+        · exact ⟨-z, Or.inl (by rw [hx, ← zpow_neg])⟩
+        · refine ⟨z, Or.inr ?_⟩
+          rw [hx, mul_inv_rev, ← zpow_neg, hainv]
+          have hconj := zpow_conj_inv_of_involutions ha hb (-z)
+          rw [neg_neg] at hconj
+          calc (a * b) ^ (-z) * a = (a * a) * (a * b) ^ (-z) * a := by rw [ha, one_mul]
+            _ = a * (a * (a * b) ^ (-z) * a) := by group
+            _ = a * (a * b) ^ z := by rw [hconj] }
+  have hle : unsignedSubgroup n 1 m ≤ D := by
+    unfold unsignedSubgroup
+    rw [Subgroup.closure_le]
+    intro g hg
+    rcases hg with rfl | rfl | rfl
+    · rw [prefixRev_one]
+      exact D.one_mem
+    · exact ⟨0, Or.inr (by simp [a])⟩
+    · refine ⟨1, Or.inr ?_⟩
+      simp [a, b, ← mul_assoc, ha]
+  have hsq_mem : ∀ g ∈ D, ∃ w : ℤ, g ^ 2 = (a * b) ^ w := by
+    rintro g ⟨z, rfl | rfl⟩
+    · refine ⟨z + z, ?_⟩
+      rw [sq, ← zpow_add]
+    · refine ⟨0, ?_⟩
+      rw [sq, zpow_zero]
+      have hconj := zpow_conj_inv_of_involutions ha hb z
+      calc a * (a * b) ^ z * (a * (a * b) ^ z)
+          = (a * (a * b) ^ z * a) * (a * b) ^ z := by group
+        _ = (a * b) ^ (-z) * (a * b) ^ z := by rw [hconj]
+        _ = 1 := by rw [← zpow_add, neg_add_cancel, zpow_zero]
+  intro x hx y hy
+  obtain ⟨w₁, hw₁⟩ := hsq_mem x (hle hx)
+  obtain ⟨w₂, hw₂⟩ := hsq_mem y (hle hy)
+  rw [hw₁, hw₂, ← zpow_add, ← zpow_add, add_comm]
+
+theorem swap_mul_swap_cube_eq_one {n : ℕ} {a b c : Fin n}
+    (hab : a ≠ b) (hbc : b ≠ c) (hac : a ≠ c) :
+    (Equiv.swap a b * Equiv.swap b c) ^ 3 = 1 := by
+  set g : Perm (Fin n) := Equiv.swap a b * Equiv.swap b c
+  have hga : g a = b := by
+    change Equiv.swap a b (Equiv.swap b c a) = b
+    rw [Equiv.swap_apply_of_ne_of_ne hab hac, Equiv.swap_apply_left]
+  have hgb : g b = c := by
+    change Equiv.swap a b (Equiv.swap b c b) = c
+    rw [Equiv.swap_apply_left, Equiv.swap_apply_of_ne_of_ne hac.symm hbc.symm]
+  have hgc : g c = a := by
+    change Equiv.swap a b (Equiv.swap b c c) = a
+    rw [Equiv.swap_apply_right, Equiv.swap_apply_right]
+  have hgfix : ∀ x : Fin n, x ≠ a → x ≠ b → x ≠ c → g x = x := by
+    intro x hxa hxb hxc
+    change Equiv.swap a b (Equiv.swap b c x) = x
+    rw [Equiv.swap_apply_of_ne_of_ne hxb hxc, Equiv.swap_apply_of_ne_of_ne hxa hxb]
+  have hp3 : g ^ 3 = g * g * g := by
+    rw [pow_succ, pow_two, mul_assoc]
+  rw [hp3]
+  ext x
+  simp only [Perm.mul_apply, Perm.one_apply]
+  by_cases hxa : x = a
+  · rw [hxa, hga, hgb, hgc]
+  · by_cases hxb : x = b
+    · rw [hxb, hgb, hgc, hga]
+    · by_cases hxc : x = c
+      · rw [hxc, hgc, hga, hgb]
+      · rw [hgfix x hxa hxb hxc, hgfix x hxa hxb hxc, hgfix x hxa hxb hxc]
+
+theorem k_eq_one_not_alternating_le {n m : ℕ} (hn : 4 ≤ n) :
+    ¬ (alternatingGroup (Fin n) ≤ unsignedSubgroup n 1 m) := by
+  intro hA
+  let i₀ : Fin n := ⟨0, by omega⟩
+  let i₁ : Fin n := ⟨1, by omega⟩
+  let i₂ : Fin n := ⟨2, by omega⟩
+  let i₃ : Fin n := ⟨3, by omega⟩
+  have h01 : i₀ ≠ i₁ := by intro h; have := congr_arg Fin.val h; dsimp [i₀, i₁] at this; omega
+  have h12 : i₁ ≠ i₂ := by intro h; have := congr_arg Fin.val h; dsimp [i₁, i₂] at this; omega
+  have h13 : i₁ ≠ i₃ := by intro h; have := congr_arg Fin.val h; dsimp [i₁, i₃] at this; omega
+  have h02 : i₀ ≠ i₂ := by intro h; have := congr_arg Fin.val h; dsimp [i₀, i₂] at this; omega
+  have h03 : i₀ ≠ i₃ := by intro h; have := congr_arg Fin.val h; dsimp [i₀, i₃] at this; omega
+  have h23 : i₂ ≠ i₃ := by intro h; have := congr_arg Fin.val h; dsimp [i₂, i₃] at this; omega
+  let c₁ : Perm (Fin n) := Equiv.swap i₀ i₁ * Equiv.swap i₁ i₂
+  let c₂ : Perm (Fin n) := Equiv.swap i₀ i₁ * Equiv.swap i₁ i₃
+  have hc₁A : c₁⁻¹ ∈ alternatingGroup (Fin n) :=
+    (alternatingGroup (Fin n)).inv_mem
+      (Perm.mul_mem_alternatingGroup_of_isSwap ⟨i₀, i₁, h01, rfl⟩ ⟨i₁, i₂, h12, rfl⟩)
+  have hc₂A : c₂⁻¹ ∈ alternatingGroup (Fin n) :=
+    (alternatingGroup (Fin n)).inv_mem
+      (Perm.mul_mem_alternatingGroup_of_isSwap ⟨i₀, i₁, h01, rfl⟩ ⟨i₁, i₃, h13, rfl⟩)
+  have hc₁_sq : (c₁⁻¹) ^ 2 = c₁ := by
+    have h3 : c₁ ^ 3 = 1 := swap_mul_swap_cube_eq_one h01 h12 h02
+    rw [pow_succ, pow_two] at h3
+    calc (c₁⁻¹) ^ 2 = c₁⁻¹ * c₁⁻¹ * (c₁ * c₁ * c₁) := by rw [h3, mul_one, sq]
+      _ = c₁ := by group
+  have hc₂_sq : (c₂⁻¹) ^ 2 = c₂ := by
+    have h3 : c₂ ^ 3 = 1 := swap_mul_swap_cube_eq_one h01 h13 h03
+    rw [pow_succ, pow_two] at h3
+    calc (c₂⁻¹) ^ 2 = c₂⁻¹ * c₂⁻¹ * (c₂ * c₂ * c₂) := by rw [h3, mul_one, sq]
+      _ = c₂ := by group
+  have hcomm := unsignedSubgroup_one_squares_comm n m c₁⁻¹ (hA hc₁A) c₂⁻¹ (hA hc₂A)
+  rw [hc₁_sq, hc₂_sq] at hcomm
+  have hc₂_i₂ : c₂ i₂ = i₂ := by
+    change Equiv.swap i₀ i₁ (Equiv.swap i₁ i₃ i₂) = i₂
+    rw [Equiv.swap_apply_of_ne_of_ne h12.symm h23, Equiv.swap_apply_of_ne_of_ne h02.symm h12.symm]
+  have hc₁_i₂ : c₁ i₂ = i₀ := by
+    change Equiv.swap i₀ i₁ (Equiv.swap i₁ i₂ i₂) = i₀
+    rw [Equiv.swap_apply_right, Equiv.swap_apply_right]
+  have hc₂_i₀ : c₂ i₀ = i₁ := by
+    change Equiv.swap i₀ i₁ (Equiv.swap i₁ i₃ i₀) = i₁
+    rw [Equiv.swap_apply_of_ne_of_ne h01 h03, Equiv.swap_apply_left]
+  have heval1 : c₁ (c₂ i₂) = i₀ := by rw [hc₂_i₂, hc₁_i₂]
+  have heval2 : c₂ (c₁ i₂) = i₁ := by rw [hc₁_i₂, hc₂_i₀]
+  have heval : c₁ (c₂ i₂) = c₂ (c₁ i₂) := congr_arg (fun σ : Perm (Fin n) ↦ σ i₂) hcomm
+  rw [heval1, heval2] at heval
+  exact h01 heval
+
+/-! ### Section 2: Direct Verification of `n = 4` (`signKernel 4 2 3 = ⊤`) -/
+
+theorem signKernel_four_two_three_eq_top : signKernel 4 2 3 = ⊤ := by
+  let v₂ : Fin 4 → ZMod 2 := ![1, 1, 0, 0]
+  let v₃ : Fin 4 → ZMod 2 := ![1, 1, 1, 0]
+  let v₄ : Fin 4 → ZMod 2 := ![1, 1, 1, 1]
+  let p₂ : Perm (Fin 4) := Equiv.swap 0 1
+  let p₃ : Perm (Fin 4) := Equiv.swap 0 2
+  let p₄ : Perm (Fin 4) := Equiv.swap 0 3 * Equiv.swap 1 2
+  have hr₂_eq : prefixRev 4 2 = p₂ := by
+    ext i; fin_cases i &lt;;&gt; (simp only [prefixRev_apply, prefixRevFun]; decide)
+  have hr₃_eq : prefixRev 4 3 = p₃ := by
+    ext i; fin_cases i &lt;;&gt; (simp only [prefixRev_apply, prefixRevFun]; decide)
+  have hr₄_eq : prefixRev 4 4 = p₄ := by
+    ext i; fin_cases i &lt;;&gt; (simp only [prefixRev_apply, prefixRevFun]; decide)
+  have hs₂_eq : signedPrefixRev 4 2 = ⟨v₂, p₂⟩ := by
+    apply SignedPerm.ext
+    · funext i; fin_cases i &lt;;&gt; decide
+    · exact hr₂_eq
+  have hs₃_eq : signedPrefixRev 4 3 = ⟨v₃, p₃⟩ := by
+    apply SignedPerm.ext
+    · funext i; fin_cases i &lt;;&gt; decide
+    · exact hr₃_eq
+  have hs₄_eq : signedPrefixRev 4 4 = ⟨v₄, p₄⟩ := by
+    apply SignedPerm.ext
+    · funext i; fin_cases i &lt;;&gt; decide
+    · exact hr₄_eq
+  have hg₂ : (⟨v₂, p₂⟩ : SignedPerm 4) ∈ signedSubgroup 4 2 3 := by
+    rw [← hs₂_eq]; exact Subgroup.subset_closure (by simp)
+  have hg₃ : (⟨v₃, p₃⟩ : SignedPerm 4) ∈ signedSubgroup 4 2 3 := by
+    rw [← hs₃_eq]; exact Subgroup.subset_closure (by simp)
+  have hg₄ : (⟨v₄, p₄⟩ : SignedPerm 4) ∈ signedSubgroup 4 2 3 := by
+    rw [← hs₄_eq]; exact Subgroup.subset_closure (by simp)
+  have hr₂ : p₂ ∈ unsignedSubgroup 4 2 3 := by
+    rw [← hr₂_eq]; exact Subgroup.subset_closure (by simp)
+  have hr₃ : p₃ ∈ unsignedSubgroup 4 2 3 := by
+    rw [← hr₃_eq]; exact Subgroup.subset_closure (by simp)
+  have hr₄ : p₄ ∈ unsignedSubgroup 4 2 3 := by
+    rw [← hr₄_eq]; exact Subgroup.subset_closure (by simp)
+  let p₂₃ : Perm (Fin 4) := Equiv.swap 0 1 * Equiv.swap 0 2
+  have hu₁_eq : (⟨v₂, p₂⟩ : SignedPerm 4) * ⟨v₃, p₃⟩ = ⟨![0, 0, 1, 0], p₂₃⟩ := by
+    apply SignedPerm.ext
+    · funext i; fin_cases i &lt;;&gt; decide
+    · ext i; fin_cases i &lt;;&gt; decide
+  have hu₂_eq : (⟨![0, 0, 1, 0], p₂₃⟩ : SignedPerm 4) * ⟨![0, 0, 1, 0], p₂₃⟩ =
+      ⟨![0, 1, 1, 0], p₂₃⁻¹⟩ := by
+    apply SignedPerm.ext
+    · funext i; fin_cases i &lt;;&gt; decide
+    · ext i; fin_cases i &lt;;&gt; decide
+  have hu₃_eq : (⟨![0, 1, 1, 0], p₂₃⁻¹⟩ : SignedPerm 4) * ⟨![0, 0, 1, 0], p₂₃⟩ =
+      ⟨![1, 1, 1, 0], 1⟩ := by
+    apply SignedPerm.ext
+    · funext i; fin_cases i &lt;;&gt; decide
+    · ext i; fin_cases i &lt;;&gt; decide
+  have hu₃_mem : (⟨![1, 1, 1, 0], 1⟩ : SignedPerm 4) ∈ signedSubgroup 4 2 3 := by
+    have h1 := (signedSubgroup 4 2 3).mul_mem hg₂ hg₃
+    rw [hu₁_eq] at h1
+    have h2 := (signedSubgroup 4 2 3).mul_mem h1 h1
+    rw [hu₂_eq] at h2
+    have h3 := (signedSubgroup 4 2 3).mul_mem h2 h1
+    rwa [hu₃_eq] at h3
+  let c₄ : Perm (Fin 4) := Equiv.swap 0 1 * Equiv.swap 1 2 * Equiv.swap 2 3
+  have hw₁_eq : (⟨v₄, p₄⟩ : SignedPerm 4) * ⟨v₃, p₃⟩ = ⟨![1, 0, 0, 0], c₄⟩ := by
+    apply SignedPerm.ext
+    · funext i; fin_cases i &lt;;&gt; decide
+    · ext i; fin_cases i &lt;;&gt; decide
+  let c₄_sq : Perm (Fin 4) := Equiv.swap 0 2 * Equiv.swap 1 3
+  have hw₂_eq : (⟨![1, 0, 0, 0], c₄⟩ : SignedPerm 4) * ⟨![1, 0, 0, 0], c₄⟩ =
+      ⟨![1, 1, 0, 0], c₄_sq⟩ := by
+    apply SignedPerm.ext
+    · funext i; fin_cases i &lt;;&gt; decide
+    · ext i; fin_cases i &lt;;&gt; decide
+  have hw₄_eq : (⟨![1, 1, 0, 0], c₄_sq⟩ : SignedPerm 4) * ⟨![1, 1, 0, 0], c₄_sq⟩ =
+      ⟨![1, 1, 1, 1], 1⟩ := by
+    apply SignedPerm.ext
+    · funext i; fin_cases i &lt;;&gt; decide
+    · ext i; fin_cases i &lt;;&gt; decide
+  have hw₄_mem : (⟨![1, 1, 1, 1], 1⟩ : SignedPerm 4) ∈ signedSubgroup 4 2 3 := by
+    have h1 := (signedSubgroup 4 2 3).mul_mem hg₄ hg₃
+    rw [hw₁_eq] at h1
+    have h2 := (signedSubgroup 4 2 3).mul_mem h1 h1
+    rw [hw₂_eq] at h2
+    have h4 := (signedSubgroup 4 2 3).mul_mem h2 h2
+    rwa [hw₄_eq] at h4
+  have he3 : indicatorVec (3 : Fin 4) ∈ signKernel 4 2 3 := by
+    have hprod := (signedSubgroup 4 2 3).mul_mem hu₃_mem hw₄_mem
+    have heq : (⟨![1, 1, 1, 0], 1⟩ : SignedPerm 4) * ⟨![1, 1, 1, 1], 1⟩ =
+        ⟨indicatorVec (3 : Fin 4), 1⟩ := by
+      apply SignedPerm.ext
+      · funext i; fin_cases i &lt;;&gt; decide
+      · rfl
+    rw [mem_signKernel_iff, ← heq]
+    exact hprod
+  have he0 : indicatorVec (0 : Fin 4) ∈ signKernel 4 2 3 := by
+    have h := signKernel_permAct_mem hr₄ he3
+    have heq : permAct p₄ (indicatorVec (3 : Fin 4)) = indicatorVec (0 : Fin 4) := by
+      funext i; fin_cases i &lt;;&gt; decide
+    rwa [heq] at h
+  have he1 : indicatorVec (1 : Fin 4) ∈ signKernel 4 2 3 := by
+    have h := signKernel_permAct_mem hr₂ he0
+    have heq : permAct p₂ (indicatorVec (0 : Fin 4)) = indicatorVec (1 : Fin 4) := by
+      funext i; fin_cases i &lt;;&gt; decide
+    rwa [heq] at h
+  have he2 : indicatorVec (2 : Fin 4) ∈ signKernel 4 2 3 := by
+    have h := signKernel_permAct_mem hr₃ he0
+    have heq : permAct p₃ (indicatorVec (0 : Fin 4)) = indicatorVec (2 : Fin 4) := by
+      funext i; fin_cases i &lt;;&gt; decide
+    rwa [heq] at h
+  have hall : ∀ i : Fin 4, indicatorVec i ∈ signKernel 4 2 3 := by
+    intro i
+    fin_cases i
+    · exact he0
+    · exact he1
+    · exact he2
+    · exact he3
+  rw [eq_top_iff]
+  intro v _
+  have hv : v = ∑ i : Fin 4, v i • indicatorVec i := by
+    ext x
+    simp [indicatorVec]
+  rw [hv]
+  exact (signKernel 4 2 3).sum_mem fun i _ ↦ (signKernel 4 2 3).smul_mem (v i) (hall i)
+
+/-! ### Section 3: Twisted Coboundary (`K ≤ diagSubmodule n`) and Split vs Central Regimes -/
+
+/-- Alternating position-parity potential `p_i = i mod 2` in `𝔽₂^n`. -/
+def altParityVec (n : ℕ) : Fin n → ZMod 2 :=
+  fun i ↦ ((i : ℕ) : ZMod 2)
+
+@[simp]
+theorem altParityVec_apply (n : ℕ) (i : Fin n) :
+    altParityVec n i = ((i : ℕ) : ZMod 2) := rfl
+
+theorem natCast_zmod2_of_mod_eq_zero {a : ℕ} (h : a % 2 = 0) : (a : ZMod 2) = 0 := by
+  rw [ZMod.natCast_eq_zero_iff, Nat.dvd_iff_mod_eq_zero]
+  exact h
+
+theorem natCast_zmod2_of_mod_eq_one {a : ℕ} (h : a % 2 = 1) : (a : ZMod 2) = 1 := by
+  have hdiv : 2 * (a / 2) + a % 2 = a := Nat.div_add_mod a 2
+  rw [← hdiv, h, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat]
+  have h2 : (2 : ZMod 2) = 0 := by decide
+  rw [h2, zero_mul, zero_add, Nat.cast_one]
+
+theorem coboundary_altParityVec_even {n t : ℕ} (ht : t ≤ n) (heven : Even t) :
+    altParityVec n + permAct (prefixRev n t) (altParityVec n) = prefixSignVec n t := by
+  obtain ⟨s, rfl⟩ := heven
+  ext i
+  simp only [Pi.add_apply, altParityVec_apply, permAct_apply, prefixRev_inv, prefixSignVec_apply]
+  by_cases hi : (i : ℕ) &lt; s + s
+  · have hval := prefixRev_apply_lt ht hi
+    rw [hval, ← Nat.cast_add, natCast_zmod2_of_mod_eq_one (by omega)]
+    simp only [hi, ↓reduceIte]
+  · rw [prefixRev_apply_ge (by omega), zmod2_add_self]
+    simp only [hi, ↓reduceIte]
+
+theorem coboundary_altParityVec_odd_self {n : ℕ} (hodd : Odd n) :
+    altParityVec n + permAct (prefixRev n n) (altParityVec n) = 0 := by
+  obtain ⟨s, rfl⟩ := hodd
+  ext i
+  simp only [Pi.add_apply, altParityVec_apply, permAct_apply, prefixRev_inv, Pi.zero_apply]
+  have hval := prefixRev_apply_lt le_rfl i.isLt
+  rw [hval, ← Nat.cast_add, natCast_zmod2_of_mod_eq_zero (by omega)]
+
+/-- Twisted coboundary defect `u(g) = ε + p + σ • p` of a signed permutation `g = (ε, σ)`. -/
+def twistedDiff {n : ℕ} (g : SignedPerm n) : Fin n → ZMod 2 :=
+  g.signs + altParityVec n + permAct g.perm (altParityVec n)
+
+@[simp]
+theorem twistedDiff_one (n : ℕ) : twistedDiff (1 : SignedPerm n) = 0 := by
+  simp [twistedDiff, vec_add_self]
+
+theorem twistedDiff_mul {n : ℕ} (a b : SignedPerm n) :
+    twistedDiff (a * b) = twistedDiff a + permAct a.perm (twistedDiff b) := by
+  ext x
+  simp only [twistedDiff, SignedPerm.mul_signs, SignedPerm.mul_perm, Pi.add_apply, permAct_apply,
+    mul_inv_rev, Perm.mul_apply]
+  calc a.signs x + b.signs (a.perm⁻¹ x) + altParityVec n x +
+        altParityVec n (b.perm⁻¹ (a.perm⁻¹ x))
+      = a.signs x + b.signs (a.perm⁻¹ x) + altParityVec n x +
+        altParityVec n (b.perm⁻¹ (a.perm⁻¹ x)) +
+        (altParityVec n (a.perm⁻¹ x) + altParityVec n (a.perm⁻¹ x)) := by
+          rw [zmod2_add_self, add_zero]
+    _ = (a.signs x + altParityVec n x + altParityVec n (a.perm⁻¹ x)) +
+        (b.signs (a.perm⁻¹ x) + altParityVec n (a.perm⁻¹ x) +
+         altParityVec n (b.perm⁻¹ (a.perm⁻¹ x))) := by ring
+
+theorem twistedDiff_signedPrefixRev_even {n t : ℕ} (ht : t ≤ n) (heven : Even t) :
+    twistedDiff (signedPrefixRev n t) = 0 := by
+  unfold twistedDiff
+  rw [signedPrefixRev_signs, signedPrefixRev_perm, add_assoc,
+    coboundary_altParityVec_even ht heven, vec_add_self]
+
+theorem twistedDiff_signedPrefixRev_self_odd {n : ℕ} (hodd : Odd n) :
+    twistedDiff (signedPrefixRev n n) = allOnesVec n := by
+  unfold twistedDiff
+  rw [signedPrefixRev_signs, signedPrefixRev_perm, add_assoc,
+    coboundary_altParityVec_odd_self hodd, add_zero, prefixSignVec_self]
+
+theorem twistedDiff_mem_diag_of_odd_even_even {n k m : ℕ} (hk : k ≤ n) (hm : m ≤ n)
+    (hodd : Odd n) (hke : Even k) (hme : Even m) :
+    ∀ g ∈ signedSubgroup n k m, twistedDiff g ∈ diagSubmodule n := by
+  let D : Subgroup (SignedPerm n) :=
+    { carrier := { g | twistedDiff g ∈ diagSubmodule n }
+      one_mem&#x27; := by
+        change twistedDiff 1 ∈ diagSubmodule n
+        rw [twistedDiff_one]
+        exact (diagSubmodule n).zero_mem
+      mul_mem&#x27; := fun {a b} ha hb ↦ by
+        change twistedDiff (a * b) ∈ diagSubmodule n
+        rw [twistedDiff_mul]
+        have hpb : permAct a.perm (twistedDiff b) ∈ diagSubmodule n := by
+          obtain ⟨c, hc⟩ := hb
+          exact ⟨c, fun x ↦ hc (a.perm⁻¹ x)⟩
+        exact (diagSubmodule n).add_mem ha hpb
+      inv_mem&#x27; := fun {a} ha ↦ by
+        change twistedDiff a⁻¹ ∈ diagSubmodule n
+        have hmul := twistedDiff_mul a⁻¹ a
+        rw [inv_mul_cancel, twistedDiff_one] at hmul
+        have hpa : permAct a⁻¹.perm (twistedDiff a) ∈ diagSubmodule n := by
+          obtain ⟨c, hc⟩ := ha
+          exact ⟨c, fun x ↦ hc (a⁻¹.perm⁻¹ x)⟩
+        have heq : twistedDiff a⁻¹ = permAct a⁻¹.perm (twistedDiff a) := by
+          ext x
+          have hx := congr_fun hmul x
+          exact zmod2_add_eq_zero_iff _ _ |&gt;.mp hx.symm
+        rwa [heq] }
+  have hle : signedSubgroup n k m ≤ D := by
+    unfold signedSubgroup
+    rw [Subgroup.closure_le]
+    intro g hg
+    rcases hg with rfl | rfl | rfl
+    · change twistedDiff (signedPrefixRev n k) ∈ diagSubmodule n
+      rw [twistedDiff_signedPrefixRev_even hk hke]
+      exact (diagSubmodule n).zero_mem
+    · change twistedDiff (signedPrefixRev n m) ∈ diagSubmodule n
+      rw [twistedDiff_signedPrefixRev_even hm hme]
+      exact (diagSubmodule n).zero_mem
+    · change twistedDiff (signedPrefixRev n n) ∈ diagSubmodule n
+      rw [twistedDiff_signedPrefixRev_self_odd hodd]
+      exact allOnesVec_mem_diagSubmodule n
+  exact fun g hg ↦ hle hg
+
+/-- **Twisted Coboundary Invariant**: when `n` is odd and `k, m` are even, every element
+`g = (ε, σ) ∈ H̃` satisfies `ε_i + p_i + p_{σ⁻¹(i)} = ε_j + p_j + p_{σ⁻¹(j)}` for all `i, j`
+(equivalently `ε_{σ(i)} + p_{σ(i)} + p_i = ε_{σ(j)} + p_{σ(j)} + p_j`). -/
+theorem twisted_coboundary_invariant {n k m : ℕ} (hk : k ≤ n) (hm : m ≤ n)
+    (hodd : Odd n) (hke : Even k) (hme : Even m)
+    {g : SignedPerm n} (hg : g ∈ signedSubgroup n k m) (i j : Fin n) :
+    g.signs i + altParityVec n i + altParityVec n (g.perm⁻¹ i) =
+      g.signs j + altParityVec n j + altParityVec n (g.perm⁻¹ j) := by
+  obtain ⟨c, hc⟩ := twistedDiff_mem_diag_of_odd_even_even hk hm hodd hke hme g hg
+  exact (hc i).trans (hc j).symm
+
+theorem signKernel_le_diag_of_odd_even_even {n k m : ℕ} (hk : k ≤ n) (hm : m ≤ n)
+    (hodd : Odd n) (hke : Even k) (hme : Even m) :
+    signKernel n k m ≤ diagSubmodule n := by
+  intro v hv
+  have hd := twistedDiff_mem_diag_of_odd_even_even hk hm hodd hke hme ⟨v, 1⟩ hv
+  have heq : twistedDiff (⟨v, 1⟩ : SignedPerm n) = v := by
+    unfold twistedDiff
+    simp only [permAct_one, add_assoc, vec_add_self, add_zero]
+  rwa [heq] at hd
+
+theorem signKernel_le_diag_iff {n k m : ℕ} (hn : 4 ≤ n) (hk : 1 ≤ k) (hkm : k &lt; m)
+    (hmn : m &lt; n) (hA : alternatingGroup (Fin n) ≤ unsignedSubgroup n k m) :
+    signKernel n k m ≤ diagSubmodule n ↔ (Odd n ∧ Even k ∧ Even m) := by
+  constructor
+  · intro hle
+    by_cases hn5 : 5 ≤ n
+    · -- Construct cocycle `f` on `H = unsignedSubgroup n k m`.
+      let f : unsignedSubgroup n k m → (Fin n → ZMod 2) := fun g ↦
+        Classical.choose (mem_unsignedSubgroup_iff_exists_signs.mp g.2)
+      have hf_mem : ∀ g : unsignedSubgroup n k m,
+          (⟨f g, g.1⟩ : SignedPerm n) ∈ signedSubgroup n k m := fun g ↦
+        Classical.choose_spec (mem_unsignedSubgroup_iff_exists_signs.mp g.2)
+      have hf_unique : ∀ (g : unsignedSubgroup n k m) (ε : Fin n → ZMod 2),
+          (⟨ε, g.1⟩ : SignedPerm n) ∈ signedSubgroup n k m → ε + f g ∈ diagSubmodule n := by
+        intro g ε hε
+        have hprod : (⟨ε, g.1⟩ : SignedPerm n) * (⟨f g, g.1⟩ : SignedPerm n)⁻¹ ∈
+            signedSubgroup n k m :=
+          (signedSubgroup n k m).mul_mem hε ((signedSubgroup n k m).inv_mem (hf_mem g))
+        have heq : (⟨ε, g.1⟩ : SignedPerm n) * (⟨f g, g.1⟩ : SignedPerm n)⁻¹ =
+            ⟨ε + f g, 1⟩ := by
+          ext x
+          · simp [← permAct_mul, mul_inv_cancel]
+          · simp
+        rw [heq] at hprod
+        exact hle hprod
+      have hcoc : ∀ g₁ g₂ : unsignedSubgroup n k m,
+          f (g₁ * g₂) + f g₁ + permAct g₁.1 (f g₂) ∈ diagSubmodule n := by
+        intro g₁ g₂
+        have hmul : (⟨f g₁ + permAct g₁.1 (f g₂), (g₁ * g₂).1⟩ : SignedPerm n) ∈
+            signedSubgroup n k m :=
+          (signedSubgroup n k m).mul_mem (hf_mem g₁) (hf_mem g₂)
+        have hd := hf_unique (g₁ * g₂) (f g₁ + permAct g₁.1 (f g₂)) hmul
+        have heq : (f g₁ + permAct g₁.1 (f g₂)) + f (g₁ * g₂) =
+            f (g₁ * g₂) + f g₁ + permAct g₁.1 (f g₂) := by
+          rw [add_comm _ (f (g₁ * g₂)), add_assoc]
+        rwa [heq] at hd
+      obtain ⟨v, hv⟩ := first_cohomology_quot_diag_trivial hn5 hA hcoc
+      -- For any generator `t ∈ {k, m}` (`1 ≤ t &lt; n`), deduce `Even t`.
+      have hgen_even : ∀ t : ℕ, 1 ≤ t → t &lt; n →
+          signedPrefixRev n t ∈ signedSubgroup n k m →
+          prefixRev n t ∈ unsignedSubgroup n k m → Even t := by
+        intro t ht1 htn hst hrt
+        let gt : unsignedSubgroup n k m := ⟨prefixRev n t, hrt⟩
+        have hd1 := hf_unique gt (prefixSignVec n t) hst
+        have hd2 := hv gt
+        have hcomb := (diagSubmodule n).add_mem hd1 hd2
+        have heq : (prefixSignVec n t + f gt) + (f gt + v + permAct (prefixRev n t) v) =
+            prefixSignVec n t + v + permAct (prefixRev n t) v := by
+          ext x
+          simp only [Pi.add_apply, permAct_apply]
+          calc (prefixSignVec n t x + f gt x) + (f gt x + v x + v ((prefixRev n t)⁻¹ x))
+              = (f gt x + f gt x) + (prefixSignVec n t x + v x + v ((prefixRev n t)⁻¹ x)) := by ring
+            _ = prefixSignVec n t x + v x + v ((prefixRev n t)⁻¹ x) := by simp [zmod2_add_self]
+        rw [heq] at hcomb
+        obtain ⟨c, hc⟩ := hcomb
+        -- Evaluate at `last = ⟨n - 1, _⟩` (`t ≤ n - 1`) to find `c = 0`.
+        let last : Fin n := ⟨n - 1, by omega⟩
+        have hlast_ge : t ≤ (last : ℕ) := by dsimp [last]; omega
+        have hclast := hc last
+        simp only [Pi.add_apply, prefixSignVec_apply, permAct_apply, prefixRev_inv,
+          prefixRev_apply_ge hlast_ge] at hclast
+        have hlt_false : ¬ ((last : ℕ) &lt; t) := by omega
+        simp only [hlt_false, ↓reduceIte, zero_add, zmod2_add_self] at hclast
+        by_contra hnot_even
+        have ht_odd : Odd t := Nat.not_even_iff_odd.mp hnot_even
+        obtain ⟨q, rfl⟩ := ht_odd
+        let mid : Fin n := ⟨q, by omega⟩
+        have hmid_lt : (mid : ℕ) &lt; 2 * q + 1 := by dsimp [mid]; omega
+        have hmid_fix : prefixRev n (2 * q + 1) mid = mid := by
+          ext
+          rw [prefixRev_apply_lt (by omega) hmid_lt]
+          dsimp [mid]
+          omega
+        have hcmid := hc mid
+        rw [← hclast] at hcmid
+        simp only [Pi.add_apply, prefixSignVec_apply, hmid_lt, ↓reduceIte, permAct_apply,
+          prefixRev_inv, hmid_fix] at hcmid
+        rw [add_assoc, zmod2_add_self, add_zero] at hcmid
+        exact one_ne_zero hcmid
+      have hke : Even k := hgen_even k hk (by omega)
+        (Subgroup.subset_closure (by simp)) (Subgroup.subset_closure (by simp))
+      have hme : Even m := hgen_even m (by omega) hmn
+        (Subgroup.subset_closure (by simp)) (Subgroup.subset_closure (by simp))
+      have hodd : Odd n := by
+        by_contra hnot_odd
+        have hne : Even n := Nat.not_odd_iff_even.mp hnot_odd
+        exact not_alternating_le_of_all_even hn hke hme hne hA
+      exact ⟨hodd, hke, hme⟩
+    · have hn4 : n = 4 := by omega
+      subst hn4
+      have hk_ne1 : k ≠ 1 := by
+        intro hk1
+        subst hk1
+        exact k_eq_one_not_alternating_le (by decide) hA
+      have hkm_eq : k = 2 ∧ m = 3 := by omega
+      rcases hkm_eq with ⟨rfl, rfl⟩
+      rw [signKernel_four_two_three_eq_top] at hle
+      have he0 : indicatorVec (0 : Fin 4) ∈ diagSubmodule 4 := hle trivial
+      obtain ⟨c, hc⟩ := he0
+      have h0 := hc 0
+      have h1 := hc 1
+      simp [indicatorVec] at h0 h1
+      exact False.elim (one_ne_zero (h0.trans h1.symm))
+  · rintro ⟨hodd, hke, hme⟩
+    exact signKernel_le_diag_of_odd_even_even (by omega) (by omega) hodd hke hme
+
+/-- Exact criterion for split cocycle collapse `K = ⊥` (`dim K = 0`). -/
+theorem signKernel_eq_bot_iff {n k m : ℕ} (hn : 4 ≤ n) (hk : 1 ≤ k) (hkm : k &lt; m)
+    (hmn : m &lt; n) (hA : alternatingGroup (Fin n) ≤ unsignedSubgroup n k m) :
+    signKernel n k m = ⊥ ↔ (k % 4 = 0 ∧ m % 4 = 0 ∧ n % 4 = 3) := by
+  let i₀ : Fin n := ⟨0, by omega⟩
+  constructor
+  · intro hbot
+    have hle_diag : signKernel n k m ≤ diagSubmodule n := by
+      rw [hbot]
+      exact bot_le
+    obtain ⟨hodd, hke, hme⟩ := (signKernel_le_diag_iff hn hk hkm hmn hA).mp hle_diag
+    -- Define `φ : unsignedSubgroup n k m → ZMod 2` sending `σ ↦ twistedDiff ⟨ε, σ⟩ i₀`.
+    let liftSigns : unsignedSubgroup n k m → (Fin n → ZMod 2) := fun g ↦
+      Classical.choose (mem_unsignedSubgroup_iff_exists_signs.mp g.2)
+    have hlift_mem : ∀ g : unsignedSubgroup n k m,
+        (⟨liftSigns g, g.1⟩ : SignedPerm n) ∈ signedSubgroup n k m := fun g ↦
+      Classical.choose_spec (mem_unsignedSubgroup_iff_exists_signs.mp g.2)
+    have hlift_eq : ∀ (g : unsignedSubgroup n k m) (ε : Fin n → ZMod 2),
+        (⟨ε, g.1⟩ : SignedPerm n) ∈ signedSubgroup n k m → ε = liftSigns g := by
+      intro g ε hε
+      have hprod : (⟨ε, g.1⟩ : SignedPerm n) * (⟨liftSigns g, g.1⟩ : SignedPerm n)⁻¹ ∈
+          signedSubgroup n k m :=
+        (signedSubgroup n k m).mul_mem hε ((signedSubgroup n k m).inv_mem (hlift_mem g))
+      have heq : (⟨ε, g.1⟩ : SignedPerm n) * (⟨liftSigns g, g.1⟩ : SignedPerm n)⁻¹ =
+          ⟨ε + liftSigns g, 1⟩ := by
+        ext x
+        · simp [← permAct_mul, mul_inv_cancel]
+        · simp
+      rw [heq, ← mem_signKernel_iff, hbot, Submodule.mem_bot] at hprod
+      ext x
+      exact zmod2_add_eq_zero_iff _ _ |&gt;.mp (congr_fun hprod x)
+    let φ : unsignedSubgroup n k m → ZMod 2 := fun g ↦
+      twistedDiff (⟨liftSigns g, g.1⟩ : SignedPerm n) i₀
+    have hφ_hom : ∀ x y : unsignedSubgroup n k m, φ (x * y) = φ x + φ y := by
+      intro x y
+      let gx : SignedPerm n := ⟨liftSigns x, x.1⟩
+      let gy : SignedPerm n := ⟨liftSigns y, y.1⟩
+      have hmul_mem : gx * gy ∈ signedSubgroup n k m :=
+        (signedSubgroup n k m).mul_mem (hlift_mem x) (hlift_mem y)
+      have hxy_signs := hlift_eq (x * y) (gx * gy).signs hmul_mem
+      have hgx_eq : (⟨liftSigns (x * y), (x * y).1⟩ : SignedPerm n) = gx * gy := by
+        apply SignedPerm.ext
+        · exact hxy_signs.symm
+        · rfl
+      change twistedDiff ⟨liftSigns (x * y), (x * y).1⟩ i₀ = twistedDiff gx i₀ + twistedDiff gy i₀
+      rw [hgx_eq, twistedDiff_mul]
+      obtain ⟨c, hc⟩ := twistedDiff_mem_diag_of_odd_even_even
+        (by omega) (by omega) hodd hke hme gy (hlift_mem y)
+      simp only [Pi.add_apply, permAct_apply, hc (gx.perm⁻¹ i₀), hc i₀]
+    have hφ_k : φ ⟨prefixRev n k, Subgroup.subset_closure (by simp)⟩ = 0 := by
+      let gk : unsignedSubgroup n k m := ⟨prefixRev n k, Subgroup.subset_closure (by simp)⟩
+      have heq := hlift_eq gk (prefixSignVec n k)
+        (Subgroup.subset_closure (by simp [gk, signedPrefixRev]))
+      change twistedDiff ⟨liftSigns gk, prefixRev n k⟩ i₀ = 0
+      rw [← heq]
+      change twistedDiff (signedPrefixRev n k) i₀ = 0
+      rw [twistedDiff_signedPrefixRev_even (by omega) hke]
+      rfl
+    have hφ_m : φ ⟨prefixRev n m, Subgroup.subset_closure (by simp)⟩ = 0 := by
+      let gm : unsignedSubgroup n k m := ⟨prefixRev n m, Subgroup.subset_closure (by simp)⟩
+      have heq := hlift_eq gm (prefixSignVec n m)
+        (Subgroup.subset_closure (by simp [gm, signedPrefixRev]))
+      change twistedDiff ⟨liftSigns gm, prefixRev n m⟩ i₀ = 0
+      rw [← heq]
+      change twistedDiff (signedPrefixRev n m) i₀ = 0
+      rw [twistedDiff_signedPrefixRev_even (by omega) hme]
+      rfl
+    have hφ_n : φ ⟨prefixRev n n, Subgroup.subset_closure (by simp)⟩ = 1 := by
+      let gn : unsignedSubgroup n k m := ⟨prefixRev n n, Subgroup.subset_closure (by simp)⟩
+      have heq := hlift_eq gn (prefixSignVec n n)
+        (Subgroup.subset_closure (by simp [gn, signedPrefixRev]))
+      change twistedDiff ⟨liftSigns gn, prefixRev n n⟩ i₀ = 1
+      rw [← heq]
+      change twistedDiff (signedPrefixRev n n) i₀ = 1
+      rw [twistedDiff_signedPrefixRev_self_odd hodd]
+      rfl
+    rcases zmod2_hom_eq_zero_or_permParity hA hφ_hom with hall0 | hallpar
+    · have h10 := (hφ_n.symm).trans (hall0 _)
+      exact False.elim (one_ne_zero h10)
+    · have hpk : permParity (prefixRev n k) = 0 := by
+        rw [← hallpar ⟨prefixRev n k, Subgroup.subset_closure (by simp)⟩, hφ_k]
+      have hpm : permParity (prefixRev n m) = 0 := by
+        rw [← hallpar ⟨prefixRev n m, Subgroup.subset_closure (by simp)⟩, hφ_m]
+      have hpn : permParity (prefixRev n n) = 1 := by
+        rw [← hallpar ⟨prefixRev n n, Subgroup.subset_closure (by simp)⟩, hφ_n]
+      rw [permParity_eq_zero_iff, prefixRev_mem_alternatingGroup_iff (by omega)] at hpk
+      rw [permParity_eq_zero_iff, prefixRev_mem_alternatingGroup_iff (by omega)] at hpm
+      rw [permParity_eq_one_iff, prefixRev_mem_alternatingGroup_iff le_rfl] at hpn
+      rw [Nat.even_iff] at hke hme
+      rw [Nat.odd_iff] at hodd
+      omega
+  · rintro ⟨hk4, hm4, hn4⟩
+    have hke : Even k := Nat.even_iff.mpr (by omega)
+    have hme : Even m := Nat.even_iff.mpr (by omega)
+    have hodd : Odd n := Nat.odd_iff.mpr (by omega)
+    let S₀ : Subgroup (SignedPerm n) :=
+      { carrier := { g | twistedDiff g = permParity g.perm • allOnesVec n }
+        one_mem&#x27; := by simp
+        mul_mem&#x27; := fun {a b} ha hb ↦ by
+          change twistedDiff (a * b) = permParity (a.perm * b.perm) • allOnesVec n
+          rw [twistedDiff_mul, ha, permParity_mul, add_smul]
+          congr 1
+          ext x
+          change (twistedDiff b) (a.perm⁻¹ x) = (permParity b.perm • allOnesVec n) x
+          rw [hb]
+          rfl
+        inv_mem&#x27; := fun {a} ha ↦ by
+          change twistedDiff a⁻¹ = permParity a⁻¹.perm • allOnesVec n
+          have hmul := twistedDiff_mul a⁻¹ a
+          rw [inv_mul_cancel, twistedDiff_one] at hmul
+          have hpb : permAct a⁻¹.perm (twistedDiff a) = permParity a.perm • allOnesVec n := by
+            rw [ha]
+            rfl
+          rw [hpb, ← permParity_inv a.perm] at hmul
+          ext x
+          have hx := congr_fun hmul x
+          exact zmod2_add_eq_zero_iff _ _ |&gt;.mp hx.symm }
+    have hle : signedSubgroup n k m ≤ S₀ := by
+      unfold signedSubgroup
+      rw [Subgroup.closure_le]
+      intro g hg
+      rcases hg with rfl | rfl | rfl
+      · change twistedDiff (signedPrefixRev n k) = permParity (prefixRev n k) • allOnesVec n
+        have hpk : permParity (prefixRev n k) = 0 := by
+          rw [permParity_eq_zero_iff, prefixRev_mem_alternatingGroup_iff (by omega)]
+          omega
+        rw [twistedDiff_signedPrefixRev_even (by omega) hke, hpk, zero_smul]
+      · change twistedDiff (signedPrefixRev n m) = permParity (prefixRev n m) • allOnesVec n
+        have hpm : permParity (prefixRev n m) = 0 := by
+          rw [permParity_eq_zero_iff, prefixRev_mem_alternatingGroup_iff (by omega)]
+          omega
+        rw [twistedDiff_signedPrefixRev_even (by omega) hme, hpm, zero_smul]
+      · change twistedDiff (signedPrefixRev n n) = permParity (prefixRev n n) • allOnesVec n
+        have hpn : permParity (prefixRev n n) = 1 := by
+          rw [permParity_eq_one_iff, prefixRev_mem_alternatingGroup_iff le_rfl]
+          omega
+        rw [twistedDiff_signedPrefixRev_self_odd hodd, hpn, one_smul]
+    rw [eq_bot_iff]
+    intro v hv
+    have hvS := hle hv
+    change twistedDiff (⟨v, 1⟩ : SignedPerm n) = permParity (1 : Perm (Fin n)) • allOnesVec n at hvS
+    simp only [twistedDiff, permAct_one, permParity_one, zero_smul] at hvS
+    rw [add_assoc, vec_add_self, add_zero] at hvS
+    exact hvS
+
+/-- Exact criterion for central diagonal collapse `K = diagSubmodule n` (`dim K = 1`). -/
+theorem signKernel_eq_diag_iff {n k m : ℕ} (hn : 4 ≤ n) (hk : 1 ≤ k) (hkm : k &lt; m)
+    (hmn : m &lt; n) (hA : alternatingGroup (Fin n) ≤ unsignedSubgroup n k m) :
+    signKernel n k m = diagSubmodule n ↔
+      (Odd n ∧ Even k ∧ Even m ∧ ¬ (k % 4 = 0 ∧ m % 4 = 0 ∧ n % 4 = 3)) := by
+  constructor
+  · intro hdiag
+    have hle : signKernel n k m ≤ diagSubmodule n := by rw [hdiag]
+    obtain ⟨hodd, hke, hme⟩ := (signKernel_le_diag_iff hn hk hkm hmn hA).mp hle
+    refine ⟨hodd, hke, hme, fun hsplit ↦ ?_⟩
+    have hbot := (signKernel_eq_bot_iff hn hk hkm hmn hA).mpr hsplit
+    rw [hbot] at hdiag
+    have h1 : allOnesVec n ∈ (⊥ : Submodule (ZMod 2) (Fin n → ZMod 2)) := by
+      rw [hdiag]
+      exact allOnesVec_mem_diagSubmodule n
+    rw [Submodule.mem_bot] at h1
+    have h10 := congr_fun h1 ⟨0, by omega⟩
+    exact one_ne_zero h10
+  · rintro ⟨hodd, hke, hme, hnot_split⟩
+    have hle : signKernel n k m ≤ diagSubmodule n :=
+      (signKernel_le_diag_iff hn hk hkm hmn hA).mpr ⟨hodd, hke, hme⟩
+    apply le_antisymm hle
+    rw [diagSubmodule_eq_span, Submodule.span_singleton_le_iff_mem]
+    by_contra hnot1
+    have hbot : signKernel n k m = ⊥ := by
+      rw [eq_bot_iff]
+      intro v hv
+      rcases mem_diagSubmodule_eq_zero_or_allOnes (hle hv) with rfl | rfl
+      · rfl
+      · exact False.elim (hnot1 hv)
+    exact hnot_split ((signKernel_eq_bot_iff hn hk hkm hmn hA).mp hbot)
+
+/-- Group isomorphism `H̃ ≃* H` whenever `signKernel n k m = ⊥`. -/
+noncomputable def signedSubgroupEquivUnsignedOfBot {n k m : ℕ}
+    (hbot : signKernel n k m = ⊥) :
+    signedSubgroup n k m ≃* unsignedSubgroup n k m :=
+  let π : signedSubgroup n k m →* unsignedSubgroup n k m :=
+    { toFun := fun g ↦ ⟨g.1.perm, by
+        rw [← map_permHom_signedSubgroup n k m]
+        exact ⟨g.1, g.2, rfl⟩⟩
+      map_one&#x27; := rfl
+      map_mul&#x27; := fun _ _ ↦ rfl }
+  MulEquiv.ofBijective π ⟨by
+    intro a b hab
+    have hperm : a.1.perm = b.1.perm := congr_arg Subtype.val hab
+    have hprod : a.1 * b.1⁻¹ ∈ signedSubgroup n k m :=
+      (signedSubgroup n k m).mul_mem a.2 ((signedSubgroup n k m).inv_mem b.2)
+    have heq : a.1 * b.1⁻¹ = ⟨a.1.signs + b.1.signs, 1⟩ := by
+      ext x
+      · simp [hperm, ← permAct_mul, mul_inv_cancel]
+      · simp [hperm]
+    rw [heq, ← mem_signKernel_iff, hbot, Submodule.mem_bot] at hprod
+    ext x
+    · exact zmod2_add_eq_zero_iff _ _ |&gt;.mp (congr_fun hprod x)
+    · rw [hperm], by
+    rintro ⟨σ, hσ⟩
+    obtain ⟨ε, hε⟩ := mem_unsignedSubgroup_iff_exists_signs.mp hσ
+    exact ⟨⟨⟨ε, σ⟩, hε⟩, rfl⟩⟩
+
+/-- Group isomorphism `H̃ ≃* Multiplicative (ZMod 2) × H` whenever `Odd n ∧ Even k ∧ Even m`
+and `signKernel n k m = diagSubmodule n`. -/
+noncomputable def signedSubgroupEquivProdOfDiag {n k m : ℕ} (hn : 1 ≤ n)
+    (hk : k ≤ n) (hm : m ≤ n) (hodd : Odd n) (hke : Even k) (hme : Even m)
+    (hdiag : signKernel n k m = diagSubmodule n) :
+    signedSubgroup n k m ≃* Multiplicative (ZMod 2) × unsignedSubgroup n k m :=
+  let i₀ : Fin n := ⟨0, hn⟩
+  let ψ : signedSubgroup n k m →* Multiplicative (ZMod 2) × unsignedSubgroup n k m :=
+    { toFun := fun g ↦
+        (Multiplicative.ofAdd (twistedDiff g.1 i₀),
+         ⟨g.1.perm, by
+          rw [← map_permHom_signedSubgroup n k m]
+          exact ⟨g.1, g.2, rfl⟩⟩)
+      map_one&#x27; := by
+        ext
+        · change twistedDiff (1 : SignedPerm n) i₀ = 0
+          rw [twistedDiff_one]
+          rfl
+        · rfl
+      map_mul&#x27; := fun a b ↦ by
+        ext
+        · change twistedDiff (a.1 * b.1) i₀ = twistedDiff a.1 i₀ + twistedDiff b.1 i₀
+          rw [twistedDiff_mul]
+          obtain ⟨c, hc⟩ :=
+            twistedDiff_mem_diag_of_odd_even_even hk hm hodd hke hme b.1 b.2
+          simp only [Pi.add_apply, permAct_apply, hc (a.1.perm⁻¹ i₀), hc i₀]
+        · rfl }
+  MulEquiv.ofBijective ψ ⟨by
+    intro a b hab
+    have hbit : twistedDiff a.1 i₀ = twistedDiff b.1 i₀ :=
+      congr_arg (fun p ↦ Multiplicative.toAdd p.1) hab
+    have hperm : a.1.perm = b.1.perm := congr_arg (fun p ↦ p.2.1) hab
+    have hmap : ψ (a * b⁻¹) = 1 := by
+      rw [map_mul, map_inv, hab, mul_inv_cancel]
+    have h0 : twistedDiff (a * b⁻¹).1 i₀ = 0 :=
+      congr_arg (fun p ↦ Multiplicative.toAdd p.1) hmap
+    have hp1 : (a * b⁻¹).1.perm = 1 := by simp [hperm]
+    obtain ⟨c, hc⟩ :=
+      twistedDiff_mem_diag_of_odd_even_even hk hm hodd hke hme (a * b⁻¹).1 (a * b⁻¹).2
+    have hc0 : c = 0 := (hc i₀).symm.trans h0
+    have hs0 : (a * b⁻¹).1.signs = 0 := by
+      ext x
+      have hx := hc x
+      rw [hc0] at hx
+      unfold twistedDiff at hx
+      rw [hp1, permAct_one, add_assoc, vec_add_self, add_zero] at hx
+      exact hx
+    have hab1 : a * b⁻¹ = 1 := by
+      apply Subtype.ext
+      exact SignedPerm.ext hs0 hp1
+    exact mul_inv_eq_one.mp hab1, by
+    rintro ⟨c, ⟨σ, hσ⟩⟩
+    obtain ⟨ε, hε⟩ := mem_unsignedSubgroup_iff_exists_signs.mp hσ
+    let g₀ : signedSubgroup n k m := ⟨⟨ε, σ⟩, hε⟩
+    have hz_mem : (⟨allOnesVec n, 1⟩ : SignedPerm n) ∈ signedSubgroup n k m := by
+      rw [← mem_signKernel_iff, hdiag]
+      exact allOnesVec_mem_diagSubmodule n
+    let z : signedSubgroup n k m := ⟨⟨allOnesVec n, 1⟩, hz_mem⟩
+    let d : ZMod 2 := Multiplicative.toAdd c + twistedDiff g₀.1 i₀
+    rcases zmod2_eq_zero_or_one d with hd0 | hd1
+    · refine ⟨g₀, ?_⟩
+      ext
+      · change twistedDiff g₀.1 i₀ = Multiplicative.toAdd c
+        exact (zmod2_add_eq_zero_iff _ _ |&gt;.mp hd0).symm
+      · rfl
+    · refine ⟨z * g₀, ?_⟩
+      have hψz : (ψ z).1 = Multiplicative.ofAdd 1 := by
+        have ht : twistedDiff (⟨allOnesVec n, 1⟩ : SignedPerm n) i₀ = 1 := by
+          unfold twistedDiff
+          simp only [permAct_one, add_assoc, vec_add_self, add_zero, allOnesVec_apply]
+        exact congr_arg Multiplicative.ofAdd ht
+      ext
+      · change Multiplicative.toAdd (ψ (z * g₀)).1 = Multiplicative.toAdd c
+        rw [map_mul, Prod.fst_mul, hψz]
+        change (1 : ZMod 2) + twistedDiff g₀.1 i₀ = Multiplicative.toAdd c
+        calc (1 : ZMod 2) + twistedDiff g₀.1 i₀
+            = (Multiplicative.toAdd c + twistedDiff g₀.1 i₀) + twistedDiff g₀.1 i₀ := by
+                rw [← hd1]
+          _ = Multiplicative.toAdd c + (twistedDiff g₀.1 i₀ + twistedDiff g₀.1 i₀) := by ring
+          _ = Multiplicative.toAdd c := by rw [zmod2_add_self, add_zero]
+      · simp [ψ, z, g₀]⟩
+
+/-! ### Section 4: Even-Sum Hyperplane (`K ≤ evenSumSubmodule n`) and Full Classification -/
+
+/-- **Demazure Parity Invariant**: when `{k % 4, m % 4, n % 4} ⊆ {0, 3}`, every `g = (ε, σ) ∈ H̃`
+satisfies `∑ i, ε_i = permParity σ`. -/
+theorem demazure_parity_invariant {n k m : ℕ} (hk : k ≤ n) (hm : m ≤ n)
+    (hk4 : k % 4 = 0 ∨ k % 4 = 3) (hm4 : m % 4 = 0 ∨ m % 4 = 3)
+    (hn4 : n % 4 = 0 ∨ n % 4 = 3) :
+    ∀ g ∈ signedSubgroup n k m, (∑ i : Fin n, g.signs i) = permParity g.perm := by
+  let E : Subgroup (SignedPerm n) :=
+    { carrier := { g | (∑ i : Fin n, g.signs i) = permParity g.perm }
+      one_mem&#x27; := by simp
+      mul_mem&#x27; := fun {a b} ha hb ↦ by
+        change (∑ i : Fin n, (a.signs i + permAct a.perm b.signs i)) =
+          permParity (a.perm * b.perm)
+        rw [Finset.sum_add_distrib, sum_permAct, ha, hb, permParity_mul]
+      inv_mem&#x27; := fun {a} ha ↦ by
+        change (∑ i : Fin n, permAct a.perm⁻¹ a.signs i) = permParity a.perm⁻¹
+        rw [sum_permAct, ha, permParity_inv] }
+  have hle : signedSubgroup n k m ≤ E := by
+    unfold signedSubgroup
+    rw [Subgroup.closure_le]
+    intro g hg
+    rcases hg with rfl | rfl | rfl
+    · exact (sum_prefixSignVec_eq_permParity_iff hk).mpr hk4
+    · exact (sum_prefixSignVec_eq_permParity_iff hm).mpr hm4
+    · exact (sum_prefixSignVec_eq_permParity_iff le_rfl).mpr hn4
+  exact fun g hg ↦ hle hg
+
+theorem signKernel_le_evenSum_iff {n k m : ℕ} (hn : 4 ≤ n) (_ : 1 ≤ k) (hkm : k &lt; m)
+    (hmn : m &lt; n) (hA : alternatingGroup (Fin n) ≤ unsignedSubgroup n k m) :
+    signKernel n k m ≤ evenSumSubmodule n ↔
+      ((k % 4 = 0 ∨ k % 4 = 3) ∧ (m % 4 = 0 ∨ m % 4 = 3) ∧ (n % 4 = 0 ∨ n % 4 = 3)) := by
+  constructor
+  · intro hle
+    let liftSigns : unsignedSubgroup n k m → (Fin n → ZMod 2) := fun g ↦
+      Classical.choose (mem_unsignedSubgroup_iff_exists_signs.mp g.2)
+    have hlift_mem : ∀ g : unsignedSubgroup n k m,
+        (⟨liftSigns g, g.1⟩ : SignedPerm n) ∈ signedSubgroup n k m := fun g ↦
+      Classical.choose_spec (mem_unsignedSubgroup_iff_exists_signs.mp g.2)
+    have hlift_sum : ∀ (g : unsignedSubgroup n k m) (ε : Fin n → ZMod 2),
+        (⟨ε, g.1⟩ : SignedPerm n) ∈ signedSubgroup n k m →
+        (∑ i : Fin n, ε i) = ∑ i : Fin n, liftSigns g i := by
+      intro g ε hε
+      have hprod : (⟨ε, g.1⟩ : SignedPerm n) * (⟨liftSigns g, g.1⟩ : SignedPerm n)⁻¹ ∈
+          signedSubgroup n k m :=
+        (signedSubgroup n k m).mul_mem hε ((signedSubgroup n k m).inv_mem (hlift_mem g))
+      have heq : (⟨ε, g.1⟩ : SignedPerm n) * (⟨liftSigns g, g.1⟩ : SignedPerm n)⁻¹ =
+          ⟨ε + liftSigns g, 1⟩ := by
+        ext x
+        · simp [← permAct_mul, mul_inv_cancel]
+        · simp
+      rw [heq] at hprod
+      have heven : (∑ i : Fin n, (ε i + liftSigns g i)) = 0 := hle hprod
+      rw [Finset.sum_add_distrib, zmod2_add_eq_zero_iff] at heven
+      exact heven
+    let φ : unsignedSubgroup n k m → ZMod 2 := fun g ↦ ∑ i : Fin n, liftSigns g i
+    have hφ_hom : ∀ x y : unsignedSubgroup n k m, φ (x * y) = φ x + φ y := by
+      intro x y
+      have hmul : (⟨liftSigns x + permAct x.1 (liftSigns y), (x * y).1⟩ : SignedPerm n) ∈
+          signedSubgroup n k m :=
+        (signedSubgroup n k m).mul_mem (hlift_mem x) (hlift_mem y)
+      have hsum := hlift_sum (x * y) (liftSigns x + permAct x.1 (liftSigns y)) hmul
+      change (∑ i : Fin n, (liftSigns x i + permAct x.1 (liftSigns y) i)) = φ (x * y) at hsum
+      rw [Finset.sum_add_distrib, sum_permAct] at hsum
+      exact hsum.symm
+    have hφ_gen : ∀ t : ℕ, signedPrefixRev n t ∈ signedSubgroup n k m →
+        ∀ hrt : prefixRev n t ∈ unsignedSubgroup n k m,
+        φ ⟨prefixRev n t, hrt⟩ = ∑ i : Fin n, prefixSignVec n t i := by
+      intro t hst hrt
+      exact (hlift_sum ⟨prefixRev n t, hrt⟩ (prefixSignVec n t) hst).symm
+    rcases zmod2_hom_eq_zero_or_permParity hA hφ_hom with hall0 | hallpar
+    · -- Impossible: `k, m, n` would all be even, contradicting `not_alternating_le_of_all_even`.
+      have hke : Even k := by
+        have h0 := (hφ_gen k (Subgroup.subset_closure (by simp))
+          (Subgroup.subset_closure (by simp))).symm.trans (hall0 _)
+        rw [sum_prefixSignVec (by omega), ZMod.natCast_eq_zero_iff, ← even_iff_two_dvd] at h0
+        exact h0
+      have hme : Even m := by
+        have h0 := (hφ_gen m (Subgroup.subset_closure (by simp))
+          (Subgroup.subset_closure (by simp))).symm.trans (hall0 _)
+        rw [sum_prefixSignVec (by omega), ZMod.natCast_eq_zero_iff, ← even_iff_two_dvd] at h0
+        exact h0
+      have hne : Even n := by
+        have h0 := (hφ_gen n (Subgroup.subset_closure (by simp))
+          (Subgroup.subset_closure (by simp))).symm.trans (hall0 _)
+        rw [sum_prefixSignVec le_rfl, ZMod.natCast_eq_zero_iff, ← even_iff_two_dvd] at h0
+        exact h0
+      exact False.elim (not_alternating_le_of_all_even hn hke hme hne hA)
+    · have hk_eq : (∑ i : Fin n, prefixSignVec n k i) = permParity (prefixRev n k) := by
+        rw [← hφ_gen k (Subgroup.subset_closure (by simp)) (Subgroup.subset_closure (by simp)),
+          hallpar]
+      have hm_eq : (∑ i : Fin n, prefixSignVec n m i) = permParity (prefixRev n m) := by
+        rw [← hφ_gen m (Subgroup.subset_closure (by simp)) (Subgroup.subset_closure (by simp)),
+          hallpar]
+      have hn_eq : (∑ i : Fin n, prefixSignVec n n i) = permParity (prefixRev n n) := by
+        rw [← hφ_gen n (Subgroup.subset_closure (by simp)) (Subgroup.subset_closure (by simp)),
+          hallpar]
+      exact ⟨(sum_prefixSignVec_eq_permParity_iff (by omega)).mp hk_eq,
+        (sum_prefixSignVec_eq_permParity_iff (by omega)).mp hm_eq,
+        (sum_prefixSignVec_eq_permParity_iff le_rfl).mp hn_eq⟩
+  · rintro ⟨hk4, hm4, hn4⟩
+    intro v hv
+    have hd := demazure_parity_invariant (by omega) (by omega) hk4 hm4 hn4 ⟨v, 1⟩ hv
+    simpa using hd
+
+theorem signKernel_four_options {n k m : ℕ} (hn : 4 ≤ n) (hk : 1 ≤ k) (hkm : k &lt; m)
+    (hmn : m &lt; n) (hA : alternatingGroup (Fin n) ≤ unsignedSubgroup n k m) :
+    signKernel n k m = ⊥ ∨ signKernel n k m = diagSubmodule n ∨
+      signKernel n k m = evenSumSubmodule n ∨ signKernel n k m = ⊤ := by
+  by_cases hn5 : 5 ≤ n
+  · exact an_invariant_submodule_classification hn5 (signKernel n k m)
+      (fun σ hσ u hu ↦ signKernel_permAct_mem (hA hσ) hu)
+  · have hn4 : n = 4 := by omega
+    subst hn4
+    have hk_ne1 : k ≠ 1 := fun h ↦ by
+      subst h
+      exact k_eq_one_not_alternating_le (by decide) hA
+    have hkm_eq : k = 2 ∧ m = 3 := by omega
+    rcases hkm_eq with ⟨rfl, rfl⟩
+    exact Or.inr (Or.inr (Or.inr signKernel_four_two_three_eq_top))
+
+theorem not_evenSum_le_diag {n : ℕ} (hn : 3 ≤ n) :
+    ¬ (evenSumSubmodule n ≤ diagSubmodule n) := by
+  intro hle
+  let i₀ : Fin n := ⟨0, by omega⟩
+  let i₁ : Fin n := ⟨1, by omega⟩
+  let i₂ : Fin n := ⟨2, by omega⟩
+  have h01 : i₀ ≠ i₁ := by intro h; have := congr_arg Fin.val h; dsimp [i₀, i₁] at this; omega
+  have h02 : i₀ ≠ i₂ := by intro h; have := congr_arg Fin.val h; dsimp [i₀, i₂] at this; omega
+  have h12 : i₁ ≠ i₂ := by intro h; have := congr_arg Fin.val h; dsimp [i₁, i₂] at this; omega
+  obtain ⟨c, hc⟩ := hle (pairVec_mem_evenSumSubmodule i₀ i₁)
+  have hc0 := hc i₀
+  have hc2 := hc i₂
+  have hp0 : pairVec i₀ i₁ i₀ = 1 := by
+    simp only [pairVec, Pi.add_apply, indicatorVec_apply, h01, ↓reduceIte, add_zero]
+  have hp2 : pairVec i₀ i₁ i₂ = 0 := by
+    simp only [pairVec, Pi.add_apply, indicatorVec_apply, h02.symm, h12.symm, ↓reduceIte,
+      add_zero]
+  rw [hp0] at hc0
+  rw [hp2] at hc2
+  exact one_ne_zero (hc0.trans hc2.symm)
+
+theorem not_top_le_evenSum {n : ℕ} (hn : 1 ≤ n) :
+    ¬ ((⊤ : Submodule (ZMod 2) (Fin n → ZMod 2)) ≤ evenSumSubmodule n) := by
+  intro hle
+  let i₀ : Fin n := ⟨0, hn⟩
+  have h := hle (show indicatorVec i₀ ∈ ⊤ from trivial)
+  rw [mem_evenSumSubmodule_iff, sum_indicatorVec] at h
+  exact one_ne_zero h
+
+theorem signKernel_eq_evenSum_iff {n k m : ℕ} (hn : 4 ≤ n) (hk : 1 ≤ k) (hkm : k &lt; m)
+    (hmn : m &lt; n) (hA : alternatingGroup (Fin n) ≤ unsignedSubgroup n k m) :
+    signKernel n k m = evenSumSubmodule n ↔
+      (¬ (Odd n ∧ Even k ∧ Even m) ∧
+       (k % 4 = 0 ∨ k % 4 = 3) ∧ (m % 4 = 0 ∨ m % 4 = 3) ∧ (n % 4 = 0 ∨ n % 4 = 3)) := by
+  constructor
+  · intro heq
+    have hle_even : signKernel n k m ≤ evenSumSubmodule n := by rw [heq]
+    have hmod := (signKernel_le_evenSum_iff hn hk hkm hmn hA).mp hle_even
+    refine ⟨fun hodd_ev ↦ ?_, hmod⟩
+    have hle_diag := (signKernel_le_diag_iff hn hk hkm hmn hA).mpr hodd_ev
+    rw [heq] at hle_diag
+    exact not_evenSum_le_diag (by omega) hle_diag
+  · rintro ⟨hnot_diag, hmod⟩
+    have hnot_le_diag : ¬ (signKernel n k m ≤ diagSubmodule n) := fun h ↦
+      hnot_diag ((signKernel_le_diag_iff hn hk hkm hmn hA).mp h)
+    have hle_even : signKernel n k m ≤ evenSumSubmodule n :=
+      (signKernel_le_evenSum_iff hn hk hkm hmn hA).mpr hmod
+    rcases signKernel_four_options hn hk hkm hmn hA with h | h | h | h
+    · exfalso; apply hnot_le_diag; rw [h]; exact bot_le
+    · exfalso; apply hnot_le_diag; rw [h]
+    · exact h
+    · exfalso; apply not_top_le_evenSum (n := n) (by omega); rwa [← h]
+
+theorem signKernel_eq_top_iff {n k m : ℕ} (hn : 4 ≤ n) (hk : 1 ≤ k) (hkm : k &lt; m)
+    (hmn : m &lt; n) (hA : alternatingGroup (Fin n) ≤ unsignedSubgroup n k m) :
+    signKernel n k m = ⊤ ↔
+      (¬ (Odd n ∧ Even k ∧ Even m) ∧
+       ¬ ((k % 4 = 0 ∨ k % 4 = 3) ∧ (m % 4 = 0 ∨ m % 4 = 3) ∧ (n % 4 = 0 ∨ n % 4 = 3))) := by
+  constructor
+  · intro htop
+    refine ⟨fun hodd_ev ↦ ?_, fun hmod ↦ ?_⟩
+    · have hle_diag := (signKernel_le_diag_iff hn hk hkm hmn hA).mpr hodd_ev
+      rw [htop] at hle_diag
+      exact not_evenSum_le_diag (by omega) (le_trans le_top hle_diag)
+    · have hle_even := (signKernel_le_evenSum_iff hn hk hkm hmn hA).mpr hmod
+      rw [htop] at hle_even
+      exact not_top_le_evenSum (by omega) hle_even
+  · rintro ⟨hnot_diag, hnot_even⟩
+    have hnot_le_diag : ¬ (signKernel n k m ≤ diagSubmodule n) := fun h ↦
+      hnot_diag ((signKernel_le_diag_iff hn hk hkm hmn hA).mp h)
+    have hnot_le_even : ¬ (signKernel n k m ≤ evenSumSubmodule n) := fun h ↦
+      hnot_even ((signKernel_le_evenSum_iff hn hk hkm hmn hA).mp h)
+    rcases signKernel_four_options hn hk hkm hmn hA with h | h | h | h
+    · exfalso; apply hnot_le_diag; rw [h]; exact bot_le
+    · exfalso; apply hnot_le_diag; rw [h]
+    · exfalso; apply hnot_le_even; rw [h]
+    · exact h
+
+theorem mem_signedSubgroup_iff_perm_mem_of_signKernel_eq_top {n k m : ℕ}
+    (htop : signKernel n k m = ⊤) (g : SignedPerm n) :
+    g ∈ signedSubgroup n k m ↔ g.perm ∈ unsignedSubgroup n k m := by
+  constructor
+  · intro hg
+    rw [← map_permHom_signedSubgroup n k m]
+    exact ⟨g, hg, rfl⟩
+  · intro hperm
+    obtain ⟨ε, hε⟩ := mem_unsignedSubgroup_iff_exists_signs.mp hperm
+    have hv : g.signs + ε ∈ signKernel n k m := by
+      rw [htop]
+      trivial
+    have hprod := (signedSubgroup n k m).mul_mem hv hε
+    have heq : (⟨g.signs + ε, 1⟩ : SignedPerm n) * ⟨ε, g.perm⟩ = g := by
+      ext x
+      · simp [add_assoc, zmod2_add_self]
+      · simp
+    rwa [heq] at hprod
+
+/-- **Master Cohomological Sign-Kernel Classification Theorem**:-
+Whenever `4 ≤ n` and `1 ≤ k &lt; m &lt; n` satisfy `A_n ≤ H = ⟨r_k, r_m, r_n⟩`, the pure sign-flip
+kernel `K = signKernel n k m` and its `𝔽₂`-dimension are completely determined by:
+- **Regime Ia (Split Cocycle Collapse)**: `K = ⊥` (`finrank = 0`) iff
+  `k % 4 = 0 ∧ m % 4 = 0 ∧ n % 4 = 3`;
+- **Regime Ib (Central Diagonal Collapse)**: `K = diagSubmodule n` (`finrank = 1`) iff
+  `Odd n ∧ Even k ∧ Even m ∧ ¬ (k % 4 = 0 ∧ m % 4 = 0 ∧ n % 4 = 3)`;
+- **Regime II (Demazure / Even-Hyperoctahedral Hyperplane)**: `K = evenSumSubmodule n`
+  (`finrank = n - 1`) iff `¬ (Odd n ∧ Even k ∧ Even m)` and `{k, m, n} ⊆ {0, 3} mod 4`;
+- **Regime III (Full Wreath Product)**: `K = ⊤` (`finrank = n`) in all other cases. -/
+theorem signKernel_classification {n k m : ℕ} (hn : 4 ≤ n) (hk : 1 ≤ k) (hkm : k &lt; m)
+    (hmn : m &lt; n) (hA : alternatingGroup (Fin n) ≤ unsignedSubgroup n k m) :
+    ((signKernel n k m = ⊥ ∧ Module.finrank (ZMod 2) (signKernel n k m) = 0) ↔
+      (k % 4 = 0 ∧ m % 4 = 0 ∧ n % 4 = 3)) ∧
+    ((signKernel n k m = diagSubmodule n ∧ Module.finrank (ZMod 2) (signKernel n k m) = 1) ↔
+      (Odd n ∧ Even k ∧ Even m ∧ ¬ (k % 4 = 0 ∧ m % 4 = 0 ∧ n % 4 = 3))) ∧
+    ((signKernel n k m = evenSumSubmodule n ∧
+      Module.finrank (ZMod 2) (signKernel n k m) = n - 1) ↔
+      (¬ (Odd n ∧ Even k ∧ Even m) ∧
+       (k % 4 = 0 ∨ k % 4 = 3) ∧ (m % 4 = 0 ∨ m % 4 = 3) ∧ (n % 4 = 0 ∨ n % 4 = 3))) ∧
+    ((signKernel n k m = ⊤ ∧ Module.finrank (ZMod 2) (signKernel n k m) = n) ↔
+      (¬ (Odd n ∧ Even k ∧ Even m) ∧
+       ¬ ((k % 4 = 0 ∨ k % 4 = 3) ∧ (m % 4 = 0 ∨ m % 4 = 3) ∧ (n % 4 = 0 ∨ n % 4 = 3)))) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · constructor
+    · rintro ⟨h, _⟩
+      exact (signKernel_eq_bot_iff hn hk hkm hmn hA).mp h
+    · intro h
+      have heq := (signKernel_eq_bot_iff hn hk hkm hmn hA).mpr h
+      exact ⟨heq, by rw [heq, finrank_bot_submodule]⟩
+  · constructor
+    · rintro ⟨h, _⟩
+      exact (signKernel_eq_diag_iff hn hk hkm hmn hA).mp h
+    · intro h
+      have heq := (signKernel_eq_diag_iff hn hk hkm hmn hA).mpr h
+      exact ⟨heq, by rw [heq, finrank_diagSubmodule (by omega)]⟩
+  · constructor
+    · rintro ⟨h, _⟩
+      exact (signKernel_eq_evenSum_iff hn hk hkm hmn hA).mp h
+    · intro h
+      have heq := (signKernel_eq_evenSum_iff hn hk hkm hmn hA).mpr h
+      exact ⟨heq, by rw [heq, finrank_evenSumSubmodule (by omega)]⟩
+  · constructor
+    · rintro ⟨h, _⟩
+      exact (signKernel_eq_top_iff hn hk hkm hmn hA).mp h
+    · intro h
+      have heq := (signKernel_eq_top_iff hn hk hkm hmn hA).mpr h
+      exact ⟨heq, by rw [heq, finrank_top_submodule]⟩
+
+end SignedPrefixReversals
+</code></pre></details></section><footer>Mathematical Proofs</footer></main></html>

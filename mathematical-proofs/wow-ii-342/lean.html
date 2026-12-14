@@ -1,0 +1,2698 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lean proof: WOW II #342: Total Domination in Trees</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title">🤓 Lean proof: WOW II #342: Total Domination in Trees</h1><nav class="bar" aria-label="File actions"><a href="../">← File list</a><a href="./">Read paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><details open><summary>Solution.lean</summary><pre><code>/-
+Copyright 2025 The Formal Conjectures Authors.
+Copyright 2026 The Formal Conjectures Authors.
+Copyright 2026 Charles Bayard Perrault
+
+Licensed under the Apache License, Version 2.0 (the &quot;License&quot;);
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an &quot;AS IS&quot; BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-/
+module
+
+public import Mathlib.Data.List.Chain
+public import Mathlib.Data.Set.Card
+public import Mathlib.Data.Multiset.Interval
+public import Mathlib.Data.Multiset.Sort
+public import Mathlib.Combinatorics.SimpleGraph.Acyclic
+public import Mathlib.Combinatorics.SimpleGraph.DegreeSum
+
+/-!
+# Solution: Resolution of Written on the Wall II Conjecture 342
+
+This module proves both obligations stated in `Challenge.lean` (selected by `comparator.json`)
+together with the standalone `WOWII342` formulation:
+
+1. `WrittenOnTheWallII.GraphConjecture342.conjecture332` and `WOWII342.wow_ii_332`:
+   For every tree $T$ on $n &gt; 2$ vertices,
+   $$2\gamma_t(T) \le n + \mathrm{isolates}(\langle S(T) \rangle),$$
+   proved unconditionally from first principles via strong induction over geodesically convex
+   vertex subsets along a longest simple path (cf. DeLaViña, Larson, Pepper, and Waller,
+   *AKCE Int. J. Graphs Comb.* **7** (2010), 85–95).
+2. `WrittenOnTheWallII.GraphConjecture342.conjecture342` and `WOWII342.wow_ii_342`:
+   For every tree $T$ on $n &gt; 2$ vertices,
+   $$\gamma_t(T) \le A(\overline{T}) + \left\lceil \frac{\mathrm{isolates}(\langle S(T) \rangle)}{2} \right\rceil,$$
+   combining the tree bound above with the degree-averaging lower bound
+   $A(G) \ge \lfloor |V(G)|/2 \rfloor$ applied to $\overline{T}$.
+
+No `sorry`, `unsafe`, `native_decide`, or custom axioms are used.
+-/
+
+@[expose] public section
+
+set_option autoImplicit false
+set_option relaxedAutoImplicit false
+
+/-! ## 1. Self-Contained Proof Infrastructure (`namespace WOWII342`) -/
+
+open SimpleGraph Finset
+
+namespace WOWII342
+
+set_option linter.unusedSectionVars false
+
+/-! ## Core Graph-Theoretic Definitions (matching WOW II Definitions 31, 89, 94, 107, 115) -/
+
+section Definitions
+
+variable {V : Type*} [Fintype V]
+
+/-- A vertex `v` of a finite simple graph `G` is a leaf (pendant) if `deg_G(v) = 1`
+(WOW II Definition 107). -/
+def IsLeaf (G : SimpleGraph V) (v : V) : Prop :=
+  let _ := Classical.decRel G.Adj
+  G.degree v = 1
+
+/-- A vertex `u` of `G` is a support vertex if it is adjacent to a leaf of `G`
+(WOW II Definition 107). -/
+def IsSupportVertex (G : SimpleGraph V) (u : V) : Prop :=
+  ∃ v : V, G.Adj u v ∧ IsLeaf G v
+
+/-- The set `S(G)` of support vertices of `G` (WOW II Definition 107). -/
+noncomputable def supportVertices (G : SimpleGraph V) : Finset V := by
+  classical
+  exact univ.filter (IsSupportVertex G)
+
+/-- The number of isolated (degree-zero) vertices `isolates(H)` of a finite simple graph `H`
+(WOW II Definition 115). -/
+noncomputable def isolatesCount {W : Type*} [Fintype W] (H : SimpleGraph W) : ℕ := by
+  classical
+  exact #(univ.filter fun w : W =&gt; H.degree w = 0)
+
+/-- A subset `D` of vertices is a total dominating set of `G` if every vertex of `G`
+is adjacent to at least one vertex of `D` (WOW II Definition 94). -/
+def IsTotalDominatingSet (G : SimpleGraph V) (D : Finset V) : Prop :=
+  ∀ v : V, ∃ u ∈ D, G.Adj v u
+
+/-- The total domination number `γ_t(G)` is the size of a smallest total dominating set of `G`
+(WOW II Definition 94). -/
+noncomputable def totalDominationNumber (G : SimpleGraph V) : ℕ :=
+  sInf { k : ℕ | ∃ D : Finset V, IsTotalDominatingSet G D ∧ #D = k }
+
+/-- The degree sequence of `G` arranged in non-decreasing order (WOW II Definition 89). -/
+noncomputable def degreeSequence (G : SimpleGraph V) : List ℕ := by
+  classical
+  exact (univ.val.map fun v : V =&gt; G.degree v).sort (· ≤ ·)
+
+/-- The annihilation number `A(G)` is the largest integer `k` (`0 ≤ k ≤ |V|`) such that the sum
+of the first `k` terms of the non-decreasing degree sequence of `G` is at most `|E(G)|`
+(WOW II Definition 89). -/
+noncomputable def annihilationNumber (G : SimpleGraph V) : ℕ := by
+  classical
+  exact sSup { k : ℕ | k ≤ Fintype.card V ∧ ((degreeSequence G).take k).sum ≤ #G.edgeFinset }
+
+end Definitions
+
+/-! ## Part 1: Degree-Averaging Lower Bound `A(G) ≥ ⌊n/2⌋` -/
+
+section AnnihilationBound
+
+private lemma list_sum_le_mul_of_forall_le : ∀ (l : List ℕ) (m : ℕ),
+    (∀ x ∈ l, x ≤ m) → l.sum ≤ l.length * m
+  | [], _, _ =&gt; by simp
+  | a :: l, m, h =&gt; by
+    have ha : a ≤ m := h a List.mem_cons_self
+    have hl : l.sum ≤ l.length * m := list_sum_le_mul_of_forall_le l m fun x hx =&gt;
+      h x (List.mem_cons_of_mem a hx)
+    calc (a :: l).sum = a + l.sum := List.sum_cons
+      _ ≤ m + l.length * m := Nat.add_le_add ha hl
+      _ = (l.length + 1) * m := by rw [Nat.add_one_mul, Nat.add_comm]
+      _ = (a :: l).length * m := by simp
+
+private lemma list_mul_le_sum_of_forall_ge : ∀ (l : List ℕ) (m : ℕ),
+    (∀ x ∈ l, m ≤ x) → l.length * m ≤ l.sum
+  | [], _, _ =&gt; by simp
+  | a :: l, m, h =&gt; by
+    have ha : m ≤ a := h a List.mem_cons_self
+    have hl : l.length * m ≤ l.sum := list_mul_le_sum_of_forall_ge l m fun x hx =&gt;
+      h x (List.mem_cons_of_mem a hx)
+    calc (a :: l).length * m = (l.length + 1) * m := by simp
+      _ = m + l.length * m := by rw [Nat.add_one_mul, Nat.add_comm]
+      _ ≤ a + l.sum := Nat.add_le_add ha hl
+      _ = (a :: l).sum := List.sum_cons.symm
+
+private lemma pairwise_append_rel {α : Type*} {r : α → α → Prop} {l₁ l₂ : List α}
+    (h : (l₁ ++ l₂).Pairwise r) : ∀ a ∈ l₁, ∀ b ∈ l₂, r a b :=
+  (List.pairwise_append.mp h).2.2
+
+lemma two_mul_take_half_sum_le_sum (l : List ℕ) (hl : l.Pairwise (· ≤ ·)) :
+    2 * (l.take (l.length / 2)).sum ≤ l.sum := by
+  set k := l.length / 2
+  have hsplit : l.take k ++ l.drop k = l := List.take_append_drop k l
+  have hp : (l.take k ++ l.drop k).Pairwise (· ≤ ·) := by rwa [hsplit]
+  rcases hdrop : l.drop k with _ | ⟨m, tl⟩
+  · have hlen : (l.drop k).length = 0 := by simp [hdrop]
+    rw [List.length_drop] at hlen
+    have hk0 : k = 0 := by omega
+    simp [hk0]
+  · have hp2 : (l.take k ++ (m :: tl)).Pairwise (· ≤ ·) := by rwa [← hdrop]
+    have hcross := pairwise_append_rel hp2
+    have h_le_m : ∀ x ∈ l.take k, x ≤ m := fun x hx =&gt; hcross x hx m List.mem_cons_self
+    have hp_drop : (m :: tl).Pairwise (· ≤ ·) := (List.pairwise_append.mp hp2).2.1
+    have h_m_le_tl : ∀ y ∈ tl, m ≤ y := (List.pairwise_cons.mp hp_drop).1
+    have h_m_le : ∀ y ∈ m :: tl, m ≤ y := by
+      intro y hy
+      rcases List.mem_cons.mp hy with rfl | hytl
+      · exact le_rfl
+      · exact h_m_le_tl y hytl
+    have hlen_take : (l.take k).length = k := List.length_take_of_le (Nat.div_le_self _ _)
+    have hlen_drop : k ≤ (m :: tl).length := by
+      have : (m :: tl).length = l.length - k := by
+        rw [← hdrop, List.length_drop]
+      omega
+    have h1 : (l.take k).sum ≤ k * m := by
+      simpa [hlen_take] using list_sum_le_mul_of_forall_le (l.take k) m h_le_m
+    have h2 : k * m ≤ (m :: tl).length * m := Nat.mul_le_mul_right m hlen_drop
+    have h3 : (m :: tl).length * m ≤ (m :: tl).sum := list_mul_le_sum_of_forall_ge (m :: tl) m h_m_le
+    have h_take_le_drop : (l.take k).sum ≤ (l.drop k).sum := by
+      rw [hdrop]
+      exact le_trans h1 (le_trans h2 h3)
+    have hsum : l.sum = (l.take k).sum + (l.drop k).sum := by
+      conv_lhs =&gt; rw [← hsplit, List.sum_append]
+    omega
+
+/-- For every finite simple graph `G` on `n` vertices, `A(G) ≥ ⌊n/2⌋` by degree averaging. -/
+theorem annihilationNumber_ge_half {V : Type*} [Fintype V] (G : SimpleGraph V) :
+    Fintype.card V / 2 ≤ annihilationNumber G := by
+  classical
+  let k := Fintype.card V / 2
+  have hlen : (degreeSequence G).length = Fintype.card V := by
+    simp [degreeSequence]
+  have hpair : (degreeSequence G).Pairwise (· ≤ ·) := by
+    simp [degreeSequence]
+  have hsum_deg : (degreeSequence G).sum = 2 * #G.edgeFinset := by
+    have h1 : (degreeSequence G).sum = ((univ.val.map fun v : V =&gt; G.degree v) : Multiset ℕ).sum := by
+      rw [← Multiset.sum_coe]
+      congr 1
+      simp [degreeSequence]
+    rw [h1]
+    change (∑ v : V, G.degree v) = 2 * #G.edgeFinset
+    exact G.sum_degrees_eq_twice_card_edges
+  have h2 : 2 * ((degreeSequence G).take k).sum ≤ (degreeSequence G).sum := by
+    have := two_mul_take_half_sum_le_sum (degreeSequence G) hpair
+    rwa [hlen] at this
+  have h_take : ((degreeSequence G).take k).sum ≤ #G.edgeFinset := by
+    omega
+  unfold annihilationNumber
+  -- Avoid classical instance diamond by using le_csSup
+  apply le_csSup
+  · refine ⟨Fintype.card V, ?_⟩
+    rintro m ⟨hm, _⟩
+    exact hm
+  · refine ⟨Nat.div_le_self _ _, ?_⟩
+    convert h_take
+
+end AnnihilationBound
+
+/-! ## Part 2A: Structural, Induced-Subgraph, and Domination Lemmas on Trees -/
+
+section TreeHelpers
+
+/-- Every leaf is characterized by having a unique neighbor. -/
+lemma isLeaf_iff_existsUnique_adj {V : Type*} [Fintype V] {G : SimpleGraph V} {v : V} :
+    IsLeaf G v ↔ ∃! w : V, G.Adj v w := by
+  classical
+  simpa [IsLeaf] using G.degree_eq_one_iff_existsUnique_adj (v := v)
+
+/-- Subset-relativized leaf predicate: `v` has a unique neighbor inside `U`. -/
+def IsLeafIn {V : Type*} (G : SimpleGraph V) (U : Finset V) (v : V) : Prop :=
+  ∃! w : V, w ∈ U ∧ G.Adj v w
+
+/-- Subset-relativized support-vertex predicate inside `U`. -/
+def IsSupportIn {V : Type*} (G : SimpleGraph V) (U : Finset V) (u : V) : Prop :=
+  ∃ v ∈ U, G.Adj u v ∧ IsLeafIn G U v
+
+/-- Subset-relativized isolated-support predicate inside `U`. -/
+def IsIsolatedSupportIn {V : Type*} (G : SimpleGraph V) (U : Finset V) (u : V) : Prop :=
+  IsSupportIn G U u ∧ ∀ w ∈ U, IsSupportIn G U w → ¬ G.Adj u w
+
+lemma isLeaf_induce_iff {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) (U : Finset V) (x : ↥(U : Set V)) :
+    IsLeaf (G.induce (U : Set V)) x ↔ IsLeafIn G U x.1 := by
+  classical
+  rw [isLeaf_iff_existsUnique_adj]
+  constructor
+  · rintro ⟨⟨w, hwU⟩, hadj, huniq⟩
+    refine ⟨w, ⟨mem_coe.mp hwU, hadj⟩, ?_⟩
+    rintro z ⟨hzU, hadjz⟩
+    exact congrArg Subtype.val (huniq ⟨z, mem_coe.mpr hzU⟩ hadjz)
+  · rintro ⟨w, ⟨hwU, hadj⟩, huniq⟩
+    refine ⟨⟨w, mem_coe.mpr hwU⟩, hadj, ?_⟩
+    rintro ⟨z, hzU⟩ hadjz
+    exact Subtype.ext (huniq z ⟨mem_coe.mp hzU, hadjz⟩)
+
+lemma isSupportVertex_induce_iff {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) (U : Finset V) (x : ↥(U : Set V)) :
+    IsSupportVertex (G.induce (U : Set V)) x ↔ IsSupportIn G U x.1 := by
+  classical
+  constructor
+  · rintro ⟨⟨v, hvU⟩, hadj, hleaf⟩
+    exact ⟨v, mem_coe.mp hvU, hadj, (isLeaf_induce_iff G U ⟨v, hvU⟩).mp hleaf⟩
+  · rintro ⟨v, hvU, hadj, hleaf⟩
+    exact ⟨⟨v, mem_coe.mpr hvU⟩, hadj, (isLeaf_induce_iff G U ⟨v, mem_coe.mpr hvU⟩).mpr hleaf⟩
+
+lemma mem_supportVertices_iff {W : Type*} [Fintype W] (H : SimpleGraph W) (u : W) :
+    u ∈ supportVertices H ↔ IsSupportVertex H u := by
+  classical
+  unfold supportVertices
+  convert mem_filter (s := univ) (a := u) using 1
+  simp
+
+lemma isolatesCount_supportVertices_eq_card_set {W : Type*} [Fintype W] (H : SimpleGraph W) :
+    isolatesCount (H.induce (supportVertices H : Set W)) =
+      Set.ncard { u : W | IsSupportVertex H u ∧ ∀ w : W, IsSupportVertex H w → ¬ H.Adj u w } := by
+  classical
+  unfold isolatesCount
+  set K := H.induce (supportVertices H : Set W)
+  rw [Set.ncard_eq_toFinset_card&#x27;]
+  refine Finset.card_bij (fun (x : ↥(supportVertices H : Set W)) _ =&gt; x.1) ?_ ?_ ?_
+  · intro x hx
+    rw [mem_filter] at hx
+    rw [Set.mem_toFinset]
+    have hnot : x ∉ K.support := (K.degree_eq_zero_iff_notMem_support (v := x)).mp hx.2
+    have hxS : IsSupportVertex H x.1 := (mem_supportVertices_iff H x.1).mp (mem_coe.mp x.2)
+    refine ⟨hxS, fun w hw hadj =&gt; hnot ?_⟩
+    have hw_mem : w ∈ (supportVertices H : Set W) := mem_coe.mpr ((mem_supportVertices_iff H w).mpr hw)
+    exact ⟨⟨w, hw_mem⟩, hadj⟩
+  · intro x₁ _ x₂ _ h
+    exact Subtype.ext h
+  · intro u hu
+    rw [Set.mem_toFinset] at hu
+    have hu_mem : u ∈ (supportVertices H : Set W) := mem_coe.mpr ((mem_supportVertices_iff H u).mpr hu.1)
+    refine ⟨⟨u, hu_mem⟩, ?_, rfl⟩
+    rw [mem_filter]
+    refine ⟨mem_univ _, (K.degree_eq_zero_iff_notMem_support (v := ⟨u, hu_mem⟩)).mpr ?_⟩
+    rintro ⟨⟨w, hw⟩, hadj⟩
+    have hwS : IsSupportVertex H w := (mem_supportVertices_iff H w).mp (mem_coe.mp hw)
+    exact hu.2 w hwS hadj
+
+lemma isolatesCount_induce_eq_ncard {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) (U : Finset V) :
+    isolatesCount ((G.induce (U : Set V)).induce (supportVertices (G.induce (U : Set V)) : Set ↥(U : Set V))) =
+      Set.ncard { u : V | u ∈ U ∧ IsIsolatedSupportIn G U u } := by
+  classical
+  set G&#x27; := G.induce (U : Set V)
+  rw [isolatesCount_supportVertices_eq_card_set G&#x27;]
+  rw [Set.ncard_eq_toFinset_card&#x27;, Set.ncard_eq_toFinset_card&#x27;]
+  refine Finset.card_bij (fun (x : ↥(U : Set V)) _ =&gt; x.1) ?_ ?_ ?_
+  · intro x hx
+    rw [Set.mem_toFinset] at hx ⊢
+    refine ⟨mem_coe.mp x.2, (isSupportVertex_induce_iff G U x).mp hx.1, ?_⟩
+    intro w hwU hwS hadj
+    exact hx.2 ⟨w, mem_coe.mpr hwU⟩ ((isSupportVertex_induce_iff G U ⟨w, mem_coe.mpr hwU⟩).mpr hwS) hadj
+  · intro x₁ _ x₂ _ h
+    exact Subtype.ext h
+  · intro u hu
+    rw [Set.mem_toFinset] at hu
+    refine ⟨⟨u, mem_coe.mpr hu.1⟩, ?_, rfl⟩
+    rw [Set.mem_toFinset]
+    refine ⟨(isSupportVertex_induce_iff G U _).mpr hu.2.1, ?_⟩
+    intro y hyS hadj
+    exact hu.2.2 y.1 (mem_coe.mp y.2) ((isSupportVertex_induce_iff G U y).mp hyS) hadj
+
+lemma isLeafIn_univ_iff {V : Type*} [Fintype V] (G : SimpleGraph V) (v : V) :
+    IsLeafIn G univ v ↔ IsLeaf G v := by
+  simp [IsLeafIn, isLeaf_iff_existsUnique_adj]
+
+lemma isSupportIn_univ_iff {V : Type*} [Fintype V] (G : SimpleGraph V) (u : V) :
+    IsSupportIn G univ u ↔ IsSupportVertex G u := by
+  simp [IsSupportIn, isLeafIn_univ_iff, IsSupportVertex]
+
+lemma isolatesCount_univ_eq_ncard {V : Type*} [Fintype V] (G : SimpleGraph V) :
+    isolatesCount (G.induce (supportVertices G : Set V)) =
+      Set.ncard { u : V | u ∈ (univ : Finset V) ∧ IsIsolatedSupportIn G univ u } := by
+  rw [isolatesCount_supportVertices_eq_card_set G]
+  congr 1
+  ext u
+  simp [IsIsolatedSupportIn, isSupportIn_univ_iff]
+
+/-- Build a walk from a nonempty `List.IsChain G.Adj`. -/
+lemma exists_walk_of_chain {V : Type*} {G : SimpleGraph V} :
+    ∀ (a : V) (tl : List V), (a :: tl).IsChain G.Adj →
+      ∃ (b : V) (p : G.Walk a b), p.support = a :: tl
+  | a, [], _ =&gt; ⟨a, Walk.nil, rfl⟩
+  | a, b :: tl, h =&gt; by
+    have h1 : G.Adj a b := (List.isChain_cons_cons.mp h).1
+    have h2 : (b :: tl).IsChain G.Adj := (List.isChain_cons_cons.mp h).2
+    obtain ⟨c, p, hp⟩ := exists_walk_of_chain b tl h2
+    exact ⟨c, Walk.cons h1 p, by simp [hp]⟩
+
+/-- In an acyclic graph, a simple chain `a₀ :: a₁ :: tl` has no chord from `a₀` to any vertex
+of the chain other than `a₁`. -/
+lemma chain_chord_free {V : Type*} {G : SimpleGraph V} (hAc : G.IsAcyclic)
+    {a₀ a₁ z : V} {tl : List V}
+    (hnodup : (a₀ :: a₁ :: tl).Nodup) (hchain : (a₀ :: a₁ :: tl).IsChain G.Adj)
+    (hadj : G.Adj a₀ z) (hz : z ∈ a₀ :: a₁ :: tl) : z = a₁ := by
+  have h1 : G.Adj a₀ a₁ := (List.isChain_cons_cons.mp hchain).1
+  have h2 : (a₁ :: tl).IsChain G.Adj := (List.isChain_cons_cons.mp hchain).2
+  obtain ⟨b, q, hq⟩ := exists_walk_of_chain a₁ tl h2
+  let p : G.Walk a₀ b := Walk.cons h1 q
+  have hpsupp : p.support = a₀ :: a₁ :: tl := by simp [p, hq]
+  have hp : p.IsPath := Walk.IsPath.mk&#x27; (by rwa [hpsupp])
+  have hsnd := hAc.eq_snd_of_adj_start hp hadj (by rwa [hpsupp])
+  simpa [p] using hsnd
+
+/-- Every nonempty finite graph has a nodup adjacency chain of maximum length. -/
+lemma exists_longest_chain {V : Type*} [Fintype V] [Nonempty V] (G : SimpleGraph V) :
+    ∃ L : List V, L ≠ [] ∧ L.Nodup ∧ L.IsChain G.Adj ∧
+      ∀ L&#x27; : List V, L&#x27;.Nodup → L&#x27;.IsChain G.Adj → L&#x27;.length ≤ L.length := by
+  classical
+  obtain ⟨u, v, p, hp, hmax⟩ := SimpleGraph.Walk.exists_isPath_forall_isPath_length_le_length G
+  refine ⟨p.support, p.support_ne_nil, hp.support_nodup, p.isChain_adj_support, ?_⟩
+  intro L&#x27; hnodup hchain
+  rcases L&#x27; with _ | ⟨a, tl⟩
+  · simp
+  · obtain ⟨b, q, hq⟩ := exists_walk_of_chain a tl hchain
+    have hqp : q.IsPath := Walk.IsPath.mk&#x27; (by rwa [hq])
+    have hlen := hmax a b q hqp
+    have hqlen : (a :: tl).length = q.length + 1 := by rw [← hq, q.length_support]
+    have hplen : p.support.length = p.length + 1 := p.length_support
+    omega
+
+/-- Geodesic convexity of a vertex subset `U` in a graph `G`: every simple path with endpoints
+in `U` stays inside `U`. -/
+def IsTreeConvex {V : Type*} (G : SimpleGraph V) (U : Finset V) : Prop :=
+  ∀ ⦃x y : V⦄, x ∈ U → y ∈ U → ∀ (p : G.Walk x y), p.IsPath → ∀ z ∈ p.support, z ∈ U
+
+lemma isTreeConvex_univ {V : Type*} [Fintype V] (G : SimpleGraph V) : IsTreeConvex G univ :=
+  fun _ _ _ _ _ _ _ _ =&gt; mem_univ _
+
+private lemma not_mem_support_of_subsingleton_neighbors {V : Type*} {G : SimpleGraph V}
+    {U : Finset V} {v : V}
+    (huniq : ∀ z₁ ∈ U, ∀ z₂ ∈ U, G.Adj v z₁ → G.Adj v z₂ → z₁ = z₂) :
+    ∀ {x y : V} (p : G.Walk x y), x ≠ v → y ≠ v → p.IsPath →
+      (∀ z ∈ p.support, z ∈ U) → v ∉ p.support
+  | x, _, Walk.nil, hx, _, _, _ =&gt; by simp [hx.symm]
+  | x, y, @Walk.cons _ _ _ w _ hadj q, hx, hy, hp, hU =&gt; by
+    have hnodup : (x :: q.support).Nodup := by simpa using hp.support_nodup
+    have hx_not_mem : x ∉ q.support := (List.nodup_cons.mp hnodup).1
+    have hq_path : q.IsPath := Walk.IsPath.mk&#x27; (List.nodup_cons.mp hnodup).2
+    have hxU : x ∈ U := hU x (by simp)
+    have hqU : ∀ z ∈ q.support, z ∈ U := fun z hz =&gt; hU z (by simp [hz])
+    by_cases hw : w = v
+    · subst hw
+      cases q with
+      | nil =&gt; exact (hy rfl).elim
+      | @cons _ z₂ _ hadj2 q&#x27; =&gt;
+        have hz₂U : z₂ ∈ U := hqU z₂ (by simp)
+        have hxz₂ : x = z₂ := huniq x hxU z₂ hz₂U hadj.symm hadj2
+        subst hxz₂
+        exact (hx_not_mem (by simp)).elim
+    · have hv_not_q := not_mem_support_of_subsingleton_neighbors huniq q hw hy hq_path hqU
+      simp [hx.symm, hv_not_q]
+
+/-- Peeling a vertex `v` that has at most one neighbor in `U` preserves geodesic convexity. -/
+lemma isTreeConvex_erase {V : Type*} [DecidableEq V] {G : SimpleGraph V}
+    {U : Finset V} {v : V} (hconv : IsTreeConvex G U)
+    (huniq : ∀ z₁ ∈ U, ∀ z₂ ∈ U, G.Adj v z₁ → G.Adj v z₂ → z₁ = z₂) :
+    IsTreeConvex G (U.erase v) := by
+  intro x y hx hy p hp z hz
+  have hxU : x ∈ U := mem_of_mem_erase hx
+  have hyU : y ∈ U := mem_of_mem_erase hy
+  have hxv : x ≠ v := ne_of_mem_erase hx
+  have hyv : y ≠ v := ne_of_mem_erase hy
+  have hsuppU : ∀ t ∈ p.support, t ∈ U := hconv hxU hyU p hp
+  have hv_not : v ∉ p.support :=
+    not_mem_support_of_subsingleton_neighbors huniq p hxv hyv hp hsuppU
+  exact mem_erase.mpr ⟨fun hzv =&gt; hv_not (hzv ▸ hz), hsuppU z hz⟩
+
+private def walkInduce {V : Type*} {G : SimpleGraph V} {U : Finset V} :
+    ∀ {x y : V} (p : G.Walk x y) (hU : ∀ z ∈ p.support, z ∈ (U : Set V)),
+      (G.induce (U : Set V)).Walk ⟨x, hU x p.start_mem_support⟩ ⟨y, hU y p.end_mem_support⟩
+  | _, _, Walk.nil, _ =&gt; Walk.nil
+  | x, _, @Walk.cons _ _ _ w _ hadj q, hU =&gt;
+    let hU&#x27; : ∀ z ∈ q.support, z ∈ (U : Set V) := fun z hz =&gt; hU z (by simp [hz])
+    have hadj&#x27; : (G.induce (U : Set V)).Adj ⟨x, hU x (by simp)⟩ ⟨w, hU&#x27; w q.start_mem_support⟩ := hadj
+    Walk.cons hadj&#x27; (walkInduce q hU&#x27;)
+
+/-- Any nonempty geodesically convex vertex set in a tree induces a tree. -/
+lemma isTree_induce_of_convex {V : Type*} {T : SimpleGraph V} {U : Finset V}
+    (hT : T.IsTree) (hconv : IsTreeConvex T U) (hne : U.Nonempty) :
+    (T.induce (U : Set V)).IsTree := by
+  obtain ⟨u₀, hu₀⟩ := hne
+  have : Nonempty ↥(U : Set V) := ⟨⟨u₀, mem_coe.mpr hu₀⟩⟩
+  refine ⟨⟨fun ⟨x, hx⟩ ⟨y, hy⟩ =&gt; ?_⟩, hT.isAcyclic.induce (U : Set V)⟩
+  obtain ⟨p, hp, _⟩ := hT.existsUnique_path x y
+  have hsupp : ∀ z ∈ p.support, z ∈ (U : Set V) := fun z hz =&gt;
+    mem_coe.mpr (hconv (mem_coe.mp hx) (mem_coe.mp hy) p hp z hz)
+  exact ⟨walkInduce p hsupp⟩
+
+/-- Any total dominating set bounds `totalDominationNumber` from above. -/
+lemma totalDominationNumber_le_of_tds {V : Type*} [Fintype V]
+    {G : SimpleGraph V} {D : Finset V} (hD : IsTotalDominatingSet G D) :
+    totalDominationNumber G ≤ #D :=
+  Nat.sInf_le ⟨D, hD, rfl⟩
+
+/-- Every graph without isolated vertices attains `totalDominationNumber`. -/
+lemma exists_min_tds {V : Type*} [Fintype V] {G : SimpleGraph V}
+    (hno_iso : ∀ v : V, ∃ u : V, G.Adj v u) :
+    ∃ D : Finset V, IsTotalDominatingSet G D ∧ #D = totalDominationNumber G := by
+  have h_univ : IsTotalDominatingSet G univ := fun v =&gt;
+    let ⟨u, hu⟩ := hno_iso v
+    ⟨u, mem_univ u, hu⟩
+  have hne : ({ k : ℕ | ∃ D : Finset V, IsTotalDominatingSet G D ∧ #D = k }).Nonempty :=
+    ⟨#univ, univ, h_univ, rfl⟩
+  exact Nat.sInf_mem hne
+
+/-- Lift an optimal total dominating set of an induced tree `T[U]` (`#U ≥ 2`) to `Finset V`. -/
+lemma exists_tds_on_subset {V : Type*} [Fintype V] [DecidableEq V]
+    {T : SimpleGraph V} {U : Finset V}
+    (hTree&#x27; : (T.induce (U : Set V)).IsTree) (hcard : 2 ≤ #U) :
+    ∃ D₀ : Finset V, D₀ ⊆ U ∧ #D₀ = totalDominationNumber (T.induce (U : Set V)) ∧
+      ∀ v ∈ U, ∃ u ∈ D₀, T.Adj v u := by
+  classical
+  set T&#x27; := T.induce (U : Set V)
+  have hcard&#x27; : 1 &lt; Fintype.card ↥(U : Set V) := by
+    have : Fintype.card ↥(U : Set V) = #U := Fintype.card_coe U
+    omega
+  have : Nontrivial ↥(U : Set V) := Fintype.one_lt_card_iff_nontrivial.mp hcard&#x27;
+  have hno_iso : ∀ x : ↥(U : Set V), ∃ y : ↥(U : Set V), T&#x27;.Adj x y := by
+    intro x
+    obtain ⟨y, hxy⟩ := exists_ne x
+    obtain ⟨p⟩ := hTree&#x27;.connected x y
+    obtain ⟨z, hadj, _, _⟩ := Walk.exists_eq_cons_of_ne hxy.symm p
+    exact ⟨z, hadj⟩
+  obtain ⟨D&#x27;, hD&#x27;, hD&#x27;card⟩ := exists_min_tds hno_iso
+  refine ⟨D&#x27;.image Subtype.val, ?_, ?_, ?_⟩
+  · intro z hz
+    obtain ⟨x, _, rfl⟩ := mem_image.mp hz
+    exact mem_coe.mp x.2
+  · rw [Finset.card_image_of_injective _ Subtype.val_injective, hD&#x27;card]
+  · intro v hvU
+    obtain ⟨y, hyD&#x27;, hadj⟩ := hD&#x27; ⟨v, mem_coe.mpr hvU⟩
+    exact ⟨y.1, mem_image_of_mem _ hyD&#x27;, hadj⟩
+
+/-- Pendant-path swap lemma: if `b&#x27; ∈ U` is a leaf in `U` with unique neighbor `u&#x27; ∈ U`,
+and `u&#x27;` has only neighbors `b&#x27;` and `w` in `U`, then any subset `D₀ ⊆ U` dominating `U`
+can be modified without increasing its size so that both `u&#x27; ∈ D₁` and `w ∈ D₁`. -/
+lemma tds_swap_pendant {V : Type*} [DecidableEq V] {T : SimpleGraph V} {U D₀ : Finset V}
+    {b&#x27; u&#x27; w : V}
+    (hD₀U : D₀ ⊆ U) (hdom : ∀ v ∈ U, ∃ z ∈ D₀, T.Adj v z)
+    (hb&#x27;U : b&#x27; ∈ U) (hu&#x27;U : u&#x27; ∈ U) (hwU : w ∈ U)
+    (hu&#x27;b&#x27; : u&#x27; ≠ b&#x27;) (hadj_u&#x27;w : T.Adj u&#x27; w)
+    (hb&#x27;_neigh : ∀ z ∈ U, T.Adj b&#x27; z → z = u&#x27;)
+    (hu&#x27;_neigh : ∀ z ∈ U, T.Adj u&#x27; z → z = b&#x27; ∨ z = w) :
+    ∃ D₁ : Finset V, D₁ ⊆ U ∧ #D₁ ≤ #D₀ ∧ u&#x27; ∈ D₁ ∧ w ∈ D₁ ∧
+      ∀ v ∈ U, ∃ z ∈ D₁, T.Adj v z := by
+  obtain ⟨z₁, hz₁D, hadj₁⟩ := hdom b&#x27; hb&#x27;U
+  have hz₁_eq : z₁ = u&#x27; := hb&#x27;_neigh z₁ (hD₀U hz₁D) hadj₁
+  have hu&#x27;D : u&#x27; ∈ D₀ := hz₁_eq ▸ hz₁D
+  by_cases hwD : w ∈ D₀
+  · exact ⟨D₀, hD₀U, le_rfl, hu&#x27;D, hwD, hdom⟩
+  · obtain ⟨z₂, hz₂D, hadj₂⟩ := hdom u&#x27; hu&#x27;U
+    have hz₂_eq : z₂ = b&#x27; := by
+      rcases hu&#x27;_neigh z₂ (hD₀U hz₂D) hadj₂ with h | h
+      · exact h
+      · exact (hwD (h ▸ hz₂D)).elim
+    have hb&#x27;D : b&#x27; ∈ D₀ := hz₂_eq ▸ hz₂D
+    let D₁ : Finset V := insert w (D₀.erase b&#x27;)
+    refine ⟨D₁, ?_, ?_, ?_, ?_, ?_⟩
+    · intro t ht
+      rcases mem_insert.mp ht with rfl | ht&#x27;
+      · exact hwU
+      · exact hD₀U (mem_of_mem_erase ht&#x27;)
+    · have hcard_er : #(D₀.erase b&#x27;) + 1 = #D₀ := Finset.card_erase_add_one hb&#x27;D
+      have hcard_in : #D₁ ≤ #(D₀.erase b&#x27;) + 1 := Finset.card_insert_le w (D₀.erase b&#x27;)
+      omega
+    · exact mem_insert_of_mem (mem_erase.mpr ⟨hu&#x27;b&#x27;, hu&#x27;D⟩)
+    · exact mem_insert_self w _
+    · intro v hvU
+      obtain ⟨z, hzD, hadj⟩ := hdom v hvU
+      by_cases hzb : z = b&#x27;
+      · subst hzb
+        have hvu&#x27; : v = u&#x27; := hb&#x27;_neigh v hvU hadj.symm
+        subst hvu&#x27;
+        exact ⟨w, mem_insert_self w _, hadj_u&#x27;w⟩
+      · exact ⟨z, mem_insert_of_mem (mem_erase.mpr ⟨hzb, hzD⟩), hadj⟩
+
+end TreeHelpers
+
+/-! ## Part 2B: Unconditional Subset-Induction Proof of WOW II #332 (`2 * γ_t(T) ≤ n + s_0(T)`) -/
+
+section UnconditionalTreeBound
+
+/-- Subset-relativized tree predicate: `U` is nonempty, geodesically convex in `T`, and `T` is a tree. -/
+def IsSubtreeSet {V : Type*} (T : SimpleGraph V) (U : Finset V) : Prop :=
+  T.IsTree ∧ IsTreeConvex T U ∧ U.Nonempty
+
+/-- Subset-relativized total dominating set: `D ⊆ U` dominates every vertex of `U` in `T`. -/
+def IsSubsetTDS {V : Type*} (T : SimpleGraph V) (U D : Finset V) : Prop :=
+  D ⊆ U ∧ ∀ v ∈ U, ∃ u ∈ D, T.Adj v u
+
+lemma isSubsetTDS_iff_induce {V : Type*} [Fintype V] [DecidableEq V]
+    (T : SimpleGraph V) (U : Finset V) (D&#x27; : Finset ↥(U : Set V)) :
+    IsTotalDominatingSet (T.induce (U : Set V)) D&#x27; ↔
+      IsSubsetTDS T U (D&#x27;.image Subtype.val) := by
+  constructor
+  · intro h
+    refine ⟨?_, ?_⟩
+    · intro z hz
+      obtain ⟨x, _, rfl⟩ := mem_image.mp hz
+      exact mem_coe.mp x.2
+    · intro v hvU
+      obtain ⟨y, hyD&#x27;, hadj⟩ := h ⟨v, mem_coe.mpr hvU⟩
+      exact ⟨y.1, mem_image_of_mem _ hyD&#x27;, hadj⟩
+  · rintro ⟨_, hdom⟩ ⟨v, hv⟩
+    obtain ⟨u, hu, hadj⟩ := hdom v (mem_coe.mp hv)
+    obtain ⟨y, hyD&#x27;, rfl⟩ := mem_image.mp hu
+    exact ⟨y, hyD&#x27;, hadj⟩
+
+lemma totalDominationNumber_induce_le_of_isSubsetTDS {V : Type*} [Fintype V] [DecidableEq V]
+    {T : SimpleGraph V} {U D : Finset V} (hD : IsSubsetTDS T U D) :
+    totalDominationNumber (T.induce (U : Set V)) ≤ #D := by
+  classical
+  let D&#x27; : Finset ↥(U : Set V) := univ.filter fun x : ↥(U : Set V) =&gt; x.1 ∈ D
+  have hTDS : IsTotalDominatingSet (T.induce (U : Set V)) D&#x27; := by
+    rintro ⟨v, hv⟩
+    obtain ⟨u, huD, hadj⟩ := hD.2 v (mem_coe.mp hv)
+    have huU : u ∈ (U : Set V) := mem_coe.mpr (hD.1 huD)
+    exact ⟨⟨u, huU⟩, mem_filter.mpr ⟨mem_univ _, huD⟩, hadj⟩
+  have hcard : #D&#x27; ≤ #D := by
+    calc #D&#x27; = #(D&#x27;.image Subtype.val) :=
+        (Finset.card_image_of_injective D&#x27; Subtype.val_injective).symm
+      _ ≤ #D := Finset.card_le_card (by
+        intro z hz
+        obtain ⟨x, hx, rfl⟩ := mem_image.mp hz
+        exact (mem_filter.mp hx).2)
+  exact le_trans (totalDominationNumber_le_of_tds hTDS) hcard
+
+/-- Every nonempty subset `U` of a finite graph has a longest nodup `T.Adj`-chain contained in `U`. -/
+lemma exists_longest_chain_in {V : Type*} [Fintype V] [DecidableEq V]
+    {T : SimpleGraph V} {U : Finset V} (hSub : IsSubtreeSet T U) :
+    ∃ L : List V, L ≠ [] ∧ L.Nodup ∧ L.IsChain T.Adj ∧ (∀ z ∈ L, z ∈ U) ∧
+      ∀ L&#x27; : List V, L&#x27;.Nodup → L&#x27;.IsChain T.Adj → (∀ z ∈ L&#x27;, z ∈ U) → L&#x27;.length ≤ L.length := by
+  classical
+  obtain ⟨u₀, hu₀⟩ := hSub.2.2
+  have : Nonempty ↥(U : Set V) := ⟨⟨u₀, mem_coe.mpr hu₀⟩⟩
+  obtain ⟨L₀, hne₀, hnod₀, hch₀, hmax₀⟩ := exists_longest_chain (T.induce (U : Set V))
+  refine ⟨L₀.map Subtype.val, fun hm =&gt; hne₀ (List.map_eq_nil_iff.mp hm),
+    hnod₀.map Subtype.val_injective, (List.isChain_map _).2 hch₀, ?_, ?_⟩
+  · intro z hz
+    obtain ⟨x, _, rfl⟩ := List.mem_map.mp hz
+    exact mem_coe.mp x.2
+  · intro L&#x27; hnod&#x27; hch&#x27; hU&#x27;
+    let M&#x27; : List ↥(U : Set V) := L&#x27;.attachWith (fun z =&gt; z ∈ (U : Set V))
+      (fun z hz =&gt; mem_coe.mpr (hU&#x27; z hz))
+    have hm : M&#x27;.map Subtype.val = L&#x27; := List.unattach_attachWith
+    have hnodM : M&#x27;.Nodup := List.Nodup.of_map Subtype.val (by rwa [hm])
+    have hmapped : (M&#x27;.map Subtype.val).IsChain T.Adj := by rwa [hm]
+    have hchM : M&#x27;.IsChain (T.induce (U : Set V)).Adj :=
+      (List.isChain_map Subtype.val).1 hmapped
+    have hlen := hmax₀ M&#x27; hnodM hchM
+    have hlength : M&#x27;.length = L&#x27;.length := by
+      simpa only [List.length_map] using congrArg List.length hm
+    simpa only [hlength, List.length_map] using hlen
+
+/-- First entry along a simple path `p` that belongs to a target list `L` containing `p`&#x27;s endpoint. -/
+lemma exists_shortest_prefix_to_list {V : Type*} [DecidableEq V] {T : SimpleGraph V}
+    {z y : V} (p : T.Walk z y) (hp : p.IsPath) {L : List V} (hyL : y ∈ L) :
+    (z ∈ L) ∨ (∃ (v : V) (R₀ : List V), v ∈ L ∧
+      (z :: (R₀ ++ [v])).Nodup ∧ (z :: (R₀ ++ [v])).IsChain T.Adj ∧
+      (∀ t ∈ z :: R₀, t ∉ L) ∧ (∀ t ∈ z :: (R₀ ++ [v]), t ∈ p.support)) := by
+  induction p with
+  | @nil z =&gt; exact Or.inl hyL
+  | @cons z w y hadj q ih =&gt;
+    have hnod_p : (z :: q.support).Nodup := by simpa using hp.support_nodup
+    have hz_not_q : z ∉ q.support := (List.nodup_cons.mp hnod_p).1
+    have hq_path : q.IsPath := Walk.IsPath.mk&#x27; (List.nodup_cons.mp hnod_p).2
+    by_cases hzL : z ∈ L
+    · exact Or.inl hzL
+    · rcases ih hq_path hyL with hwL | ⟨v, R₀, hvL, hnod, hch, hdisj, hsupp⟩
+      · refine Or.inr ⟨w, [], hwL, ?_, ?_, ?_, ?_⟩
+        · simp [hadj.ne]
+        · exact List.IsChain.cons_cons hadj (List.isChain_singleton w)
+        · simp [hzL]
+        · intro t ht
+          simp only [List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at ht
+          rcases ht with rfl | rfl &lt;;&gt; simp
+      · have hz_not_R : z ∉ w :: (R₀ ++ [v]) := fun hz_mem =&gt; hz_not_q (hsupp z hz_mem)
+        refine Or.inr ⟨v, w :: R₀, hvL, List.nodup_cons.mpr ⟨hz_not_R, hnod⟩,
+          List.IsChain.cons_cons hadj hch, ?_, ?_⟩
+        · intro t ht
+          rcases List.mem_cons.mp ht with rfl | ht&#x27;
+          · exact hzL
+          · exact hdisj t ht&#x27;
+        · intro t ht
+          rcases List.mem_cons.mp ht with rfl | ht&#x27;
+          · simp
+          · exact List.mem_cons_of_mem z (hsupp t ht&#x27;)
+
+/-- Helper: concatenate two nodup chains `(a ++ [v])` and `(v :: b)` sharing only `v`. -/
+lemma nodup_isChain_append_overlap {V : Type*} {T : SimpleGraph V}
+    {R₀ B : List V} {z v : V}
+    (hnod₁ : (z :: (R₀ ++ [v])).Nodup) (hch₁ : (z :: (R₀ ++ [v])).IsChain T.Adj)
+    (hnod₂ : (v :: B).Nodup) (hch₂ : (v :: B).IsChain T.Adj)
+    (hdisj : ∀ t ∈ z :: R₀, t ∉ v :: B) :
+    ((z :: R₀) ++ (v :: B)).Nodup ∧ ((z :: R₀) ++ (v :: B)).IsChain T.Adj := by
+  have hnod₁&#x27; : (z :: R₀).Nodup := by
+    have heq : z :: (R₀ ++ [v]) = (z :: R₀) ++ [v] := rfl
+    rw [heq, List.nodup_append] at hnod₁
+    exact hnod₁.1
+  refine ⟨List.nodup_append.mpr ⟨hnod₁&#x27;, hnod₂, fun a ha b hb hab =&gt; hdisj a ha (hab ▸ hb)⟩, ?_⟩
+  clear hnod₁ hnod₂ hnod₁&#x27; hdisj
+  induction R₀ generalizing z with
+  | nil =&gt;
+    simp only [List.nil_append, List.singleton_append] at hch₁ ⊢
+    have hadj : T.Adj z v := (List.isChain_cons_cons.mp hch₁).1
+    exact List.IsChain.cons_cons hadj hch₂
+  | cons r tl ih =&gt;
+    simp only [List.cons_append] at hch₁ ⊢
+    have hadj : T.Adj z r := (List.isChain_cons_cons.mp hch₁).1
+    have htl : (r :: (tl ++ [v])).IsChain T.Adj := (List.isChain_cons_cons.mp hch₁).2
+    exact List.IsChain.cons_cons hadj (ih htl)
+
+/-- Base Case 1 (`d ≤ 3`, i.e., longest chain in `U` has length `3` or `4`): `2 * γ_t(T[U]) ≤ #U + s_0(U)`. -/
+lemma base_case_diam_le_three {V : Type*} [Fintype V] [DecidableEq V]
+    {T : SimpleGraph V} {U : Finset V} (hSub : IsSubtreeSet T U) (hcard : 3 ≤ #U)
+    {L : List V} (hnod : L.Nodup) (hch : L.IsChain T.Adj) (hLU : ∀ z ∈ L, z ∈ U)
+    (hmax : ∀ L&#x27; : List V, L&#x27;.Nodup → L&#x27;.IsChain T.Adj → (∀ z ∈ L&#x27;, z ∈ U) → L&#x27;.length ≤ L.length)
+    (hlen_le : L.length ≤ 4) :
+    2 * totalDominationNumber (T.induce (U : Set V)) ≤
+      #U + Set.ncard { u : V | u ∈ U ∧ IsIsolatedSupportIn T U u } := by
+  -- First note `L.length ≥ 3` because `#U ≥ 3` and `T[U]` is connected and acyclic
+  have hlen_ge : 3 ≤ L.length := by
+    obtain ⟨a, haU⟩ := hSub.2.2
+    have hcard_er1 : 2 ≤ #(U.erase a) := by
+      have := Finset.card_erase_add_one haU; omega
+    obtain ⟨b, hb_er⟩ := Finset.card_pos.mp (by omega : 0 &lt; #(U.erase a))
+    have hbU : b ∈ U := mem_of_mem_erase hb_er
+    have hba : b ≠ a := ne_of_mem_erase hb_er
+    have hcard_er2 : 1 ≤ #((U.erase a).erase b) := by
+      have := Finset.card_erase_add_one hb_er; omega
+    obtain ⟨c, hc_er⟩ := Finset.card_pos.mp (by omega : 0 &lt; #((U.erase a).erase b))
+    have hcU : c ∈ U := mem_of_mem_erase (mem_of_mem_erase hc_er)
+    have hcb : c ≠ b := ne_of_mem_erase hc_er
+    have hca : c ≠ a := ne_of_mem_erase (mem_of_mem_erase hc_er)
+    -- If `L.length ≤ 2`, every pair in `U` has unique path of length `≤ 1`, hence is adjacent, giving a 3-cycle `a-b-c-a`
+    by_contra hlt
+    have hle2 : L.length ≤ 2 := by omega
+    have hadj_pair : ∀ x ∈ U, ∀ y ∈ U, x ≠ y → T.Adj x y := by
+      intro x hx y hy hxy
+      obtain ⟨p, hp, _⟩ := hSub.1.existsUnique_path x y
+      have hsuppU : ∀ z ∈ p.support, z ∈ U := hSub.2.1 hx hy p hp
+      have hp_len : p.support.length ≤ 2 := le_trans (hmax p.support hp.support_nodup p.isChain_adj_support hsuppU) hle2
+      rw [p.length_support] at hp_len
+      have hplen1 : p.length = 1 := by
+        have hp_ne_zero : p.length ≠ 0 := fun h0 =&gt; hxy (Walk.eq_of_length_eq_zero h0)
+        omega
+      exact Walk.adj_of_length_eq_one hplen1
+    have hab : T.Adj a b := hadj_pair a haU b hbU hba.symm
+    have hbc : T.Adj b c := hadj_pair b hbU c hcU hcb.symm
+    have hca&#x27; : T.Adj c a := hadj_pair c hcU a haU hca
+    have h12 : s(a, b) ≠ s(b, c) := by
+      intro h
+      rcases Sym2.eq_iff.mp h with ⟨hab_eq, _⟩ | ⟨hac_eq, _⟩
+      · exact hba.symm hab_eq
+      · exact hca.symm hac_eq
+    have h13 : s(a, b) ≠ s(c, a) := by
+      intro h
+      rcases Sym2.eq_iff.mp h with ⟨hac_eq, _⟩ | ⟨_, hbc_eq⟩
+      · exact hca.symm hac_eq
+      · exact hcb.symm hbc_eq
+    have h23 : s(b, c) ≠ s(c, a) := by
+      intro h
+      rcases Sym2.eq_iff.mp h with ⟨hbc_eq, _⟩ | ⟨hba_eq, _⟩
+      · exact hcb.symm hbc_eq
+      · exact hba hba_eq
+    have hcyc : (Walk.cons hab (Walk.cons hbc (Walk.cons hca&#x27; Walk.nil))).IsCycle := by
+      rw [Walk.isCycle_def]
+      refine ⟨⟨?_⟩, by simp, ?_⟩
+      · simp [h12, h13, h23]
+      · simp [hcb.symm, hca, hba]
+    exact hSub.1.isAcyclic _ hcyc
+  rcases L with _ | ⟨v₀, _ | ⟨v₁, _ | ⟨v₂, tl⟩⟩⟩
+  · simp at hlen_ge
+  · simp at hlen_ge
+  · simp at hlen_ge
+  · rcases tl with _ | ⟨v₃, tl&#x27;⟩
+    · -- `L = [v₀, v₁, v₂]` (diameter 2: star centered at `v₁`)
+      have hadj01 : T.Adj v₀ v₁ := (List.isChain_cons_cons.mp hch).1
+      have hadj12 : T.Adj v₁ v₂ := (List.isChain_cons_cons.mp (List.isChain_cons_cons.mp hch).2).1
+      have hv₀U : v₀ ∈ U := hLU v₀ (by simp)
+      have hv₁U : v₁ ∈ U := hLU v₁ (by simp)
+      have hv₂U : v₂ ∈ U := hLU v₂ (by simp)
+      -- Every `z ∈ U` with `z ≠ v₁` is adjacent to `v₁` and has unique neighbor `v₁` in `U`
+      have hstar : ∀ z ∈ U, z ≠ v₁ → T.Adj z v₁ ∧ ∀ w ∈ U, T.Adj z w → w = v₁ := by
+        intro z hzU hzv₁
+        obtain ⟨p, hp, _⟩ := hSub.1.existsUnique_path z v₁
+        have hpU : ∀ t ∈ p.support, t ∈ U := hSub.2.1 hzU hv₁U p hp
+        rcases exists_shortest_prefix_to_list p hp (L := [v₀, v₁, v₂]) (by simp) with hzL | ⟨v, R₀, hvL, hnodR, hchR, hdisjR, hsuppR⟩
+        · have hzv₀2 : z = v₀ ∨ z = v₂ := by
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at hzL
+            rcases hzL with h0 | h1 | h2
+            · exact Or.inl h0
+            · exact (hzv₁ h1).elim
+            · exact Or.inr h2
+          have hadj_zv₁ : T.Adj z v₁ := by
+            rcases hzv₀2 with h0 | h2
+            · exact h0 ▸ hadj01
+            · exact h2 ▸ hadj12.symm
+          refine ⟨hadj_zv₁, fun w hwU hadj_zw =&gt; ?_⟩
+          by_contra hw_ne
+          rcases hzv₀2 with h0 | h2
+          · subst z
+            have hw_not : w ∉ [v₀, v₁, v₂] := fun hw_in =&gt; hw_ne (chain_chord_free hSub.1.isAcyclic hnod hch hadj_zw hw_in)
+            have h4 := hmax [w, v₀, v₁, v₂] (List.nodup_cons.mpr ⟨hw_not, hnod⟩)
+              (List.IsChain.cons_cons hadj_zw.symm hch)
+              (fun t ht =&gt; by rcases List.mem_cons.mp ht with rfl | ht&#x27; ; exact hwU ; exact hLU t ht&#x27;)
+            simp at h4
+          · subst z
+            have hrev_nod : [v₂, v₁, v₀].Nodup := by simpa using List.nodup_reverse.mpr hnod
+            have hrev_ch : [v₂, v₁, v₀].IsChain T.Adj := List.IsChain.cons_cons hadj12.symm (List.IsChain.cons_cons hadj01.symm (List.isChain_singleton v₀))
+            have hw_not : w ∉ [v₂, v₁, v₀] := fun hw_in =&gt; hw_ne (chain_chord_free hSub.1.isAcyclic hrev_nod hrev_ch hadj_zw hw_in)
+            have h4 := hmax [w, v₂, v₁, v₀] (List.nodup_cons.mpr ⟨hw_not, hrev_nod⟩)
+              (List.IsChain.cons_cons hadj_zw.symm hrev_ch)
+              (fun t ht =&gt; by
+                simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
+                rcases ht with rfl | rfl | rfl | rfl &lt;;&gt; assumption)
+            simp at h4
+        · -- `z ∉ [v₀, v₁, v₂]`, so `v` must be `v₁` and `R₀ = []`
+          have hpR_U : ∀ t ∈ z :: R₀, t ∈ U := fun t ht =&gt;
+            hpU t (hsuppR t (by
+              rcases List.mem_cons.mp ht with rfl | ht&#x27;
+              · exact List.mem_cons_self
+              · exact List.mem_cons_of_mem z (List.mem_append_left [v] ht&#x27;)))
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hvL
+          rcases hvL with hv0 | hv1 | hv2
+          · subst v
+            obtain ⟨hnod_ext, hch_ext⟩ := nodup_isChain_append_overlap hnodR hchR hnod hch
+              (fun t ht htL =&gt; hdisjR t ht htL)
+            have hlen_ext := hmax ((z :: R₀) ++ [v₀, v₁, v₂]) hnod_ext hch_ext
+              (fun t ht =&gt; by rcases List.mem_append.mp ht with ht1 | ht2 ; exact hpR_U t ht1 ; exact hLU t ht2)
+            simp at hlen_ext
+          · subst v
+            rcases R₀ with _ | ⟨r₁, tlR⟩
+            · have hadj_zv₁ : T.Adj z v₁ := (List.isChain_cons_cons.mp hchR).1
+              refine ⟨hadj_zv₁, fun w hwU hadj_zw =&gt; ?_⟩
+              by_contra hw_ne
+              have hnod_z12 : [z, v₁, v₂].Nodup := by
+                have hv12 : v₁ ≠ v₂ := hadj12.ne
+                have hzv2 : z ≠ v₂ := fun h =&gt; hdisjR z List.mem_cons_self (by simp [h])
+                simp [hadj_zv₁.ne, hzv2, hv12]
+              have hch_z12 : [z, v₁, v₂].IsChain T.Adj :=
+                List.IsChain.cons_cons hadj_zv₁ (List.IsChain.cons_cons hadj12 (List.isChain_singleton v₂))
+              have hw_not : w ∉ [z, v₁, v₂] := fun hw_in =&gt;
+                hw_ne (chain_chord_free hSub.1.isAcyclic hnod_z12 hch_z12 hadj_zw hw_in)
+              have h4 := hmax [w, z, v₁, v₂] (List.nodup_cons.mpr ⟨hw_not, hnod_z12⟩)
+                (List.IsChain.cons_cons hadj_zw.symm hch_z12)
+                (fun t ht =&gt; by
+                  simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
+                  rcases ht with rfl | rfl | rfl | rfl &lt;;&gt; assumption)
+              simp at h4
+            · have hnod_v12 : [v₁, v₂].Nodup := by simp [hadj12.ne]
+              have hch_v12 : [v₁, v₂].IsChain T.Adj := List.IsChain.cons_cons hadj12 (List.isChain_singleton v₂)
+              obtain ⟨hnod_ext, hch_ext⟩ := nodup_isChain_append_overlap hnodR hchR hnod_v12 hch_v12
+                (fun t ht ht2 =&gt; hdisjR t ht (by simp at ht2; rcases ht2 with rfl | rfl &lt;;&gt; simp))
+              have hlen_ext := hmax ((z :: r₁ :: tlR) ++ [v₁, v₂]) hnod_ext hch_ext
+                (fun t ht =&gt; by
+                  rcases List.mem_append.mp ht with ht1 | ht2
+                  · exact hpR_U t ht1
+                  · simp only [List.mem_cons, List.not_mem_nil, or_false] at ht2
+                    rcases ht2 with rfl | rfl &lt;;&gt; assumption)
+              simp at hlen_ext; omega
+          · subst v
+            have hrev_nod : [v₂, v₁, v₀].Nodup := by simpa using List.nodup_reverse.mpr hnod
+            have hrev_ch : [v₂, v₁, v₀].IsChain T.Adj := List.IsChain.cons_cons hadj12.symm (List.IsChain.cons_cons hadj01.symm (List.isChain_singleton v₀))
+            obtain ⟨hnod_ext, hch_ext⟩ := nodup_isChain_append_overlap hnodR hchR hrev_nod hrev_ch
+              (fun t ht htL =&gt; hdisjR t ht (by simp at htL; rcases htL with rfl | rfl | rfl &lt;;&gt; simp))
+            have hlen_ext := hmax ((z :: R₀) ++ [v₂, v₁, v₀]) hnod_ext hch_ext
+              (fun t ht =&gt; by
+                rcases List.mem_append.mp ht with ht1 | ht2
+                · exact hpR_U t ht1
+                · simp only [List.mem_cons, List.not_mem_nil, or_false] at ht2
+                  rcases ht2 with rfl | rfl | rfl &lt;;&gt; assumption)
+            simp at hlen_ext
+      -- `{v₀, v₁}` is a subset TDS of size 2, and `v₁` is an isolated support vertex in `U`!
+      have hTDS : IsSubsetTDS T U {v₀, v₁} := by
+        refine ⟨fun t ht =&gt; by simp at ht; rcases ht with rfl | rfl &lt;;&gt; assumption, fun z hzU =&gt; ?_⟩
+        by_cases hzv₁ : z = v₁
+        · subst hzv₁; exact ⟨v₀, by simp, hadj01.symm⟩
+        · exact ⟨v₁, by simp, (hstar z hzU hzv₁).1⟩
+      have hgt : totalDominationNumber (T.induce (U : Set V)) ≤ 2 :=
+        le_trans (totalDominationNumber_induce_le_of_isSubsetTDS hTDS) (Finset.card_le_two)
+      have hv₁_iso : v₁ ∈ { u : V | u ∈ U ∧ IsIsolatedSupportIn T U u } := by
+        refine ⟨hv₁U, ⟨v₀, hv₀U, hadj01.symm, ⟨v₁, ⟨hv₁U, hadj01⟩, fun y hy =&gt; (hstar v₀ hv₀U hadj01.ne).2 y hy.1 hy.2⟩⟩, ?_⟩
+        intro w hwU hwS hadj_1w
+        have hw_ne : w ≠ v₁ := hadj_1w.ne.symm
+        obtain ⟨ℓ, hℓU, hadj_wℓ, hℓ_leaf⟩ := hwS
+        have hℓ_eq_v₁ : ℓ = v₁ := (hstar w hwU hw_ne).2 ℓ hℓU hadj_wℓ
+        subst hℓ_eq_v₁
+        obtain ⟨u_uniq, _, huniq⟩ := hℓ_leaf
+        have h0 : v₀ = u_uniq := huniq v₀ ⟨hv₀U, hadj01.symm⟩
+        have h2 : v₂ = u_uniq := huniq v₂ ⟨hv₂U, hadj12⟩
+        have hv02 : v₀ ≠ v₂ := by
+          have := (List.nodup_cons.mp hnod).1
+          exact fun h =&gt; this (by simp [h])
+        exact hv02 (h0.trans h2.symm)
+      have hs0_pos : 1 ≤ Set.ncard { u : V | u ∈ U ∧ IsIsolatedSupportIn T U u } :=
+        Nat.succ_le_of_lt ((Set.ncard_pos (Set.toFinite _)).mpr ⟨v₁, hv₁_iso⟩)
+      omega
+    · -- `L = [v₀, v₁, v₂, v₃]` (diameter 3: `#U ≥ 4` and `{v₁, v₂}` is a subset TDS)
+      have htl&#x27;_nil : tl&#x27; = [] := by
+        cases tl&#x27; with
+        | nil =&gt; rfl
+        | cons _ _ =&gt;
+          simp only [List.length_cons] at hlen_le
+          omega
+      subst htl&#x27;_nil
+      have hadj01 : T.Adj v₀ v₁ := (List.isChain_cons_cons.mp hch).1
+      have hch1 : [v₁, v₂, v₃].IsChain T.Adj := (List.isChain_cons_cons.mp hch).2
+      have hadj12 : T.Adj v₁ v₂ := (List.isChain_cons_cons.mp hch1).1
+      have hadj23 : T.Adj v₂ v₃ := (List.isChain_cons_cons.mp (List.isChain_cons_cons.mp hch1).2).1
+      have hv₀U : v₀ ∈ U := hLU v₀ (by simp)
+      have hv₁U : v₁ ∈ U := hLU v₁ (by simp)
+      have hv₂U : v₂ ∈ U := hLU v₂ (by simp)
+      have hv₃U : v₃ ∈ U := hLU v₃ (by simp)
+      have hcard4 : 4 ≤ #U := by
+        let L4 : List V := [v₀, v₁, v₂, v₃]
+        have hsub : L4.toFinset ⊆ U := fun t ht =&gt; hLU t (List.mem_toFinset.mp ht)
+        have h4 : #L4.toFinset = 4 := by
+          rw [List.toFinset_card_of_nodup hnod]; rfl
+        exact h4 ▸ Finset.card_le_card hsub
+      have hTDS : IsSubsetTDS T U {v₁, v₂} := by
+        refine ⟨fun t ht =&gt; by simp at ht; rcases ht with rfl | rfl &lt;;&gt; assumption, fun z hzU =&gt; ?_⟩
+        obtain ⟨p, hp, _⟩ := hSub.1.existsUnique_path z v₁
+        have hpU : ∀ t ∈ p.support, t ∈ U := hSub.2.1 hzU hv₁U p hp
+        rcases exists_shortest_prefix_to_list p hp (L := [v₀, v₁, v₂, v₃]) (by simp) with hzL | ⟨v, R₀, hvL, hnodR, hchR, hdisjR, hsuppR⟩
+        · simp only [List.mem_cons, List.not_mem_nil, or_false] at hzL
+          rcases hzL with rfl | rfl | rfl | rfl
+          · exact ⟨v₁, by simp, hadj01⟩
+          · exact ⟨v₂, by simp, hadj12⟩
+          · exact ⟨v₁, by simp, hadj12.symm⟩
+          · exact ⟨v₂, by simp, hadj23.symm⟩
+        · have hpR_U : ∀ t ∈ z :: R₀, t ∈ U := fun t ht =&gt;
+            hpU t (hsuppR t (by
+              rcases List.mem_cons.mp ht with rfl | ht&#x27;
+              · exact List.mem_cons_self
+              · exact List.mem_cons_of_mem z (List.mem_append_left [v] ht&#x27;)))
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hvL
+          rcases hvL with hv0 | hv1 | hv2 | hv3
+          · subst v
+            obtain ⟨hnod_ext, hch_ext⟩ := nodup_isChain_append_overlap hnodR hchR hnod hch
+              (fun t ht htL =&gt; hdisjR t ht htL)
+            have h5 := hmax ((z :: R₀) ++ [v₀, v₁, v₂, v₃]) hnod_ext hch_ext
+              (fun t ht =&gt; by rcases List.mem_append.mp ht with ht1 | ht2 ; exact hpR_U t ht1 ; exact hLU t ht2)
+            simp at h5
+          · subst v
+            rcases R₀ with _ | ⟨r₁, tlR⟩
+            · exact ⟨v₁, by simp, (List.isChain_cons_cons.mp hchR).1⟩
+            · have hnod_123 : [v₁, v₂, v₃].Nodup := (List.nodup_cons.mp hnod).2
+              obtain ⟨hnod_ext, hch_ext⟩ := nodup_isChain_append_overlap hnodR hchR hnod_123 hch1
+                (fun t ht htL =&gt; hdisjR t ht (List.mem_cons_of_mem v₀ htL))
+              have h5 := hmax ((z :: r₁ :: tlR) ++ [v₁, v₂, v₃]) hnod_ext hch_ext
+                (fun t ht =&gt; by rcases List.mem_append.mp ht with ht1 | ht2 ; exact hpR_U t ht1 ; exact hLU t (List.mem_cons_of_mem v₀ ht2))
+              simp at h5; omega
+          · subst v
+            rcases R₀ with _ | ⟨r₁, tlR⟩
+            · exact ⟨v₂, by simp, (List.isChain_cons_cons.mp hchR).1⟩
+            · have hnod_210 : [v₂, v₁, v₀].Nodup := by
+                have h012 : [v₀, v₁, v₂].Nodup := by
+                  have h0 : v₀ ∉ [v₁, v₂] := fun h =&gt; (List.nodup_cons.mp hnod).1 (by simp at h; rcases h with rfl | rfl &lt;;&gt; simp)
+                  exact List.nodup_cons.mpr ⟨h0, by simp [hadj12.ne]⟩
+                simpa using List.nodup_reverse.mpr h012
+              have hch_210 : [v₂, v₁, v₀].IsChain T.Adj :=
+                List.IsChain.cons_cons hadj12.symm (List.IsChain.cons_cons hadj01.symm (List.isChain_singleton v₀))
+              obtain ⟨hnod_ext, hch_ext⟩ := nodup_isChain_append_overlap hnodR hchR hnod_210 hch_210
+                (fun t ht htL =&gt; hdisjR t ht (by simp at htL; rcases htL with rfl | rfl | rfl &lt;;&gt; simp))
+              have h5 := hmax ((z :: r₁ :: tlR) ++ [v₂, v₁, v₀]) hnod_ext hch_ext
+                (fun t ht =&gt; by
+                  rcases List.mem_append.mp ht with ht1 | ht2
+                  · exact hpR_U t ht1
+                  · simp only [List.mem_cons, List.not_mem_nil, or_false] at ht2
+                    rcases ht2 with rfl | rfl | rfl &lt;;&gt; assumption)
+              simp at h5; omega
+          · subst v
+            have hrev_nod : [v₃, v₂, v₁, v₀].Nodup := by simpa using List.nodup_reverse.mpr hnod
+            have hrev_ch : [v₃, v₂, v₁, v₀].IsChain T.Adj :=
+              List.IsChain.cons_cons hadj23.symm (List.IsChain.cons_cons hadj12.symm (List.IsChain.cons_cons hadj01.symm (List.isChain_singleton v₀)))
+            obtain ⟨hnod_ext, hch_ext⟩ := nodup_isChain_append_overlap hnodR hchR hrev_nod hrev_ch
+              (fun t ht htL =&gt; hdisjR t ht (by simp at htL; rcases htL with rfl | rfl | rfl | rfl &lt;;&gt; simp))
+            have h5 := hmax ((z :: R₀) ++ [v₃, v₂, v₁, v₀]) hnod_ext hch_ext
+              (fun t ht =&gt; by
+                rcases List.mem_append.mp ht with ht1 | ht2
+                · exact hpR_U t ht1
+                · simp only [List.mem_cons, List.not_mem_nil, or_false] at ht2
+                  rcases ht2 with rfl | rfl | rfl | rfl &lt;;&gt; assumption)
+            simp at h5
+      have hgt : totalDominationNumber (T.induce (U : Set V)) ≤ 2 :=
+        le_trans (totalDominationNumber_induce_le_of_isSubsetTDS hTDS) (Finset.card_le_two)
+      omega
+
+/-- When `ℓ ∈ U` is a leaf in `U` with unique neighbor `u ∈ U`, and `u` has at least two other
+distinct neighbors `a₁ ≠ a₂` in `U.erase ℓ`, erasing `ℓ` preserves `IsSubtreeSet` and preserves
+`IsLeafIn` on every remaining vertex `v ∈ U.erase ℓ`. -/
+lemma erase_leaf_of_deg_ge_three {V : Type*} [DecidableEq V]
+    {T : SimpleGraph V} {U : Finset V} {ℓ u a₁ a₂ : V}
+    (hSub : IsSubtreeSet T U) (_hℓU : ℓ ∈ U) (_huU : u ∈ U)
+    (hℓ_neigh : ∀ z ∈ U, T.Adj ℓ z → z = u)
+    (ha₁ : a₁ ∈ U.erase ℓ) (ha₂ : a₂ ∈ U.erase ℓ) (ha₁2 : a₁ ≠ a₂)
+    (hadj_ua₁ : T.Adj u a₁) (hadj_ua₂ : T.Adj u a₂) :
+    IsSubtreeSet T (U.erase ℓ) ∧
+      (∀ v ∈ U.erase ℓ, IsLeafIn T (U.erase ℓ) v ↔ IsLeafIn T U v) := by
+  have hconv&#x27; : IsTreeConvex T (U.erase ℓ) :=
+    isTreeConvex_erase hSub.2.1 (fun z₁ hz₁ z₂ hz₂ h₁ h₂ =&gt;
+      (hℓ_neigh z₁ hz₁ h₁).trans (hℓ_neigh z₂ hz₂ h₂).symm)
+  refine ⟨⟨hSub.1, hconv&#x27;, ⟨a₁, ha₁⟩⟩, fun v hv_er =&gt; ?_⟩
+  have hvU : v ∈ U := mem_of_mem_erase hv_er
+  have hvℓ : v ≠ ℓ := ne_of_mem_erase hv_er
+  by_cases hvu : v = u
+  · subst hvu
+    constructor
+    · rintro ⟨w, _, huniq⟩
+      have h1 : a₁ = w := huniq a₁ ⟨ha₁, hadj_ua₁⟩
+      have h2 : a₂ = w := huniq a₂ ⟨ha₂, hadj_ua₂⟩
+      exact (ha₁2 (h1.trans h2.symm)).elim
+    · rintro ⟨w, _, huniq⟩
+      have h1 : a₁ = w := huniq a₁ ⟨mem_of_mem_erase ha₁, hadj_ua₁⟩
+      have h2 : a₂ = w := huniq a₂ ⟨mem_of_mem_erase ha₂, hadj_ua₂⟩
+      exact (ha₁2 (h1.trans h2.symm)).elim
+  · have hnot_adj_vℓ : ¬ T.Adj v ℓ := fun hadj =&gt; hvu (hℓ_neigh v hvU hadj.symm)
+    constructor
+    · rintro ⟨w, ⟨hw_er, hadj_vw⟩, huniq⟩
+      refine ⟨w, ⟨mem_of_mem_erase hw_er, hadj_vw⟩, fun z ⟨hzU, hadj_vz⟩ =&gt; ?_⟩
+      have hzℓ : z ≠ ℓ := fun h =&gt; hnot_adj_vℓ (h ▸ hadj_vz)
+      exact huniq z ⟨mem_erase.mpr ⟨hzℓ, hzU⟩, hadj_vz⟩
+    · rintro ⟨w, ⟨hwU, hadj_vw⟩, huniq⟩
+      have hwℓ : w ≠ ℓ := fun h =&gt; hnot_adj_vℓ (h ▸ hadj_vw)
+      refine ⟨w, ⟨mem_erase.mpr ⟨hwℓ, hwU⟩, hadj_vw⟩, fun z ⟨hz_er, hadj_vz⟩ =&gt; ?_⟩
+      exact huniq z ⟨mem_of_mem_erase hz_er, hadj_vz⟩
+
+/-- Case 2 (Strong support vertex in `U`): if `#U ≥ 4` and some `u ∈ U` is adjacent to two
+distinct leaves `ℓ₁ ≠ ℓ₂` of `U`, then erasing `ℓ₁` preserves `s_0` and reduces `#U` by `1`
+without increasing `γ_t`. -/
+lemma strong_support_reduction {V : Type*} [Fintype V] [DecidableEq V]
+    {T : SimpleGraph V} {U : Finset V} (hSub : IsSubtreeSet T U) (hcard4 : 4 ≤ #U)
+    {u ℓ₁ ℓ₂ : V} (huU : u ∈ U) (hℓ₁U : ℓ₁ ∈ U) (hℓ₂U : ℓ₂ ∈ U) (hℓ12 : ℓ₁ ≠ ℓ₂)
+    (hadj1 : T.Adj u ℓ₁) (hadj2 : T.Adj u ℓ₂)
+    (hleaf1 : IsLeafIn T U ℓ₁) (hleaf2 : IsLeafIn T U ℓ₂)
+    (ih : 2 * totalDominationNumber (T.induce ((U.erase ℓ₁) : Set V)) ≤
+      #(U.erase ℓ₁) + Set.ncard { x : V | x ∈ U.erase ℓ₁ ∧ IsIsolatedSupportIn T (U.erase ℓ₁) x }) :
+    2 * totalDominationNumber (T.induce (U : Set V)) ≤
+      #U + Set.ncard { x : V | x ∈ U ∧ IsIsolatedSupportIn T U x } := by
+  have hℓ1_neigh : ∀ z ∈ U, T.Adj ℓ₁ z → z = u := by
+    obtain ⟨w, _, huniq⟩ := hleaf1
+    have hwu : u = w := huniq u ⟨huU, hadj1.symm⟩
+    exact fun z hz hadj =&gt; (huniq z ⟨hz, hadj⟩).trans hwu.symm
+  have hℓ2_neigh : ∀ z ∈ U, T.Adj ℓ₂ z → z = u := by
+    obtain ⟨w, _, huniq⟩ := hleaf2
+    have hwu : u = w := huniq u ⟨huU, hadj2.symm⟩
+    exact fun z hz hadj =&gt; (huniq z ⟨hz, hadj⟩).trans hwu.symm
+  -- Since `#U ≥ 4`, `U \ {u, ℓ₁, ℓ₂}` is nonempty, so by connectivity `u` has another neighbor `a₃ ∈ U \ {ℓ₁, ℓ₂}`!
+  have hex_other : ∃ a₃ ∈ U.erase ℓ₁, a₃ ≠ ℓ₂ ∧ T.Adj u a₃ := by
+    have hcard_rem : 1 ≤ #(((U.erase u).erase ℓ₁).erase ℓ₂) := by
+      have h1&#x27; : #(U.erase u) + 1 = #U := Finset.card_erase_add_one huU
+      have h2&#x27; : #((U.erase u).erase ℓ₁) + 1 = #(U.erase u) :=
+        Finset.card_erase_add_one (mem_erase.mpr ⟨hadj1.ne.symm, hℓ₁U⟩)
+      have h3&#x27; : #(((U.erase u).erase ℓ₁).erase ℓ₂) + 1 = #((U.erase u).erase ℓ₁) :=
+        Finset.card_erase_add_one (mem_erase.mpr ⟨hℓ12.symm, mem_erase.mpr ⟨hadj2.ne.symm, hℓ₂U⟩⟩)
+      omega
+    obtain ⟨z, hz⟩ := Finset.card_pos.mp (by omega : 0 &lt; #(((U.erase u).erase ℓ₁).erase ℓ₂))
+    have hzℓ₂ : z ≠ ℓ₂ := ne_of_mem_erase hz
+    have hzℓ₁ : z ≠ ℓ₁ := ne_of_mem_erase (mem_of_mem_erase hz)
+    have hzu : z ≠ u := ne_of_mem_erase (mem_of_mem_erase (mem_of_mem_erase hz))
+    have hzU : z ∈ U := mem_of_mem_erase (mem_of_mem_erase (mem_of_mem_erase hz))
+    obtain ⟨p, hp, _⟩ := hSub.1.existsUnique_path u z
+    have hpU : ∀ t ∈ p.support, t ∈ U := hSub.2.1 huU hzU p hp
+    obtain ⟨a₃, hadj_ua₃, q, rfl⟩ := Walk.exists_eq_cons_of_ne hzu.symm p
+    have ha₃U : a₃ ∈ U := hpU a₃ (by simp)
+    have hnod_p : (u :: q.support).Nodup := by simpa using hp.support_nodup
+    have hu_not_q : u ∉ q.support := (List.nodup_cons.mp hnod_p).1
+    have ha₃_ne_1 : a₃ ≠ ℓ₁ := by
+      intro h; subst h
+      cases q with
+      | nil =&gt; exact hzℓ₁ rfl
+      | @cons _ w _ hadj_1w q&#x27; =&gt;
+        have hwU : w ∈ U := hpU w (by simp)
+        have hwu : w = u := hℓ1_neigh w hwU hadj_1w
+        have hu_mem_q&#x27; : u ∈ q&#x27;.support := hwu ▸ q&#x27;.start_mem_support
+        exact hu_not_q (List.mem_cons_of_mem _ hu_mem_q&#x27;)
+    have ha₃_ne_2 : a₃ ≠ ℓ₂ := by
+      intro h; subst h
+      cases q with
+      | nil =&gt; exact hzℓ₂ rfl
+      | @cons _ w _ hadj_2w q&#x27; =&gt;
+        have hwU : w ∈ U := hpU w (by simp)
+        have hwu : w = u := hℓ2_neigh w hwU hadj_2w
+        have hu_mem_q&#x27; : u ∈ q&#x27;.support := hwu ▸ q&#x27;.start_mem_support
+        exact hu_not_q (List.mem_cons_of_mem _ hu_mem_q&#x27;)
+    exact ⟨a₃, mem_erase.mpr ⟨ha₃_ne_1, ha₃U⟩, ha₃_ne_2, hadj_ua₃⟩
+  obtain ⟨a₃, ha₃_er, ha₃_ne_2, hadj_ua₃⟩ := hex_other
+  have hℓ₂_er : ℓ₂ ∈ U.erase ℓ₁ := mem_erase.mpr ⟨hℓ12.symm, hℓ₂U⟩
+  obtain ⟨hSub&#x27;, hleaf_iff⟩ := erase_leaf_of_deg_ge_three hSub hℓ₁U huU hℓ1_neigh
+    hℓ₂_er ha₃_er ha₃_ne_2.symm hadj2 hadj_ua₃
+  -- Show `IsSupportIn T (U.erase ℓ₁) x ↔ IsSupportIn T U x` for every `x ∈ U.erase ℓ₁`
+  have hsupp_iff : ∀ x ∈ U.erase ℓ₁, IsSupportIn T (U.erase ℓ₁) x ↔ IsSupportIn T U x := by
+    intro x hx_er
+    constructor
+    · rintro ⟨v, hv_er, hadj_xv, hv_leaf⟩
+      exact ⟨v, mem_of_mem_erase hv_er, hadj_xv, (hleaf_iff v hv_er).mp hv_leaf⟩
+    · rintro ⟨v, hvU, hadj_xv, hv_leaf⟩
+      by_cases hv1 : v = ℓ₁
+      · subst hv1
+        have hxu : x = u := hℓ1_neigh x (mem_of_mem_erase hx_er) hadj_xv.symm
+        subst hxu
+        exact ⟨ℓ₂, hℓ₂_er, hadj2, (hleaf_iff ℓ₂ hℓ₂_er).mpr hleaf2⟩
+      · have hv_er : v ∈ U.erase ℓ₁ := mem_erase.mpr ⟨hv1, hvU⟩
+        exact ⟨v, hv_er, hadj_xv, (hleaf_iff v hv_er).mpr hv_leaf⟩
+  -- Note `ℓ₁` is not a support vertex in `U` (if it were, `u` would be a leaf in `U`, impossible since `u` has neighbors `ℓ₁ ≠ ℓ₂`)
+  have hℓ1_not_supp : ¬ IsSupportIn T U ℓ₁ := by
+    rintro ⟨v, hvU, hadj_1v, hv_leaf⟩
+    have hvu : v = u := hℓ1_neigh v hvU hadj_1v
+    subst hvu
+    obtain ⟨w, _, huniq⟩ := hv_leaf
+    have h1 : ℓ₁ = w := huniq ℓ₁ ⟨hℓ₁U, hadj1⟩
+    have h2 : ℓ₂ = w := huniq ℓ₂ ⟨hℓ₂U, hadj2⟩
+    exact hℓ12 (h1.trans h2.symm)
+  have hiso_eq : { x : V | x ∈ U.erase ℓ₁ ∧ IsIsolatedSupportIn T (U.erase ℓ₁) x } =
+      { x : V | x ∈ U ∧ IsIsolatedSupportIn T U x } := by
+    ext x
+    constructor
+    · rintro ⟨hx_er, hxS&#x27;, hx_no⟩
+      refine ⟨mem_of_mem_erase hx_er, (hsupp_iff x hx_er).mp hxS&#x27;, fun w hwU hwS hadj_xw =&gt; ?_⟩
+      have hw1 : w ≠ ℓ₁ := fun h =&gt; hℓ1_not_supp (h ▸ hwS)
+      have hw_er : w ∈ U.erase ℓ₁ := mem_erase.mpr ⟨hw1, hwU⟩
+      exact hx_no w hw_er ((hsupp_iff w hw_er).mpr hwS) hadj_xw
+    · rintro ⟨hxU, hxS, hx_no⟩
+      have hx1 : x ≠ ℓ₁ := fun h =&gt; hℓ1_not_supp (h ▸ hxS)
+      have hx_er : x ∈ U.erase ℓ₁ := mem_erase.mpr ⟨hx1, hxU⟩
+      refine ⟨hx_er, (hsupp_iff x hx_er).mpr hxS, fun w hw_er hwS&#x27; hadj_xw =&gt; ?_⟩
+      exact hx_no w (mem_of_mem_erase hw_er) ((hsupp_iff w hw_er).mp hwS&#x27;) hadj_xw
+  -- Any optimal TDS of `T[U.erase ℓ₁]` must contain `u` (to dominate `ℓ₂`), hence dominates `ℓ₁` too!
+  have hTree&#x27; : (T.induce ((U.erase ℓ₁) : Set V)).IsTree :=
+    isTree_induce_of_convex hSub&#x27;.1 hSub&#x27;.2.1 hSub&#x27;.2.2
+  have hcard_er : 3 ≤ #(U.erase ℓ₁) := by
+    have := Finset.card_erase_add_one hℓ₁U; omega
+  obtain ⟨D₀, hD₀_sub, hD₀_card, hD₀_dom⟩ := exists_tds_on_subset hTree&#x27; (by omega)
+  obtain ⟨z₂, hz₂D, hadj_2z⟩ := hD₀_dom ℓ₂ hℓ₂_er
+  have hz₂u : z₂ = u := hℓ2_neigh z₂ (mem_of_mem_erase (hD₀_sub hz₂D)) hadj_2z
+  have huD₀ : u ∈ D₀ := hz₂u ▸ hz₂D
+  have hTDS_U : IsSubsetTDS T U D₀ := by
+    refine ⟨fun t ht =&gt; mem_of_mem_erase (hD₀_sub ht), fun v hvU =&gt; ?_⟩
+    by_cases hv1 : v = ℓ₁
+    · subst hv1; exact ⟨u, huD₀, hadj1.symm⟩
+    · exact hD₀_dom v (mem_erase.mpr ⟨hv1, hvU⟩)
+  have hgt_le : totalDominationNumber (T.induce (U : Set V)) ≤ totalDominationNumber (T.induce ((U.erase ℓ₁) : Set V)) := by
+    rw [← hD₀_card]
+    exact totalDominationNumber_induce_le_of_isSubsetTDS hTDS_U
+  have hcard_eq : #(U.erase ℓ₁) + 1 = #U := Finset.card_erase_add_one hℓ₁U
+  rw [hiso_eq] at ih
+  omega
+
+/-- Structural properties of the first five vertices `b :: u :: w :: x :: y :: tl` of a longest
+nodup chain `L` in `U` (viewing `b = v_d, u = v_{d-1}, w = v_{d-2}, x = v_{d-3}, y = v_{d-4}` from
+the leaf endpoint `b`), under the assumption that no vertex in `U` is adjacent to two distinct
+leaves of `U`. -/
+lemma longest_chain_end_structure {V : Type*} [DecidableEq V]
+    {T : SimpleGraph V} {U : Finset V} (hSub : IsSubtreeSet T U)
+    (hno_strong : ∀ s ∈ U, ∀ ℓ₁ ∈ U, ∀ ℓ₂ ∈ U,
+      T.Adj s ℓ₁ → T.Adj s ℓ₂ → IsLeafIn T U ℓ₁ → IsLeafIn T U ℓ₂ → ℓ₁ = ℓ₂)
+    {b u w x y : V} {tl : List V}
+    (hnod : (b :: u :: w :: x :: y :: tl).Nodup)
+    (hch : (b :: u :: w :: x :: y :: tl).IsChain T.Adj)
+    (hLU : ∀ z ∈ (b :: u :: w :: x :: y :: tl), z ∈ U)
+    (hmax : ∀ L&#x27; : List V, L&#x27;.Nodup → L&#x27;.IsChain T.Adj → (∀ z ∈ L&#x27;, z ∈ U) →
+      L&#x27;.length ≤ (b :: u :: w :: x :: y :: tl).length) :
+    IsLeafIn T U b ∧ (∀ z ∈ U, T.Adj b z → z = u) ∧ ¬ IsSupportIn T U b ∧
+    IsSupportIn T U u ∧ (∀ z ∈ U, T.Adj u z → z = b ∨ z = w) ∧
+    (∀ z ∈ U, T.Adj w z → z ≠ u → z ≠ x →
+      z ∉ (b :: u :: w :: x :: y :: tl) ∧
+      (IsLeafIn T U z ∨ (∃ ℓ_z ∈ U, ℓ_z ≠ w ∧ ℓ_z ∉ (b :: u :: w :: x :: y :: tl) ∧
+        T.Adj z ℓ_z ∧ IsLeafIn T U ℓ_z ∧ (∀ t ∈ U, T.Adj z t → t = w ∨ t = ℓ_z)))) := by
+  set L := b :: u :: w :: x :: y :: tl
+  have hadj_bu : T.Adj b u := (List.isChain_cons_cons.mp hch).1
+  have hch_u : (u :: w :: x :: y :: tl).IsChain T.Adj := (List.isChain_cons_cons.mp hch).2
+  have hadj_uw : T.Adj u w := (List.isChain_cons_cons.mp hch_u).1
+  have hch_w : (w :: x :: y :: tl).IsChain T.Adj := (List.isChain_cons_cons.mp hch_u).2
+  have hadj_wx : T.Adj w x := (List.isChain_cons_cons.mp hch_w).1
+  have hnod_u : (u :: w :: x :: y :: tl).Nodup := (List.nodup_cons.mp hnod).2
+  have hnod_w : (w :: x :: y :: tl).Nodup := (List.nodup_cons.mp hnod_u).2
+  have hb_not_u : b ∉ (u :: w :: x :: y :: tl) := (List.nodup_cons.mp hnod).1
+  have hu_not_w : u ∉ (w :: x :: y :: tl) := (List.nodup_cons.mp hnod_u).1
+  have hbU : b ∈ U := hLU b (by simp [L])
+  have huU : u ∈ U := hLU u (by simp [L])
+  have hwU : w ∈ U := hLU w (by simp [L])
+  -- 1. `b` has unique neighbor `u` in `U`
+  have hb_neigh : ∀ z ∈ U, T.Adj b z → z = u := by
+    intro z hzU hadj_bz
+    by_contra hzu
+    have hz_not_L : z ∉ L := fun hzL =&gt; hzu (chain_chord_free hSub.1.isAcyclic hnod hch hadj_bz hzL)
+    have hlen := hmax (z :: L) (List.nodup_cons.mpr ⟨hz_not_L, hnod⟩)
+      (List.IsChain.cons_cons hadj_bz.symm hch)
+      (fun t ht =&gt; by rcases List.mem_cons.mp ht with rfl | ht&#x27; ; exact hzU ; exact hLU t ht&#x27;)
+    simp [L] at hlen
+  have hb_leaf : IsLeafIn T U b := ⟨u, ⟨huU, hadj_bu⟩, fun z hz =&gt; hb_neigh z hz.1 hz.2⟩
+  have hu_supp : IsSupportIn T U u := ⟨b, hbU, hadj_bu.symm, hb_leaf⟩
+  have hb_not_supp : ¬ IsSupportIn T U b := by
+    rintro ⟨v, hvU, hadj_bv, hv_leaf⟩
+    have hvu : v = u := hb_neigh v hvU hadj_bv
+    subst hvu
+    obtain ⟨q, _, huniq⟩ := hv_leaf
+    have h1 : b = q := huniq b ⟨hbU, hadj_bu.symm⟩
+    have h2 : w = q := huniq w ⟨hwU, hadj_uw⟩
+    exact hb_not_u (by simp [h1.trans h2.symm])
+  -- 2. Every neighbor `z ∈ U` of `u` with `z ≠ w` is a leaf in `U`, hence `z = b` by `hno_strong`
+  have hu_neigh : ∀ z ∈ U, T.Adj u z → z = b ∨ z = w := by
+    intro z hzU hadj_uz
+    by_cases hzw : z = w
+    · exact Or.inr hzw
+    · left
+      have hz_leaf : IsLeafIn T U z := by
+        refine ⟨u, ⟨huU, hadj_uz.symm⟩, fun t ⟨htU, hadj_zt⟩ =&gt; ?_⟩
+        by_contra htu
+        have hz_not_u : z ∉ (u :: w :: x :: y :: tl) := fun hz_in =&gt;
+          hzw (chain_chord_free hSub.1.isAcyclic hnod_u hch_u hadj_uz hz_in)
+        have hnod_z : (z :: u :: w :: x :: y :: tl).Nodup := List.nodup_cons.mpr ⟨hz_not_u, hnod_u⟩
+        have hch_z : (z :: u :: w :: x :: y :: tl).IsChain T.Adj := List.IsChain.cons_cons hadj_uz.symm hch_u
+        have ht_not_z : t ∉ (z :: u :: w :: x :: y :: tl) := fun ht_in =&gt;
+          htu (chain_chord_free hSub.1.isAcyclic hnod_z hch_z hadj_zt ht_in)
+        have hlen := hmax (t :: z :: u :: w :: x :: y :: tl) (List.nodup_cons.mpr ⟨ht_not_z, hnod_z⟩)
+          (List.IsChain.cons_cons hadj_zt.symm hch_z)
+          (fun r hr =&gt; by
+            rcases List.mem_cons.mp hr with rfl | hr1
+            · exact htU
+            · rcases List.mem_cons.mp hr1 with rfl | hr2
+              · exact hzU
+              · exact hLU r (List.mem_cons_of_mem b hr2))
+        simp [L] at hlen
+      exact hno_strong u huU z hzU b hbU hadj_uz hadj_bu.symm hz_leaf hb_leaf
+  -- 3. Characterization of neighbors `z ∈ U` of `w` outside `{u, x}`
+  refine ⟨hb_leaf, hb_neigh, hb_not_supp, hu_supp, hu_neigh, fun z hzU hadj_wz hzu hzx =&gt; ?_⟩
+  have hz_not_w : z ∉ (w :: x :: y :: tl) := fun hz_in =&gt;
+    hzx (chain_chord_free hSub.1.isAcyclic hnod_w hch_w hadj_wz hz_in)
+  have hz_not_L : z ∉ L := by
+    intro hzL
+    rcases List.mem_cons.mp hzL with rfl | hz1
+    · have hwu_eq : w = u := hb_neigh w hwU hadj_wz.symm
+      exact hu_not_w (hwu_eq ▸ List.mem_cons_self)
+    · rcases List.mem_cons.mp hz1 with rfl | hz2
+      · exact hzu rfl
+      · exact hz_not_w hz2
+  refine ⟨hz_not_L, ?_⟩
+  -- Any neighbor `t ∈ U` of `z` with `t ≠ w` must be a leaf in `U`!
+  have hz_child_leaf : ∀ t ∈ U, T.Adj z t → t ≠ w → t ∉ L ∧ IsLeafIn T U t := by
+    intro t htU hadj_zt htw
+    have hnod_z : (z :: w :: x :: y :: tl).Nodup := List.nodup_cons.mpr ⟨hz_not_w, hnod_w⟩
+    have hch_z : (z :: w :: x :: y :: tl).IsChain T.Adj := List.IsChain.cons_cons hadj_wz.symm hch_w
+    have ht_not_z : t ∉ (z :: w :: x :: y :: tl) := fun ht_in =&gt;
+      htw (chain_chord_free hSub.1.isAcyclic hnod_z hch_z hadj_zt ht_in)
+    have ht_not_L : t ∉ L := by
+      intro htL
+      rcases List.mem_cons.mp htL with rfl | ht1
+      · exact hz_not_L (by simp [L, hb_neigh z hzU hadj_zt.symm])
+      · rcases List.mem_cons.mp ht1 with rfl | ht2
+        · rcases hu_neigh z hzU hadj_zt.symm with rfl | rfl
+          · exact hz_not_L (by simp [L])
+          · exact hz_not_L (by simp [L])
+        · exact ht_not_z (List.mem_cons_of_mem z ht2)
+    refine ⟨ht_not_L, ⟨z, ⟨hzU, hadj_zt.symm⟩, fun q ⟨hqU, hadj_tq⟩ =&gt; ?_⟩⟩
+    by_contra hqz
+    have hnod_t : (t :: z :: w :: x :: y :: tl).Nodup := List.nodup_cons.mpr ⟨ht_not_z, hnod_z⟩
+    have hch_t : (t :: z :: w :: x :: y :: tl).IsChain T.Adj := List.IsChain.cons_cons hadj_zt.symm hch_z
+    have hq_not_t : q ∉ (t :: z :: w :: x :: y :: tl) := fun hq_in =&gt;
+      hqz (chain_chord_free hSub.1.isAcyclic hnod_t hch_t hadj_tq hq_in)
+    have hlen := hmax (q :: t :: z :: w :: x :: y :: tl) (List.nodup_cons.mpr ⟨hq_not_t, hnod_t⟩)
+      (List.IsChain.cons_cons hadj_tq.symm hch_t)
+      (fun r hr =&gt; by
+        rcases List.mem_cons.mp hr with rfl | hr1
+        · exact hqU
+        · rcases List.mem_cons.mp hr1 with rfl | hr2
+          · exact htU
+          · rcases List.mem_cons.mp hr2 with rfl | hr3
+            · exact hzU
+            · exact hLU r (List.mem_cons_of_mem b (List.mem_cons_of_mem u hr3)))
+    simp [L] at hlen
+  by_cases hex_t : ∃ t ∈ U, T.Adj z t ∧ t ≠ w
+  · right
+    obtain ⟨ℓ_z, hℓU, hadj_zℓ, hℓw⟩ := hex_t
+    obtain ⟨hℓ_not_L, hℓ_leaf⟩ := hz_child_leaf ℓ_z hℓU hadj_zℓ hℓw
+    refine ⟨ℓ_z, hℓU, hℓw, hℓ_not_L, hadj_zℓ, hℓ_leaf, fun t htU hadj_zt =&gt; ?_⟩
+    by_cases htw : t = w
+    · exact Or.inl htw
+    · right
+      have ht_leaf : IsLeafIn T U t := (hz_child_leaf t htU hadj_zt htw).2
+      exact hno_strong z hzU t htU ℓ_z hℓU hadj_zt hadj_zℓ ht_leaf hℓ_leaf
+  · left
+    push Not at hex_t
+    exact ⟨w, ⟨hwU, hadj_wz.symm⟩, fun t ⟨htU, hadj_zt⟩ =&gt; hex_t t htU hadj_zt⟩
+
+/-- Two-step leaf peeling `U&#x27; = (U.erase b).erase u` when `b` is a leaf with unique neighbor `u`,
+`N_U(u) = {b, w}`, and `w` has at least two other distinct neighbors `x ≠ z₀` in `U&#x27;`. -/
+lemma peel_pendant_two_of_deg_w_ge_three {V : Type*} [DecidableEq V]
+    {T : SimpleGraph V} {U : Finset V} {b u w x z₀ : V}
+    (hSub : IsSubtreeSet T U) (hbU : b ∈ U) (huU : u ∈ U) (hwU : w ∈ U)
+    (hub : u ≠ b) (_hwu : w ≠ u) (hwb : w ≠ b)
+    (_hadj_bu : T.Adj b u) (_hadj_uw : T.Adj u w)
+    (hb_neigh : ∀ z ∈ U, T.Adj b z → z = u)
+    (hu_neigh : ∀ z ∈ U, T.Adj u z → z = b ∨ z = w)
+    (hxU&#x27; : x ∈ (U.erase b).erase u) (hz₀U&#x27; : z₀ ∈ (U.erase b).erase u) (hxz₀ : x ≠ z₀)
+    (hadj_wx : T.Adj w x) (hadj_wz₀ : T.Adj w z₀) :
+    let U&#x27; := (U.erase b).erase u
+    IsSubtreeSet T U&#x27; ∧ (#U&#x27; + 2 = #U) ∧
+      (∀ v ∈ U&#x27;, IsLeafIn T U&#x27; v ↔ IsLeafIn T U v) := by
+  intro U&#x27;
+  have hu_er1 : u ∈ U.erase b := mem_erase.mpr ⟨hub, huU⟩
+  have hw_er1 : w ∈ U.erase b := mem_erase.mpr ⟨hwb, hwU⟩
+  have hconv1 : IsTreeConvex T (U.erase b) :=
+    isTreeConvex_erase hSub.2.1 (fun z₁ hz₁ z₂ hz₂ h₁ h₂ =&gt;
+      (hb_neigh z₁ hz₁ h₁).trans (hb_neigh z₂ hz₂ h₂).symm)
+  have hu_neigh1 : ∀ z ∈ U.erase b, T.Adj u z → z = w := by
+    intro z hz hadj
+    rcases hu_neigh z (mem_of_mem_erase hz) hadj with rfl | rfl
+    · exact (ne_of_mem_erase hz rfl).elim
+    · rfl
+  have hSub1 : IsSubtreeSet T (U.erase b) := ⟨hSub.1, hconv1, ⟨u, hu_er1⟩⟩
+  obtain ⟨hSub&#x27;, hleaf2⟩ := erase_leaf_of_deg_ge_three hSub1 hu_er1 hw_er1 hu_neigh1
+    hxU&#x27; hz₀U&#x27; hxz₀ hadj_wx hadj_wz₀
+  have hcard1 : #(U.erase b) + 1 = #U := Finset.card_erase_add_one hbU
+  have hcard2 : #U&#x27; + 1 = #(U.erase b) := Finset.card_erase_add_one hu_er1
+  refine ⟨hSub&#x27;, by omega, fun v hvU&#x27; =&gt; ?_⟩
+  rw [hleaf2 v hvU&#x27;]
+  have hv_er1 : v ∈ U.erase b := mem_of_mem_erase hvU&#x27;
+  have hvu : v ≠ u := ne_of_mem_erase hvU&#x27;
+  have hnot_vb : ¬ T.Adj v b := fun hadj =&gt; hvu (hb_neigh v (mem_of_mem_erase hv_er1) hadj.symm)
+  constructor
+  · rintro ⟨q, ⟨hq_er1, hadj_vq⟩, huniq⟩
+    refine ⟨q, ⟨mem_of_mem_erase hq_er1, hadj_vq⟩, fun t ⟨htU, hadj_vt⟩ =&gt; ?_⟩
+    have htb : t ≠ b := fun h =&gt; hnot_vb (h ▸ hadj_vt)
+    exact huniq t ⟨mem_erase.mpr ⟨htb, htU⟩, hadj_vt⟩
+  · rintro ⟨q, ⟨hqU, hadj_vq⟩, huniq⟩
+    have hqb : q ≠ b := fun h =&gt; hnot_vb (h ▸ hadj_vq)
+    refine ⟨q, ⟨mem_erase.mpr ⟨hqb, hqU⟩, hadj_vq⟩, fun t ⟨ht_er1, hadj_vt⟩ =&gt; ?_⟩
+    exact huniq t ⟨mem_of_mem_erase ht_er1, hadj_vt⟩
+
+/-- Subcase 3a: `w` has a leaf neighbor `ℓ_w ∈ U \ L` (so `deg_U(w) ≥ 3` and `w ∈ S(U)`). -/
+lemma subcase_3a {V : Type*} [Fintype V] [DecidableEq V]
+    {T : SimpleGraph V} {U : Finset V} (hSub : IsSubtreeSet T U)
+    (hno_strong : ∀ s ∈ U, ∀ ℓ₁ ∈ U, ∀ ℓ₂ ∈ U,
+      T.Adj s ℓ₁ → T.Adj s ℓ₂ → IsLeafIn T U ℓ₁ → IsLeafIn T U ℓ₂ → ℓ₁ = ℓ₂)
+    {b u w x y ℓ_w : V} {tl : List V}
+    (hnod : (b :: u :: w :: x :: y :: tl).Nodup)
+    (hch : (b :: u :: w :: x :: y :: tl).IsChain T.Adj)
+    (hLU : ∀ z ∈ (b :: u :: w :: x :: y :: tl), z ∈ U)
+    (_hb_leaf : IsLeafIn T U b) (hb_neigh : ∀ z ∈ U, T.Adj b z → z = u)
+    (hb_not_supp : ¬ IsSupportIn T U b) (_hu_supp : IsSupportIn T U u)
+    (hu_neigh : ∀ z ∈ U, T.Adj u z → z = b ∨ z = w)
+    (hℓwU : ℓ_w ∈ U) (hℓw_not_L : ℓ_w ∉ (b :: u :: w :: x :: y :: tl))
+    (hadj_wℓw : T.Adj w ℓ_w) (hℓw_leaf : IsLeafIn T U ℓ_w)
+    (ih : ∀ U&#x27; : Finset V, #U&#x27; &lt; #U → 3 ≤ #U&#x27; → IsSubtreeSet T U&#x27; →
+      2 * totalDominationNumber (T.induce (U&#x27; : Set V)) ≤
+        #U&#x27; + Set.ncard { q : V | q ∈ U&#x27; ∧ IsIsolatedSupportIn T U&#x27; q }) :
+    2 * totalDominationNumber (T.induce (U : Set V)) ≤
+      #U + Set.ncard { q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } := by
+  set L := b :: u :: w :: x :: y :: tl
+  have hadj_bu : T.Adj b u := (List.isChain_cons_cons.mp hch).1
+  have hch_u : (u :: w :: x :: y :: tl).IsChain T.Adj := (List.isChain_cons_cons.mp hch).2
+  have hadj_uw : T.Adj u w := (List.isChain_cons_cons.mp hch_u).1
+  have hch_w : (w :: x :: y :: tl).IsChain T.Adj := (List.isChain_cons_cons.mp hch_u).2
+  have hadj_wx : T.Adj w x := (List.isChain_cons_cons.mp hch_w).1
+  have hbU : b ∈ U := hLU b (by simp [L])
+  have huU : u ∈ U := hLU u (by simp [L])
+  have hwU : w ∈ U := hLU w (by simp [L])
+  have hxU : x ∈ U := hLU x (by simp [L])
+  have hℓw_neigh : ∀ z ∈ U, T.Adj ℓ_w z → z = w := by
+    obtain ⟨q, _, huniq⟩ := hℓw_leaf
+    have hqw : w = q := huniq w ⟨hwU, hadj_wℓw.symm⟩
+    exact fun z hz hadj =&gt; (huniq z ⟨hz, hadj⟩).trans hqw.symm
+  have hℓw_not_supp : ¬ IsSupportIn T U ℓ_w := by
+    rintro ⟨v, hvU, hadj_lv, hv_leaf⟩
+    have hvw : v = w := hℓw_neigh v hvU hadj_lv
+    subst hvw
+    obtain ⟨q, _, huniq⟩ := hv_leaf
+    have h1 : u = q := huniq u ⟨huU, hadj_uw.symm⟩
+    have h2 : x = q := huniq x ⟨hxU, hadj_wx⟩
+    have hux : u ≠ x := fun h =&gt; (List.nodup_cons.mp (List.nodup_cons.mp hnod).2).1 (by simp [h])
+    exact hux (h1.trans h2.symm)
+  -- Distinctness among `{b, u, w, x, y, ℓ_w}`
+  have hub : u ≠ b := hadj_bu.ne.symm
+  have hwu : w ≠ u := hadj_uw.ne.symm
+  have hwb : w ≠ b := fun h =&gt; (List.nodup_cons.mp hnod).1 (by simp [h.symm])
+  have hxb : x ≠ b := fun h =&gt; (List.nodup_cons.mp hnod).1 (by simp [h.symm])
+  have hxu : x ≠ u := fun h =&gt; (List.nodup_cons.mp (List.nodup_cons.mp hnod).2).1 (by simp [h.symm])
+  have hℓwb : ℓ_w ≠ b := fun h =&gt; hℓw_not_L (by simp [L, h])
+  have hℓwu : ℓ_w ≠ u := fun h =&gt; hℓw_not_L (by simp [L, h])
+  have hxℓw : x ≠ ℓ_w := fun h =&gt; hℓw_not_L (by simp [L, h.symm])
+  have hcard6 : 6 ≤ #U := by
+    have h6_nod : (ℓ_w :: b :: u :: w :: x :: y :: tl).Nodup := List.nodup_cons.mpr ⟨hℓw_not_L, hnod⟩
+    have hsub : (ℓ_w :: b :: u :: w :: x :: y :: tl).toFinset ⊆ U := by
+      intro t ht; rcases List.mem_cons.mp (List.mem_toFinset.mp ht) with rfl | ht&#x27; ; exact hℓwU ; exact hLU t ht&#x27;
+    have hlen6 : 6 ≤ #(ℓ_w :: b :: u :: w :: x :: y :: tl).toFinset := by
+      rw [List.toFinset_card_of_nodup h6_nod]; simp
+    exact le_trans hlen6 (Finset.card_le_card hsub)
+  by_cases hex_supp_w : ∃ z ∈ U, z ≠ u ∧ IsSupportIn T U z ∧ T.Adj w z
+  · -- Subcase 3a(i): peel `{b, u}` to `U&#x27; = (U.erase b).erase u`
+    obtain ⟨z₁, hz₁U, hz₁u, hz₁S, hadj_wz₁⟩ := hex_supp_w
+    set U&#x27; := (U.erase b).erase u
+    have hxU&#x27; : x ∈ U&#x27; := mem_erase.mpr ⟨hxu, mem_erase.mpr ⟨hxb, hxU⟩⟩
+    have hℓwU&#x27; : ℓ_w ∈ U&#x27; := mem_erase.mpr ⟨hℓwu, mem_erase.mpr ⟨hℓwb, hℓwU⟩⟩
+    obtain ⟨hSub&#x27;, hcard_eq, hleaf_iff⟩ := peel_pendant_two_of_deg_w_ge_three
+      hSub hbU huU hwU hub hwu hwb hadj_bu hadj_uw hb_neigh hu_neigh hxU&#x27; hℓwU&#x27; hxℓw hadj_wx hadj_wℓw
+    have hcard_U&#x27; : #U&#x27; + 2 = #U := hcard_eq
+    have hsupp_iff : ∀ t ∈ U&#x27;, IsSupportIn T U&#x27; t ↔ IsSupportIn T U t := by
+      intro t htU&#x27;
+      have htu : t ≠ u := ne_of_mem_erase htU&#x27;
+      constructor
+      · rintro ⟨v, hvU&#x27;, hadj_tv, hv_leaf&#x27;⟩
+        exact ⟨v, mem_of_mem_erase (mem_of_mem_erase hvU&#x27;), hadj_tv, (hleaf_iff v hvU&#x27;).mp hv_leaf&#x27;⟩
+      · rintro ⟨v, hvU, hadj_tv, hv_leaf⟩
+        have hvb : v ≠ b := fun h =&gt; htu (hb_neigh t (mem_of_mem_erase (mem_of_mem_erase htU&#x27;)) (h ▸ hadj_tv).symm)
+        have hvu : v ≠ u := by
+          intro h; subst h
+          obtain ⟨q, _, huniq⟩ := hv_leaf
+          exact hwb.symm ((huniq b ⟨hbU, hadj_bu.symm⟩).trans (huniq w ⟨hwU, hadj_uw⟩).symm)
+        have hvU&#x27; : v ∈ U&#x27; := mem_erase.mpr ⟨hvu, mem_erase.mpr ⟨hvb, hvU⟩⟩
+        exact ⟨v, hvU&#x27;, hadj_tv, (hleaf_iff v hvU&#x27;).mpr hv_leaf⟩
+    have hz₁b : z₁ ≠ b := fun h =&gt; hb_not_supp (h ▸ hz₁S)
+    have hz₁U&#x27; : z₁ ∈ U&#x27; := mem_erase.mpr ⟨hz₁u, mem_erase.mpr ⟨hz₁b, hz₁U⟩⟩
+    have hiso_sub : { q : V | q ∈ U&#x27; ∧ IsIsolatedSupportIn T U&#x27; q } ⊆
+        { q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } := by
+      rintro q ⟨hqU&#x27;, hqS&#x27;, hq_no&#x27;⟩
+      have hqS : IsSupportIn T U q := (hsupp_iff q hqU&#x27;).mp hqS&#x27;
+      have hqw : q ≠ w := fun h =&gt; hq_no&#x27; z₁ hz₁U&#x27; ((hsupp_iff z₁ hz₁U&#x27;).mpr hz₁S) (h ▸ hadj_wz₁)
+      refine ⟨mem_of_mem_erase (mem_of_mem_erase hqU&#x27;), hqS, fun r hrU hrS hadj_qr =&gt; ?_⟩
+      have hrb : r ≠ b := fun h =&gt; hb_not_supp (h ▸ hrS)
+      have hru : r ≠ u := by
+        intro h; subst h
+        rcases hu_neigh q (mem_of_mem_erase (mem_of_mem_erase hqU&#x27;)) hadj_qr.symm with rfl | rfl
+        · exact hb_not_supp hqS
+        · exact hqw rfl
+      have hrU&#x27; : r ∈ U&#x27; := mem_erase.mpr ⟨hru, mem_erase.mpr ⟨hrb, hrU⟩⟩
+      exact hq_no&#x27; r hrU&#x27; ((hsupp_iff r hrU&#x27;).mpr hrS) hadj_qr
+    have hs0_le : Set.ncard { q : V | q ∈ U&#x27; ∧ IsIsolatedSupportIn T U&#x27; q } ≤
+        Set.ncard { q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } :=
+      Set.ncard_le_ncard hiso_sub (Set.toFinite _)
+    -- Lift optimal TDS `D₀` of `T[U&#x27;]`: `ℓ_w ∈ L(U&#x27;)` forces `w ∈ D₀`, so `insert u D₀` is a TDS of `U`!
+    have hTree&#x27; : (T.induce (U&#x27; : Set V)).IsTree := isTree_induce_of_convex hSub&#x27;.1 hSub&#x27;.2.1 hSub&#x27;.2.2
+    obtain ⟨D₀, hD₀U&#x27;, hD₀_card, hD₀_dom⟩ := exists_tds_on_subset hTree&#x27; (by omega)
+    obtain ⟨z_dom, hz_domD, hadj_lz⟩ := hD₀_dom ℓ_w hℓwU&#x27;
+    have hzw_eq : z_dom = w := hℓw_neigh z_dom (mem_of_mem_erase (mem_of_mem_erase (hD₀U&#x27; hz_domD))) hadj_lz
+    have hwD₀ : w ∈ D₀ := hzw_eq ▸ hz_domD
+    have hTDS_U : IsSubsetTDS T U (insert u D₀) := by
+      refine ⟨fun t ht =&gt; by rcases mem_insert.mp ht with rfl | ht&#x27; ; exact huU ; exact mem_of_mem_erase (mem_of_mem_erase (hD₀U&#x27; ht&#x27;)), fun v hvU =&gt; ?_⟩
+      by_cases hvb : v = b
+      · subst hvb; exact ⟨u, mem_insert_self u D₀, hadj_bu⟩
+      · by_cases hvu : v = u
+        · subst hvu; exact ⟨w, mem_insert_of_mem hwD₀, hadj_uw⟩
+        · obtain ⟨z, hzD, hadj_vz⟩ := hD₀_dom v (mem_erase.mpr ⟨hvu, mem_erase.mpr ⟨hvb, hvU⟩⟩)
+          exact ⟨z, mem_insert_of_mem hzD, hadj_vz⟩
+    have hgt_le : totalDominationNumber (T.induce (U : Set V)) ≤ totalDominationNumber (T.induce (U&#x27; : Set V)) + 1 := by
+      calc totalDominationNumber (T.induce (U : Set V)) ≤ #(insert u D₀) :=
+          totalDominationNumber_induce_le_of_isSubsetTDS hTDS_U
+        _ ≤ #D₀ + 1 := Finset.card_insert_le u D₀
+        _ = totalDominationNumber (T.induce (U&#x27; : Set V)) + 1 := by rw [hD₀_card]
+    have h_ih := ih U&#x27; (by omega) (by omega) hSub&#x27;
+    omega
+  · -- Subcase 3a(ii): `N_U(w) ∩ S(U) = {u}`; peel `ℓ_w` to `U&#x27; = U.erase ℓ_w`
+    push Not at hex_supp_w
+    let U&#x27; := U.erase ℓ_w
+    have hu_er : u ∈ U&#x27; := mem_erase.mpr ⟨hℓwu.symm, huU⟩
+    have hx_er : x ∈ U&#x27; := mem_erase.mpr ⟨hxℓw, hxU⟩
+    have hb_er : b ∈ U&#x27; := mem_erase.mpr ⟨hℓwb.symm, hbU⟩
+    have hw_er : w ∈ U&#x27; := mem_erase.mpr ⟨hadj_wℓw.ne, hwU⟩
+    have hux : u ≠ x := hxu.symm
+    obtain ⟨hSub&#x27;, hleaf_iff⟩ := erase_leaf_of_deg_ge_three hSub hℓwU hwU hℓw_neigh
+      hu_er hx_er hux hadj_uw.symm hadj_wx
+    have hw_not_supp&#x27; : ¬ IsSupportIn T U&#x27; w := by
+      rintro ⟨v, hv_er, hadj_wv, hv_leaf&#x27;⟩
+      have hv_leaf : IsLeafIn T U v := (hleaf_iff v hv_er).mp hv_leaf&#x27;
+      have hvw : v = ℓ_w := hno_strong w hwU v (mem_of_mem_erase hv_er) ℓ_w hℓwU hadj_wv hadj_wℓw hv_leaf hℓw_leaf
+      exact ne_of_mem_erase hv_er hvw
+    have hsupp&#x27;_sub : ∀ t ∈ U&#x27;, IsSupportIn T U&#x27; t → IsSupportIn T U t := by
+      intro t ht_er ⟨v, hv_er, hadj_tv, hv_leaf&#x27;⟩
+      exact ⟨v, mem_of_mem_erase hv_er, hadj_tv, (hleaf_iff v hv_er).mp hv_leaf&#x27;⟩
+    have hsupp_iff_ne_w : ∀ t ∈ U&#x27;, t ≠ w → (IsSupportIn T U&#x27; t ↔ IsSupportIn T U t) := by
+      intro t ht_er htw
+      refine ⟨hsupp&#x27;_sub t ht_er, ?_⟩
+      rintro ⟨v, hvU, hadj_tv, hv_leaf⟩
+      have hv_ne : v ≠ ℓ_w := fun h =&gt; htw (hℓw_neigh t (mem_of_mem_erase ht_er) (h ▸ hadj_tv).symm)
+      have hv_er : v ∈ U&#x27; := mem_erase.mpr ⟨hv_ne, hvU⟩
+      exact ⟨v, hv_er, hadj_tv, (hleaf_iff v hv_er).mpr hv_leaf⟩
+    -- Every isolated support of `U&#x27;` belongs to `insert u {q ∈ U | IsIsolatedSupportIn T U q}`!
+    have hiso_sub : { q : V | q ∈ U&#x27; ∧ IsIsolatedSupportIn T U&#x27; q } ⊆
+        insert u { q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } := by
+      rintro q ⟨hq_er, hqS&#x27;, hq_no&#x27;⟩
+      by_cases hqu : q = u
+      · exact Set.mem_insert_iff.mpr (Or.inl hqu)
+      · right
+        have hqw : q ≠ w := fun h =&gt; hw_not_supp&#x27; (h ▸ hqS&#x27;)
+        have hqS : IsSupportIn T U q := hsupp&#x27;_sub q hq_er hqS&#x27;
+        refine ⟨mem_of_mem_erase hq_er, hqS, fun r hrU hrS hadj_qr =&gt; ?_⟩
+        by_cases hrw : r = w
+        · subst hrw
+          exact hex_supp_w q (mem_of_mem_erase hq_er) hqu hqS hadj_qr.symm
+        · have hr_ne : r ≠ ℓ_w := fun h =&gt; hℓw_not_supp (h ▸ hrS)
+          have hr_er : r ∈ U&#x27; := mem_erase.mpr ⟨hr_ne, hrU⟩
+          exact hq_no&#x27; r hr_er ((hsupp_iff_ne_w r hr_er hrw).mpr hrS) hadj_qr
+    have hs0_le : Set.ncard { q : V | q ∈ U&#x27; ∧ IsIsolatedSupportIn T U&#x27; q } ≤
+        Set.ncard { q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } + 1 := by
+      calc Set.ncard { q : V | q ∈ U&#x27; ∧ IsIsolatedSupportIn T U&#x27; q }
+          ≤ Set.ncard (insert u { q : V | q ∈ U ∧ IsIsolatedSupportIn T U q }) :=
+            Set.ncard_le_ncard hiso_sub (Set.toFinite _)
+        _ ≤ Set.ncard { q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } + 1 :=
+            Set.ncard_insert_le u _
+    -- Apply `tds_swap_pendant` on `(b, u, w)` in `U&#x27;` to get `w ∈ D₁`, which dominates `ℓ_w`!
+    have hTree&#x27; : (T.induce (U&#x27; : Set V)).IsTree := isTree_induce_of_convex hSub&#x27;.1 hSub&#x27;.2.1 hSub&#x27;.2.2
+    have hcard_er : #(U&#x27;) + 1 = #U := Finset.card_erase_add_one hℓwU
+    obtain ⟨D₀, hD₀U&#x27;, hD₀_card, hD₀_dom⟩ := exists_tds_on_subset hTree&#x27; (by omega)
+    obtain ⟨D₁, hD₁U&#x27;, hD₁_le, _, hwD₁, hD₁_dom⟩ := tds_swap_pendant hD₀U&#x27; hD₀_dom
+      hb_er hu_er hw_er hub hadj_uw
+      (fun z hz hadj =&gt; hb_neigh z (mem_of_mem_erase hz) hadj)
+      (fun z hz hadj =&gt; hu_neigh z (mem_of_mem_erase hz) hadj)
+    have hTDS_U : IsSubsetTDS T U D₁ := by
+      refine ⟨fun t ht =&gt; mem_of_mem_erase (hD₁U&#x27; ht), fun v hvU =&gt; ?_⟩
+      by_cases hvl : v = ℓ_w
+      · subst hvl; exact ⟨w, hwD₁, hadj_wℓw.symm⟩
+      · exact hD₁_dom v (mem_erase.mpr ⟨hvl, hvU⟩)
+    have hgt_le : totalDominationNumber (T.induce (U : Set V)) ≤ totalDominationNumber (T.induce (U&#x27; : Set V)) := by
+      calc totalDominationNumber (T.induce (U : Set V)) ≤ #D₁ :=
+          totalDominationNumber_induce_le_of_isSubsetTDS hTDS_U
+        _ ≤ #D₀ := hD₁_le
+        _ = totalDominationNumber (T.induce (U&#x27; : Set V)) := hD₀_card
+    have h_ih := ih U&#x27; (by omega) (by omega) hSub&#x27;
+    omega
+
+/-- Subcase 3b: `w ∉ S(U)` and `w` has a neighbor `z ∈ U \ {u, x}`, which has a leaf `ℓ_z` and `N_U(z) = {w, ℓ_z}`. -/
+lemma subcase_3b {V : Type*} [Fintype V] [DecidableEq V]
+    {T : SimpleGraph V} {U : Finset V} (hSub : IsSubtreeSet T U)
+    {b u w x y z ℓ_z : V} {tl : List V}
+    (hnod : (b :: u :: w :: x :: y :: tl).Nodup)
+    (hch : (b :: u :: w :: x :: y :: tl).IsChain T.Adj)
+    (hLU : ∀ q ∈ (b :: u :: w :: x :: y :: tl), q ∈ U)
+    (hb_neigh : ∀ q ∈ U, T.Adj b q → q = u)
+    (hb_not_supp : ¬ IsSupportIn T U b) (hu_supp : IsSupportIn T U u)
+    (hu_neigh : ∀ q ∈ U, T.Adj u q → q = b ∨ q = w)
+    (hw_not_supp : ¬ IsSupportIn T U w)
+    (hzU : z ∈ U) (hz_not_L : z ∉ (b :: u :: w :: x :: y :: tl)) (hadj_wz : T.Adj w z)
+    (hℓzU : ℓ_z ∈ U) (_hℓzw : ℓ_z ≠ w) (hℓz_not_L : ℓ_z ∉ (b :: u :: w :: x :: y :: tl))
+    (hadj_zℓz : T.Adj z ℓ_z) (hℓz_leaf : IsLeafIn T U ℓ_z)
+    (hz_neigh : ∀ q ∈ U, T.Adj z q → q = w ∨ q = ℓ_z)
+    (ih : ∀ U&#x27; : Finset V, #U&#x27; &lt; #U → 3 ≤ #U&#x27; → IsSubtreeSet T U&#x27; →
+      2 * totalDominationNumber (T.induce (U&#x27; : Set V)) ≤
+        #U&#x27; + Set.ncard { q : V | q ∈ U&#x27; ∧ IsIsolatedSupportIn T U&#x27; q }) :
+    2 * totalDominationNumber (T.induce (U : Set V)) ≤
+      #U + Set.ncard { q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } := by
+  set L := b :: u :: w :: x :: y :: tl
+  have hadj_bu : T.Adj b u := (List.isChain_cons_cons.mp hch).1
+  have hch_u : (u :: w :: x :: y :: tl).IsChain T.Adj := (List.isChain_cons_cons.mp hch).2
+  have hadj_uw : T.Adj u w := (List.isChain_cons_cons.mp hch_u).1
+  have hch_w : (w :: x :: y :: tl).IsChain T.Adj := (List.isChain_cons_cons.mp hch_u).2
+  have hadj_wx : T.Adj w x := (List.isChain_cons_cons.mp hch_w).1
+  have hbU : b ∈ U := hLU b (by simp [L])
+  have huU : u ∈ U := hLU u (by simp [L])
+  have hwU : w ∈ U := hLU w (by simp [L])
+  have hxU : x ∈ U := hLU x (by simp [L])
+  have hub : u ≠ b := hadj_bu.ne.symm
+  have hwu : w ≠ u := hadj_uw.ne.symm
+  have hwb : w ≠ b := fun h =&gt; (List.nodup_cons.mp hnod).1 (by simp [h.symm])
+  have hxb : x ≠ b := fun h =&gt; (List.nodup_cons.mp hnod).1 (by simp [h.symm])
+  have hxu : x ≠ u := fun h =&gt; (List.nodup_cons.mp (List.nodup_cons.mp hnod).2).1 (by simp [h.symm])
+  have hzb : z ≠ b := fun h =&gt; hz_not_L (by simp [L, h])
+  have hzu : z ≠ u := fun h =&gt; hz_not_L (by simp [L, h])
+  have hxz : x ≠ z := fun h =&gt; hz_not_L (by simp [L, h.symm])
+  have hℓzb : ℓ_z ≠ b := fun h =&gt; hℓz_not_L (by simp [L, h])
+  have hℓzu : ℓ_z ≠ u := fun h =&gt; hℓz_not_L (by simp [L, h])
+  -- `u` is an isolated support vertex of `U`!
+  have hu_iso : u ∈ { q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } := by
+    refine ⟨huU, hu_supp, fun q hqU hqS hadj_uq =&gt; ?_⟩
+    rcases hu_neigh q hqU hadj_uq with rfl | rfl
+    · exact hb_not_supp hqS
+    · exact hw_not_supp hqS
+  set U&#x27; := (U.erase b).erase u
+  have hxU&#x27; : x ∈ U&#x27; := mem_erase.mpr ⟨hxu, mem_erase.mpr ⟨hxb, hxU⟩⟩
+  have hzU&#x27; : z ∈ U&#x27; := mem_erase.mpr ⟨hzu, mem_erase.mpr ⟨hzb, hzU⟩⟩
+  have hwU&#x27; : w ∈ U&#x27; := mem_erase.mpr ⟨hwu, mem_erase.mpr ⟨hwb, hwU⟩⟩
+  have hℓzU&#x27; : ℓ_z ∈ U&#x27; := mem_erase.mpr ⟨hℓzu, mem_erase.mpr ⟨hℓzb, hℓzU⟩⟩
+  obtain ⟨hSub&#x27;, hcard_eq, hleaf_iff⟩ := peel_pendant_two_of_deg_w_ge_three
+    hSub hbU huU hwU hub hwu hwb hadj_bu hadj_uw hb_neigh hu_neigh hxU&#x27; hzU&#x27; hxz hadj_wx hadj_wz
+  have hcard_U&#x27; : #U&#x27; + 2 = #U := hcard_eq
+  have hcard5 : 5 ≤ #U := by
+    have hsub : L.toFinset ⊆ U := fun t ht =&gt; hLU t (List.mem_toFinset.mp ht)
+    have hlen5 : 5 ≤ #L.toFinset := by rw [List.toFinset_card_of_nodup hnod]; simp [L]
+    exact le_trans hlen5 (Finset.card_le_card hsub)
+  have hsupp_iff : ∀ t ∈ U&#x27;, IsSupportIn T U&#x27; t ↔ IsSupportIn T U t := by
+    intro t htU&#x27;
+    have htu : t ≠ u := ne_of_mem_erase htU&#x27;
+    constructor
+    · rintro ⟨v, hvU&#x27;, hadj_tv, hv_leaf&#x27;⟩
+      exact ⟨v, mem_of_mem_erase (mem_of_mem_erase hvU&#x27;), hadj_tv, (hleaf_iff v hvU&#x27;).mp hv_leaf&#x27;⟩
+    · rintro ⟨v, hvU, hadj_tv, hv_leaf⟩
+      have hvb : v ≠ b := fun h =&gt; htu (hb_neigh t (mem_of_mem_erase (mem_of_mem_erase htU&#x27;)) (h ▸ hadj_tv).symm)
+      have hvu : v ≠ u := by
+        intro h; subst h
+        obtain ⟨q, _, huniq⟩ := hv_leaf
+        exact hwb.symm ((huniq b ⟨hbU, hadj_bu.symm⟩).trans (huniq w ⟨hwU, hadj_uw⟩).symm)
+      have hvU&#x27; : v ∈ U&#x27; := mem_erase.mpr ⟨hvu, mem_erase.mpr ⟨hvb, hvU⟩⟩
+      exact ⟨v, hvU&#x27;, hadj_tv, (hleaf_iff v hvU&#x27;).mpr hv_leaf⟩
+  have hiso_sub : { q : V | q ∈ U&#x27; ∧ IsIsolatedSupportIn T U&#x27; q } ⊆
+      ({ q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } \ {u}) := by
+    rintro q ⟨hqU&#x27;, hqS&#x27;, hq_no&#x27;⟩
+    have hqu : q ≠ u := ne_of_mem_erase hqU&#x27;
+    have hqS : IsSupportIn T U q := (hsupp_iff q hqU&#x27;).mp hqS&#x27;
+    refine ⟨⟨mem_of_mem_erase (mem_of_mem_erase hqU&#x27;), hqS, fun r hrU hrS hadj_qr =&gt; ?_⟩, hqu⟩
+    have hrb : r ≠ b := fun h =&gt; hb_not_supp (h ▸ hrS)
+    have hru : r ≠ u := by
+      intro h; subst h
+      rcases hu_neigh q (mem_of_mem_erase (mem_of_mem_erase hqU&#x27;)) hadj_qr.symm with rfl | rfl
+      · exact hb_not_supp hqS
+      · exact hw_not_supp hqS
+    have hrU&#x27; : r ∈ U&#x27; := mem_erase.mpr ⟨hru, mem_erase.mpr ⟨hrb, hrU⟩⟩
+    exact hq_no&#x27; r hrU&#x27; ((hsupp_iff r hrU&#x27;).mpr hrS) hadj_qr
+  have hs0_lt : Set.ncard { q : V | q ∈ U&#x27; ∧ IsIsolatedSupportIn T U&#x27; q } + 1 ≤
+      Set.ncard { q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } := by
+    have h1 : Set.ncard { q : V | q ∈ U&#x27; ∧ IsIsolatedSupportIn T U&#x27; q } ≤
+        Set.ncard ({ q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } \ {u}) :=
+      Set.ncard_le_ncard hiso_sub (Set.toFinite _)
+    have h2 : Set.ncard ({ q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } \ {u}) + 1 =
+        Set.ncard { q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } :=
+      Set.ncard_sdiff_singleton_add_one hu_iso (Set.toFinite _)
+    omega
+  -- Apply `tds_swap_pendant` on `(ℓ_z, z, w)` in `U&#x27;` so `w ∈ D₁`, then `insert u D₁` is a TDS of `U`!
+  have hTree&#x27; : (T.induce (U&#x27; : Set V)).IsTree := isTree_induce_of_convex hSub&#x27;.1 hSub&#x27;.2.1 hSub&#x27;.2.2
+  obtain ⟨D₀, hD₀U&#x27;, hD₀_card, hD₀_dom⟩ := exists_tds_on_subset hTree&#x27; (by omega)
+  have hℓz_neigh : ∀ q ∈ U&#x27;, T.Adj ℓ_z q → q = z := by
+    obtain ⟨p_uniq, _, huniq⟩ := hℓz_leaf
+    have hzp : z = p_uniq := huniq z ⟨hzU, hadj_zℓz.symm⟩
+    exact fun q hq hadj =&gt; (huniq q ⟨mem_of_mem_erase (mem_of_mem_erase hq), hadj⟩).trans hzp.symm
+  obtain ⟨D₁, hD₁U&#x27;, hD₁_le, _, hwD₁, hD₁_dom⟩ := tds_swap_pendant hD₀U&#x27; hD₀_dom
+    hℓzU&#x27; hzU&#x27; hwU&#x27; hadj_zℓz.ne hadj_wz.symm hℓz_neigh
+    (fun q hq hadj =&gt; (hz_neigh q (mem_of_mem_erase (mem_of_mem_erase hq)) hadj).symm)
+  have hTDS_U : IsSubsetTDS T U (insert u D₁) := by
+    refine ⟨fun t ht =&gt; by rcases mem_insert.mp ht with rfl | ht&#x27; ; exact huU ; exact mem_of_mem_erase (mem_of_mem_erase (hD₁U&#x27; ht&#x27;)), fun v hvU =&gt; ?_⟩
+    by_cases hvb : v = b
+    · subst hvb; exact ⟨u, mem_insert_self u D₁, hadj_bu⟩
+    · by_cases hvu : v = u
+      · subst hvu; exact ⟨w, mem_insert_of_mem hwD₁, hadj_uw⟩
+      · obtain ⟨q, hqD₁, hadj_vq⟩ := hD₁_dom v (mem_erase.mpr ⟨hvu, mem_erase.mpr ⟨hvb, hvU⟩⟩)
+        exact ⟨q, mem_insert_of_mem hqD₁, hadj_vq⟩
+  have hgt_le : totalDominationNumber (T.induce (U : Set V)) ≤ totalDominationNumber (T.induce (U&#x27; : Set V)) + 1 := by
+    calc totalDominationNumber (T.induce (U : Set V)) ≤ #(insert u D₁) :=
+        totalDominationNumber_induce_le_of_isSubsetTDS hTDS_U
+      _ ≤ #D₁ + 1 := Finset.card_insert_le u D₁
+      _ ≤ #D₀ + 1 := Nat.add_le_add_right hD₁_le 1
+      _ = totalDominationNumber (T.induce (U&#x27; : Set V)) + 1 := by rw [hD₀_card]
+  have h_ih := ih U&#x27; (by omega) (by omega) hSub&#x27;
+  omega
+
+/-- Subcase 3c: `N_U(w) = {u, x}` (`deg_U(w) = 2`) and `x` has another neighbor `z₀ ∈ U \ {w, y}`
+(`deg_U(x) ≥ 3`). Peeling `{b, u, w}` leaves `U&#x27;` of size `#U - 3 ≥ 3` with `s_0(U&#x27;) ≤ s_0(U) - 1`
+and `γ_t(U) ≤ γ_t(U&#x27;) + 2`. -/
+lemma subcase_3c {V : Type*} [Fintype V] [DecidableEq V]
+    {T : SimpleGraph V} {U : Finset V} (hSub : IsSubtreeSet T U)
+    {b u w x y z₀ : V} {tl : List V}
+    (hnod : (b :: u :: w :: x :: y :: tl).Nodup)
+    (hch : (b :: u :: w :: x :: y :: tl).IsChain T.Adj)
+    (hLU : ∀ q ∈ (b :: u :: w :: x :: y :: tl), q ∈ U)
+    (hb_neigh : ∀ q ∈ U, T.Adj b q → q = u)
+    (hb_not_supp : ¬ IsSupportIn T U b) (hu_supp : IsSupportIn T U u)
+    (hu_neigh : ∀ q ∈ U, T.Adj u q → q = b ∨ q = w)
+    (hw_neigh : ∀ q ∈ U, T.Adj w q → q = u ∨ q = x)
+    (hz₀U : z₀ ∈ U) (hz₀w : z₀ ≠ w) (hz₀y : z₀ ≠ y) (hadj_xz₀ : T.Adj x z₀)
+    (ih : ∀ U&#x27; : Finset V, #U&#x27; &lt; #U → 3 ≤ #U&#x27; → IsSubtreeSet T U&#x27; →
+      2 * totalDominationNumber (T.induce (U&#x27; : Set V)) ≤
+        #U&#x27; + Set.ncard { q : V | q ∈ U&#x27; ∧ IsIsolatedSupportIn T U&#x27; q }) :
+    2 * totalDominationNumber (T.induce (U : Set V)) ≤
+      #U + Set.ncard { q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } := by
+  set L := b :: u :: w :: x :: y :: tl
+  have hadj_bu : T.Adj b u := (List.isChain_cons_cons.mp hch).1
+  have hch_u : (u :: w :: x :: y :: tl).IsChain T.Adj := (List.isChain_cons_cons.mp hch).2
+  have hadj_uw : T.Adj u w := (List.isChain_cons_cons.mp hch_u).1
+  have hch_w : (w :: x :: y :: tl).IsChain T.Adj := (List.isChain_cons_cons.mp hch_u).2
+  have hadj_wx : T.Adj w x := (List.isChain_cons_cons.mp hch_w).1
+  have hch_x : (x :: y :: tl).IsChain T.Adj := (List.isChain_cons_cons.mp hch_w).2
+  have hadj_xy : T.Adj x y := (List.isChain_cons_cons.mp hch_x).1
+  have hbU : b ∈ U := hLU b (by simp [L])
+  have huU : u ∈ U := hLU u (by simp [L])
+  have hwU : w ∈ U := hLU w (by simp [L])
+  have hxU : x ∈ U := hLU x (by simp [L])
+  have hyU : y ∈ U := hLU y (by simp [L])
+  have hub : u ≠ b := hadj_bu.ne.symm
+  have hwu : w ≠ u := hadj_uw.ne.symm
+  have hwb : w ≠ b := fun h =&gt; (List.nodup_cons.mp hnod).1 (by simp [h.symm])
+  have hxb : x ≠ b := fun h =&gt; (List.nodup_cons.mp hnod).1 (by simp [h.symm])
+  have hxu : x ≠ u := fun h =&gt; (List.nodup_cons.mp (List.nodup_cons.mp hnod).2).1 (by simp [h.symm])
+  have hxw : x ≠ w := hadj_wx.ne.symm
+  have hyb : y ≠ b := fun h =&gt; (List.nodup_cons.mp hnod).1 (by simp [h.symm])
+  have hyu : y ≠ u := fun h =&gt; (List.nodup_cons.mp (List.nodup_cons.mp hnod).2).1 (by simp [h.symm])
+  have hyw : y ≠ w := fun h =&gt; (List.nodup_cons.mp (List.nodup_cons.mp (List.nodup_cons.mp hnod).2).2).1 (by simp [h.symm])
+  have hz₀b : z₀ ≠ b := fun h =&gt; hxu (hb_neigh x hxU (h ▸ hadj_xz₀).symm)
+  have hz₀u : z₀ ≠ u := by
+    intro h; subst h
+    rcases hu_neigh x hxU hadj_xz₀.symm with rfl | rfl
+    · exact hxb rfl
+    · exact hxw rfl
+  -- Neither `x` nor `u` is a leaf in `U`, so `w ∉ S(U)` and `u ∈ I(U)`!
+  have hx_not_leaf : ¬ IsLeafIn T U x := by
+    rintro ⟨q, _, huniq⟩
+    exact hyw ((huniq y ⟨hyU, hadj_xy⟩).trans (huniq w ⟨hwU, hadj_wx.symm⟩).symm)
+  have hu_not_leaf : ¬ IsLeafIn T U u := by
+    rintro ⟨q, _, huniq⟩
+    exact hwb.symm ((huniq b ⟨hbU, hadj_bu.symm⟩).trans (huniq w ⟨hwU, hadj_uw⟩).symm)
+  have hw_not_leaf : ¬ IsLeafIn T U w := by
+    rintro ⟨q, _, huniq⟩
+    exact hxu ((huniq x ⟨hxU, hadj_wx⟩).trans (huniq u ⟨huU, hadj_uw.symm⟩).symm)
+  have hw_not_supp : ¬ IsSupportIn T U w := by
+    rintro ⟨v, hvU, hadj_wv, hv_leaf⟩
+    rcases hw_neigh v hvU hadj_wv with rfl | rfl
+    · exact hu_not_leaf hv_leaf
+    · exact hx_not_leaf hv_leaf
+  have hu_iso : u ∈ { q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } := by
+    refine ⟨huU, hu_supp, fun q hqU hqS hadj_uq =&gt; ?_⟩
+    rcases hu_neigh q hqU hadj_uq with rfl | rfl
+    · exact hb_not_supp hqS
+    · exact hw_not_supp hqS
+  -- Peel `b`, then `u`, then `w`!
+  let U₁ := U.erase b
+  let U₂ := U₁.erase u
+  let U&#x27; := U₂.erase w
+  have hconv1 : IsTreeConvex T U₁ :=
+    isTreeConvex_erase hSub.2.1 (fun z₁ hz₁ z₂ hz₂ h₁ h₂ =&gt;
+      (hb_neigh z₁ hz₁ h₁).trans (hb_neigh z₂ hz₂ h₂).symm)
+  have hu_neigh1 : ∀ q ∈ U₁, T.Adj u q → q = w := by
+    intro q hq hadj
+    rcases hu_neigh q (mem_of_mem_erase hq) hadj with rfl | rfl
+    · exact (ne_of_mem_erase hq rfl).elim
+    · rfl
+  have hconv2 : IsTreeConvex T U₂ :=
+    isTreeConvex_erase hconv1 (fun z₁ hz₁ z₂ hz₂ h₁ h₂ =&gt;
+      (hu_neigh1 z₁ hz₁ h₁).trans (hu_neigh1 z₂ hz₂ h₂).symm)
+  have hw_neigh2 : ∀ q ∈ U₂, T.Adj w q → q = x := by
+    intro q hq hadj
+    rcases hw_neigh q (mem_of_mem_erase (mem_of_mem_erase hq)) hadj with rfl | rfl
+    · exact (ne_of_mem_erase hq rfl).elim
+    · rfl
+  have hyU&#x27; : y ∈ U&#x27; := mem_erase.mpr ⟨hyw, mem_erase.mpr ⟨hyu, mem_erase.mpr ⟨hyb, hyU⟩⟩⟩
+  have hz₀U&#x27; : z₀ ∈ U&#x27; := mem_erase.mpr ⟨hz₀w, mem_erase.mpr ⟨hz₀u, mem_erase.mpr ⟨hz₀b, hz₀U⟩⟩⟩
+  have hxU&#x27; : x ∈ U&#x27; := mem_erase.mpr ⟨hxw, mem_erase.mpr ⟨hxu, mem_erase.mpr ⟨hxb, hxU⟩⟩⟩
+  have hwU₂ : w ∈ U₂ := mem_erase.mpr ⟨hwu, mem_erase.mpr ⟨hwb, hwU⟩⟩
+  have hxU₂ : x ∈ U₂ := mem_erase.mpr ⟨hxu, mem_erase.mpr ⟨hxb, hxU⟩⟩
+  obtain ⟨hSub&#x27;, hleaf3⟩ := erase_leaf_of_deg_ge_three ⟨hSub.1, hconv2, ⟨w, hwU₂⟩⟩ hwU₂ hxU₂ hw_neigh2
+    hyU&#x27; hz₀U&#x27; hz₀y.symm hadj_xy hadj_xz₀
+  have hcard_eq : #U&#x27; + 3 = #U := by
+    have h1 : #U₁ + 1 = #U := Finset.card_erase_add_one hbU
+    have h2 : #U₂ + 1 = #U₁ := Finset.card_erase_add_one (mem_erase.mpr ⟨hub, huU⟩)
+    have h3 : #U&#x27; + 1 = #U₂ := Finset.card_erase_add_one hwU₂
+    omega
+  have hcard3 : 3 ≤ #U&#x27; := by
+    have hsub : ({x, y, z₀} : Finset V) ⊆ U&#x27; := by
+      intro t ht; simp at ht; rcases ht with rfl | rfl | rfl &lt;;&gt; assumption
+    have hc3 : #({x, y, z₀} : Finset V) = 3 := by
+      rw [Finset.card_insert_of_notMem, Finset.card_insert_of_notMem, Finset.card_singleton]
+      · simp [hz₀y.symm]
+      · simp [hadj_xy.ne, hadj_xz₀.ne]
+    exact hc3 ▸ Finset.card_le_card hsub
+  -- Every `v ∈ U&#x27;` has `IsLeafIn T U&#x27; v ↔ IsLeafIn T U v`
+  have hleaf_iff : ∀ v ∈ U&#x27;, IsLeafIn T U&#x27; v ↔ IsLeafIn T U v := by
+    intro v hvU&#x27;
+    rw [hleaf3 v hvU&#x27;]
+    have hvw : v ≠ w := ne_of_mem_erase hvU&#x27;
+    have hvu : v ≠ u := ne_of_mem_erase (mem_of_mem_erase hvU&#x27;)
+    have hvU : v ∈ U := mem_of_mem_erase (mem_of_mem_erase (mem_of_mem_erase hvU&#x27;))
+    have hnot_vb : ¬ T.Adj v b := fun hadj =&gt; hvu (hb_neigh v hvU hadj.symm)
+    have hnot_vu : ¬ T.Adj v u := fun hadj =&gt; by
+      rcases hu_neigh v hvU hadj.symm with rfl | rfl
+      · exact ne_of_mem_erase (mem_of_mem_erase (mem_of_mem_erase hvU&#x27;)) rfl
+      · exact hvw rfl
+    constructor
+    · rintro ⟨q, ⟨hqU₂, hadj_vq⟩, huniq⟩
+      refine ⟨q, ⟨mem_of_mem_erase (mem_of_mem_erase hqU₂), hadj_vq⟩, fun t ⟨htU, hadj_vt⟩ =&gt; ?_⟩
+      have htb : t ≠ b := fun h =&gt; hnot_vb (h ▸ hadj_vt)
+      have htu : t ≠ u := fun h =&gt; hnot_vu (h ▸ hadj_vt)
+      exact huniq t ⟨mem_erase.mpr ⟨htu, mem_erase.mpr ⟨htb, htU⟩⟩, hadj_vt⟩
+    · rintro ⟨q, ⟨hqU, hadj_vq⟩, huniq⟩
+      have hqb : q ≠ b := fun h =&gt; hnot_vb (h ▸ hadj_vq)
+      have hqu : q ≠ u := fun h =&gt; hnot_vu (h ▸ hadj_vq)
+      refine ⟨q, ⟨mem_erase.mpr ⟨hqu, mem_erase.mpr ⟨hqb, hqU⟩⟩, hadj_vq⟩, fun t ⟨htU₂, hadj_vt⟩ =&gt; ?_⟩
+      exact huniq t ⟨mem_of_mem_erase (mem_of_mem_erase htU₂), hadj_vt⟩
+  have hsupp_iff : ∀ t ∈ U&#x27;, IsSupportIn T U&#x27; t ↔ IsSupportIn T U t := by
+    intro t htU&#x27;
+    have htw : t ≠ w := ne_of_mem_erase htU&#x27;
+    have htu : t ≠ u := ne_of_mem_erase (mem_of_mem_erase htU&#x27;)
+    have htU : t ∈ U := mem_of_mem_erase (mem_of_mem_erase (mem_of_mem_erase htU&#x27;))
+    constructor
+    · rintro ⟨v, hvU&#x27;, hadj_tv, hv_leaf&#x27;⟩
+      exact ⟨v, mem_of_mem_erase (mem_of_mem_erase (mem_of_mem_erase hvU&#x27;)), hadj_tv, (hleaf_iff v hvU&#x27;).mp hv_leaf&#x27;⟩
+    · rintro ⟨v, hvU, hadj_tv, hv_leaf⟩
+      have hvb : v ≠ b := fun h =&gt; htu (hb_neigh t htU (h ▸ hadj_tv).symm)
+      have hvu : v ≠ u := fun h =&gt; hu_not_leaf (h ▸ hv_leaf)
+      have hvw : v ≠ w := fun h =&gt; hw_not_leaf (h ▸ hv_leaf)
+      have hvU&#x27; : v ∈ U&#x27; := mem_erase.mpr ⟨hvw, mem_erase.mpr ⟨hvu, mem_erase.mpr ⟨hvb, hvU⟩⟩⟩
+      exact ⟨v, hvU&#x27;, hadj_tv, (hleaf_iff v hvU&#x27;).mpr hv_leaf⟩
+  have hiso_sub : { q : V | q ∈ U&#x27; ∧ IsIsolatedSupportIn T U&#x27; q } ⊆
+      ({ q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } \ {u}) := by
+    rintro q ⟨hqU&#x27;, hqS&#x27;, hq_no&#x27;⟩
+    have hqu : q ≠ u := ne_of_mem_erase (mem_of_mem_erase hqU&#x27;)
+    have hqS : IsSupportIn T U q := (hsupp_iff q hqU&#x27;).mp hqS&#x27;
+    have hqU : q ∈ U := mem_of_mem_erase (mem_of_mem_erase (mem_of_mem_erase hqU&#x27;))
+    refine ⟨⟨hqU, hqS, fun r hrU hrS hadj_qr =&gt; ?_⟩, hqu⟩
+    have hrb : r ≠ b := fun h =&gt; hb_not_supp (h ▸ hrS)
+    have hru : r ≠ u := by
+      intro h; subst h
+      rcases hu_neigh q hqU hadj_qr.symm with rfl | rfl
+      · exact hb_not_supp hqS
+      · exact ne_of_mem_erase hqU&#x27; rfl
+    have hrw : r ≠ w := fun h =&gt; hw_not_supp (h ▸ hrS)
+    have hrU&#x27; : r ∈ U&#x27; := mem_erase.mpr ⟨hrw, mem_erase.mpr ⟨hru, mem_erase.mpr ⟨hrb, hrU⟩⟩⟩
+    exact hq_no&#x27; r hrU&#x27; ((hsupp_iff r hrU&#x27;).mpr hrS) hadj_qr
+  have hs0_lt : Set.ncard { q : V | q ∈ U&#x27; ∧ IsIsolatedSupportIn T U&#x27; q } + 1 ≤
+      Set.ncard { q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } := by
+    have h1 : Set.ncard { q : V | q ∈ U&#x27; ∧ IsIsolatedSupportIn T U&#x27; q } ≤
+        Set.ncard ({ q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } \ {u}) :=
+      Set.ncard_le_ncard hiso_sub (Set.toFinite _)
+    have h2 : Set.ncard ({ q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } \ {u}) + 1 =
+        Set.ncard { q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } :=
+      Set.ncard_sdiff_singleton_add_one hu_iso (Set.toFinite _)
+    omega
+  -- Any minimum TDS `D₀` of `T[U&#x27;]` extends via `insert u (insert w D₀)` to a TDS of `U`!
+  have hTree&#x27; : (T.induce (U&#x27; : Set V)).IsTree := isTree_induce_of_convex hSub&#x27;.1 hSub&#x27;.2.1 hSub&#x27;.2.2
+  obtain ⟨D₀, hD₀U&#x27;, hD₀_card, hD₀_dom⟩ := exists_tds_on_subset hTree&#x27; (by omega)
+  have hTDS_U : IsSubsetTDS T U (insert u (insert w D₀)) := by
+    refine ⟨fun t ht =&gt; by
+      rcases mem_insert.mp ht with rfl | ht1
+      · exact huU
+      · rcases mem_insert.mp ht1 with rfl | ht2
+        · exact hwU
+        · exact mem_of_mem_erase (mem_of_mem_erase (mem_of_mem_erase (hD₀U&#x27; ht2))), fun v hvU =&gt; ?_⟩
+    by_cases hvb : v = b
+    · subst hvb; exact ⟨u, mem_insert_self u _, hadj_bu⟩
+    · by_cases hvu : v = u
+      · subst hvu; exact ⟨w, mem_insert_of_mem (mem_insert_self w _), hadj_uw⟩
+      · by_cases hvw : v = w
+        · subst hvw; exact ⟨u, mem_insert_self u _, hadj_uw.symm⟩
+        · obtain ⟨q, hqD₀, hadj_vq⟩ := hD₀_dom v (mem_erase.mpr ⟨hvw, mem_erase.mpr ⟨hvu, mem_erase.mpr ⟨hvb, hvU⟩⟩⟩)
+          exact ⟨q, mem_insert_of_mem (mem_insert_of_mem hqD₀), hadj_vq⟩
+  have hgt_le : totalDominationNumber (T.induce (U : Set V)) ≤ totalDominationNumber (T.induce (U&#x27; : Set V)) + 2 := by
+    calc totalDominationNumber (T.induce (U : Set V)) ≤ #(insert u (insert w D₀)) :=
+        totalDominationNumber_induce_le_of_isSubsetTDS hTDS_U
+      _ ≤ #(insert w D₀) + 1 := Finset.card_insert_le u _
+      _ ≤ #D₀ + 2 := Nat.add_le_add_right (Finset.card_insert_le w D₀) 1
+      _ = totalDominationNumber (T.induce (U&#x27; : Set V)) + 2 := by rw [hD₀_card]
+  have h_ih := ih U&#x27; (by omega) hcard3 hSub&#x27;
+  omega
+
+private lemma exists_adj_last_of_chain {V : Type*} {T : SimpleGraph V} {v : V} :
+    ∀ (R₀ : List V) (q : V), (q :: (R₀ ++ [v])).IsChain T.Adj → ∃ t ∈ (q :: R₀), T.Adj t v
+  | [], q, hch =&gt; ⟨q, List.mem_cons_self, (List.isChain_cons_cons.mp hch).1⟩
+  | r :: tl, q, hch =&gt; by
+    obtain ⟨t, ht, hadj_tv⟩ := exists_adj_last_of_chain tl r (List.isChain_cons_cons.mp hch).2
+    exact ⟨t, List.mem_cons_of_mem q ht, hadj_tv⟩
+
+/-- Subcase 3d: `N_U(w) = {u, x}` and `N_U(x) = {w, y}` (`deg_U(w) = deg_U(x) = 2`).
+Handles `#U = 5` (`P_5`), `#U = 6` (`P_6`), and `#U ≥ 7` (peeling `{b, u, w, x}`). -/
+lemma subcase_3d {V : Type*} [Fintype V] [DecidableEq V]
+    {T : SimpleGraph V} {U : Finset V} (hSub : IsSubtreeSet T U)
+    {b u w x y : V} {tl : List V}
+    (hnod : (b :: u :: w :: x :: y :: tl).Nodup)
+    (hch : (b :: u :: w :: x :: y :: tl).IsChain T.Adj)
+    (hLU : ∀ q ∈ (b :: u :: w :: x :: y :: tl), q ∈ U)
+    (hb_neigh : ∀ q ∈ U, T.Adj b q → q = u)
+    (hb_not_supp : ¬ IsSupportIn T U b) (hu_supp : IsSupportIn T U u)
+    (hu_neigh : ∀ q ∈ U, T.Adj u q → q = b ∨ q = w)
+    (hw_neigh : ∀ q ∈ U, T.Adj w q → q = u ∨ q = x)
+    (hx_neigh : ∀ q ∈ U, T.Adj x q → q = w ∨ q = y)
+    (ih : ∀ U&#x27; : Finset V, #U&#x27; &lt; #U → 3 ≤ #U&#x27; → IsSubtreeSet T U&#x27; →
+      2 * totalDominationNumber (T.induce (U&#x27; : Set V)) ≤
+        #U&#x27; + Set.ncard { q : V | q ∈ U&#x27; ∧ IsIsolatedSupportIn T U&#x27; q }) :
+    2 * totalDominationNumber (T.induce (U : Set V)) ≤
+      #U + Set.ncard { q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } := by
+  set L := b :: u :: w :: x :: y :: tl
+  have hadj_bu : T.Adj b u := (List.isChain_cons_cons.mp hch).1
+  have hch_u : (u :: w :: x :: y :: tl).IsChain T.Adj := (List.isChain_cons_cons.mp hch).2
+  have hadj_uw : T.Adj u w := (List.isChain_cons_cons.mp hch_u).1
+  have hch_w : (w :: x :: y :: tl).IsChain T.Adj := (List.isChain_cons_cons.mp hch_u).2
+  have hadj_wx : T.Adj w x := (List.isChain_cons_cons.mp hch_w).1
+  have hch_x : (x :: y :: tl).IsChain T.Adj := (List.isChain_cons_cons.mp hch_w).2
+  have hadj_xy : T.Adj x y := (List.isChain_cons_cons.mp hch_x).1
+  have hbU : b ∈ U := hLU b (by simp [L])
+  have huU : u ∈ U := hLU u (by simp [L])
+  have hwU : w ∈ U := hLU w (by simp [L])
+  have hxU : x ∈ U := hLU x (by simp [L])
+  have hyU : y ∈ U := hLU y (by simp [L])
+  have hub : u ≠ b := hadj_bu.ne.symm
+  have hwu : w ≠ u := hadj_uw.ne.symm
+  have hwb : w ≠ b := fun h =&gt; (List.nodup_cons.mp hnod).1 (by simp [h.symm])
+  have hxb : x ≠ b := fun h =&gt; (List.nodup_cons.mp hnod).1 (by simp [h.symm])
+  have hxu : x ≠ u := fun h =&gt; (List.nodup_cons.mp (List.nodup_cons.mp hnod).2).1 (by simp [h.symm])
+  have hxw : x ≠ w := hadj_wx.ne.symm
+  have hyb : y ≠ b := fun h =&gt; (List.nodup_cons.mp hnod).1 (by simp [h.symm])
+  have hyu : y ≠ u := fun h =&gt; (List.nodup_cons.mp (List.nodup_cons.mp hnod).2).1 (by simp [h.symm])
+  have hyw : y ≠ w := fun h =&gt; (List.nodup_cons.mp (List.nodup_cons.mp (List.nodup_cons.mp hnod).2).2).1 (by simp [h.symm])
+  have hyx : y ≠ x := hadj_xy.ne.symm
+  have hx_not_leaf : ¬ IsLeafIn T U x := by
+    rintro ⟨q, _, huniq⟩
+    exact hyw ((huniq y ⟨hyU, hadj_xy⟩).trans (huniq w ⟨hwU, hadj_wx.symm⟩).symm)
+  have hu_not_leaf : ¬ IsLeafIn T U u := by
+    rintro ⟨q, _, huniq⟩
+    exact hwb.symm ((huniq b ⟨hbU, hadj_bu.symm⟩).trans (huniq w ⟨hwU, hadj_uw⟩).symm)
+  have hw_not_leaf : ¬ IsLeafIn T U w := by
+    rintro ⟨q, _, huniq⟩
+    exact hxu ((huniq x ⟨hxU, hadj_wx⟩).trans (huniq u ⟨huU, hadj_uw.symm⟩).symm)
+  have hw_not_supp : ¬ IsSupportIn T U w := by
+    rintro ⟨v, hvU, hadj_wv, hv_leaf⟩
+    rcases hw_neigh v hvU hadj_wv with rfl | rfl
+    · exact hu_not_leaf hv_leaf
+    · exact hx_not_leaf hv_leaf
+  have hu_iso : u ∈ { q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } := by
+    refine ⟨huU, hu_supp, fun q hqU hqS hadj_uq =&gt; ?_⟩
+    rcases hu_neigh q hqU hadj_uq with rfl | rfl
+    · exact hb_not_supp hqS
+    · exact hw_not_supp hqS
+  let S5 : Finset V := {b, u, w, x, y}
+  have hS5_sub : S5 ⊆ U := by
+    intro t ht; simp [S5] at ht; rcases ht with rfl | rfl | rfl | rfl | rfl &lt;;&gt; assumption
+  have hS5_card : #S5 = 5 := by
+    have h5 : [b, u, w, x, y].Nodup := by
+      refine List.nodup_cons.mpr ⟨by simp [hub.symm, hwb.symm, hxb.symm, hyb.symm], ?_⟩
+      refine List.nodup_cons.mpr ⟨by simp [hwu.symm, hxu.symm, hyu.symm], ?_⟩
+      refine List.nodup_cons.mpr ⟨by simp [hxw.symm, hyw.symm], ?_⟩
+      simp [hyx.symm]
+    have hto : [b, u, w, x, y].toFinset = S5 := by ext t; simp [S5]
+    rw [← hto, List.toFinset_card_of_nodup h5]; rfl
+  -- Any walk inside `U` starting inside `{b, u, w, x}` and leaving `S5` must pass through `y`!
+  have h_exit_via_y : ∀ {q : V}, q ∈ U → q ∉ S5 → ∃ t ∈ U, t ∉ S5 ∧ T.Adj y t := by
+    intro q hqU hq_not_S5
+    obtain ⟨p, hp, _⟩ := hSub.1.existsUnique_path q y
+    have hpU : ∀ r ∈ p.support, r ∈ U := hSub.2.1 hqU hyU p hp
+    rcases exists_shortest_prefix_to_list p hp (L := [b, u, w, x, y]) (by simp) with hqL | ⟨v, R₀, hvL, _hnodR, hchR, hdisjR, hsuppR⟩
+    · exfalso; apply hq_not_S5; simp [S5] at hqL ⊢; exact hqL
+    · -- `z :: R₀` is nonempty; its last vertex `t` before `v` is outside `S5` and adjacent to `v ∈ S5`
+      obtain ⟨t, ht_in, hadj_tv⟩ := exists_adj_last_of_chain R₀ q hchR
+      have ht_not_S5 : t ∉ S5 := fun htS =&gt; hdisjR t ht_in (by
+        simp [S5] at htS; rcases htS with rfl | rfl | rfl | rfl | rfl &lt;;&gt; simp)
+      have ht_in_full : t ∈ q :: (R₀ ++ [v]) := by
+        rcases List.mem_cons.mp ht_in with rfl | ht&#x27;
+        · exact List.mem_cons_self
+        · exact List.mem_cons_of_mem q (List.mem_append_left [v] ht&#x27;)
+      have htU : t ∈ U := hpU t (hsuppR t ht_in_full)
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hvL
+      rcases hvL with rfl | rfl | rfl | rfl | rfl
+      · exact (ht_not_S5 (by simp [S5, hb_neigh t htU hadj_tv.symm])).elim
+      · rcases hu_neigh t htU hadj_tv.symm with rfl | rfl &lt;;&gt; exact (ht_not_S5 (by simp [S5])).elim
+      · rcases hw_neigh t htU hadj_tv.symm with rfl | rfl &lt;;&gt; exact (ht_not_S5 (by simp [S5])).elim
+      · rcases hx_neigh t htU hadj_tv.symm with rfl | rfl &lt;;&gt; exact (ht_not_S5 (by simp [S5])).elim
+      · exact ⟨t, htU, ht_not_S5, hadj_tv.symm⟩
+  -- Case split on `#U`: `5`, `6`, or `≥ 7`
+  have hcard_ge5 : 5 ≤ #U := hS5_card ▸ Finset.card_le_card hS5_sub
+  by_cases hle6 : #U ≤ 6
+  · by_cases heq5 : #U = 5
+    · -- `#U = 5`: `U = S5 = {b, u, w, x, y}` (`P_5`), `{u, w, x}` is a TDS of size 3 and `u ∈ I(U)` -&gt; `6 ≤ 5 + 1`
+      have hU_eq : U = S5 := (Finset.eq_of_subset_of_card_le hS5_sub (by omega)).symm
+      have hTDS : IsSubsetTDS T U {u, w, x} := by
+        refine ⟨fun t ht =&gt; by simp at ht; rcases ht with rfl | rfl | rfl &lt;;&gt; assumption, fun v hvU =&gt; ?_⟩
+        rw [hU_eq] at hvU; simp [S5] at hvU
+        rcases hvU with rfl | rfl | rfl | rfl | rfl
+        · exact ⟨u, by simp, hadj_bu⟩
+        · exact ⟨w, by simp, hadj_uw⟩
+        · exact ⟨u, by simp, hadj_uw.symm⟩
+        · exact ⟨w, by simp, hadj_wx.symm⟩
+        · exact ⟨x, by simp, hadj_xy.symm⟩
+      have hgt : totalDominationNumber (T.induce (U : Set V)) ≤ 3 :=
+        le_trans (totalDominationNumber_induce_le_of_isSubsetTDS hTDS) Finset.card_le_three
+      have hs0_ge1 : 1 ≤ Set.ncard { q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } :=
+        Nat.succ_le_of_lt ((Set.ncard_pos (Set.toFinite _)).mpr ⟨u, hu_iso⟩)
+      omega
+    · -- `#U = 6`: `U = insert z S5` (`P_6`), `{u, w, x, y}` is a TDS of size 4 and `u, y ∈ I(U)` -&gt; `8 ≤ 6 + 2`
+      have heq6 : #U = 6 := by omega
+      have hcard_diff : #(U \ S5) = 1 := by
+        rw [Finset.card_sdiff_of_subset hS5_sub, heq6, hS5_card]
+      obtain ⟨z, hz_diff⟩ := Finset.card_eq_one.mp hcard_diff
+      have hz_mem_diff : z ∈ U \ S5 := hz_diff ▸ mem_singleton_self z
+      have hzU : z ∈ U := (mem_sdiff.mp hz_mem_diff).1
+      have hz_not_S5 : z ∉ S5 := (mem_sdiff.mp hz_mem_diff).2
+      have hU_mem : ∀ q ∈ U, q = z ∨ q ∈ S5 := by
+        intro q hqU
+        by_cases hqS : q ∈ S5
+        · exact Or.inr hqS
+        · left; exact mem_singleton.mp (hz_diff ▸ mem_sdiff.mpr ⟨hqU, hqS⟩)
+      obtain ⟨t, htU, ht_not_S5, hadj_yt⟩ := h_exit_via_y hzU hz_not_S5
+      have htz : t = z := by rcases hU_mem t htU with rfl | htS ; rfl ; exact (ht_not_S5 htS).elim
+      subst htz
+      have hTDS : IsSubsetTDS T U {u, w, x, y} := by
+        refine ⟨fun q hq =&gt; by simp at hq; rcases hq with rfl | rfl | rfl | rfl &lt;;&gt; assumption, fun v hvU =&gt; ?_⟩
+        rcases hU_mem v hvU with rfl | hvS
+        · exact ⟨y, by simp, hadj_yt.symm⟩
+        · simp [S5] at hvS
+          rcases hvS with rfl | rfl | rfl | rfl | rfl
+          · exact ⟨u, by simp, hadj_bu⟩
+          · exact ⟨w, by simp, hadj_uw⟩
+          · exact ⟨u, by simp, hadj_uw.symm⟩
+          · exact ⟨w, by simp, hadj_wx.symm⟩
+          · exact ⟨x, by simp, hadj_xy.symm⟩
+      have hgt : totalDominationNumber (T.induce (U : Set V)) ≤ 4 := by
+        calc totalDominationNumber (T.induce (U : Set V)) ≤ #({u, w, x, y} : Finset V) :=
+            totalDominationNumber_induce_le_of_isSubsetTDS hTDS
+          _ ≤ #({w, x, y} : Finset V) + 1 := Finset.card_insert_le u _
+          _ ≤ 4 := Nat.add_le_add_right Finset.card_le_three 1
+      -- Both `u` and `y` are isolated support vertices in `U`!
+      have ht_neigh : ∀ q ∈ U, T.Adj t q → q = y := by
+        intro q hqU hadj_tq
+        rcases hU_mem q hqU with rfl | hqS
+        · exact (hadj_tq.ne rfl).elim
+        · simp [S5] at hqS
+          rcases hqS with rfl | rfl | rfl | rfl | rfl
+          · exact (ht_not_S5 (by simp [S5, hb_neigh t htU hadj_tq.symm])).elim
+          · rcases hu_neigh t htU hadj_tq.symm with rfl | rfl &lt;;&gt; exact (ht_not_S5 (by simp [S5])).elim
+          · rcases hw_neigh t htU hadj_tq.symm with rfl | rfl &lt;;&gt; exact (ht_not_S5 (by simp [S5])).elim
+          · rcases hx_neigh t htU hadj_tq.symm with rfl | rfl &lt;;&gt; exact (ht_not_S5 (by simp [S5])).elim
+          · rfl
+      have hy_neigh : ∀ q ∈ U, T.Adj y q → q = t ∨ q = x := by
+        intro q hqU hadj_yq
+        rcases hU_mem q hqU with rfl | hqS
+        · exact Or.inl rfl
+        · simp [S5] at hqS
+          rcases hqS with rfl | rfl | rfl | rfl | rfl
+          · exact (hyu (hb_neigh y hyU hadj_yq.symm)).elim
+          · rcases hu_neigh y hyU hadj_yq.symm with rfl | rfl
+            · exact (hyb rfl).elim
+            · exact (hyw rfl).elim
+          · rcases hw_neigh y hyU hadj_yq.symm with rfl | rfl
+            · exact (hyu rfl).elim
+            · exact (hyx rfl).elim
+          · exact Or.inr rfl
+          · exact (hadj_yq.ne rfl).elim
+      have ht_leaf : IsLeafIn T U t := ⟨y, ⟨hyU, hadj_yt.symm⟩, fun q hq =&gt; ht_neigh q hq.1 hq.2⟩
+      have hy_supp : IsSupportIn T U y := ⟨t, htU, hadj_yt, ht_leaf⟩
+      have hy_not_leaf : ¬ IsLeafIn T U y := by
+        rintro ⟨q, _, huniq⟩
+        have htx : t ≠ x := fun h =&gt; ht_not_S5 (by simp [S5, h])
+        exact htx ((huniq t ⟨htU, hadj_yt⟩).trans (huniq x ⟨hxU, hadj_xy.symm⟩).symm)
+      have ht_not_supp : ¬ IsSupportIn T U t := by
+        rintro ⟨v, hvU, hadj_tv, hv_leaf⟩
+        exact hy_not_leaf (ht_neigh v hvU hadj_tv ▸ hv_leaf)
+      have hx_not_supp : ¬ IsSupportIn T U x := by
+        rintro ⟨v, hvU, hadj_xv, hv_leaf⟩
+        rcases hx_neigh v hvU hadj_xv with rfl | rfl
+        · exact hw_not_leaf hv_leaf
+        · exact hy_not_leaf hv_leaf
+      have hy_iso : y ∈ { q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } := by
+        refine ⟨hyU, hy_supp, fun q hqU hqS hadj_yq =&gt; ?_⟩
+        rcases hy_neigh q hqU hadj_yq with rfl | rfl
+        · exact ht_not_supp hqS
+        · exact hx_not_supp hqS
+      have hs0_ge2 : 2 ≤ Set.ncard { q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } := by
+        have hsub2 : ({u, y} : Set V) ⊆ { q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } := by
+          intro q hq; rcases hq with rfl | rfl ; exact hu_iso ; exact hy_iso
+        have hc2 : Set.ncard ({u, y} : Set V) = 2 := Set.ncard_pair hyu.symm
+        exact hc2 ▸ Set.ncard_le_ncard hsub2 (Set.toFinite _)
+      omega
+  · -- `#U ≥ 7`: peel `{b, u, w, x}` to `U&#x27; = (((U.erase b).erase u).erase w).erase x` (`#U&#x27; = #U - 4 ≥ 3`)
+    have hcard7 : 7 ≤ #U := by omega
+    let U₁ := U.erase b
+    let U₂ := U₁.erase u
+    let U₃ := U₂.erase w
+    let U&#x27; := U₃.erase x
+    have hconv1 : IsTreeConvex T U₁ :=
+      isTreeConvex_erase hSub.2.1 (fun z₁ hz₁ z₂ hz₂ h₁ h₂ =&gt;
+        (hb_neigh z₁ hz₁ h₁).trans (hb_neigh z₂ hz₂ h₂).symm)
+    have hu_neigh1 : ∀ q ∈ U₁, T.Adj u q → q = w := by
+      intro q hq hadj; rcases hu_neigh q (mem_of_mem_erase hq) hadj with rfl | rfl ; exact (ne_of_mem_erase hq rfl).elim ; rfl
+    have hconv2 : IsTreeConvex T U₂ :=
+      isTreeConvex_erase hconv1 (fun z₁ hz₁ z₂ hz₂ h₁ h₂ =&gt;
+        (hu_neigh1 z₁ hz₁ h₁).trans (hu_neigh1 z₂ hz₂ h₂).symm)
+    have hw_neigh2 : ∀ q ∈ U₂, T.Adj w q → q = x := by
+      intro q hq hadj; rcases hw_neigh q (mem_of_mem_erase (mem_of_mem_erase hq)) hadj with rfl | rfl ; exact (ne_of_mem_erase hq rfl).elim ; rfl
+    have hconv3 : IsTreeConvex T U₃ :=
+      isTreeConvex_erase hconv2 (fun z₁ hz₁ z₂ hz₂ h₁ h₂ =&gt;
+        (hw_neigh2 z₁ hz₁ h₁).trans (hw_neigh2 z₂ hz₂ h₂).symm)
+    have hx_neigh3 : ∀ q ∈ U₃, T.Adj x q → q = y := by
+      intro q hq hadj; rcases hx_neigh q (mem_of_mem_erase (mem_of_mem_erase (mem_of_mem_erase hq))) hadj with rfl | rfl ; exact (ne_of_mem_erase hq rfl).elim ; rfl
+    have hconv&#x27; : IsTreeConvex T U&#x27; :=
+      isTreeConvex_erase hconv3 (fun z₁ hz₁ z₂ hz₂ h₁ h₂ =&gt;
+        (hx_neigh3 z₁ hz₁ h₁).trans (hx_neigh3 z₂ hz₂ h₂).symm)
+    have hyU&#x27; : y ∈ U&#x27; := mem_erase.mpr ⟨hyx, mem_erase.mpr ⟨hyw, mem_erase.mpr ⟨hyu, mem_erase.mpr ⟨hyb, hyU⟩⟩⟩⟩
+    have hSub&#x27; : IsSubtreeSet T U&#x27; := ⟨hSub.1, hconv&#x27;, ⟨y, hyU&#x27;⟩⟩
+    have hcard_eq : #U&#x27; + 4 = #U := by
+      have h1 : #U₁ + 1 = #U := Finset.card_erase_add_one hbU
+      have h2 : #U₂ + 1 = #U₁ := Finset.card_erase_add_one (mem_erase.mpr ⟨hub, huU⟩)
+      have h3 : #U₃ + 1 = #U₂ := Finset.card_erase_add_one (mem_erase.mpr ⟨hwu, mem_erase.mpr ⟨hwb, hwU⟩⟩)
+      have h4 : #U&#x27; + 1 = #U₃ := Finset.card_erase_add_one (mem_erase.mpr ⟨hxw, mem_erase.mpr ⟨hxu, mem_erase.mpr ⟨hxb, hxU⟩⟩⟩)
+      omega
+    have hcard3 : 3 ≤ #U&#x27; := by omega
+    -- `y` has at least one neighbor `r₀ ∈ U&#x27;` (since `#U \ S5 ≥ 2`), so `y` is not a leaf in `U` and `x ∉ S(U)`!
+    have hex_outside : ∃ q ∈ U, q ∉ S5 := by
+      have hdiff_pos : 0 &lt; #(U \ S5) := by rw [Finset.card_sdiff_of_subset hS5_sub]; omega
+      obtain ⟨q, hq⟩ := Finset.card_pos.mp hdiff_pos
+      exact ⟨q, (mem_sdiff.mp hq).1, (mem_sdiff.mp hq).2⟩
+    obtain ⟨q_out, hq_outU, hq_out_not_S5⟩ := hex_outside
+    obtain ⟨r₀, hr₀U, hr₀_not_S5, hadj_yr₀⟩ := h_exit_via_y hq_outU hq_out_not_S5
+    have hy_not_leaf : ¬ IsLeafIn T U y := by
+      rintro ⟨q, _, huniq⟩
+      have hrx : r₀ ≠ x := fun h =&gt; hr₀_not_S5 (by simp [S5, h])
+      exact hrx ((huniq r₀ ⟨hr₀U, hadj_yr₀⟩).trans (huniq x ⟨hxU, hadj_xy.symm⟩).symm)
+    have hx_not_supp : ¬ IsSupportIn T U x := by
+      rintro ⟨v, hvU, hadj_xv, hv_leaf⟩
+      rcases hx_neigh v hvU hadj_xv with rfl | rfl
+      · exact hw_not_leaf hv_leaf
+      · exact hy_not_leaf hv_leaf
+    -- Membership in `U&#x27;`: any `v ∈ U&#x27;` has `v ∉ {b, u, w, x}`, and for `v ≠ y`, `v` has no edges in `T` to `{b, u, w, x}`!
+    have hmem_U&#x27;_iff : ∀ v : V, v ∈ U&#x27; ↔ v ∈ U ∧ v ≠ b ∧ v ≠ u ∧ v ≠ w ∧ v ≠ x := by
+      intro v; simp [U&#x27;, U₃, U₂, U₁, and_assoc, and_comm, and_left_comm]
+    have hno_edge_peeled : ∀ v ∈ U&#x27;, v ≠ y → ∀ p ∈ ({b, u, w, x} : Finset V), ¬ T.Adj v p := by
+      intro v hvU&#x27; hvy p hp hadj_vp
+      obtain ⟨hvU, hvb, hvu, hvw, hvx⟩ := (hmem_U&#x27;_iff v).mp hvU&#x27;
+      simp at hp
+      rcases hp with rfl | rfl | rfl | rfl
+      · exact hvu (hb_neigh v hvU hadj_vp.symm)
+      · rcases hu_neigh v hvU hadj_vp.symm with rfl | rfl ; exact hvb rfl ; exact hvw rfl
+      · rcases hw_neigh v hvU hadj_vp.symm with rfl | rfl ; exact hvu rfl ; exact hvx rfl
+      · rcases hx_neigh v hvU hadj_vp.symm with rfl | rfl ; exact hvw rfl ; exact hvy rfl
+    have hleaf_ne_y : ∀ v ∈ U&#x27;, v ≠ y → (IsLeafIn T U&#x27; v ↔ IsLeafIn T U v) := by
+      intro v hvU&#x27; hvy
+      constructor
+      · rintro ⟨q, ⟨hqU&#x27;, hadj_vq⟩, huniq⟩
+        refine ⟨q, ⟨((hmem_U&#x27;_iff q).mp hqU&#x27;).1, hadj_vq⟩, fun t ⟨htU, hadj_vt⟩ =&gt; ?_⟩
+        have htU&#x27; : t ∈ U&#x27; := (hmem_U&#x27;_iff t).mpr ⟨htU,
+          fun h =&gt; hno_edge_peeled v hvU&#x27; hvy b (by simp) (h ▸ hadj_vt),
+          fun h =&gt; hno_edge_peeled v hvU&#x27; hvy u (by simp) (h ▸ hadj_vt),
+          fun h =&gt; hno_edge_peeled v hvU&#x27; hvy w (by simp) (h ▸ hadj_vt),
+          fun h =&gt; hno_edge_peeled v hvU&#x27; hvy x (by simp) (h ▸ hadj_vt)⟩
+        exact huniq t ⟨htU&#x27;, hadj_vt⟩
+      · rintro ⟨q, ⟨hqU, hadj_vq⟩, huniq⟩
+        have hqU&#x27; : q ∈ U&#x27; := (hmem_U&#x27;_iff q).mpr ⟨hqU,
+          fun h =&gt; hno_edge_peeled v hvU&#x27; hvy b (by simp) (h ▸ hadj_vq),
+          fun h =&gt; hno_edge_peeled v hvU&#x27; hvy u (by simp) (h ▸ hadj_vq),
+          fun h =&gt; hno_edge_peeled v hvU&#x27; hvy w (by simp) (h ▸ hadj_vq),
+          fun h =&gt; hno_edge_peeled v hvU&#x27; hvy x (by simp) (h ▸ hadj_vq)⟩
+        refine ⟨q, ⟨hqU&#x27;, hadj_vq⟩, fun t ⟨htU&#x27;, hadj_vt⟩ =&gt; ?_⟩
+        exact huniq t ⟨((hmem_U&#x27;_iff t).mp htU&#x27;).1, hadj_vt⟩
+    -- Every old support vertex `t ∈ U&#x27;` remains a support vertex in `U&#x27;`!
+    have hsupp_mono : ∀ t ∈ U&#x27;, IsSupportIn T U t → IsSupportIn T U&#x27; t := by
+      intro t htU&#x27; ⟨v, hvU, hadj_tv, hv_leaf⟩
+      obtain ⟨htU, _, htu, _, _⟩ := (hmem_U&#x27;_iff t).mp htU&#x27;
+      have hvy : v ≠ y := fun h =&gt; hy_not_leaf (h ▸ hv_leaf)
+      have hvb : v ≠ b := fun h =&gt; htu (hb_neigh t htU (h ▸ hadj_tv).symm)
+      have hvu : v ≠ u := fun h =&gt; hu_not_leaf (h ▸ hv_leaf)
+      have hvw : v ≠ w := fun h =&gt; hw_not_leaf (h ▸ hv_leaf)
+      have hvx : v ≠ x := fun h =&gt; hx_not_leaf (h ▸ hv_leaf)
+      have hvU&#x27; : v ∈ U&#x27; := (hmem_U&#x27;_iff v).mpr ⟨hvU, hvb, hvu, hvw, hvx⟩
+      exact ⟨v, hvU&#x27;, hadj_tv, (hleaf_ne_y v hvU&#x27; hvy).mpr hv_leaf⟩
+    -- Show `s_0(U&#x27;) ≤ s_0(U)` by splitting on whether `IsLeafIn T U&#x27; y`!
+    have hs0_le : Set.ncard { q : V | q ∈ U&#x27; ∧ IsIsolatedSupportIn T U&#x27; q } ≤
+        Set.ncard { q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } := by
+      by_cases hy_leaf&#x27; : IsLeafIn T U&#x27; y
+      · obtain ⟨r, _, huniq_y⟩ := hy_leaf&#x27;
+        have hiso_sub : { q : V | q ∈ U&#x27; ∧ IsIsolatedSupportIn T U&#x27; q } ⊆
+            insert r ({ q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } \ {u}) := by
+          rintro q ⟨hqU&#x27;, hqS&#x27;, hq_no&#x27;⟩
+          by_cases hqr : q = r
+          · exact Set.mem_insert_iff.mpr (Or.inl hqr)
+          · right
+            obtain ⟨hqU, hqb, hqu, hqw, _⟩ := (hmem_U&#x27;_iff q).mp hqU&#x27;
+            -- `q ≠ r` implies `q` is not adjacent to `y` in `U&#x27;`, so `q`&#x27;s leaf in `U&#x27;` is `≠ y`, hence `q ∈ S(U)`!
+            have hqS : IsSupportIn T U q := by
+              obtain ⟨v, hvU&#x27;, hadj_qv, hv_leaf&#x27;⟩ := hqS&#x27;
+              have hvy : v ≠ y := fun h =&gt; hqr (huniq_y q ⟨hqU&#x27;, h ▸ hadj_qv.symm⟩)
+              exact ⟨v, ((hmem_U&#x27;_iff v).mp hvU&#x27;).1, hadj_qv, (hleaf_ne_y v hvU&#x27; hvy).mp hv_leaf&#x27;⟩
+            refine ⟨⟨hqU, hqS, fun p hpU hpS hadj_qp =&gt; ?_⟩, hqu⟩
+            have hpb : p ≠ b := fun h =&gt; hb_not_supp (h ▸ hpS)
+            have hpu : p ≠ u := by
+              intro h; subst h
+              rcases hu_neigh q hqU hadj_qp.symm with rfl | rfl ; exact hqb rfl ; exact hqw rfl
+            have hpw : p ≠ w := fun h =&gt; hw_not_supp (h ▸ hpS)
+            have hpx : p ≠ x := fun h =&gt; hx_not_supp (h ▸ hpS)
+            have hpU&#x27; : p ∈ U&#x27; := (hmem_U&#x27;_iff p).mpr ⟨hpU, hpb, hpu, hpw, hpx⟩
+            exact hq_no&#x27; p hpU&#x27; (hsupp_mono p hpU&#x27; hpS) hadj_qp
+        have h1 : Set.ncard { q : V | q ∈ U&#x27; ∧ IsIsolatedSupportIn T U&#x27; q } ≤
+            Set.ncard (insert r ({ q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } \ {u})) :=
+          Set.ncard_le_ncard hiso_sub (Set.toFinite _)
+        have h2 : Set.ncard (insert r ({ q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } \ {u})) ≤
+            Set.ncard ({ q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } \ {u}) + 1 :=
+          Set.ncard_insert_le r _
+        have h3 : Set.ncard ({ q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } \ {u}) + 1 =
+            Set.ncard { q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } :=
+          Set.ncard_sdiff_singleton_add_one hu_iso (Set.toFinite _)
+        omega
+      · -- `y` is not a leaf in `U&#x27;`, so `IsSupportIn T U&#x27; q → IsSupportIn T U q` for all `q ∈ U&#x27;`!
+        have hiso_sub : { q : V | q ∈ U&#x27; ∧ IsIsolatedSupportIn T U&#x27; q } ⊆
+            ({ q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } \ {u}) := by
+          rintro q ⟨hqU&#x27;, hqS&#x27;, hq_no&#x27;⟩
+          obtain ⟨hqU, hqb, hqu, hqw, _⟩ := (hmem_U&#x27;_iff q).mp hqU&#x27;
+          have hqS : IsSupportIn T U q := by
+            obtain ⟨v, hvU&#x27;, hadj_qv, hv_leaf&#x27;⟩ := hqS&#x27;
+            have hvy : v ≠ y := fun h =&gt; hy_leaf&#x27; (h ▸ hv_leaf&#x27;)
+            exact ⟨v, ((hmem_U&#x27;_iff v).mp hvU&#x27;).1, hadj_qv, (hleaf_ne_y v hvU&#x27; hvy).mp hv_leaf&#x27;⟩
+          refine ⟨⟨hqU, hqS, fun p hpU hpS hadj_qp =&gt; ?_⟩, hqu⟩
+          have hpb : p ≠ b := fun h =&gt; hb_not_supp (h ▸ hpS)
+          have hpu : p ≠ u := by
+            intro h; subst h
+            rcases hu_neigh q hqU hadj_qp.symm with rfl | rfl ; exact hqb rfl ; exact hqw rfl
+          have hpw : p ≠ w := fun h =&gt; hw_not_supp (h ▸ hpS)
+          have hpx : p ≠ x := fun h =&gt; hx_not_supp (h ▸ hpS)
+          have hpU&#x27; : p ∈ U&#x27; := (hmem_U&#x27;_iff p).mpr ⟨hpU, hpb, hpu, hpw, hpx⟩
+          exact hq_no&#x27; p hpU&#x27; (hsupp_mono p hpU&#x27; hpS) hadj_qp
+        have h1 : Set.ncard { q : V | q ∈ U&#x27; ∧ IsIsolatedSupportIn T U&#x27; q } ≤
+            Set.ncard ({ q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } \ {u}) :=
+          Set.ncard_le_ncard hiso_sub (Set.toFinite _)
+        have h2 : Set.ncard ({ q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } \ {u}) + 1 =
+            Set.ncard { q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } :=
+          Set.ncard_sdiff_singleton_add_one hu_iso (Set.toFinite _)
+        omega
+    -- Extend optimal TDS `D₀` of `T[U&#x27;]` via `insert u (insert w D₀)`: `u` dominates `b, w`; `w` dominates `u, x`!
+    have hTree&#x27; : (T.induce (U&#x27; : Set V)).IsTree := isTree_induce_of_convex hSub&#x27;.1 hSub&#x27;.2.1 hSub&#x27;.2.2
+    obtain ⟨D₀, hD₀U&#x27;, hD₀_card, hD₀_dom⟩ := exists_tds_on_subset hTree&#x27; (by omega)
+    have hTDS_U : IsSubsetTDS T U (insert u (insert w D₀)) := by
+      refine ⟨fun t ht =&gt; by
+        rcases mem_insert.mp ht with rfl | ht1
+        · exact huU
+        · rcases mem_insert.mp ht1 with rfl | ht2
+          · exact hwU
+          · exact ((hmem_U&#x27;_iff t).mp (hD₀U&#x27; ht2)).1, fun v hvU =&gt; ?_⟩
+      by_cases hvb : v = b
+      · subst hvb; exact ⟨u, mem_insert_self u _, hadj_bu⟩
+      · by_cases hvu : v = u
+        · subst hvu; exact ⟨w, mem_insert_of_mem (mem_insert_self w _), hadj_uw⟩
+        · by_cases hvw : v = w
+          · subst hvw; exact ⟨u, mem_insert_self u _, hadj_uw.symm⟩
+          · by_cases hvx : v = x
+            · subst hvx; exact ⟨w, mem_insert_of_mem (mem_insert_self w _), hadj_wx.symm⟩
+            · obtain ⟨q, hqD₀, hadj_vq⟩ := hD₀_dom v ((hmem_U&#x27;_iff v).mpr ⟨hvU, hvb, hvu, hvw, hvx⟩)
+              exact ⟨q, mem_insert_of_mem (mem_insert_of_mem hqD₀), hadj_vq⟩
+    have hgt_le : totalDominationNumber (T.induce (U : Set V)) ≤ totalDominationNumber (T.induce (U&#x27; : Set V)) + 2 := by
+      calc totalDominationNumber (T.induce (U : Set V)) ≤ #(insert u (insert w D₀)) :=
+          totalDominationNumber_induce_le_of_isSubsetTDS hTDS_U
+        _ ≤ #(insert w D₀) + 1 := Finset.card_insert_le u _
+        _ ≤ #D₀ + 2 := Nat.add_le_add_right (Finset.card_insert_le w D₀) 1
+        _ = totalDominationNumber (T.induce (U&#x27; : Set V)) + 2 := by rw [hD₀_card]
+    have h_ih := ih U&#x27; (by omega) hcard3 hSub&#x27;
+    omega
+
+/-- Strong induction over geodesically convex vertex subsets `U` (`#U ≥ 3`) of a tree `T`:
+`2 * γ_t(T[U]) ≤ #U + s_0(T[U])`. -/
+theorem subset_tree_bound {V : Type*} [Fintype V] [DecidableEq V]
+    (T : SimpleGraph V) :
+    ∀ (n : ℕ) (U : Finset V), #U = n → 3 ≤ #U → IsSubtreeSet T U →
+      2 * totalDominationNumber (T.induce (U : Set V)) ≤
+        #U + Set.ncard { q : V | q ∈ U ∧ IsIsolatedSupportIn T U q } := by
+  intro n
+  induction n using Nat.strong_induction_on with
+  | _ n ih_n =&gt;
+  intro U hU_card hcard3 hSub
+  have ih : ∀ U&#x27; : Finset V, #U&#x27; &lt; #U → 3 ≤ #U&#x27; → IsSubtreeSet T U&#x27; →
+      2 * totalDominationNumber (T.induce (U&#x27; : Set V)) ≤
+        #U&#x27; + Set.ncard { q : V | q ∈ U&#x27; ∧ IsIsolatedSupportIn T U&#x27; q } :=
+    fun U&#x27; hlt h3 hSub&#x27; =&gt; ih_n (#U&#x27;) (hU_card ▸ hlt) U&#x27; rfl h3 hSub&#x27;
+  obtain ⟨L, _, hnod, hch, hLU, hmax⟩ := exists_longest_chain_in hSub
+  by_cases hlen4 : L.length ≤ 4
+  · exact base_case_diam_le_three hSub hcard3 hnod hch hLU hmax hlen4
+  · have hlen5 : 5 ≤ L.length := by omega
+    have hcard4 : 4 ≤ #U := by
+      have hsub : L.toFinset ⊆ U := fun t ht =&gt; hLU t (List.mem_toFinset.mp ht)
+      have hLcard : 5 ≤ #L.toFinset := by rw [List.toFinset_card_of_nodup hnod]; exact hlen5
+      exact le_trans (by omega : 4 ≤ 5) (le_trans hLcard (Finset.card_le_card hsub))
+    by_cases hstrong : ∃ s ∈ U, ∃ ℓ₁ ∈ U, ∃ ℓ₂ ∈ U,
+        ℓ₁ ≠ ℓ₂ ∧ T.Adj s ℓ₁ ∧ T.Adj s ℓ₂ ∧ IsLeafIn T U ℓ₁ ∧ IsLeafIn T U ℓ₂
+    · obtain ⟨s, hsU, ℓ₁, hℓ₁U, ℓ₂, hℓ₂U, hℓ12, hadj1, hadj2, hleaf1, hleaf2⟩ := hstrong
+      have hcard_er : #(U.erase ℓ₁) &lt; #U := Finset.card_erase_lt_of_mem hℓ₁U
+      have hcard_er3 : 3 ≤ #(U.erase ℓ₁) := by
+        have := Finset.card_erase_add_one hℓ₁U; omega
+      have hℓ1_neigh : ∀ z ∈ U, T.Adj ℓ₁ z → z = s := by
+        obtain ⟨w, _, huniq⟩ := hleaf1
+        have hws : s = w := huniq s ⟨hsU, hadj1.symm⟩
+        exact fun z hz hadj =&gt; (huniq z ⟨hz, hadj⟩).trans hws.symm
+      have hconv_er : IsTreeConvex T (U.erase ℓ₁) :=
+        isTreeConvex_erase hSub.2.1 (fun z₁ hz₁ z₂ hz₂ h₁ h₂ =&gt;
+          (hℓ1_neigh z₁ hz₁ h₁).trans (hℓ1_neigh z₂ hz₂ h₂).symm)
+      have hSub_er : IsSubtreeSet T (U.erase ℓ₁) :=
+        ⟨hSub.1, hconv_er, ⟨ℓ₂, mem_erase.mpr ⟨hℓ12.symm, hℓ₂U⟩⟩⟩
+      exact strong_support_reduction hSub hcard4 hsU hℓ₁U hℓ₂U hℓ12 hadj1 hadj2 hleaf1 hleaf2
+        (ih (U.erase ℓ₁) hcard_er hcard_er3 hSub_er)
+    · have hno_strong : ∀ s ∈ U, ∀ ℓ₁ ∈ U, ∀ ℓ₂ ∈ U,
+          T.Adj s ℓ₁ → T.Adj s ℓ₂ → IsLeafIn T U ℓ₁ → IsLeafIn T U ℓ₂ → ℓ₁ = ℓ₂ := by
+        intro s hsU ℓ₁ hℓ₁U ℓ₂ hℓ₂U h1 h2 hl1 hl2
+        by_contra hne12
+        exact hstrong ⟨s, hsU, ℓ₁, hℓ₁U, ℓ₂, hℓ₂U, hne12, h1, h2, hl1, hl2⟩
+      rcases L with _ | ⟨b, _ | ⟨u, _ | ⟨w, _ | ⟨x, _ | ⟨y, tl⟩⟩⟩⟩⟩
+      · simp at hlen5
+      · simp at hlen5
+      · simp at hlen5
+      · simp at hlen5
+      · simp at hlen5
+      · obtain ⟨hb_leaf, hb_neigh, hb_not_supp, hu_supp, hu_neigh, hw_struct⟩ :=
+          longest_chain_end_structure hSub hno_strong hnod hch hLU hmax
+        by_cases hex_lw : ∃ ℓ_w ∈ U, ℓ_w ∉ (b :: u :: w :: x :: y :: tl) ∧ T.Adj w ℓ_w ∧ IsLeafIn T U ℓ_w
+        · -- Subcase 3a: `w` has a leaf neighbor `ℓ_w ∉ L`
+          obtain ⟨ℓ_w, hℓwU, hℓw_not_L, hadj_wℓw, hℓw_leaf⟩ := hex_lw
+          exact subcase_3a hSub hno_strong hnod hch hLU hb_leaf hb_neigh hb_not_supp hu_supp hu_neigh
+            hℓwU hℓw_not_L hadj_wℓw hℓw_leaf ih
+        · by_cases hex_zw : ∃ z ∈ U, T.Adj w z ∧ z ≠ u ∧ z ≠ x
+          · -- Subcase 3b: `w ∉ S(U)` and `deg_U(w) ≥ 3`
+            obtain ⟨z, hzU, hadj_wz, hzu, hzx⟩ := hex_zw
+            obtain ⟨hz_not_L, hz_or⟩ := hw_struct z hzU hadj_wz hzu hzx
+            rcases hz_or with hz_leaf | ⟨ℓ_z, hℓzU, hℓzw, hℓz_not_L, hadj_zℓz, hℓz_leaf, hz_neigh⟩
+            · exact (hex_lw ⟨z, hzU, hz_not_L, hadj_wz, hz_leaf⟩).elim
+            · have hw_not_supp : ¬ IsSupportIn T U w := by
+                rintro ⟨v, hvU, hadj_wv, hv_leaf⟩
+                by_cases hvu : v = u
+                · subst hvu
+                  obtain ⟨q, _, huniq⟩ := hv_leaf
+                  have hadj_bu : T.Adj b v := (List.isChain_cons_cons.mp hch).1
+                  have hadj_vw : T.Adj v w := (List.isChain_cons_cons.mp (List.isChain_cons_cons.mp hch).2).1
+                  have hwb : w ≠ b := fun h =&gt; (List.nodup_cons.mp hnod).1 (by simp [h.symm])
+                  exact hwb.symm ((huniq b ⟨hLU b (by simp), hadj_bu.symm⟩).trans (huniq w ⟨hLU w (by simp), hadj_vw⟩).symm)
+                · by_cases hvx : v = x
+                  · subst hvx
+                    obtain ⟨q, _, huniq⟩ := hv_leaf
+                    have hch_u := (List.isChain_cons_cons.mp hch).2
+                    have hch_w := (List.isChain_cons_cons.mp hch_u).2
+                    have hadj_wv&#x27; : T.Adj w v := (List.isChain_cons_cons.mp hch_w).1
+                    have hadj_vy : T.Adj v y := (List.isChain_cons_cons.mp (List.isChain_cons_cons.mp hch_w).2).1
+                    have hyw : y ≠ w := fun h =&gt; (List.nodup_cons.mp (List.nodup_cons.mp (List.nodup_cons.mp hnod).2).2).1 (by simp [h.symm])
+                    exact hyw ((huniq y ⟨hLU y (by simp), hadj_vy⟩).trans (huniq w ⟨hLU w (by simp), hadj_wv&#x27;.symm⟩).symm)
+                  · obtain ⟨hv_not_L, _⟩ := hw_struct v hvU hadj_wv hvu hvx
+                    exact hex_lw ⟨v, hvU, hv_not_L, hadj_wv, hv_leaf⟩
+              exact subcase_3b hSub hnod hch hLU hb_neigh hb_not_supp hu_supp hu_neigh hw_not_supp
+                hzU hz_not_L hadj_wz hℓzU hℓzw hℓz_not_L hadj_zℓz hℓz_leaf hz_neigh ih
+          · -- `N_U(w) = {u, x}` (`deg_U(w) = 2`): split on whether `x` has a neighbor outside `{w, y}`
+            have hw_neigh : ∀ q ∈ U, T.Adj w q → q = u ∨ q = x := by
+              intro q hqU hadj_wq
+              by_cases hqu : q = u
+              · exact Or.inl hqu
+              · by_cases hqx : q = x
+                · exact Or.inr hqx
+                · exact (hex_zw ⟨q, hqU, hadj_wq, hqu, hqx⟩).elim
+            by_cases hex_zx : ∃ z₀ ∈ U, T.Adj x z₀ ∧ z₀ ≠ w ∧ z₀ ≠ y
+            · -- Subcase 3c: `deg_U(x) ≥ 3`
+              obtain ⟨z₀, hz₀U, hadj_xz₀, hz₀w, hz₀y⟩ := hex_zx
+              exact subcase_3c hSub hnod hch hLU hb_neigh hb_not_supp hu_supp hu_neigh hw_neigh
+                hz₀U hz₀w hz₀y hadj_xz₀ ih
+            · -- Subcase 3d: `deg_U(x) = 2` (`N_U(x) = {w, y}`)
+              have hx_neigh : ∀ q ∈ U, T.Adj x q → q = w ∨ q = y := by
+                intro q hqU hadj_xq
+                by_cases hqw : q = w
+                · exact Or.inl hqw
+                · by_cases hqy : q = y
+                  · exact Or.inr hqy
+                  · exact (hex_zx ⟨q, hqU, hadj_xq, hqw, hqy⟩).elim
+              exact subcase_3d hSub hnod hch hLU hb_neigh hb_not_supp hu_supp hu_neigh hw_neigh hx_neigh ih
+
+/-- Bridge from `T.induce (univ : Set V)` to `T` for `totalDominationNumber`. -/
+lemma totalDominationNumber_eq_induce_univ {V : Type*} [Fintype V] [DecidableEq V]
+    (T : SimpleGraph V) (hno_iso : ∀ v : V, ∃ u : V, T.Adj v u) :
+    totalDominationNumber T = totalDominationNumber (T.induce ((univ : Finset V) : Set V)) := by
+  apply le_antisymm
+  · have hno_iso&#x27; : ∀ x : ↥((univ : Finset V) : Set V), ∃ y, (T.induce ((univ : Finset V) : Set V)).Adj x y := by
+      rintro ⟨v, _⟩
+      obtain ⟨u, hadj⟩ := hno_iso v
+      exact ⟨⟨u, mem_coe.mpr (mem_univ u)⟩, hadj⟩
+    obtain ⟨D&#x27;, hD&#x27;, hcard&#x27;⟩ := exists_min_tds hno_iso&#x27;
+    have hTDS : IsTotalDominatingSet T (D&#x27;.image Subtype.val) := by
+      intro v
+      obtain ⟨y, hyD&#x27;, hadj⟩ := hD&#x27; ⟨v, mem_coe.mpr (mem_univ v)⟩
+      exact ⟨y.1, mem_image_of_mem _ hyD&#x27;, hadj⟩
+    calc totalDominationNumber T ≤ #(D&#x27;.image Subtype.val) := totalDominationNumber_le_of_tds hTDS
+      _ = #D&#x27; := Finset.card_image_of_injective _ Subtype.val_injective
+      _ = totalDominationNumber (T.induce ((univ : Finset V) : Set V)) := hcard&#x27;
+  · obtain ⟨D, hD, hcard⟩ := exists_min_tds hno_iso
+    have hSubD : IsSubsetTDS T univ D := ⟨subset_univ D, fun v _ =&gt; hD v⟩
+    calc totalDominationNumber (T.induce ((univ : Finset V) : Set V)) ≤ #D :=
+        totalDominationNumber_induce_le_of_isSubsetTDS hSubD
+      _ = totalDominationNumber T := hcard
+
+/-- **Unconditional Proof of WOW II Conjecture 332** (DeLaViña, Larson, Pepper, and Waller,
+*AKCE Int. J. Graphs Comb.* **7** (2010), 85–95):
+For every tree `T` on `n &gt; 2` vertices, `2 * γ_t(T) ≤ n + isolates(T[S(T)])`. -/
+theorem wow_ii_332 {V : Type*} [Fintype V] (T : SimpleGraph V)
+    (hT : T.IsTree) (hn : 2 &lt; Fintype.card V) :
+    2 * totalDominationNumber T ≤
+      Fintype.card V + isolatesCount (T.induce (supportVertices T : Set V)) := by
+  classical
+  have : Nontrivial V := Fintype.one_lt_card_iff_nontrivial.mp (by omega)
+  have hno_iso : ∀ v : V, ∃ u : V, T.Adj v u := by
+    intro v
+    obtain ⟨w, hvw⟩ := exists_ne v
+    obtain ⟨p⟩ := hT.connected v w
+    obtain ⟨u, hadj, _, _⟩ := Walk.exists_eq_cons_of_ne hvw.symm p
+    exact ⟨u, hadj⟩
+  have hSub : IsSubtreeSet T univ := ⟨hT, isTreeConvex_univ T, Finset.univ_nonempty⟩
+  have h3_univ : 3 ≤ #(univ : Finset V) := by rw [Finset.card_univ]; omega
+  have hbound := subset_tree_bound T (Fintype.card V) univ Finset.card_univ h3_univ hSub
+  rw [totalDominationNumber_eq_induce_univ T hno_iso, isolatesCount_univ_eq_ncard T]
+  simpa [Finset.card_univ] using hbound
+end UnconditionalTreeBound
+
+/-! ## Part 3: Derivation of WOW II #342 from the WOW II #332 Bound -/
+
+section Derivation
+
+/-- Integer floor-ceiling bridge: if `2 * g ≤ n + s`, then `g ≤ ⌊n/2⌋ + ⌈s/2⌉`. -/
+lemma le_half_add_ceil_half_of_two_mul_le {g n s : ℕ} (h : 2 * g ≤ n + s) :
+    g ≤ n / 2 + (s + 1) / 2 := by
+  omega
+
+/-- Conditional derivation of WOW II Conjecture 342 from the WOW II Conjecture 332 bound
+(`2 * γ_t(T) ≤ n + s_0(T)`, proved by DeLaViña, Larson, Pepper, and Waller, AKCE Int. J.
+Graphs Comb. 7 (2010), 85–95) combined with `A(Tᶜ) ≥ ⌊n/2⌋`. -/
+theorem wow_ii_342_of_wow_ii_332 {V : Type*} [Fintype V] (T : SimpleGraph V)
+    (h332 : 2 * totalDominationNumber T ≤
+      Fintype.card V + isolatesCount (T.induce (supportVertices T : Set V))) :
+    totalDominationNumber T ≤
+      annihilationNumber (Tᶜ) +
+        (isolatesCount (T.induce (supportVertices T : Set V)) + 1) / 2 := by
+  set s := isolatesCount (T.induce (supportVertices T : Set V))
+  have h_arith : totalDominationNumber T ≤ Fintype.card V / 2 + (s + 1) / 2 :=
+    le_half_add_ceil_half_of_two_mul_le h332
+  have h_ann : Fintype.card V / 2 ≤ annihilationNumber (Tᶜ) :=
+    annihilationNumber_ge_half (Tᶜ)
+  exact le_trans h_arith (Nat.add_le_add_right h_ann _)
+
+/-- **Main Theorem (WOW II Conjecture 342)**:
+If `T` is a tree on `n &gt; 2` vertices, then
+`γ_t(T) ≤ A(Tᶜ) + ⌈isolates(T[S(T)]) / 2⌉`,
+where `S(T)` is the set of support vertices of `T`. -/
+theorem wow_ii_342 {V : Type*} [Fintype V] (T : SimpleGraph V)
+    (hT : T.IsTree) (hn : 2 &lt; Fintype.card V) :
+    totalDominationNumber T ≤
+      annihilationNumber (Tᶜ) +
+        (isolatesCount (T.induce (supportVertices T : Set V)) + 1) / 2 :=
+  wow_ii_342_of_wow_ii_332 T (wow_ii_332 T hT hn)
+
+end Derivation
+
+end WOWII342
+
+/-! ## 2. Verbatim Challenge Definitions (`google-deepmind/formal-conjectures`) -/
+
+namespace SimpleGraph
+
+variable {α : Type*} [Fintype α] [DecidableEq α]
+
+/-- A set `D` is a total dominating set if every vertex is adjacent to a vertex in `D`
+(verbatim from `FormalConjecturesForMathlib/Combinatorics/SimpleGraph/Domination.lean`). -/
+def IsTotalDominating (G : SimpleGraph α) (D : Set α) : Prop :=
+  ∀ v, ∃ w ∈ D, G.Adj v w
+
+/-- An `n`-total dominating set is a total dominating set with `n` vertices
+(verbatim from `FormalConjecturesForMathlib/Combinatorics/SimpleGraph/Domination.lean`). -/
+@[mk_iff]
+structure IsTotalNDominatingSet (G : SimpleGraph α) (n : ℕ) (D : Finset α) : Prop where
+  isTotalDominating : G.IsTotalDominating D
+  card_eq : D.card = n
+
+/-- The total domination number of `G`
+(verbatim from `FormalConjecturesForMathlib/Combinatorics/SimpleGraph/Domination.lean`). -/
+noncomputable def totalDominationNumber (G : SimpleGraph α) : ℕ :=
+  sInf {n | ∃ D : Finset α, G.IsTotalNDominatingSet n D}
+
+/-- The multiset of degrees of a graph
+(verbatim from `FormalConjecturesForMathlib/Combinatorics/SimpleGraph/Degrees.lean`). -/
+def degreeMultiset (G : SimpleGraph α) [DecidableRel G.Adj] : Multiset ℕ :=
+  Finset.univ.val.map fun v =&gt; G.degree v
+
+/-- The degree sequence of a graph, sorted in nondecreasing order
+(verbatim from `FormalConjecturesForMathlib/Combinatorics/SimpleGraph/Degrees.lean`). -/
+noncomputable def degreeSequence (G : SimpleGraph α) [DecidableRel G.Adj] : List ℕ :=
+  (Finset.univ.val.map fun v : α =&gt; G.degree v).sort (· ≤ ·)
+
+/-- The annihilation number of a graph: the largest number of degrees that can be added
+together without exceeding the total number of edges of that graph
+(verbatim from `FormalConjecturesForMathlib/Combinatorics/SimpleGraph/AnnihilationNumber.lean`). -/
+def annihilationNumber (G : SimpleGraph α) [DecidableRel G.Adj] : ℕ :=
+  letI limit := G.edgeFinset.card
+  Finset.Iic (degreeMultiset G)
+    |&gt;.filter (fun S ↦ Multiset.sum S ≤ limit)
+    |&gt;.sup Multiset.card
+
+end SimpleGraph
+
+/-! ## 3. Main Challenge Theorems (`WrittenOnTheWallII.GraphConjecture342`) -/
+
+namespace WrittenOnTheWallII.GraphConjecture342
+
+set_option linter.unusedSectionVars false
+
+open SimpleGraph
+
+section Bridges
+
+/-- `SimpleGraph.totalDominationNumber` agrees identically with `WOWII342.totalDominationNumber`. -/
+private lemma totalDominationNumber_eq_wow {α : Type*} [Fintype α] (G : SimpleGraph α) :
+    G.totalDominationNumber = WOWII342.totalDominationNumber G := by
+  unfold SimpleGraph.totalDominationNumber WOWII342.totalDominationNumber
+  congr 1
+  ext k
+  constructor
+  · rintro ⟨D, ⟨hdom, hcard⟩⟩
+    exact ⟨D, fun v =&gt; by obtain ⟨w, hw, hadj⟩ := hdom v; exact ⟨w, Finset.mem_coe.mp hw, hadj⟩, hcard⟩
+  · rintro ⟨D, hdom, hcard⟩
+    exact ⟨D, ⟨fun v =&gt; by obtain ⟨w, hw, hadj⟩ := hdom v; exact ⟨w, Finset.mem_coe.mpr hw, hadj⟩, hcard⟩⟩
+
+/-- Degree-averaging lower bound `A(G) ≥ ⌊|V|/2⌋` for `SimpleGraph.annihilationNumber`
+(multiset sub-sum formulation from `AnnihilationNumber.lean`). -/
+private lemma simpleGraph_annihilationNumber_ge_half {α : Type*} [Fintype α]
+    (G : SimpleGraph α) [DecidableRel G.Adj] :
+    Fintype.card α / 2 ≤ G.annihilationNumber := by
+  set k := Fintype.card α / 2
+  set L := G.degreeSequence
+  have hlen : L.length = Fintype.card α := by
+    simp [L, SimpleGraph.degreeSequence]
+  have hpair : L.Pairwise (· ≤ ·) := by
+    simp [L, SimpleGraph.degreeSequence]
+  have hcoe_L : (L : Multiset ℕ) = G.degreeMultiset := by
+    simp [L, SimpleGraph.degreeSequence, SimpleGraph.degreeMultiset]
+  have hsum_L : L.sum = 2 * G.edgeFinset.card := by
+    have h1 : L.sum = (G.degreeMultiset).sum := by
+      rw [← Multiset.sum_coe, hcoe_L]
+    rw [h1]
+    change (∑ v : α, G.degree v) = 2 * G.edgeFinset.card
+    exact G.sum_degrees_eq_twice_card_edges
+  have h2 : 2 * (L.take k).sum ≤ L.sum := by
+    have := WOWII342.two_mul_take_half_sum_le_sum L hpair
+    rwa [hlen] at this
+  have h_take_sum : (L.take k).sum ≤ G.edgeFinset.card := by
+    omega
+  let S : Multiset ℕ := ↑(L.take k)
+  have hS_le : S ≤ G.degreeMultiset := by
+    rw [← hcoe_L]
+    have hsplit : L.take k ++ L.drop k = L := List.take_append_drop k L
+    conv_rhs =&gt; rw [← hsplit, ← Multiset.coe_add]
+    exact Multiset.le_add_right _ _
+  have hS_mem : S ∈ (Finset.Iic (G.degreeMultiset)).filter (fun M =&gt; M.sum ≤ G.edgeFinset.card) := by
+    rw [Finset.mem_filter, Finset.mem_Iic]
+    refine ⟨hS_le, ?_⟩
+    simpa [S] using h_take_sum
+  have hS_card : S.card = k := by
+    have hk_le : k ≤ L.length := by rw [hlen]; exact Nat.div_le_self _ _
+    simp [S, List.length_take_of_le hk_le]
+  unfold SimpleGraph.annihilationNumber
+  rw [← hS_card]
+  exact Finset.le_sup (f := Multiset.card) hS_mem
+
+/-- The filtered support-isolates cardinality in `Challenge.lean` agrees with
+`WOWII342.isolatesCount (T.induce (WOWII342.supportVertices T : Set α))`. -/
+private lemma isoS_card_eq_wow {α : Type*} [Fintype α]
+    (T : SimpleGraph α) [DecidableRel T.Adj] :
+    let S := Finset.univ.filter fun u =&gt; ∃ v, T.Adj u v ∧ T.degree v = 1
+    (S.filter fun u =&gt; ∀ w ∈ S, ¬ T.Adj u w).card =
+      WOWII342.isolatesCount (T.induce (WOWII342.supportVertices T : Set α)) := by
+  intro S
+  have hmemS : ∀ u : α, u ∈ S ↔ WOWII342.IsSupportVertex T u := by
+    intro u
+    rw [Finset.mem_filter]
+    simp only [Finset.mem_univ, true_and, WOWII342.IsSupportVertex]
+    refine exists_congr fun v =&gt; and_congr_right fun _ =&gt; ?_
+    rw [WOWII342.isLeaf_iff_existsUnique_adj, T.degree_eq_one_iff_existsUnique_adj]
+  classical
+  rw [WOWII342.isolatesCount_supportVertices_eq_card_set T, Set.ncard_eq_toFinset_card&#x27;]
+  refine Finset.card_bij (fun u _ =&gt; u) ?_ ?_ ?_
+  · intro u hu
+    simp only [Finset.mem_filter] at hu
+    rw [Set.mem_toFinset, Set.mem_ofPred_eq]
+    exact ⟨(hmemS u).mp hu.1, fun w hw =&gt; hu.2 w ((hmemS w).mpr hw)⟩
+  · intro u₁ _ u₂ _ h
+    exact h
+  · intro u hu
+    rw [Set.mem_toFinset, Set.mem_ofPred_eq] at hu
+    refine ⟨u, ?_, rfl⟩
+    simp only [Finset.mem_filter]
+    exact ⟨(hmemS u).mpr hu.1, fun w hw =&gt; hu.2 w ((hmemS w).mp hw)⟩
+
+end Bridges
+
+variable {α : Type*} [Fintype α] [DecidableEq α]
+
+/--
+WOW II Conjecture 332 (DeLaViña, Larson, Pepper, and Waller, *AKCE Int. J. Graphs Comb.* **7**
+(2010), 85–95): for every tree $T$ on $n &gt; 2$ vertices,
+$$2\gamma_t(T) \le n + \mathrm{isolates}(\langle S(T) \rangle).$$
+-/
+theorem conjecture332 (T : SimpleGraph α) [DecidableRel T.Adj]
+    (hT : T.IsTree) (hn : 2 &lt; Fintype.card α) :
+    let S := Finset.univ.filter fun u =&gt; ∃ v, T.Adj u v ∧ T.degree v = 1
+    let isoS := (S.filter fun u =&gt; ∀ w ∈ S, ¬ T.Adj u w).card
+    2 * T.totalDominationNumber ≤ Fintype.card α + isoS := by
+  dsimp only
+  have hs := isoS_card_eq_wow T
+  dsimp only at hs
+  rw [totalDominationNumber_eq_wow T]
+  convert WOWII342.wow_ii_332 T hT hn using 2
+  rw [← hs]
+  congr 1
+  ext u
+  simp only [Finset.mem_filter]
+
+/--
+WOW II Conjecture 342 (E. DeLaViña, *Written on the Wall II*, announced February 18, 2009):
+
+If $T$ is a tree on $n &gt; 2$ vertices, then
+$$\gamma_t(T) \le A(\overline{T}) + \left\lceil \frac{\mathrm{isolates}(\langle S(T) \rangle)}{2} \right\rceil,$$
+where $S(T)$ is the set of support vertices of $T$.
+-/
+theorem conjecture342 (T : SimpleGraph α) [DecidableRel T.Adj] [DecidableRel Tᶜ.Adj]
+    (hT : T.IsTree) (hn : 2 &lt; Fintype.card α) :
+    let S := Finset.univ.filter fun u =&gt; ∃ v, T.Adj u v ∧ T.degree v = 1
+    let isoS := (S.filter fun u =&gt; ∀ w ∈ S, ¬ T.Adj u w).card
+    T.totalDominationNumber ≤ Tᶜ.annihilationNumber + (isoS + 1) / 2 := by
+  have h332 := conjecture332 T hT hn
+  dsimp only at h332 ⊢
+  set isoS := ((Finset.univ.filter fun u =&gt; ∃ v, T.Adj u v ∧ T.degree v = 1).filter
+    fun u =&gt; ∀ w ∈ Finset.univ.filter (fun u =&gt; ∃ v, T.Adj u v ∧ T.degree v = 1), ¬ T.Adj u w).card
+  have harith : T.totalDominationNumber ≤ Fintype.card α / 2 + (isoS + 1) / 2 :=
+    WOWII342.le_half_add_ceil_half_of_two_mul_le h332
+  have hann : Fintype.card α / 2 ≤ Tᶜ.annihilationNumber :=
+    simpleGraph_annihilationNumber_ge_half Tᶜ
+  exact le_trans harith (Nat.add_le_add_right hann _)
+
+end WrittenOnTheWallII.GraphConjecture342
+
+#print axioms WOWII342.wow_ii_342
+#print axioms WrittenOnTheWallII.GraphConjecture342.conjecture332
+#print axioms WrittenOnTheWallII.GraphConjecture342.conjecture342
+</code></pre></details><details><summary>Challenge.lean</summary><pre><code>/-
+Copyright 2025 The Formal Conjectures Authors.
+Copyright 2026 The Formal Conjectures Authors.
+Copyright 2026 Charles Bayard Perrault
+
+Licensed under the Apache License, Version 2.0 (the &quot;License&quot;);
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an &quot;AS IS&quot; BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-/
+module
+
+public import Mathlib.Data.List.Chain
+public import Mathlib.Data.Set.Card
+public import Mathlib.Data.Multiset.Interval
+public import Mathlib.Data.Multiset.Sort
+public import Mathlib.Combinatorics.SimpleGraph.Acyclic
+public import Mathlib.Combinatorics.SimpleGraph.DegreeSum
+
+/-!
+# Challenge: Resolution of Written on the Wall II Conjecture 342
+
+Conjecture 342 of E. DeLaViña&#x27;s *Written on the Wall II* (conjectures of `Graffiti.pc`,
+announced February 18, 2009) asserts that for every tree $T$ on $n &gt; 2$ vertices,
+$$\gamma_t(T) \le A(\overline{T}) + \left\lceil \frac{\mathrm{isolates}(\langle S(T) \rangle)}{2} \right\rceil,$$
+where $\gamma_t(T)$ is the total domination number (WOW II Definition 94), $A(\overline{T})$ is
+the annihilation number of the complement graph $\overline{T}$ (WOW II Definitions 31 and 89),
+$S(T)$ is the set of support vertices of $T$ (vertices adjacent to at least one leaf of $T$,
+WOW II Definition 107), and $\mathrm{isolates}(\langle S(T) \rangle)$ is the number of degree-zero
+vertices in the subgraph induced by $S(T)$ (WOW II Definition 115).
+
+1. `WrittenOnTheWallII.GraphConjecture342.conjecture342` states Conjecture 342 using the verbatim
+   `SimpleGraph.IsTotalDominating`, `SimpleGraph.IsTotalNDominatingSet`,
+   `SimpleGraph.totalDominationNumber`, `SimpleGraph.degreeMultiset`,
+   `SimpleGraph.degreeSequence`, and `SimpleGraph.annihilationNumber` definitions from
+   `google-deepmind/formal-conjectures` (`Domination.lean`, `Degrees.lean`, and
+   `AnnihilationNumber.lean` at commit `8d74a57aadaf`) together with the induced-isolates idiom
+   from `GraphConjecture377.lean`.
+2. `WrittenOnTheWallII.GraphConjecture342.conjecture332` states the companion WOW II
+   Conjecture 332 tree bound $2\gamma_t(T) \le n + \mathrm{isolates}(\langle S(T) \rangle)$
+   (proved in the literature by DeLaViña, Larson, Pepper, and Waller, *AKCE Int. J. Graphs Comb.*
+   **7** (2010), 85–95, and formalized from first principles in `Solution.lean`).
+
+The `sorry` placeholders mark the Challenge obligations discharged without `sorry` in
+`Solution.lean`.
+-/
+
+@[expose] public section
+
+namespace SimpleGraph
+
+variable {α : Type*} [Fintype α] [DecidableEq α]
+
+/-- A set `D` is a total dominating set if every vertex is adjacent to a vertex in `D`
+(verbatim from `FormalConjecturesForMathlib/Combinatorics/SimpleGraph/Domination.lean`). -/
+def IsTotalDominating (G : SimpleGraph α) (D : Set α) : Prop :=
+  ∀ v, ∃ w ∈ D, G.Adj v w
+
+/-- An `n`-total dominating set is a total dominating set with `n` vertices
+(verbatim from `FormalConjecturesForMathlib/Combinatorics/SimpleGraph/Domination.lean`). -/
+@[mk_iff]
+structure IsTotalNDominatingSet (G : SimpleGraph α) (n : ℕ) (D : Finset α) : Prop where
+  isTotalDominating : G.IsTotalDominating D
+  card_eq : D.card = n
+
+/-- The total domination number of `G`
+(verbatim from `FormalConjecturesForMathlib/Combinatorics/SimpleGraph/Domination.lean`). -/
+noncomputable def totalDominationNumber (G : SimpleGraph α) : ℕ :=
+  sInf {n | ∃ D : Finset α, G.IsTotalNDominatingSet n D}
+
+/-- The multiset of degrees of a graph
+(verbatim from `FormalConjecturesForMathlib/Combinatorics/SimpleGraph/Degrees.lean`). -/
+def degreeMultiset (G : SimpleGraph α) [DecidableRel G.Adj] : Multiset ℕ :=
+  Finset.univ.val.map fun v =&gt; G.degree v
+
+/-- The degree sequence of a graph, sorted in nondecreasing order
+(verbatim from `FormalConjecturesForMathlib/Combinatorics/SimpleGraph/Degrees.lean`). -/
+noncomputable def degreeSequence (G : SimpleGraph α) [DecidableRel G.Adj] : List ℕ :=
+  (Finset.univ.val.map fun v : α =&gt; G.degree v).sort (· ≤ ·)
+
+/-- The annihilation number of a graph: the largest number of degrees that can be added
+together without exceeding the total number of edges of that graph
+(verbatim from `FormalConjecturesForMathlib/Combinatorics/SimpleGraph/AnnihilationNumber.lean`). -/
+def annihilationNumber (G : SimpleGraph α) [DecidableRel G.Adj] : ℕ :=
+  letI limit := G.edgeFinset.card
+  Finset.Iic (degreeMultiset G)
+    |&gt;.filter (fun S ↦ Multiset.sum S ≤ limit)
+    |&gt;.sup Multiset.card
+
+end SimpleGraph
+
+namespace WrittenOnTheWallII.GraphConjecture342
+
+set_option linter.unusedSectionVars false
+
+open SimpleGraph
+
+variable {α : Type*} [Fintype α] [DecidableEq α]
+
+/--
+WOW II Conjecture 342 (E. DeLaViña, *Written on the Wall II*, announced February 18, 2009):
+
+If $T$ is a tree on $n &gt; 2$ vertices, then
+$$\gamma_t(T) \le A(\overline{T}) + \left\lceil \frac{\mathrm{isolates}(\langle S(T) \rangle)}{2} \right\rceil,$$
+where $S(T)$ is the set of support vertices of $T$ (vertices adjacent to at least one leaf).
+-/
+theorem conjecture342 (T : SimpleGraph α) [DecidableRel T.Adj] [DecidableRel Tᶜ.Adj]
+    (hT : T.IsTree) (hn : 2 &lt; Fintype.card α) :
+    let S := Finset.univ.filter fun u =&gt; ∃ v, T.Adj u v ∧ T.degree v = 1
+    let isoS := (S.filter fun u =&gt; ∀ w ∈ S, ¬ T.Adj u w).card
+    T.totalDominationNumber ≤ Tᶜ.annihilationNumber + (isoS + 1) / 2 := by
+  sorry
+
+/--
+WOW II Conjecture 332 (proved by DeLaViña, Larson, Pepper, and Waller, *AKCE Int. J. Graphs
+Comb.* **7** (2010), 85–95): for every tree $T$ on $n &gt; 2$ vertices,
+$$2\gamma_t(T) \le n + \mathrm{isolates}(\langle S(T) \rangle).$$
+-/
+theorem conjecture332 (T : SimpleGraph α) [DecidableRel T.Adj]
+    (hT : T.IsTree) (hn : 2 &lt; Fintype.card α) :
+    let S := Finset.univ.filter fun u =&gt; ∃ v, T.Adj u v ∧ T.degree v = 1
+    let isoS := (S.filter fun u =&gt; ∀ w ∈ S, ¬ T.Adj u w).card
+    2 * T.totalDominationNumber ≤ Fintype.card α + isoS := by
+  sorry
+
+end WrittenOnTheWallII.GraphConjecture342
+</code></pre></details></section><footer>Mathematical Proofs</footer></main></html>

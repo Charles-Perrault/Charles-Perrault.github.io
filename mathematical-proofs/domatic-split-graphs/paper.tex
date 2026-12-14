@@ -1,0 +1,585 @@
+% Marker: PAPER-DRAFT-DEC13
+% Standalone LaTeX manuscript for Lean Research Lab Project 1.4
+\documentclass[11pt]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!70!black,
+  citecolor=red!60!black,
+  urlcolor=blue!70!black,
+  pdftitle={Domatic Boundedness of Double-Star-Free Split Graphs (PAPER-DRAFT-DEC13)},
+  pdfauthor={Lean Research Lab (Proof 1.4)}
+}
+
+\DeclareMathOperator{\dom}{dom}
+\DeclareMathOperator{\tdom}{tdom}
+\DeclareMathOperator{\forb}{Forb}
+\DeclareMathOperator{\ilog}{ilog_2}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{conjecture}[theorem]{Conjecture}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+\newtheorem{problem}[theorem]{Problem}
+
+\title{Domatic Boundedness of Double-Star-Free Split Graphs:\\
+Quasilinear Lower Bounds, Exact Triangle-Blowup Separation,\\
+and a Measure-Free Lean~4 Formalization}
+\author{Lean Research Lab (Proof Project 1.4)\thanks{Draft marker: \texttt{PAPER-DRAFT-DEC13}. Isolated formalization package: \texttt{proof-1.4-domatic-split-graphs} (Lean \texttt{v4.36.0}, Mathlib \texttt{v4.36.0}).}}
+\date{December 13, 2026}
+
+\setlength{\emergencystretch}{3em}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A \emph{domatic $k$-partition} of a finite simple graph $G = (V,E)$ is a partition of $V$ into $k$ pairwise disjoint dominating sets, and the \emph{domatic number} $\dom(G)$ is the maximum such $k$ (satisfying $1 \le \dom(G) \le \delta(G) + 1$ whenever $V \ne \varnothing$). Chuet, Djelloul, La, Pirot, and Zaredehabadi (\texttt{arXiv:2606.02030v1}, June 2026) recently introduced \emph{DOM-bounded} graph classes as a domatic dual to Gy\'arf\'as--Sumner $\chi$-boundedness, conjectured that $\forb(H)$ is DOM-bounded for a connected graph $H$ if and only if $H$ is a tree of diameter at most $3$, and posed as Open Problem~3 (Section~8.3) whether the class $\forb(S_{r,r}) \cap \mathcal{S}$ of induced-$S_{r,r}$-free split graphs is DOM-bounded.
+
+We resolve Open Problem~3 of Chuet et al.\ affirmatively for every integer $r \ge 1$, and hence for every double star $S_{s,t}$ ($s,t \ge 0$). Writing $\ilog : \mathbb{N} \to \mathbb{N}$ for the binary integer logarithm ($\ilog(0) = 0$ and $\ilog(n) = \lfloor \log_2 n \rfloor$ for $n \ge 1$), we prove that every finite nonempty induced-$S_{r,r}$-free split graph $G$ of minimum degree $\delta = \delta(G)$ admits a domatic partition of size
+\[
+  f_r(\delta) := \max\!\left(1,\, \left\lfloor \frac{\delta + 1}{3\bigl(\ilog(\delta \max(r,2)) + 1\bigr) + 5} \right\rfloor\right) = \Omega\!\left(\frac{\delta}{\log(\delta r)}\right).
+\]
+Our proof combines three elementary ingredients: (1) an \emph{Ordered Almost-Inclusion Lemma} showing that ordering the clique $K$ by degree into the independent set $I$ forces $|N_I(x) \setminus N_I(y)| \le r - 1$ whenever $|N_I(x)| \le |N_I(y)|$; (2) top-$k$ clique anchor peeling, which dominates $K$ outright and bounds the dual degree of the residual hypergraph on $K \setminus T$ by $r - 1$ per color; and (3) a self-contained, finite-counting Symmetric Lov\'asz Local Lemma over $K' \to \{0,\dots,k-1\}$ proved via coordinate factoring and Bernoulli's inequality, requiring no measure theory or transcendental analysis.
+
+Complementing this lower bound, we construct an explicit infinite family $(G_t)_{t \ge 1}$ of induced-$S_{2,2}$-free split graphs---the $t$-blowups of the edge--vertex incidence split graph of $K_3$---and prove the exact formulas $\delta(G_t) = 2t$ and $\dom(G_t) = \lfloor (3t+3)/2 \rfloor = \lfloor \frac{3}{4}\delta(G_t) + \frac{3}{2} \rfloor$. This strictly separates $\forb(S_{2,2}) \cap \mathcal{S}$ from threshold graphs ($\forb(S_{1,1}) \cap \mathcal{S}$, where $\dom(G) = \delta(G)+1$) and caps any linear DOM-binding constant on $\forb(S_{2,2}) \cap \mathcal{S}$ at $3/4$. Whether $\forb(S_{r,r}) \cap \mathcal{S}$ admits a linear bound $c_r \delta(G)$ for $r \ge 2$, and whether general $\forb(S_{r,r})$ graphs outside $\mathcal{S}$ are DOM-bounded, remain open. Every theorem, lemma, and exact formula in this paper is formally verified in Lean~4 with Mathlib \texttt{v4.36.0} using only the standard axioms \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Let $G = (V, E)$ be a finite simple undirected graph with minimum degree $\delta(G) := \min_{v \in V} \deg_G(v)$ (for $V \ne \varnothing$). A vertex subset $D \subseteq V$ is a \emph{dominating set} of $G$ if every vertex $v \in V$ either belongs to $D$ or has a neighbor in $D$; equivalently, the closed neighborhood $N_G[v] := \{v\} \cup N_G(v)$ intersects $D$ for every $v \in V$. A \emph{domatic $k$-partition} of $G$ is a family $(D_0, \dots, D_{k-1})$ of pairwise disjoint dominating sets whose union is $V$. Equivalently, a $k$-coloring $\phi : V \to \{0, \dots, k-1\}$ is \emph{dominating} if $\phi(N_G[v]) = \{0, \dots, k-1\}$ for all $v \in V$. The \emph{domatic number} $\dom(G)$ is the maximum integer $k$ for which $G$ admits a domatic $k$-partition. Because $|N_G[v]| = \deg_G(v) + 1$ for every $v \in V$, every finite nonempty graph satisfies the fundamental inequality
+\begin{equation}
+\label{eq:trivial-upper}
+  1 \le \dom(G) \le \delta(G) + 1.
+\end{equation}
+Graphs achieving equality $\dom(G) = \delta(G) + 1$ are called \emph{domatically full}.
+
+In sharp contrast to~\eqref{eq:trivial-upper}, Zelinka~\cite{Zel83} proved in 1983 that $\dom(G)$ cannot be bounded from below by any growing function of $\delta(G)$ on the class of all finite graphs: for every $d \ge 2$, the bipartite incidence graph of the complete $d$-uniform hypergraph on $3d - 2$ vertices has minimum degree $d$ and domatic number $2$.
+
+Motivated by the structural parallel between $\chi(G) \ge \omega(G)$ (leading to $\chi$-bounded classes) and $\dom(G) \le \delta(G) + 1$, Chuet, Djelloul, La, Pirot, and Zaredehabadi~\cite{CDLPZ26} introduced \emph{DOM-boundedness} in June 2026: a graph class $\mathcal{G}$ is \emph{DOM-bounded} if there exists a positive unbounded function $f : \mathbb{N} \to \mathbb{N}$ (called a \emph{DOM-binding function} for $\mathcal{G}$) such that $\dom(G) \ge f(\delta(G))$ for all $G \in \mathcal{G}$. Seeking a domatic counterpart to the Gy\'arf\'as--Sumner Conjecture~\cite{Gya75,Sum81} for induced-subgraph-free classes $\forb(H)$, Chuet et al.\ observed three decisive obstructions:
+\begin{enumerate}[label=(\arabic*)]
+  \item If $H$ contains a cycle of length $\ell$, then $\forb(H)$ contains all graphs of girth greater than $\ell$, which are not DOM-bounded~\cite[Proposition~15]{CDLPZ26} (via Erd\H{o}s's high-girth, high-chromatic uniform hypergraphs~\cite{Erd59}).
+  \item Adding all edges inside the vertex side $A = [3d-2]$ of Zelinka's bipartite incidence graph $(A, \binom{A}{d})$ preserves minimum degree $d$ and domatic number $2$~\cite[Remark~1]{CDLPZ26}. Hence the class $\mathcal{S}$ of \emph{split graphs}---graphs partitionable into a clique $K$ and an independent set $I$---is \emph{not} DOM-bounded.
+  \item Every split graph is both $P_5$-free and $2K_2$-free. Consequently, if $\forb(H)$ is DOM-bounded for a connected graph $H$, then $H$ must be acyclic and $P_5$-free, which forces $H$ to be a tree of diameter at most $3$---either a star $K_{1,t}$ or a double star $S_{s,t}$.
+\end{enumerate}
+On this basis, Chuet et al.\ formulated the \emph{Domatic Gy\'arf\'as--Sumner Conjecture}~\cite[Conjecture~3]{CDLPZ26}:
+\begin{conjecture}[Chuet, Djelloul, La, Pirot, and Zaredehabadi~{\cite[Conjecture~3]{CDLPZ26}}]
+\label{conj:dgs}
+For every connected graph $H$, the class $\forb(H)$ of induced-$H$-free graphs is DOM-bounded if and only if $H$ is a tree of diameter at most $3$.
+\end{conjecture}
+
+While Chuet et al.\ completely settled stars $K_{1,t}$~\cite[Theorem~4]{CDLPZ26} and the smallest double star $S_{1,1} = P_4$ (cographs~\cite[Theorem~6]{CDLPZ26}), Conjecture~\ref{conj:dgs} remained open for every double star $S_{s,t}$ with $\max(s,t) \ge 2$. Because split graphs $\mathcal{S}$ witness the failure of DOM-boundedness for every diameter-$4$ tree ($P_5$) and every disconnected graph with two nontrivial components ($2K_2$), restricting Conjecture~\ref{conj:dgs} to split graphs is the critical structural testbed for double stars, isolated explicitly as Open Problem~3 in~\cite[Section~8.3]{CDLPZ26}:
+
+\begin{problem}[Chuet, Djelloul, La, Pirot, and Zaredehabadi~{\cite[Section~8.3, Problem~3]{CDLPZ26}}]
+\label{prob:open3}
+Let $\mathcal{S}$ denote the class of split graphs, and let $S_{s,t}$ denote the double star with $s + t$ leaves. Is $\forb(S_{r,r}) \cap \mathcal{S}$ DOM-bounded?
+\end{problem}
+
+\subsection{Related Work and Prior-Art Distinction}
+\label{sec:related}
+
+To situate our contribution precisely, we separate established results in the literature from what is proved here:
+\begin{itemize}
+  \item \textbf{Known results for chordal, strongly chordal, and $P_4$-free graphs.} Farber~\cite{Far84} proved that every strongly chordal graph is domatically full ($\dom(G) = \delta(G) + 1$), while computing $\dom(G)$ is NP-complete on general chordal graphs (and hence on split graphs). For $r = 1$, $S_{1,1} = P_4$; $P_4$-free split graphs are threshold graphs, which are strongly chordal and therefore satisfy $\dom(G) = \delta(G) + 1$. On all $P_4$-free graphs (cographs~\cite{Sei74}), Chuet et al.~\cite[Theorem~6]{CDLPZ26} proved the tight linear bound $\dom(G) \ge 1 + \delta(G)/2$. Neither result extends to $r \ge 2$: already $S_{2,2}$-free split graphs need not be strongly chordal (as our family $G_t$ in Theorem~\ref{thm:blowup} demonstrates).
+  \item \textbf{Known general degree and star-free bounds.} Feige, Halld\'orsson, Kortsarz, and Srinivasan~\cite{FHKS02} proved $\dom(G) \ge (1 - o(1))\delta(G)/\ln \Delta(G)$ for every graph of minimum degree $\delta(G)$ and maximum degree $\Delta(G)$. On split graphs $G = (K \sqcup I, E)$, however, $|K|$ (and therefore $\Delta(G) \ge |K| - 1$) can be arbitrarily large while $\delta(G)$ is fixed, so $\delta(G)/\ln \Delta(G)$ can be arbitrarily close to $0$. Likewise, Chuet et al.'s star-free theorem~\cite[Theorem~4]{CDLPZ26} requires bounded neighborhood independence ($K_{1,k+1}$-freeness), whereas split graphs in $\forb(S_{r,r}) \cap \mathcal{S}$ can have clique vertices adjacent to arbitrarily many vertices of the independent set $I$ (unbounded induced stars).
+  \item \textbf{Known hypergraph panchromatic and cover-decomposition bounds.} Lov\'asz~\cite{Lov70} and Bollob\'as, Pritchard, Rothvo{\ss}, and Scott~\cite{BPRS13} established criteria for panchromatic colorings and cover decompositions of bounded-rank hypergraphs, used by Chuet et al.~\cite[Theorem~5]{CDLPZ26} to prove $\dom(G) \ge \delta(G) / (k(\log k + O(\log\log k)))$ for line graphs of rank-$k$ hypergraphs. As analyzed in Section~\ref{sec:limitations}, dualizing our residual split-graph hypergraph yields rank $\Delta' = k(r-1)$ growing with the target number of colors $k$, explaining the logarithmic denominator.
+  \item \textbf{New contributions of this paper.} We resolve Problem~\ref{prob:open3} affirmatively for all $r \ge 1$ (and hence for all double stars $S_{s,t}$ on split graphs) with an explicit, unconditionally valid quasilinear DOM-binding function $f_r(\delta) = \Theta(\delta / \log(\delta r))$ (Theorem~\ref{thm:main}). Furthermore, we construct the $S_{2,2}$-free triangle blowup family $(G_t)_{t \ge 1}$ and prove its exact minimum degree $\delta(G_t) = 2t$ and exact domatic number $\dom(G_t) = \lfloor (3t+3)/2 \rfloor$ (Theorem~\ref{thm:blowup}), proving that $\forb(S_{2,2}) \cap \mathcal{S}$ is not domatically full and bounding any linear slope on $\forb(S_{2,2}) \cap \mathcal{S}$ by $3/4$. Both main theorems and a measure-free finite-counting Symmetric Lov\'asz Local Lemma (Theorem~\ref{thm:finite-lll}) are completely formalized in Lean~4.
+\end{itemize}
+
+\subsection{Statement of Main Certified Results}
+\label{sec:statements}
+
+Throughout, $\ilog : \mathbb{N} \to \mathbb{N}$ denotes the total binary logarithm matching Mathlib's \texttt{Nat.log 2}: $\ilog(0) = 0$, and $\ilog(n) = \lfloor \log_2 n \rfloor$ for every integer $n \ge 1$.
+
+\begin{theorem}[DOM-boundedness of double-star-free split graphs]
+\label{thm:main}
+For integers $r, \delta \ge 0$, set $r' = \max(r, 2)$, $L = \ilog(\delta r') + 1$, and define
+\begin{equation}
+\label{eq:domBound}
+  f_r(\delta) := \max\!\left(1,\, \left\lfloor \frac{\delta + 1}{3L + 5} \right\rfloor\right).
+\end{equation}
+Then the following hold:
+\begin{enumerate}[label=(\roman*)]
+  \item \emph{Positivity and unboundedness:} $f_r(\delta) \ge 1$ for every $\delta \in \mathbb{N}$, and for every $M \in \mathbb{N}$ there exists $\delta_0 \in \mathbb{N}$ (explicitly $\delta_0 = 0$ for $M \le 1$ and $\delta_0 = 2^{M r' + 8}$ for $M \ge 2$) such that $f_r(\delta_0) \ge M$.
+  \item \emph{Balanced double stars:} For every $r \in \mathbb{N}$ and every finite nonempty induced-$S_{r,r}$-free split graph $G$, $G$ admits a domatic partition of size $f_r(\delta(G))$, and hence
+  \[
+    \dom(G) \ge f_r(\delta(G)).
+  \]
+  In particular, for every integer $r \ge 1$, the class $\forb(S_{r,r}) \cap \mathcal{S}$ is DOM-bounded.
+  \item \emph{General double stars:} For all integers $s, t \ge 0$, every finite nonempty induced-$S_{s,t}$-free split graph $G$ satisfies $\dom(G) \ge f_{\max(s,t)}(\delta(G))$, so $\forb(S_{s,t}) \cap \mathcal{S}$ is DOM-bounded.
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[Exact separation via the $S_{2,2}$-free triangle blowup family]
+\label{thm:blowup}
+For every integer $t \ge 1$, define the graph $G_t$ on vertex set $V(G_t) = K_t \sqcup I$ of order $3t + 3$, where $K_t = \{0,1,2\} \times \{0,\dots,t-1\}$ induces a clique of order $3t$, $I = \{0,1,2\}$ induces an independent set of order $3$, and $(i,s) \in K_t$ is adjacent to $u \in I$ if and only if $u \ne i$. Then:
+\begin{enumerate}[label=(\roman*)]
+  \item $G_t$ is an induced-$S_{2,2}$-free split graph;
+  \item $\delta(G_t) = 2t$;
+  \item $\dom(G_t) = \left\lfloor \dfrac{3t + 3}{2} \right\rfloor = \left\lfloor \dfrac{3}{4}\delta(G_t) + \dfrac{3}{2} \right\rfloor$.
+\end{enumerate}
+In particular, $G_2$ satisfies $\delta(G_2) = 4$ and $\dom(G_2) = 4 < \delta(G_2) + 1$, and for every $m \ge 1$, $G_{2m}$ satisfies $\delta(G_{2m}) = 4m$ and $\dom(G_{2m}) = 3m + 1$, so $\lim_{t \to \infty} \dom(G_t)/\delta(G_t) = 3/4$.
+\end{theorem}
+
+\section{Preliminaries and Explicit Assumptions}
+\label{sec:prelim}
+
+\subsection{Definitions and Graph Conventions}
+
+All graphs considered in our theorems are finite, simple (irreflexive, symmetric adjacency relation), and have nonempty vertex set $V$. Writing $\operatorname{Fin} k = \{0, 1, \dots, k-1\}$:
+\begin{itemize}
+  \item A set $D \subseteq V$ is \emph{dominating} (\texttt{IsDominatingSet G D}) if $\forall v \in V,\, v \in D \lor (\exists w \in D,\, vw \in E(G))$.
+  \item A coloring $\phi : V \to \operatorname{Fin} k$ is \emph{dominating} (\texttt{IsDominatingColoring G $\phi$}) if $\forall v \in V,\, \forall c \in \operatorname{Fin} k,\, \phi(v) = c \lor (\exists w \in V,\, vw \in E(G) \land \phi(w) = c)$.
+  \item A $k$-tuple $D : \operatorname{Fin} k \to \mathcal{P}(V)$ is a \emph{domatic $k$-partition} (\texttt{IsDomaticPartition G D}) if its parts are pairwise disjoint, $\bigcup_{c < k} D_c = V$, and each $D_c$ is a dominating set of $G$. We write \text{\texttt{HasDomaticPartition G k}} when such a $D$ exists.
+  \item For a finite graph $G$, $\dom(G)$ (\texttt{domaticNumber G}) is defined as $\sup \{k \in \mathbb{N} : \text{\texttt{HasDomaticPartition G k}}\}$ in the conditionally complete lattice $\mathbb{N}$.
+\end{itemize}
+
+\begin{lemma}[Basic properties of domatic partitions]
+\label{lem:dom-basic}
+Let $G = (V,E)$ be a finite simple graph with $V \ne \varnothing$.
+\begin{enumerate}[label=(\alph*)]
+  \item $G$ admits a domatic $k$-partition if and only if $G$ admits a dominating $k$-coloring. In particular, $G$ admits no domatic $0$-partition, always admits a domatic $1$-partition, and if $1 \le m \le k$ and $G$ admits a domatic $k$-partition, then $G$ admits a domatic $m$-partition.
+  \item Every dominating $k$-coloring of $G$ satisfies $k \le \deg_G(v) + 1$ for all $v \in V$, so $\{k \in \mathbb{N} : \text{\texttt{HasDomaticPartition G k}}\}$ is nonempty and bounded above by $\delta(G) + 1$, and $1 \le \dom(G) \le \delta(G) + 1$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+For~(a), the color classes $D_c = \phi^{-1}(c)$ of a dominating $k$-coloring form a pairwise disjoint cover of $V$ by dominating sets; conversely, choosing for each $v \in V$ the unique index $\phi(v)$ with $v \in D_{\phi(v)}$ recovers a dominating $k$-coloring. For $k = 0$, $\operatorname{Fin} 0$ is empty while $V \ne \varnothing$, so $V \to \operatorname{Fin} 0$ is empty; for $k = 1$, the constant map $v \mapsto 0$ is dominating; for $1 \le m \le k$, post-composing $\phi$ with $c \mapsto c$ (for $c < m$) and $c \mapsto 0$ (for $c \ge m$) preserves domination.
+
+For~(b), if $\phi : V \to \operatorname{Fin} k$ is dominating and $v \in V$, then $\phi(\{v\} \cup N_G(v)) = \operatorname{Fin} k$, whence $k = |\operatorname{Fin} k| \le |\{v\} \cup N_G(v)| = \deg_G(v) + 1$ by irreflexivity ($v \notin N_G(v)$). Choosing $v$ attaining $\delta(G)$ yields $k \le \delta(G) + 1$.
+\end{proof}
+
+\begin{definition}[Split graphs and double stars]
+\label{def:split-doublestar}
+\begin{enumerate}[label=(\arabic*)]
+  \item A pair $(K, I)$ of subsets of $V$ is a \emph{split partition} of $G$ (\texttt{IsSplitPartition G K I}) if $K \cap I = \varnothing$, $K \cup I = V$, $K$ is a clique in $G$ ($\forall x,y \in K,\, x \ne y \implies xy \in E(G)$), and $I$ is an independent set in $G$ ($\forall u,w \in I,\, u \ne w \implies uw \notin E(G)$). We say $G \in \mathcal{S}$ (\texttt{IsSplitGraph G}) if $G$ admits a split partition.
+  \item For integers $s, t \ge 0$, the \emph{double star} $S_{s,t}$ (\texttt{doubleStar s t}) has vertex set $\{c_0, c_1\} \sqcup A \sqcup B$ with $|A| = s$ and $|B| = t$, and edge set $\{c_0 c_1\} \cup \{c_0 a : a \in A\} \cup \{c_1 b : b \in B\}$.
+  \item $G$ is \emph{induced-$H$-free} (\texttt{InducedSubgraphFree H G}) if there is no injective map $\eta : V(H) \to V(G)$ such that $\eta(x)\eta(y) \in E(G) \iff xy \in E(H)$ for all $x,y \in V(H)$. We write \texttt{IsDoubleStarFree s t G} when $H = S_{s,t}$.
+\end{enumerate}
+\end{definition}
+
+Whenever $s \le s'$ and $t \le t'$, mapping $c_i \mapsto c_i$ and embedding $\operatorname{Fin} s \hookrightarrow \operatorname{Fin} s'$ and $\operatorname{Fin} t \hookrightarrow \operatorname{Fin} t'$ via \texttt{Fin.castLE} gives an induced embedding $S_{s,t} \hookrightarrow_{\mathrm{ind}} S_{s',t'}$ (\texttt{doubleStarEmbedding}). Composing induced embeddings yields monotonicity: if $s \le s'$, $t \le t'$, and $G$ is induced-$S_{s,t}$-free, then $G$ is induced-$S_{s',t'}$-free (\texttt{IsDoubleStarFree.mono}).
+
+\subsection{Summary of Explicit Formal Assumptions}
+
+To avoid any hidden edge-case ambiguity between informal graph-theoretic conventions and formal type theory, we record all explicit assumptions in our certified statements:
+\begin{enumerate}[label=(\roman*)]
+  \item \textbf{Finiteness, decidability, and nonemptiness:} \texttt{SimpleGraph.minDegree} in Mathlib requires \texttt{[Fintype V]} and \texttt{[DecidableRel G.Adj]} (returning $0$ on an empty vertex type). Our quantitative theorems \texttt{hasDomaticPartition\_\allowbreak{}domBound} and \texttt{domBound\_\allowbreak{}le\_\allowbreak{}domaticNumber} assume \texttt{[Fintype V]}, \texttt{[Nonempty V]}, and \texttt{[DecidableRel G.Adj]} at an arbitrary universe level \texttt{\{V : Type*\}}. The existentially packaged class statements \texttt{forb\_\allowbreak{}balanced\_\allowbreak{}doubleStar\_\allowbreak{}split\_\allowbreak{}domBounded} and \texttt{forb\_\allowbreak{}doubleStar\_\allowbreak{}split\_\allowbreak{}domBounded} quantify over \texttt{\{V : Type\}} (\texttt{Type 0}) so that the binding function assertion lives in \texttt{Prop} without universe parameters.
+  \item \textbf{Zero-degree and small-$\delta$ regime:} Because $f_r(\delta) = \max(1, k)$, Theorem~\ref{thm:main} holds unconditionally for \emph{all} $\delta \ge 0$ (including $\delta = 0$, isolated vertices, and small minimum degrees below the probabilistic threshold where $k < 2$), without requiring an asymptotic $\delta \ge \delta_0(r)$ side condition.
+  \item \textbf{Degenerate leaf parameters:} Because $r' = \max(r, 2)$, \texttt{hasDomaticPartition\_\allowbreak{}domBound} and \texttt{forb\_\allowbreak{}doubleStar\_\allowbreak{}split\_\allowbreak{}domBounded} remain valid even at $r = 0$ ($S_{0,0} = K_2$, edgeless graphs, where $\delta(G) = 0$ and $\dom(G) = 1$) and $r = 1$ ($S_{1,1} = P_4$), though for $r = 1$ Farber's theorem gives the stronger exact identity $\dom(G) = \delta(G) + 1$.
+\end{enumerate}
+
+\section{Exact Analysis of the $S_{2,2}$-Free Triangle Blowup Family}
+\label{sec:blowup}
+
+Before establishing the general lower bound, we prove Theorem~\ref{thm:blowup}. Geometrically, $G_1$ is the split incidence graph of $K_3$ (whose clique vertices represent the $3$ edges of $K_3$ and whose independent vertices represent the $3$ vertices of $K_3$, i.e., the complement of a $3$-matching between $K_1$ and $I$). Replacing each clique vertex by $t$ true twins produces $G_t$.
+
+\begin{proof}[Proof of Theorem~\ref{thm:blowup}]
+Fix $t \ge 1$. By definition of $G_t$ on $V(G_t) = K_t \sqcup I$ ($|K_t| = 3t$, $|I| = 3$, $|V(G_t)| = 3t+3$), distinct vertices in $K_t$ are pairwise adjacent and vertices in $I$ are pairwise non-adjacent, so $(K_t, I)$ is a split partition of $G_t$.
+
+\medskip
+\noindent\textbf{Part (i): $G_t$ is induced-$S_{2,2}$-free.} Suppose toward a contradiction that $\eta : V(S_{2,2}) \hookrightarrow V(G_t)$ is an induced subgraph embedding, where $S_{2,2}$ has adjacent centers $c_0, c_1$, left leaves $a_0, a_1$ adjacent only to $c_0$, and right leaves $b_0, b_1$ adjacent only to $c_1$. Because $c_0 c_1 \in E(S_{2,2})$ whereas $I$ is an independent set, $\eta(c_0)$ and $\eta(c_1)$ cannot both lie in $I$. We analyze the remaining three cases:
+\begin{itemize}
+  \item \emph{Case 1: $\eta(c_0) \in K_t$ and $\eta(c_1) \in I$.} Since $\eta(c_1) \in I$ and $I$ is independent, both neighbors $\eta(b_0)$ and $\eta(b_1)$ of $\eta(c_1)$ in $G_t$ must belong to $K_t$. By injectivity of $\eta$, $\eta(b_0) \ne \eta(b_1)$. Since $K_t$ is a clique, $\eta(b_0)\eta(b_1) \in E(G_t)$, contradicting $b_0 b_1 \notin E(S_{2,2})$.
+  \item \emph{Case 2: $\eta(c_0) \in I$ and $\eta(c_1) \in K_t$.} Symmetrically, $\eta(a_0), \eta(a_1)$ are distinct neighbors of $\eta(c_0) \in I$, hence lie in $K_t$ and are adjacent in $G_t$, contradicting $a_0 a_1 \notin E(S_{2,2})$.
+  \item \emph{Case 3: $\eta(c_0) \in K_t$ and $\eta(c_1) \in K_t$.} We claim that $\eta(x) \in I$ for all four leaves $x \in \{a_0, a_1, b_0, b_1\}$. Indeed, if $\eta(a_i) \in K_t$, then by injectivity $\eta(a_i) \ne \eta(c_1)$, so the clique property of $K_t$ gives $\eta(c_1)\eta(a_i) \in E(G_t)$, contradicting $c_1 a_i \notin E(S_{2,2})$; symmetrically, $\eta(b_i) \in K_t$ forces $\eta(c_0)\eta(b_i) \in E(G_t)$, contradicting $c_0 b_i \notin E(S_{2,2})$. Thus $\eta$ restricts to an injective map from a $4$-element leaf set into the $3$-element set $I$, which is impossible.
+\end{itemize}
+
+\medskip
+\noindent\textbf{Part (ii): Minimum degree $\delta(G_t) = 2t$.} For each clique vertex $p = (i, s) \in K_t$, its open neighborhood $N_{G_t}(p)$ is $V(G_t) \setminus \{p, i\}$ (missing only itself and the unique vertex $i \in I$), so $\deg_{G_t}(p) = (3t + 3) - 2 = 3t + 1$. For each independent vertex $u \in I$, its open neighborhood is $(\{0,1,2\} \setminus \{u\}) \times \{0,\dots,t-1\} \subseteq K_t$, which has cardinality $2 \cdot t = 2t$. Since $t \ge 1$, we have $2t < 3t + 1$, and therefore $\delta(G_t) = \min(3t+1, 2t) = 2t$.
+
+\medskip
+\noindent\textbf{Part (iii): Exact domatic number $\dom(G_t) = \lfloor (3t+3)/2 \rfloor$.}
+We first prove the upper bound $k \le \lfloor (3t+3)/2 \rfloor$ for any domatic $k$-partition of $G_t$. By Lemma~\ref{lem:dom-basic}(a), let $\phi : V(G_t) \to \operatorname{Fin} k$ be a dominating $k$-coloring. Observe that for $t \ge 1$, $G_t$ has \emph{no universal vertex}: for every $w \in V(G_t)$, there exists $v \ne w$ with $vw \notin E(G_t)$ (if $w = (i,s) \in K_t$, take $v = i \in I$; if $w = u \in I$, take $v = (u, 0) \in K_t$, using $t \ge 1$). Now fix any color $c \in \operatorname{Fin} k$:
+\begin{enumerate}[label=(\arabic*)]
+  \item Evaluating domination of $\phi$ at $0 \in I$ yields a vertex $w_1 \in N_{G_t}[0]$ with $\phi(w_1) = c$.
+  \item Choosing $v_1 \ne w_1$ with $v_1 w_1 \notin E(G_t)$ and evaluating domination of $\phi$ at $v_1$ yields $w_2 \in N_{G_t}[v_1]$ with $\phi(w_2) = c$. Since $v_1 \ne w_1$ and $v_1 w_1 \notin E(G_t)$, we have $w_1 \notin N_{G_t}[v_1]$, so $w_2 \ne w_1$.
+\end{enumerate}
+Thus $|\phi^{-1}(c)| \ge |\{w_1, w_2\}| = 2$ for every $c \in \operatorname{Fin} k$. Summing over the disjoint fibers $\phi^{-1}(c)$ gives
+\[
+  2k \le \sum_{c=0}^{k-1} |\phi^{-1}(c)| = |V(G_t)| = 3t + 3 \implies k \le \left\lfloor \frac{3t + 3}{2} \right\rfloor.
+\]
+
+For the matching lower bound, set $k := \lfloor (3t+3)/2 \rfloor$. Since $t \ge 1$, $k \ge 3$. Define $\phi_t : V(G_t) \to \operatorname{Fin} k$ as follows:
+\begin{itemize}
+  \item For $u \in \{0,1,2\} = I$, set $\phi_t(u) := u$ and $\phi_t(u, 0) := u$ (covering colors $0, 1, 2$).
+  \item For $(i, s) \in K_t$ with $1 \le s < t$, set $r(i,s) := 3(s - 1) + i \in \{0, \dots, 3(t-1) - 1\}$. If $3 + \lfloor r(i,s)/2 \rfloor < k$, set $\phi_t(i,s) := 3 + \lfloor r(i,s)/2 \rfloor$; otherwise (which happens only for the single leftover index $r = 3t - 4$ when $t$ is even), set $\phi_t(i,s) := 0$.
+\end{itemize}
+We verify that $\phi_t$ is a dominating $k$-coloring. Fix $v \in V(G_t)$ and $c \in \operatorname{Fin} k$:
+\begin{itemize}
+  \item \emph{Base colors ($0 \le c < 3$):} The clique vertex $w_K = (c, 0) \in K_t$ satisfies $\phi_t(w_K) = c$. If $v \in K_t$, either $v = w_K$ or $vw_K \in E(G_t)$. If $v = u \in I$, either $u = c$ (so $\phi_t(v) = c$) or $u \ne c$, in which case $uw_K \in E(G_t)$.
+  \item \emph{Paired extra colors ($3 \le c < k$):} Let $j = c - 3$, so $c = 3 + j < \lfloor (3t+3)/2 \rfloor$, which implies $2j + 1 < 3(t - 1)$. Set $r_0 = 2j$ and $r_1 = 2j + 1$, and consider the two clique vertices
+  \[
+    p_0 = (r_0 \bmod 3,\, 1 + \lfloor r_0 / 3 \rfloor) \in K_t, \qquad
+    p_1 = (r_1 \bmod 3,\, 1 + \lfloor r_1 / 3 \rfloor) \in K_t.
+  \]
+  By the division algorithm, $r(p_0) = r_0$ and $r(p_1) = r_1$, and since $\lfloor r_0 / 2 \rfloor = \lfloor r_1 / 2 \rfloor = j$ with $3 + j = c < k$, both satisfy $\phi_t(p_0) = \phi_t(p_1) = c$. If $v \in K_t$, then either $v = p_0$ or $vp_0 \in E(G_t)$. If $v = u \in I$, observe that $(2j) \bmod 3 \ne (2j+1) \bmod 3$, so $p_0$ and $p_1$ lie in \emph{distinct} clique fibers; hence either $u \ne r_0 \bmod 3$ (giving $up_0 \in E(G_t)$) or $u = r_0 \bmod 3 \ne r_1 \bmod 3$ (giving $up_1 \in E(G_t)$).
+\end{itemize}
+Thus $\phi_t$ is a dominating $k$-coloring, so $\dom(G_t) = \lfloor (3t+3)/2 \rfloor$. Substituting $t = \delta(G_t)/2$ yields $\dom(G_t) = \lfloor \frac{3}{4}\delta(G_t) + \frac{3}{2} \rfloor$, and evaluating at $t = 2$ and $t = 2m$ gives the stated specializations.
+\end{proof}
+
+\section{Quasilinear DOM-Boundedness of $\forb(S_{r,r}) \cap \mathcal{S}$}
+\label{sec:mainproof}
+
+\subsection{Ordered Almost-Inclusion and Top-$k$ Clique Anchor Peeling}
+
+Let $G = (K \sqcup I, E)$ be a split graph. When $r = 1$ ($P_4$-free), the neighborhoods $\{N_I(x) : x \in K\}$ (where $N_I(x) := N_G(x) \cap I$) are nested by inclusion, so ordering $K$ by $|N_I(\cdot)|$ turns neighborhood containment into a total chain. For general $r \ge 1$, nesting fails, but ordering $K$ by $|N_I(\cdot)|$ still enforces one-sided \emph{almost-inclusion} with defect at most $r - 1$.
+
+\begin{lemma}[Ordered Almost-Inclusion]
+\label{lem:almost-inclusion}
+Let $G = (V,E)$ be a finite induced-$S_{r,r}$-free split graph with split partition $(K, I)$ and $r \ge 1$. For every $x \in K$, write $N_I(x) := \{u \in I : xu \in E(G)\}$. If $x, y \in K$ satisfy $x \ne y$ and $|N_I(x)| \le |N_I(y)|$, then
+\[
+  |N_I(x) \setminus N_I(y)| \le r - 1.
+\]
+\end{lemma}
+
+\begin{proof}
+Suppose for contradiction that $|N_I(x) \setminus N_I(y)| \ge r$. Decomposing both neighborhoods along $N_I(x) \cap N_I(y)$ gives
+\[
+  |N_I(x)| = |N_I(x) \setminus N_I(y)| + |N_I(x) \cap N_I(y)|,
+  \qquad
+  |N_I(y)| = |N_I(y) \setminus N_I(x)| + |N_I(x) \cap N_I(y)|.
+\]
+Since $|N_I(x)| \le |N_I(y)|$, cancelling $|N_I(x) \cap N_I(y)|$ yields $|N_I(y) \setminus N_I(x)| \ge |N_I(x) \setminus N_I(y)| \ge r$. Choose subsets $A \subseteq N_I(x) \setminus N_I(y)$ and $B \subseteq N_I(y) \setminus N_I(x)$ with $|A| = |B| = r$.
+
+We check that $\{x, y\} \cup A \cup B$ induces $S_{r,r}$ in $G$:
+\begin{itemize}
+  \item \emph{Disjointness ($2r + 2$ distinct vertices):} $x \ne y$ by assumption; $\{x,y\} \subseteq K$ is disjoint from $A \cup B \subseteq I$ since $K \cap I = \varnothing$; and $A \cap B = \varnothing$ because every $a \in A$ satisfies $xa \in E(G)$ whereas every $b \in B$ satisfies $xb \notin E(G)$.
+  \item \emph{Induced edges:} Since $x, y \in K$ are distinct and $K$ is a clique, $xy \in E(G)$. By definition of $N_I(x) \setminus N_I(y)$, each $a \in A$ satisfies $xa \in E(G)$ and $ya \notin E(G)$; symmetrically, each $b \in B$ satisfies $yb \in E(G)$ and $xb \notin E(G)$. Finally, $A \cup B \subseteq I$ and $I$ is an independent set, so no two vertices in $A \cup B$ are adjacent in $G$.
+\end{itemize}
+This yields an induced embedding $S_{r,r} \hookrightarrow_{\mathrm{ind}} G$, contradicting that $G$ is induced-$S_{r,r}$-free.
+\end{proof}
+
+\begin{lemma}[Top-$k$ finite extraction]
+\label{lem:topk}
+For any finite set $K$, any weight function $w : K \to \mathbb{N}$, and any integer $0 \le k \le |K|$, there exists a subset $T \subseteq K$ with $|T| = k$ such that $w(x) \le w(t)$ for all $x \in K \setminus T$ and $t \in T$.
+\end{lemma}
+
+\begin{proof}
+By induction on $k$. For $k = 0$, take $T = \varnothing$. For the step $k = n + 1 \le |K|$, let $T_0 \subseteq K$ be a subset of size $n$ satisfying the property; since $|K \setminus T_0| = |K| - n \ge 1$, pick $t_{\max} \in K \setminus T_0$ maximizing $w$ on $K \setminus T_0$ and set $T = T_0 \cup \{t_{\max}\}$. Every $x \in K \setminus T \subseteq K \setminus T_0$ satisfies $w(x) \le w(t_{\max})$ by maximality and $w(x) \le w(t)$ for all $t \in T_0$ by the induction hypothesis.
+\end{proof}
+
+\subsection{Measure-Free Finite Counting Symmetric Lov\'asz Local Lemma}
+
+Standard presentations of the Lov\'asz Local Lemma~\cite{EL75,MoRe02} work over an abstract probability space $(\Omega, \mathcal{F}, \mathbb{P})$ and invoke $1 - 1/k \le e^{-1/k}$ together with $(1 - 1/(D+1))^D > 1/e$. For formal verification in Lean~4, we replace both ingredients by exact finite cardinality identities over the function space $\Omega = (X \to \operatorname{Fin} k)$ and two rational applications of Bernoulli's inequality.
+
+\begin{lemma}[Coordinate factoring identity]
+\label{lem:factoring}
+Let $X$ be a finite set, let $k \ge 1$, let $S \subseteq X$, let $c \in \operatorname{Fin} k$, and let $Q$ be any predicate on $\Omega = (X \to \operatorname{Fin} k)$ that depends only on coordinates outside $S$ (i.e., if $\phi(x) = \psi(x)$ for all $x \in X \setminus S$, then $Q(\phi) \iff Q(\psi)$). Then
+\begin{equation}
+\label{eq:factoring}
+  k^{|S|} \cdot \bigl|\{\phi \in \Omega : (\forall z \in S,\, \phi(z) \ne c) \land Q(\phi)\}\bigr|
+  \;=\; (k - 1)^{|S|} \cdot \bigl|\{\phi \in \Omega : Q(\phi)\}\bigr|.
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+Fix a reference restriction $f_0 : S \to \operatorname{Fin} k$ ($z \mapsto c$), and for each $g : (X \setminus S) \to \operatorname{Fin} k$ let $\widetilde{g} \in \Omega$ agree with $f_0$ on $S$ and with $g$ on $X \setminus S$. By the coordinate-invariance assumption on $Q$, for any $f : S \to \operatorname{Fin} k$ and $g : (X \setminus S) \to \operatorname{Fin} k$, the glued map $(f, g) \in \Omega$ satisfies $Q(f,g) \iff Q(\widetilde{g})$. Consequently, restriction to $S$ and $X \setminus S$ yields explicit bijections
+\begin{align*}
+  \{\phi \in \Omega : Q(\phi)\} &\;\cong\; (S \to \operatorname{Fin} k) \times \{g : (X \setminus S) \to \operatorname{Fin} k \mid Q(\widetilde{g})\}, \\
+  \{\phi \in \Omega : (\forall z \in S,\, \phi(z) \ne c) \land Q(\phi)\} &\;\cong\; \bigl(S \to (\operatorname{Fin} k \setminus \{c\})\bigr) \times \{g : (X \setminus S) \to \operatorname{Fin} k \mid Q(\widetilde{g})\}.
+\end{align*}
+Taking cardinalities gives $|\{\phi : Q(\phi)\}| = k^{|S|} M$ and $|\{\phi : (\forall z \in S,\, \phi(z) \ne c) \land Q(\phi)\}| = (k-1)^{|S|} M$, where $M = |\{g \mid Q(\widetilde{g})\}|$, and~\eqref{eq:factoring} follows immediately.
+\end{proof}
+
+\begin{theorem}[Finite Counting Symmetric LLL and Bernoulli Specialization]
+\label{thm:finite-lll}
+Let $X$ and $\mathcal{I}$ be finite sets, let $k \ge 1$ and $D \ge 0$ be integers, and for each $i \in \mathcal{I}$ let $S_i \subseteq X$ and $c_i \in \operatorname{Fin} k$. Assume that for every $i \in \mathcal{I}$,
+\begin{equation}
+\label{eq:dep-deg}
+  \bigl|\{j \in \mathcal{I} \setminus \{i\} : S_i \cap S_j \ne \varnothing\}\bigr| \le D.
+\end{equation}
+\begin{enumerate}[label=(\roman*)]
+  \item \emph{General rational form:} If there exists $x \in \mathbb{Q}$ with $0 \le x < 1$ such that
+  \[
+    \left(\frac{k - 1}{k}\right)^{|S_i|} \le x (1 - x)^D \qquad \text{for all } i \in \mathcal{I},
+  \]
+  then there exists $\phi : X \to \operatorname{Fin} k$ such that for every $i \in \mathcal{I}$, $\exists z \in S_i$ with $\phi(z) = c_i$.
+  \item \emph{Bernoulli specialization:} In particular, if $k \ge 2$, $m \ge 0$ is an integer such that $|S_i| \ge mk$ for all $i \in \mathcal{I}$, and $4(D + 1) \le 2^m$, then such a coloring $\phi : X \to \operatorname{Fin} k$ exists.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+For~(i), write $\Omega = (X \to \operatorname{Fin} k)$, let $B_i = \{\phi \in \Omega : \forall z \in S_i,\, \phi(z) \ne c_i\}$, and for $T \subseteq \mathcal{I}$ let $G(T) = \{\phi \in \Omega : \forall j \in T,\, \phi \notin B_j\}$. Note that for any $S \subseteq \mathcal{I}$ and $j \in \mathcal{I} \setminus S$, $G(S \cup \{j\}) = G(S) \setminus (G(S) \cap B_j)$, so $|G(S \cup \{j\})| + |G(S) \cap B_j| = |G(S)|$.
+
+We prove by strong induction on $|T|$ that for every $T \subseteq \mathcal{I}$ and every $i \in \mathcal{I} \setminus T$,
+\begin{equation}
+\label{eq:lll-ind}
+  |G(T) \cap B_i| \le x |G(T)| \qquad \text{in } \mathbb{Q}.
+\end{equation}
+Fix $T \subseteq \mathcal{I}$ and $i \in \mathcal{I} \setminus T$. Partition $T = T_1 \sqcup T_2$, where $T_1 = \{j \in T : S_i \cap S_j \ne \varnothing\}$ and $T_2 = \{j \in T : S_i \cap S_j = \varnothing\}$. Since $i \notin T$, $T_1 \subseteq \{j \in \mathcal{I} \setminus \{i\} : S_i \cap S_j \ne \varnothing\}$, so $|T_1| \le D$ by~\eqref{eq:dep-deg}. For every intermediate subset $S \subseteq T$ with $j \in T_1 \setminus S$, $S$ is a strict subset of $T$ ($|S| < |T|$), so the strong induction hypothesis gives $|G(S) \cap B_j| \le x |G(S)|$ and hence $|G(S \cup \{j\})| \ge (1 - x)|G(S)|$. Iterating this bound element-by-element across $T_1$ from $T_2$ up to $T_2 \cup T_1 = T$ (using $1 - x > 0$ and $|T_1| \le D$) yields
+\[
+  |G(T)| \ge (1 - x)^{|T_1|} |G(T_2)| \ge (1 - x)^D |G(T_2)|.
+\]
+Next, since $G(T) \subseteq G(T_2)$, we have $|G(T) \cap B_i| \le |G(T_2) \cap B_i|$. Because $S_i \cap S_j = \varnothing$ for every $j \in T_2$, the predicate $Q(\phi) := (\phi \in G(T_2))$ depends only on coordinates outside $S_i$. By Lemma~\ref{lem:factoring} (dividing by $k^{|S_i|} > 0$ in $\mathbb{Q}$),
+\[
+  |G(T_2) \cap B_i| = \left(\frac{k-1}{k}\right)^{|S_i|} |G(T_2)|.
+\]
+Combining these inequalities with $x \ge 0$ gives
+\[
+  |G(T) \cap B_i| \le \left(\frac{k-1}{k}\right)^{|S_i|} |G(T_2)| \le x(1 - x)^D |G(T_2)| \le x |G(T)|,
+\]
+completing the induction for~\eqref{eq:lll-ind}. Iterating $|G(S \cup \{j\})| \ge (1 - x)|G(S)|$ across all of $\mathcal{I}$ starting from $G(\varnothing) = \Omega$ ($|\Omega| = k^{|X|} \ge 1$) yields $|G(\mathcal{I})| \ge (1 - x)^{|\mathcal{I}|} k^{|X|} > 0$. Since $|G(\mathcal{I})|$ is a natural number, $|G(\mathcal{I})| \ge 1$, providing the desired coloring $\phi \in G(\mathcal{I})$.
+
+For~(ii), assume $k \ge 2$, $|S_i| \ge mk$, and $4(D+1) \le 2^m$, and set $x := \frac{1}{2(D+1)} \in (0, \frac{1}{2}] \cap \mathbb{Q}$. First, applying Bernoulli's inequality $(1 + a)^k \ge 1 + ka$ (\texttt{one\_\allowbreak{}add\_\allowbreak{}mul\_\allowbreak{}le\_\allowbreak{}pow}) at $a = \frac{1}{k-1} > 0$ gives
+\[
+  \left(\frac{k}{k-1}\right)^k = \left(1 + \frac{1}{k-1}\right)^k \ge 1 + \frac{k}{k-1} = 2 + \frac{1}{k-1} > 2,
+\]
+whence $(\frac{k-1}{k})^k \le \frac{1}{2}$ and therefore $(\frac{k-1}{k})^{|S_i|} \le (\frac{k-1}{k})^{mk} \le (\frac{1}{2})^m = 2^{-m}$. Second, applying Bernoulli's inequality $(1 + (-x))^D \ge 1 - Dx$ (valid since $-x \ge -1/2 \ge -2$) gives
+\[
+  (1 - x)^D \ge 1 - \frac{D}{2(D+1)} \ge 1 - \frac{1}{2} = \frac{1}{2},
+\]
+so $x(1 - x)^D \ge \frac{1}{4(D+1)} \ge 2^{-m} \ge (\frac{k-1}{k})^{|S_i|}$, and part~(i) applies.
+\end{proof}
+
+\subsection{Proof of Theorem~\ref{thm:main}}
+
+We first record two elementary arithmetic lemmas used for the LLL threshold and unboundedness.
+
+\begin{lemma}[Parameter inequalities]
+\label{lem:arith}
+\begin{enumerate}[label=(\alph*)]
+  \item For every $L \in \mathbb{N}$, $3L + 4 \le 4 \cdot 2^L$.
+  \item For every $n \in \mathbb{N}$, $6n^2 + 30n + 6 \le 2^{n+8}$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+Part~(a) holds at $L = 0$ ($4 \le 4$) and advances by $3(L+1)+4 = (3L+4)+3 \le 4 \cdot 2^L + 4 \cdot 2^L = 4 \cdot 2^{L+1}$. For~(b), one first checks by induction on $n$ that $42n + 60 \le 2^{n+8}$ (base $60 \le 256$; step $42n + 102 \le 2(42n + 60) \le 2^{n+9}$), and then inducts on $n$ for $6n^2 + 30n + 6 \le 2^{n+8}$ (base $6 \le 256$; step $(6n^2 + 30n + 6) + (12n + 36) \le 2^{n+8} + (42n + 60) \le 2 \cdot 2^{n+8} = 2^{n+9}$).
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:main}]
+Let $r \in \mathbb{N}$ and set $r' = \max(r, 2) \ge 2$.
+
+\smallskip
+\noindent\textbf{Part (i): Positivity and unboundedness.} By definition~\eqref{eq:domBound}, $f_r(\delta) = \max(1, \dots) \ge 1$ for every $\delta \in \mathbb{N}$. Given $M \in \mathbb{N}$, if $M \le 1$ then $M \le 1 \le f_r(0)$. Suppose $M \ge 2$, and set $n = M r'$, $S = n + 8$, and $\delta_0 = 2^S$. Since $r' < 2^{r'}$, we have $\delta_0 r' < 2^{S + r'}$, so $\ilog(\delta_0 r') < S + r'$ (\texttt{Nat.log\_\allowbreak{}lt\_\allowbreak{}of\_\allowbreak{}lt\_\allowbreak{}pow}) and hence $L := \ilog(\delta_0 r') + 1 \le S + r' \le 2n + 8$ (as $M \ge 2 \implies r' \le n$). Thus $3L + 5 \le 6n + 29$. Using $M \le n$ and Lemma~\ref{lem:arith}(b),
+\[
+  M(3L + 5) \le n(6n + 29) = 6n^2 + 29n \le 6n^2 + 30n + 6 \le 2^{n+8} = \delta_0 < \delta_0 + 1,
+\]
+whence $M \le \lfloor (\delta_0 + 1)/(3L + 5) \rfloor \le f_r(\delta_0)$.
+
+\smallskip
+\noindent\textbf{Part (ii): Balanced double stars.} Let $G = (V,E)$ be a finite nonempty induced-$S_{r,r}$-free split graph with split partition $(K, I)$ and minimum degree $\delta = \delta(G)$. Since $r \le r'$, $G$ is also induced-$S_{r',r'}$-free by monotonicity. Set $L = \ilog(\delta r') + 1$, $m = 3L + 4$, and $k = \lfloor (\delta + 1)/(m + 1) \rfloor$, so $f_r(\delta) = \max(1, k)$.
+
+If $k < 2$, then $f_r(\delta) = 1$, and $G$ admits a domatic $1$-partition by Lemma~\ref{lem:dom-basic}(a).
+
+Assume henceforth that $k \ge 2$, so $f_r(\delta) = k$. By Euclidean division, $(m+1)k \le \delta + 1$. Since $L \ge 1$, $m = 3L + 4 \ge 7$, so $8k \le (m+1)k \le \delta + 1$, which implies $k \le \delta$. Furthermore, $\delta r' < 2^L$ (\texttt{Nat.lt\_\allowbreak{}pow\_\allowbreak{}succ\_\allowbreak{}log\_\allowbreak{}self}, valid for all $\delta r' \ge 0$), so $kr' \le \delta r' \le 2^L$, $k \le kr' \le 2^L$, and $m \le 4 \cdot 2^L$ by Lemma~\ref{lem:arith}(a). Multiplying these bounds gives
+\begin{equation}
+\label{eq:lll-verified}
+  4(m k^2 r') = (4m) \cdot k \cdot (kr') \le (16 \cdot 2^L) \cdot 2^L \cdot 2^L = 2^{3L+4} = 2^m.
+\end{equation}
+
+We consider two cases according to whether $I$ is empty:
+\begin{itemize}
+  \item \emph{Subcase A: $I = \varnothing$.} Then $K = V$ induces a complete graph. Picking $v_0 \in V$, $\delta \le \deg_G(v_0) \le |V| - 1$, so $k \le \delta < |V| = |K|$. Choosing a subset $T \subseteq K$ of size $k$, assigning a bijection $T \to \operatorname{Fin} k$, and coloring $V \setminus T$ by $0$ gives a dominating $k$-coloring of $G$ because every $v \in V = K$ is either equal to or adjacent to the unique vertex of color $c$ in $T$.
+  \item \emph{Subcase B: $I \ne \varnothing$.} Pick $u_0 \in I$. Because $I$ is an independent set, every $u \in I$ satisfies $N_G(u) \subseteq K$; in particular, $|K| \ge |N_G(u_0)| = \deg_G(u_0) \ge \delta \ge k$.
+
+  \emph{Step 1 (Top-$k$ clique anchor).} Apply Lemma~\ref{lem:topk} to $K$ with $w(x) = |N_I(x)|$ to obtain $T \subseteq K$ with $|T| = k$ such that $|N_I(x)| \le |N_I(t)|$ for all $x \in K' := K \setminus T$ and $t \in T$. Fix a bijection $c \mapsto t_c$ from $\operatorname{Fin} k$ onto $T$.
+
+  \emph{Step 2 (Residual hypergraph supports).} Define the active bad-event index set
+  \[
+    \mathcal{I} := \{(u, c) \in I \times \operatorname{Fin} k : u t_c \notin E(G)\}.
+  \]
+  For each $(u,c) \in \mathcal{I}$, $N_G(u) \subseteq K = K' \sqcup T$ and $t_c \notin N_G(u) \cap T$, so $|N_G(u) \cap T| \le |T \setminus \{t_c\}| = k - 1$. Since $(m+1)k \le \delta + 1$,
+  \[
+    |N_G(u) \cap K'| = |N_G(u)| - |N_G(u) \cap T| \ge \delta - (k - 1) = \delta + 1 - k \ge mk.
+  \]
+  Choose a subset $S_{u,c} \subseteq N_G(u) \cap K'$ of cardinality $|S_{u,c}| = mk$, and set $c_{u,c} := c$.
+
+  \emph{Step 3 (Dependency degree bound via Ordered Almost-Inclusion).} Fix any $z \in K'$ and any color $c' \in \operatorname{Fin} k$. If $(u', c'') \in \mathcal{I}$ satisfies $c'' = c'$ and $z \in S_{u',c''}$, then $z u' \in E(G)$ (so $u' \in N_I(z)$) and $u' t_{c'} \notin E(G)$ (so $u' \notin N_I(t_{c'})$), i.e., $u' \in N_I(z) \setminus N_I(t_{c'})$. Because the projection $(u', c') \mapsto u'$ is injective for fixed $c'$, and because $z \in K \setminus T$ and $t_{c'} \in T$ satisfy $z \ne t_{c'}$ and $|N_I(z)| \le |N_I(t_{c'})|$, Lemma~\ref{lem:almost-inclusion} (applied to $S_{r',r'}$) yields
+  \[
+    \bigl|\{j = (u', c'') \in \mathcal{I} : c'' = c' \land z \in S_j\}\bigr| \le |N_I(z) \setminus N_I(t_{c'})| \le r' - 1.
+  \]
+  Now fix $i \in \mathcal{I}$. Every $j \in \mathcal{I}$ with $S_i \cap S_j \ne \varnothing$ belongs to $\bigcup_{z \in S_i} \bigcup_{c' \in \operatorname{Fin} k} \{j \in \mathcal{I} : c_j = c' \land z \in S_j\}$, which has cardinality at most
+  \[
+    |S_i| \cdot k(r' - 1) = (mk) \cdot k(r' - 1) = m k^2 (r' - 1) \le m k^2 r'.
+  \]
+  Moreover, because $|S_i| = mk > 0$, $S_i \cap S_i = S_i \ne \varnothing$, so $i$ itself is counted in this union. Setting $D := m k^2 r' - 1 \ge 0$, removing $i$ leaves at most $D$ indices $j \in \mathcal{I} \setminus \{i\}$ with $S_i \cap S_j \ne \varnothing$, and $4(D + 1) = 4 m k^2 r' \le 2^m$ by~\eqref{eq:lll-verified}.
+
+  \emph{Step 4 (Assembling the dominating $k$-coloring).} By Theorem~\ref{thm:finite-lll}(ii) on $X = K'$, there exists $\phi_{K'} : K' \to \operatorname{Fin} k$ such that every $(u,c) \in \mathcal{I}$ has some $z \in S_{u,c}$ with $\phi_{K'}(z) = c$. Define $\phi : V \to \operatorname{Fin} k$ by
+  \[
+    \phi(v) := \begin{cases}
+      c & \text{if } v = t_c \in T, \\
+      \phi_{K'}(v) & \text{if } v \in K', \\
+      0 & \text{if } v \in I.
+    \end{cases}
+  \]
+  For any $v \in K$ and $c \in \operatorname{Fin} k$, either $v = t_c$ ($\phi(v) = c$) or $v t_c \in E(G)$ ($K$ is a clique and $t_c \in T \subseteq K$). For any $v \in I$ and $c \in \operatorname{Fin} k$, either $v t_c \in E(G)$ (so $t_c \in N_G(v)$ provides color $c$) or $(v,c) \in \mathcal{I}$, in which case the LLL witness $z \in S_{v,c} \subseteq N_G(v) \cap K'$ satisfies $vz \in E(G)$ and $\phi(z) = \phi_{K'}(z) = c$. Thus $\phi$ is a dominating $k$-coloring of $G$, giving $\text{\texttt{HasDomaticPartition G k}}$ and $\dom(G) \ge k = f_r(\delta(G))$ by Lemma~\ref{lem:dom-basic}(b).
+\end{itemize}
+
+\smallskip
+\noindent\textbf{Part (iii): General double stars.} Let $s, t \in \mathbb{N}$ and $r = \max(s, t)$. Since $s \le r$ and $t \le r$, any induced-$S_{s,t}$-free split graph $G$ is induced-$S_{r,r}$-free by monotonicity of double stars, so Part~(ii) gives $\dom(G) \ge f_{\max(s,t)}(\delta(G))$.
+\end{proof}
+
+\section{Unresolved Cases, Duality Barrier, and Open Problems}
+\label{sec:limitations}
+
+We explicitly record what our results leave open and why natural strengthenings encounter genuine combinatorial barriers:
+\begin{enumerate}[label=(\arabic*)]
+  \item \textbf{Linear vs.\ quasilinear optimal rate on $\forb(S_{r,r}) \cap \mathcal{S}$ ($r \ge 2$).} Theorem~\ref{thm:main} resolves the qualitative DOM-boundedness question (Problem~\ref{prob:open3}) with a quasilinear bound $\Omega(\delta / \log(\delta r))$, whereas Theorem~\ref{thm:blowup} gives an upper-bound construction with $\dom(G_t) = \lfloor \frac{3}{4}\delta(G_t) + \frac{3}{2} \rfloor$ at $r = 2$. Whether $\forb(S_{r,r}) \cap \mathcal{S}$ admits a \emph{linear} DOM-binding function $c_r \delta(G)$ for $r \ge 2$ (even for $r = 2$) is unresolved.
+
+  To see why top-$k$ anchor peeling + hypergraph coloring hits a $\log \delta$ barrier, consider the dual hypergraph $\mathcal{H}^*$ of our residual hypergraph $(K', \{N_G(u) \cap K' : u \in I'\})$: $\mathcal{H}^*$ has vertex set $I'$, edge set $\{E_z : z \in K'\}$ where $E_z = \{u \in I' : z \in N_G(u)\}$, minimum degree $\delta(\mathcal{H}^*) \ge \delta - k + 1$, and rank $\operatorname{rank}(\mathcal{H}^*) = \max_{z \in K'} |E_z| \le k(r-1)$. By the tight cover-decomposition theorem of Bollob\'as, Pritchard, Rothvo{\ss}, and Scott~\cite[Theorem~1.1]{BPRS13}, arbitrary hypergraphs of rank $\Delta'$ only guarantee $\Theta(\delta' / \log \Delta')$ disjoint edge covers; since $\Delta' = k(r-1)$ grows linearly with $k$, solving $k \asymp \delta / \log(k r)$ yields $k = \Theta(\delta / \log(\delta r))$. Overcoming this logarithmic factor (or constructing $S_{2,2}$-free split graphs with $\dom(G) = o(\delta(G))$) requires exploiting global forbidden-submatrix structure beyond the residual degree bound $|E_z| \le k(r-1)$.
+  \item \textbf{Dependence of any linear constant $c_r$ on $r$.} For $r \ge 3$, let $H$ be any $(r-1)$-uniform hypergraph of minimum vertex degree $\delta$ with $|E(H)| \ge \delta$, and form the split incidence graph $G(H)$ with clique $K = E(H)$ and independent set $I = V(H)$. Because $|N_I(e)| = |e| = r - 1 < r$ for every $e \in K$, $G(H)$ is automatically induced-$S_{r,r}$-free (by the same case analysis as in Theorem~\ref{thm:blowup}(i), any induced $S_{r,r}$ with $r \ge 2$ must place both centers in $K$ and all $2r$ leaves in $I$, requiring $|N_I(c_0)| \ge r$). Taking $t$-blowups of $K$ makes $|I|$ negligible relative to $t|E(H)|$, reducing domatic partitions of $G_t(H)$ to cover decompositions of $H$; extremal $(r-1)$-uniform hypergraphs~\cite{BPRS13} then force any hypothetical linear constant $c_r$ on $\forb(S_{r,r}) \cap \mathcal{S}$ to satisfy $c_r = O(1 / \log r)$ as $r \to \infty$.
+  \item \textbf{General $\forb(S_{r,r})$ outside split graphs.} Theorem~\ref{thm:main} applies strictly to split graphs ($G \in \forb(S_{r,r}) \cap \mathcal{S}$). The full Domatic Gy\'arf\'as--Sumner Conjecture (Conjecture~\ref{conj:dgs}) for $\forb(S_{s,t})$ without the split-graph hypothesis remains open whenever $\max(s,t) \ge 2$.
+\end{enumerate}
+
+\appendix
+\section{Reproducibility and Lean 4 Verification Appendix}
+\label{sec:lean}
+
+\subsection{Pinned Toolchain and Package Layout}
+
+All formal proofs reside in the isolated directory:
+\begin{center}
+\texttt{C:\textbackslash Users\textbackslash charlie\textbackslash Documents\textbackslash ChatGPT\textbackslash Lean Research Lab\textbackslash proof-1.4-domatic-split-graphs}
+\end{center}
+with zero shared mutable dependencies:
+\begin{itemize}
+  \item \textbf{Lean Toolchain (\texttt{lean-toolchain}):} \texttt{leanprover/\allowbreak{}lean4:v4.36.0}
+  \item \textbf{Mathlib Revision (\texttt{lakefile.toml}, \texttt{lake-manifest.json}):} \texttt{leanprover-community/\allowbreak{}mathlib4} tag \texttt{v4.36.0}, pinned git commit \texttt{fc4f59e577feb1a49566\allowbreak{}71bc04ac18aaaf8cd842}
+  \item \textbf{Lean Library Modules:}
+    \begin{itemize}
+      \item \texttt{DomaticSplitGraphs.lean} (library root importing all four modules)
+      \item \texttt{DomaticSplitGraphs/\allowbreak{}Defs.lean} ($303$ lines: core definitions, basic domatic bounds, double-star monotonicity)
+      \item \texttt{DomaticSplitGraphs/\allowbreak{}TriangleBlowup.lean} ($438$ lines: $G_t$ definition and exact $\delta(G_t)$, $\dom(G_t)$ theorems)
+      \item \texttt{DomaticSplitGraphs/\allowbreak{}FiniteLLL.lean} ($460$ lines: coordinate factoring and measure-free Symmetric LLL)
+      \item \texttt{DomaticSplitGraphs/\allowbreak{}MainTheorem.lean} ($651$ lines: Ordered Almost-Inclusion, top-$k$ extraction, and main DOM-boundedness theorems)
+    \end{itemize}
+  \item \textbf{Standalone Scripts (strictly separated from Lean proofs):}
+    \texttt{scripts/\allowbreak{}audit\_\allowbreak{}axioms.lean} (axiom audit) and \texttt{scripts/\allowbreak{}verify\_\allowbreak{}triangle\_\allowbreak{}blowup.py} (independent small-$t$ verification for $1 \le t \le 5$).
+\end{itemize}
+
+\subsection{Correspondence Between Paper Statements and Lean Declarations}
+
+Table~\ref{tab:lean-map} maps each definition, lemma, and theorem in this paper to its certified Lean~4 identifier in namespace \texttt{DomaticSplitGraphs}.
+
+\begin{table}[ht]
+\centering
+\small
+\renewcommand{\arraystretch}{1.18}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Paper Item} & \textbf{Lean 4 Declaration} & \textbf{Module} \\
+\midrule
+Dominating set / coloring & \texttt{IsDominatingSet}, \texttt{IsDominatingColoring} & \texttt{Defs.lean} \\
+Domatic partition & \texttt{IsDomaticPartition}, \texttt{HasDomaticPartition} & \texttt{Defs.lean} \\
+Domatic number $\dom(G)$ & \texttt{domaticNumber} & \texttt{Defs.lean} \\
+Lemma~\ref{lem:dom-basic}(a)--(b) & \texttt{hasDomaticPartition\_\allowbreak{}iff\_\allowbreak{}exists\_\allowbreak{}coloring}, & \texttt{Defs.lean} \\
+ & \texttt{domaticNumber\_\allowbreak{}le\_\allowbreak{}minDegree\_\allowbreak{}succ} & \texttt{Defs.lean} \\
+Definition~\ref{def:split-doublestar} & \texttt{IsSplitGraph}, \texttt{doubleStar}, \texttt{IsDoubleStarFree} & \texttt{Defs.lean} \\
+$S_{s,t}$ monotonicity & \texttt{doubleStarEmbedding}, \texttt{IsDoubleStarFree.mono} & \texttt{Defs.lean} \\
+Graph $G_t$ ($t$-blowup of $K_3$) & \texttt{triangleBlowup} & \texttt{TriangleBlowup.lean} \\
+Theorem~\ref{thm:blowup}(i) & \texttt{isSplitGraph\_\allowbreak{}triangleBlowup}, & \texttt{TriangleBlowup.lean} \\
+ & \texttt{isDoubleStarFree\_\allowbreak{}triangleBlowup} & \texttt{TriangleBlowup.lean} \\
+Theorem~\ref{thm:blowup}(ii) & \texttt{minDegree\_\allowbreak{}triangleBlowup} & \texttt{TriangleBlowup.lean} \\
+Theorem~\ref{thm:blowup}(iii) & \texttt{domaticNumber\_\allowbreak{}triangleBlowup} & \texttt{TriangleBlowup.lean} \\
+Theorem~\ref{thm:blowup} ($t=2, 2m$) & \texttt{triangleBlowup\_\allowbreak{}two\_\allowbreak{}not\_\allowbreak{}domatically\_\allowbreak{}full}, & \texttt{TriangleBlowup.lean} \\
+ & \texttt{triangleBlowup\_\allowbreak{}even\_\allowbreak{}family} & \texttt{TriangleBlowup.lean} \\
+Lemma~\ref{lem:factoring} & \texttt{mul\_\allowbreak{}card\_\allowbreak{}avoid\_\allowbreak{}and\_\allowbreak{}indep} & \texttt{FiniteLLL.lean} \\
+Theorem~\ref{thm:finite-lll}(i) & \texttt{exists\_\allowbreak{}coloring\_\allowbreak{}of\_\allowbreak{}symmetric\_\allowbreak{}lll} & \texttt{FiniteLLL.lean} \\
+Theorem~\ref{thm:finite-lll}(ii) & \texttt{exists\_\allowbreak{}coloring\_\allowbreak{}of\_\allowbreak{}bernoulli\_\allowbreak{}lll} & \texttt{FiniteLLL.lean} \\
+Binding function $f_r(\delta)$ & \texttt{domBound} & \texttt{MainTheorem.lean} \\
+Lemma~\ref{lem:almost-inclusion} & \texttt{card\_\allowbreak{}sdiff\_\allowbreak{}indepNeighbors\_\allowbreak{}le} & \texttt{MainTheorem.lean} \\
+Lemma~\ref{lem:topk} & \texttt{exists\_\allowbreak{}top\_\allowbreak{}finset} & \texttt{MainTheorem.lean} \\
+Theorem~\ref{thm:main}(i) & \texttt{one\_\allowbreak{}le\_\allowbreak{}domBound}, \texttt{domBound\_\allowbreak{}unbounded} & \texttt{MainTheorem.lean} \\
+Theorem~\ref{thm:main}(ii) & \texttt{hasDomaticPartition\_\allowbreak{}domBound}, & \texttt{MainTheorem.lean} \\
+ & \texttt{domBound\_\allowbreak{}le\_\allowbreak{}domaticNumber}, & \texttt{MainTheorem.lean} \\
+ & \texttt{forb\_\allowbreak{}balanced\_\allowbreak{}doubleStar\_\allowbreak{}split\_\allowbreak{}domBounded} & \texttt{MainTheorem.lean} \\
+Theorem~\ref{thm:main}(iii) & \texttt{forb\_\allowbreak{}doubleStar\_\allowbreak{}split\_\allowbreak{}domBounded} & \texttt{MainTheorem.lean} \\
+\bottomrule
+\end{tabular}
+\caption{Exact correspondence between mathematical results and certified Lean~4 declarations.}
+\label{tab:lean-map}
+\end{table}
+
+\subsection{Build Command and Axiom Audit}
+
+From PowerShell inside \texttt{proof-1.4-domatic-split-graphs}, the complete verification and axiom audit run via:
+\begin{verbatim}
+lake build
+lake env lean scripts/audit_axioms.lean
+\end{verbatim}
+The command \texttt{lake build} succeeds cleanly across all $2618$ targets with zero \texttt{sorry}s and zero \texttt{admit}s. Running \texttt{\#print axioms} in \texttt{scripts/\allowbreak{}audit\_\allowbreak{}axioms.lean} on all thirteen primary theorems (\texttt{isSplitGraph\_\allowbreak{}triangleBlowup}, \texttt{isDoubleStarFree\_\allowbreak{}triangleBlowup}, \texttt{minDegree\_\allowbreak{}triangleBlowup}, \texttt{domaticNumber\_\allowbreak{}triangleBlowup}, \texttt{triangleBlowup\_\allowbreak{}two\_\allowbreak{}not\_\allowbreak{}domatically\_\allowbreak{}full}, \texttt{triangleBlowup\_\allowbreak{}even\_\allowbreak{}family}, \texttt{exists\_\allowbreak{}coloring\_\allowbreak{}of\_\allowbreak{}symmetric\_\allowbreak{}lll}, \texttt{exists\_\allowbreak{}coloring\_\allowbreak{}of\_\allowbreak{}bernoulli\_\allowbreak{}lll}, \texttt{card\_\allowbreak{}sdiff\_\allowbreak{}indepNeighbors\_\allowbreak{}le}, \texttt{hasDomaticPartition\_\allowbreak{}domBound}, \texttt{domBound\_\allowbreak{}le\_\allowbreak{}domaticNumber}, \texttt{forb\_\allowbreak{}balanced\_\allowbreak{}doubleStar\_\allowbreak{}split\_\allowbreak{}domBounded}, and \texttt{forb\_\allowbreak{}doubleStar\_\allowbreak{}split\_\allowbreak{}domBounded}) certifies that every theorem depends solely on Lean's three standard foundational axioms:
+\[
+  \texttt{[propext, Classical.choice, Quot.sound]}.
+\]
+\emph{Local PDF compilation note:} no local \TeX{} engine (\texttt{pdflatex}, \texttt{xelatex}, \texttt{lualatex}, \texttt{latexmk}, or \texttt{tectonic}) is installed on the Windows verification host; \texttt{paper.tex} uses only standard \texttt{article} and AMS packages and passes static character, math-mode, environment, brace, reference, and citation checks.
+
+\begin{thebibliography}{10}
+
+\bibitem{BPRS13}
+B.~Bollob\'as, D.~Pritchard, T.~Rothvo{\ss}, and A.~Scott,
+\newblock Cover-decomposition and polychromatic numbers,
+\newblock \emph{SIAM Journal on Discrete Mathematics}, 27(1):240--256, 2013.
+
+\bibitem{CDLPZ26}
+Q.~Chuet, S.~Djelloul, H.~La, F.~Pirot, and H.~Zaredehabadi,
+\newblock A domatic analogue of $\chi$-bounded graph classes and the Gy\'arf\'as--Sumner conjecture,
+\newblock \emph{arXiv preprint} \texttt{arXiv:2606.02030v1}, June 1, 2026.
+
+\bibitem{Erd59}
+P.~Erd\H{o}s,
+\newblock Graph theory and probability,
+\newblock \emph{Canadian Journal of Mathematics}, 11:34--38, 1959.
+
+\bibitem{EL75}
+P.~Erd\H{o}s and L.~Lov\'asz,
+\newblock Problems and results on $3$-chromatic hypergraphs and some related questions,
+\newblock in \emph{Infinite and Finite Sets} (Colloq.\ Math.\ Soc.\ J\'anos Bolyai, Vol.~10), pp.~609--627, North-Holland, 1975.
+
+\bibitem{Far84}
+M.~Farber,
+\newblock Domination, independent domination, and duality in strongly chordal graphs,
+\newblock \emph{Discrete Applied Mathematics}, 7(2):115--130, 1984.
+
+\bibitem{FHKS02}
+U.~Feige, M.~M.~Halld\'orsson, G.~Kortsarz, and A.~Srinivasan,
+\newblock Approximating the domatic number,
+\newblock \emph{SIAM Journal on Computing}, 32(1):172--195, 2002.
+
+\bibitem{Gya75}
+A.~Gy\'arf\'as,
+\newblock On Ramsey covering-numbers,
+\newblock in \emph{Infinite and Finite Sets} (Colloq.\ Math.\ Soc.\ J\'anos Bolyai, Vol.~10), Vol.~2, pp.~801--816, North-Holland, 1975.
+
+\bibitem{Lov70}
+L.~Lov\'asz,
+\newblock A generalization of K\H{o}nig's theorem,
+\newblock \emph{Acta Mathematica Academiae Scientiarum Hungaricae}, 21(3--4):443--446, 1970.
+
+\bibitem{MoRe02}
+M.~Molloy and B.~Reed,
+\newblock \emph{Graph Colouring and the Probabilistic Method},
+\newblock Algorithms and Combinatorics, Vol.~23, Springer, Berlin, 2002.
+
+\bibitem{Sei74}
+D.~Seinsche,
+\newblock On a property of the class of $n$-colorable graphs,
+\newblock \emph{Journal of Combinatorial Theory, Series B}, 16(2):191--193, 1974.
+
+\bibitem{Sum81}
+D.~P.~Sumner,
+\newblock Subtrees of a graph and chromatic number,
+\newblock in \emph{The Theory and Applications of Graphs}, pp.~557--576, Wiley, New York, 1981.
+
+\bibitem{Zel83}
+B.~Zelinka,
+\newblock Domatic number and degrees of vertices of a graph,
+\newblock \emph{Mathematica Slovaca}, 33(2):145--147, 1983.
+
+\end{thebibliography}
+
+\end{document}
+

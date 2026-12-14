@@ -1,0 +1,462 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage[hidelinks]{hyperref}
+\emergencystretch=2em
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\Rspec}{\mathcal{R}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\N}{\mathbb{N}}
+
+\title{Universal Arithmetic Gaps and Two-Band Local Classification\\in Four-Element Multiple Sumsets}
+\author{Lean Research Lab (Proof Project 2.3)}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+For integers $h \ge 1$ and $k \ge 1$, Nathanson's iterated-sumset spectrum $\Rspec(h,k) := \{|hA| : A \subset \Z,\ |A| = k\}$ records all cardinalities of $h$-fold sumsets of $k$-element sets of integers. Extending recent work of Rajagopal (2026) and Jung (2026) on structured arithmetic gaps in $\Rspec(h,4)$ outside Rajagopal's universal excluded triangle $\Delta_{h,4}$, we establish two main theorems, both machine-checked from first principles in Lean~4 with Mathlib and zero custom axioms.
+
+First, we prove a \emph{Universal Missing-Multiple Law} across all affine diameters $d \ge 5$: for every primitive normalized four-element set $B = \{0,a,b,d\} \subset \N$ ($0 < a < b < d$, $\gcd(a,b,d)=1$) and every $h \ge d - 2$, either $(a,b) = (1, d-1)$ (in which case $hB = [0, dh] \cap \N$ and $|hB| = dh + 1$) or $|hB| \le dh - 1$; moreover, when $d \ge 7$ is odd, every $(a,b) \ne (1, d-1)$ satisfies $|hB| \le dh - 2$. Combining this parity-governed deficit dichotomy with a self-contained elementary proof of Lev's $k=4$ increment inequality $|iB| - |(i-1)B| \ge \min\{d, 2i+1\}$ ($i \ge 2$), we deduce that $dh \notin \Rspec(h,4)$ for all $d \ge 5$ and $h \ge \lfloor(d-1)^2/4\rfloor$, and $\{dh-1, dh\} \cap \Rspec(h,4) = \emptyset$ for all odd $d \ge 7$ and $h \ge \lfloor(d-1)^2/4\rfloor$.
+
+Second, we prove a \emph{Complete Two-Band Local Classification} determining $\Rspec(h,4) \cap [6h-3, 8h-9]$ for every integer $h \ge 4$: we have $\Rspec(4,4) \cap [21,23] = \{21,23\}$, and for every $h \ge 5$,
+\begin{multline*}
+\Rspec(h,4) \cap [6h-3, 8h-9] \\
+= \{6h-3,\, 6h-1,\, 6h+1,\, 7h-5,\, 7h-4,\, 7h-3,\, 7h-2,\, 7h+1\} \cap [6h-3, 8h-9].
+\end{multline*}
+\end{abstract}
+
+\section{Introduction and Main Results}\label{sec:intro}
+
+Given a finite subset $A \subset \Z$ and an integer $h \ge 0$, define the $h$-fold iterated sumset recursively by $0A := \{0\}$ and $(h+1)A := hA + A$, so that for $h \ge 1$ and $A \ne \emptyset$,
+\[
+hA = \{a_1 + \cdots + a_h : a_1, \dots, a_h \in A\}.
+\]
+Following Nathanson~\cite{Nathanson2025}, the \emph{sumset-size spectrum} is
+\[
+\Rspec(h, k) := \{|hA| : A \subset \Z,\ |A| = k\}.
+\]
+Understanding which integers appear in $\Rspec(h,k)$---and how its complement decomposes into structured arithmetic gaps---bridges classical inverse additive number theory, numerical semigroups, and the Frobenius problem~\cite{Lev1996,Nathanson2025,Rajagopal2026}.
+
+Because $|h(c + g \cdot A)| = |hA|$ for every $c \in \Z$ and $g \in \Z \setminus \{0\}$, every four-element set $A = \{x_0 < x_1 < x_2 < x_3\} \subset \Z$ reduces via unique translation by $-x_0$ and division by $g := \gcd(x_1 - x_0, x_2 - x_0, x_3 - x_0) > 0$ to a \emph{primitive normalized four-element set}
+\[
+B = \{0, a, b, d\} \subset \N, \qquad 0 < a < b < d, \qquad \gcd(a, b, d) = 1,
+\]
+satisfying $|hA| = |hB|$ for all $h \ge 0$. We call $d \ge 3$ the \emph{affine diameter} of $B$. Furthermore, order-reversing reflection $x \mapsto d - x$ sends $B$ to the primitive set $B' := \{0, d-b, d-a, d\}$ of the same affine diameter $d$ and satisfies $|hB'| = |hB|$ for all $h \ge 0$.
+
+Motivated by Rajagopal's open problem on structured gaps in $\Rspec(h,4)$ outside $\Delta_{h,4}$~\cite[Section~5.2]{Rajagopal2026} and Jung's classification of the $d=5$ band~\cite{Jung2026}, we prove two main theorems.
+
+\begin{theorem}[Universal Missing-Multiple Law]\label{thm:A}
+Let $d \ge 5$ be an integer.
+\begin{enumerate}
+\item[\textup{(a)}] \textbf{Diameter-$d$ Deficit Dichotomy.} Let $B = \{0, a, b, d\} \subset \N$ satisfy $0 < a < b < d$ and $\gcd(a,b,d) = 1$, and let $h \ge d - 2$.
+  \begin{itemize}
+  \item If $a = 1$ and $b = d - 1$, then $hB = [0, dh] \cap \N$ and $|hB| = dh + 1$.
+  \item Otherwise, $|hB| \le dh - 1$.
+  \item Moreover, if $d \ge 7$ is odd and $(a,b) \ne (1, d-1)$, then $|hB| \le dh - 2$.
+  \end{itemize}
+\item[\textup{(b)}] \textbf{Universal Spectrum Gaps.} For every integer $d \ge 5$ and every integer
+\[
+h \ge \left\lfloor \frac{(d - 1)^2}{4} \right\rfloor,
+\]
+one has $dh \notin \Rspec(h, 4)$. If in addition $d \ge 7$ is odd and $h \ge \lfloor(d-1)^2/4\rfloor$, then
+\[
+\{dh - 1,\, dh\} \cap \Rspec(h, 4) = \emptyset.
+\]
+\end{enumerate}
+\end{theorem}
+
+\begin{corollary}[Rajagopal's $5h$ Gap]\label{cor:5h}
+For every integer $h \ge 4$, one has $5h \notin \Rspec(h, 4)$.
+\end{corollary}
+
+\begin{proof}
+Apply Theorem~\ref{thm:A}(b) with $d = 5$, noting that $\lfloor(5-1)^2/4\rfloor = 4$.
+\end{proof}
+
+Notice the parity phenomenon in Theorem~\ref{thm:A}: at even diameters such as $d = 6$, the value $6h - 1$ \emph{does} belong to $\Rspec(h,4)$ (realized by $\{0,1,4,6\}$ for all $h \ge 3$), so only the single multiple $6h$ is forbidden. At odd diameters $d \ge 7$, by contrast, $d - 1$ is even, which forces the near-extremal set $\{0, 2, d-1, d\}$ to miss three odd integers $1, 3, 5$ rather than only $1, 3$, creating a universal double gap $\{dh-1, dh\}$.
+
+Our second main theorem classifies $\Rspec(h,4)$ completely across the next two affine-diameter bands $d = 6$ and $d = 7$, covering the entire interval $[6h - 3, 8h - 9]$ immediately above Jung's $[4h + 2, 6h - 4]$ window.
+
+\begin{theorem}[Complete Two-Band Local Classification]\label{thm:B}
+Define the eight-element candidate set
+\[
+\mathcal{T}(h) := \{6h - 3,\, 6h - 1,\, 6h + 1,\, 7h - 5,\, 7h - 4,\, 7h - 3,\, 7h - 2,\, 7h + 1\}.
+\]
+\begin{enumerate}
+\item[\textup{(1)}] \textbf{Base case $h = 4$:} $\Rspec(4, 4) \cap [21, 23] = \{21, 23\}$.
+\item[\textup{(2)}] \textbf{General regime $h \ge 5$:} For every integer $h \ge 5$,
+\[
+\Rspec(h, 4) \cap [6h - 3, 8h - 9] = \mathcal{T}(h) \cap [6h - 3, 8h - 9].
+\]
+\item[\textup{(3)}] \textbf{Stabilized regime $h \ge 10$:} For every integer $h \ge 10$, $\mathcal{T}(h) \subseteq [6h - 3, 8h - 9]$, and hence
+\[
+\Rspec(h, 4) \cap [6h - 3, 8h - 9] = \mathcal{T}(h).
+\]
+\end{enumerate}
+\end{theorem}
+
+For $h \ge 10$, Theorem~\ref{thm:B}(3) exhibits four distinct gap structures inside $[6h - 3, 8h - 9]$: two isolated missing integers $6h - 2$ and $6h$, and two linearly growing gap intervals $[6h + 2, 7h - 6]$ (nonempty for $h \ge 8$) and $[7h - 1, 8h - 9]$ (nonempty for $h \ge 9$, containing the double gap $\{7h-1, 7h\}$).
+
+\section{Related Work and Contribution Summary}\label{sec:related}
+
+We situate our results carefully relative to the established literature in additive combinatorics.
+
+\paragraph{Known results in prior work.}
+\begin{itemize}
+\item \textbf{Two-fold sumsets ($h = 2$).} Erd\H{o}s and Szemer\'edi~\cite{ErdosSzemeredi1983} observed that $\Rspec(2,k) = \bigl[2k-1, \binom{k+1}{2}\bigr]$ contains every integer between the Freiman minimum and the Sidon maximum.
+\item \textbf{Lev's structure and increment theorem (1996).} Lev~\cite{Lev1996} proved that for any normalized $k$-element set $B \subset [0, d]$ with $0, d \in B$, $k \ge 3$, and $\gcd(B) = 1$, the successive sumset increments satisfy $|iB| - |(i-1)B| \ge \min\{d, i(k-2)+1\}$ for every $i \ge 2$, with applications to the Frobenius coin problem.
+\item \textbf{Three-element spectra ($k = 3$).} Nathanson~\cite{Nathanson2025} initiated the systematic study of $\Rspec(h,k)$ for $h \ge 3$ and determined $\Rspec(h,3)$ completely; Schinin\`a~\cite{Schinina2026} gave further structural analyses of iterated sumset cardinalities.
+\item \textbf{Universal triangular gaps and $h \ge k$ open problem (Rajagopal 2026).} Rajagopal~\cite{Rajagopal2026} defined an explicit union $\Delta_{h,k}$ of coarse Freiman/Lev gap intervals, proved $\Rspec(h,k) \cap \Delta_{h,k} = \emptyset$ for all $h, k$, and conjectured equality $\Rspec(h,k) = \bigl[hk - h + 1, \binom{h+k-1}{k-1}\bigr] \setminus \Delta_{h,k}$ when $k > h$. For $h \ge k$, Rajagopal~\cite[Section~5.2]{Rajagopal2026} noted that extra arithmetic gaps emerge outside $\Delta_{h,k}$, citing the lowest Lev interval $[h(2k-3)+2, h(2k-3)+h-k]$ and the experimental observation $5h \notin \Rspec(h,4)$, and posed the problem of proving and explaining such gaps.
+\item \textbf{Diameter-$5$ local classification (Jung, July 2026).} Jung~\cite{Jung2026} analyzed the four reflection classes of primitive sets at $d = 5$ to classify $\Rspec(h,4) \cap [4h+2, 6h-4]$ and deduce $5h \notin \Rspec(h,4)$ for all $h \ge 4$. Jung's paper treats only $d = 5$.
+\item \textbf{Global asymptotics (Shin, September 2026).} Shin~\cite{Shin2026} proved the exponent law $|\Rspec(h,k)| = h^{k-1+o_k(1)}$ and positive global density for $\Rspec(h,4)$, citing Jung~\cite{Jung2026} for local four-element structure without establishing new local band classifications or missing-multiple theorems.
+\end{itemize}
+
+\paragraph{Contributions of the present work.}
+\begin{enumerate}
+\item \textbf{Axiom-free formalization of Lev's $k=4$ bound and closed-form tail sum.} Rather than axiomatizing~\cite{Lev1996} or invoking Kneser's theorem, Section~\ref{sec:lev} gives a short, self-contained outlier-cancellation proof in $\Z/d\Z$ for $k=4$ (Lemma~\ref{lem:zmod-step} and Proposition~\ref{prop:lev}) together with a unified parity-independent summed lower bound (Corollary~\ref{cor:lev-sum}), all verified in Lean~4.
+\item \textbf{Universal Missing-Multiple Law and parity dichotomy for all $d \ge 5$ (Theorem~\ref{thm:A}).} We generalize the isolated $5h$ phenomenon to every affine diameter $d \ge 5$ above the sharp Lev threshold $h \ge \lfloor(d-1)^2/4\rfloor$, and discover and prove the odd-diameter double gap $\{dh-1, dh\} \cap \Rspec(h,4) = \emptyset$ for all odd $d \ge 7$.
+\item \textbf{Two-band local classification across $d \in \{6, 7\}$ (Theorem~\ref{thm:B}).} Using a uniform finite-horizon boundary-closure lemma (Lemma~\ref{lem:stabilize}) across all $5 + 9 = 14$ reflection classes at $d = 6$ and $d = 7$, we determine $\Rspec(h,4) \cap [6h-3, 8h-9]$ completely for every $h \ge 4$.
+\end{enumerate}
+
+\section{Self-Contained Proof of Lev's Increment Bound for $k = 4$}\label{sec:lev}
+
+We first prove the affine normalization equivalence so that all subsequent arguments operate on primitive subsets of $\N$.
+
+\begin{lemma}[Primitive Normalization; Lean: \path{mem_spectrum_four_iff}]\label{lem:norm}
+For all integers $h, m \ge 0$, one has $m \in \Rspec(h,4)$ if and only if there exist integers $a, b, d \in \N$ with $0 < a < b < d$ and $\gcd(a,b,d) = 1$ such that $|h\{0, a, b, d\}| = m$.
+\end{lemma}
+
+\begin{proof}
+If $B = \{0,a,b,d\} \subset \N$ satisfies $0 < a < b < d$, its image under $\N \hookrightarrow \Z$ is a four-element subset of $\Z$ whose $h$-fold sumset has cardinality $|hB|$. Conversely, any four-element subset $A \subset \Z$ can be listed in strictly increasing order $x_0 < x_1 < x_2 < x_3$ by iterated minimum extraction. Setting $u := x_1 - x_0$, $v := x_2 - x_0$, $w := x_3 - x_0$, and $g := \gcd(u, v, w) \ge 1$, the quotients $a := u/g$, $b := v/g$, $d := w/g$ satisfy $0 < a < b < d$ and $\gcd(a,b,d) = 1$, and $A = x_0 + g \cdot \{0,a,b,d\}$. Since $z \mapsto h x_0 + g z$ is injective on $\Z$ for $g \ne 0$ and intertwines $h$-fold addition, $|hA| = |h\{0,a,b,d\}|$.
+\end{proof}
+
+Next, we prove the modular growth step underlying Lev's bound for $k = 4$.
+
+\begin{lemma}[Two-Generator Step Theorem in $\Z/d\Z$; Lean: \path{card_add_three_zmod}]\label{lem:zmod-step}
+Let $(a,b,d) \in \N^3$ satisfy $0 < a < b < d$ and $\gcd(a,b,d) = 1$, and let $x := \bar{a},\, y := \bar{b} \in \Z/d\Z$. For every nonempty subset $A \subseteq \Z/d\Z$,
+\[
+|A + \{0, x, y\}| \ge \min\{d,\, |A| + 2\}.
+\]
+\end{lemma}
+
+\begin{proof}
+First observe that $0 < a < b < d$ forces $d \ge 3$, so $x, y \in \Z/d\Z$ are nonzero and distinct ($x \ne y$). Moreover, if a nonempty subset $T \subseteq \Z/d\Z$ satisfies $T + x \subseteq T$ and $T + y \subseteq T$, then $T = \Z/d\Z$: indeed, the finite map $t \mapsto t + x$ is injective on $T$ and hence bijective, so $T$ is also closed under $-x$ (and similarly $-y$); since $\gcd(\gcd(a,b), d) = 1$, iterated B\'ezout coefficients give integers $u, v, w \in \Z$ with $1 = ua + vb + wd$, whence $1 = ux + vy$ in $\Z/d\Z$, so $T$ is closed under $+1$ and therefore equals $\Z/d\Z$ (formalized as \path{zmod_mem_of_closed}).
+
+Now set $S := A + \{0, x, y\}$, so $A \subseteq S$, $A + x \subseteq S$, and $A + y \subseteq S$. Suppose for contradiction that $|S| < \min\{d, |A| + 2\}$. Then $|S| < d$ and $|A| \le |S| \le |A| + 1$.
+\begin{itemize}
+\item If $|S| = |A|$, then $S = A$, so $A$ is nonempty and closed under $+x$ and $+y$, forcing $A = \Z/d\Z$ and $|S| = d$, contradicting $|S| < d$.
+\item If $|S| = |A| + 1$, then $S \setminus A = \{z\}$ for a unique element $z \notin A$, so $S = A \cup \{z\}$. Because $z \in A + \{0, x, y\}$ and $z \notin A$, there exists $u \in A$ such that $z = u + x$ or $z = u + y$. We claim $z + x \in S$:
+  \begin{enumerate}
+  \item[\textup{(i)}] Suppose there exists $a_0 \in A$ with $a_0 + y = z$. Since $a_0 + x \in S = A \cup \{z\}$ and $a_0 + x = z = a_0 + y$ would imply $x = y$ (impossible), we must have $a_0 + x \in A$. Then $z + x = (a_0 + y) + x = (a_0 + x) + y \in A + y \subseteq S$.
+  \item[\textup{(ii)}] Otherwise, $b_0 + y \ne z$ for every $b_0 \in A$. Since $A + y \subseteq S = A \cup \{z\}$, this implies $A + y \subseteq A$, and by injectivity of $+y$ on the finite set $A$, $A + y = A$. Because $z$ is not of the form $b_0 + y$, our decomposition of $z$ yields $z = a_0 + x$ for some $a_0 \in A$. Since $a_0 + y \in A$, we have $z + y = (a_0 + y) + x \in A + x \subseteq S$. Moreover, $z + y \ne z$ because $y \ne 0$, so $z + y \in A = A + y$, meaning $z + y = b_0 + y$ for some $b_0 \in A$. Cancelling $+y$ gives $z = b_0 \in A$, contradicting $z \notin A$.
+  \end{enumerate}
+  Thus subcase~(ii) is impossible and $z + x \in S$. By exact symmetry interchanging $x$ and $y$, we also have $z + y \in S$. Hence $S = A \cup \{z\}$ is nonempty and closed under both $+x$ and $+y$, giving $S = \Z/d\Z$ and $|S| = d$, again a contradiction.\qedhere
+\end{itemize}
+\end{proof}
+
+\begin{proposition}[Lev's Increment Bound for $k = 4$; Lean: \path{lev_increment_four}]\label{prop:lev}
+Let $B = \{0, a, b, d\} \subset \N$ satisfy $0 < a < b < d$ and $\gcd(a,b,d) = 1$. For every integer $i \ge 2$,
+\[
+|iB| - |(i-1)B| \ge \min\{d,\, 2i + 1\}.
+\]
+\end{proposition}
+
+\begin{proof}
+Let $\pi : \N \to \Z/d\Z$ denote the canonical additive homomorphism $n \mapsto \bar{n}$. Since $\pi(d) = 0$ and $0 < a < b < d$, the image $\pi(B) = \{0, \bar{a}, \bar{b}\}$ has cardinality $3 = \min\{d, 3\}$. Because $\pi((j+1)B) = \pi(jB) + \pi(B)$, induction on $j \ge 1$ using Lemma~\ref{lem:zmod-step} yields
+\[
+|\pi(iB)| \ge \min\{d,\, 2i + 1\} \qquad \text{for all } i \ge 1
+\]
+(formalized as \path{card_mod_image_hsum_ge}).
+
+Write $i = j + 1$ with $j \ge 1$, $S := jB$, and $T := (j+1)B$. Since $0 \in B$, we have $S \subseteq T$, so $|T| - |S| = |T \setminus S|$. We show that $\pi(T) \subseteq \pi(T \setminus S)$ (formalized as \path{card_mod_image_le_sdiff}). Let $r \in \pi(T)$ and consider the finite fiber $F_r := \{u \in S : \pi(u) = r\}$:
+\begin{itemize}
+\item If $F_r \ne \emptyset$, let $m := \max F_r \in S$. Since $d \in B$ and $d > 0$, the shifted sum $m + d$ belongs to $S + B = T$, satisfies $\pi(m+d) = \pi(m) + 0 = r$, and cannot lie in $S$ (else $m + d \in F_r$, contradicting $m + d > m = \max F_r$). Hence $m + d \in T \setminus S$ and $r = \pi(m+d) \in \pi(T \setminus S)$.
+\item If $F_r = \emptyset$, pick any $y \in T$ with $\pi(y) = r$; then $y \notin S$, so $y \in T \setminus S$ and $r \in \pi(T \setminus S)$.
+\end{itemize}
+Consequently, $|T| - |S| = |T \setminus S| \ge |\pi(T \setminus S)| \ge |\pi(T)| \ge \min\{d, 2i+1\}$.
+\end{proof}
+
+\begin{corollary}[Unified Summed Lower Bound; Lean: \path{card_hsum_ge_of_diam_gt}]\label{cor:lev-sum}
+Let $B' = \{0, a', b', d'\} \subset \N$ satisfy $0 < a' < b' < d'$ and $\gcd(a',b',d') = 1$. For all integers $d \ge 4$ and $h \ge \lfloor d/2 \rfloor$ such that $d' \ge d + 1$,
+\[
+|hB'| \ge dh + h + 1 - \left\lfloor \frac{(d - 1)^2}{4} \right\rfloor.
+\]
+\end{corollary}
+
+\begin{proof}
+Set $k := \lfloor d/2 \rfloor \ge 2$. Because $2k + 1 \le d + 1 \le d'$, Proposition~\ref{prop:lev} gives $|jB'| - |(j-1)B'| \ge 2j + 1$ for $2 \le j \le k$. Summing from $|1B'| = |B'| = 4$ gives $|kB'| \ge 4 + \sum_{j=2}^k (2j + 1) = (k + 1)^2$. For every subsequent step $k + t \to k + t + 1$ ($t \ge 0$), both $d' \ge d + 1$ and $2(k + t + 1) + 1 \ge 2k + 3 \ge d + 1$ hold, so each step adds at least $d + 1$; induction on $t$ yields $|hB'| \ge (k + 1)^2 + (h - k)(d + 1)$. Splitting on the parity of $d$:
+\begin{itemize}
+\item If $d = 2m + 2$ ($k = m + 1$), then $\lfloor(d-1)^2/4\rfloor = \lfloor(2m+1)^2/4\rfloor = m^2 + m$, and $(m+2)^2 + (h - m - 1)(2m + 3) = (2m+2)h + h + 1 - (m^2 + m)$.
+\item If $d = 2k + 1$, then $\lfloor(d-1)^2/4\rfloor = \lfloor 4k^2/4 \rfloor = k^2$, and $(k+1)^2 + (h - k)(2k + 2) = (2k+1)h + h + 1 - k^2$.\qedhere
+\end{itemize}
+\end{proof}
+
+\section{Proof of Theorem~\ref{thm:A}: Universal Missing Multiples}\label{sec:proofA}
+
+We begin by characterizing the unique full-interval generator at affine diameter $d$.
+
+\begin{lemma}[Extremal Grid Lemma; Lean: \path{hsum_fourSet_one_pred_eq_Iic}]\label{lem:ext-full}
+For every integer $d \ge 3$ and every integer $h \ge d - 2$, the set $B_{\mathrm{ext}} := \{0, 1, d-1, d\}$ satisfies $hB_{\mathrm{ext}} = [0, dh] \cap \N$ and $|hB_{\mathrm{ext}}| = dh + 1$.
+\end{lemma}
+
+\begin{proof}
+Since $B_{\mathrm{ext}} \subseteq [0, d]$, clearly $hB_{\mathrm{ext}} \subseteq [0, dh]$. For the reverse inclusion, we first prove by induction on $h \ge 0$ that $j(d - 1) + r \in hB_{\mathrm{ext}}$ whenever $0 \le j \le h$ and $0 \le r \le h$: the base $h = 0$ is $0 \in \{0\}$, and at step $h + 1$, if $j \le h$ we add $0$ (when $r \le h$) or $1$ (when $r = h + 1$) to a grid element of $hB_{\mathrm{ext}}$, whereas if $j = h + 1$ we add $d - 1$ (when $r = 0$) or $d = (d - 1) + 1$ (when $r \ge 1$) to $h(d-1) + 0$ or $h(d-1) + (r - 1)$, respectively.
+
+Now let $0 \le x \le dh$ with $h \ge d - 2$. If $q := \lfloor x/(d-1) \rfloor \le h$, write $x = q(d-1) + r$ with $0 \le r < d - 1$; since $h \ge d - 2$, we have $r \le d - 2 \le h$, so $x \in hB_{\mathrm{ext}}$. Otherwise $q \ge h + 1$, so $(h + 1)(d - 1) \le x \le dh = h(d - 1) + h$. Setting $r := x - h(d - 1)$ gives $0 \le r \le h$ and $x = h(d - 1) + r \in hB_{\mathrm{ext}}$.
+\end{proof}
+
+To bound $|hB|$ away from $dh + 1$ when $(a,b) \ne (1, d-1)$, we isolate three elementary exclusion lemmas (formalized as \path{notMem_hsum_of_pos_lt}, \path{notMem_hsum_dh_sub}, and \path{dvd_of_mem_hsum_le}):
+\begin{enumerate}
+\item \textbf{Low-element exclusion:} If $0 < x < a \le b \le d$, then $x \notin hB$ for every $h \ge 0$, since every nonzero summand in $B$ is at least $a > x$.
+\item \textbf{High-element exclusion:} If $0 < r < d - b$, $a \le b$, and $r \le dh$, then $dh - r \notin hB$, since replacing even a single summand $d$ by $0$, $a$, or $b$ reduces the total sum to at most $d(h - 1) + b < dh - r$.
+\item \textbf{Truncated divisibility filter:} If an integer $k \ge 2$ divides every element $v \in B$ satisfying $v \le m$, then $k \mid z$ for every $z \in hB$ with $z \le m$ (by induction on $h$, as no summand $v > m$ can participate in a nonnegative sum $z \le m$).
+\end{enumerate}
+
+\begin{proof}[Proof of Theorem~\ref{thm:A}]
+\textbf{Part (a).} Let $d \ge 5$, $h \ge d - 2$, and $B = \{0, a, b, d\}$ with $0 < a < b < d$ and $\gcd(a,b,d) = 1$. Notice that $dh \ge 5 \cdot 3 = 15$ for $d \ge 5$, and $dh \ge 7 \cdot 5 = 35$ when $d \ge 7$. If $(a,b) = (1, d-1)$, Lemma~\ref{lem:ext-full} gives $hB = [0, dh] \cap \N$ and $|hB| = dh + 1$. Assume henceforth that $(a,b) \ne (1, d-1)$.
+
+\emph{Case 1: $a \ge 2$ and $b \le d - 2$.} By Exclusion~(1) with $x = 1 < a$ and Exclusion~(2) with $r = 1 < d - b$, neither $1$ nor $dh - 1$ belongs to $hB$. Since $1 < dh - 1 \le dh$, $hB \subseteq [0, dh]$ omits at least two elements, so $|hB| \le (dh + 1) - 2 = dh - 1$.
+
+Suppose further that $d \ge 7$ is odd. We exhibit three distinct missing elements in $[0, dh]$:
+\begin{itemize}
+\item If $a \ge 3$, Exclusion~(1) gives $1, 2 \notin hB$ and Exclusion~(2) gives $dh - 1 \notin hB$.
+\item If $b \le d - 3$, Exclusion~(1) gives $1 \notin hB$ and Exclusion~(2) gives $dh - 2, dh - 1 \notin hB$.
+\item If $a = 2$ and $b = d - 2$, then $d - 2 \ge 5 > 3$, so the elements of $B = \{0, 2, d-2, d\}$ that are $\le 3$ are $\{0, 2\}$, both divisible by $2$. By Exclusion~(3) with $k = 2, m = 3$, every element of $hB \cap [0,3]$ is even, so $1, 3 \notin hB$; together with $dh - 1 \notin hB$ (and $3 < 35 - 1 \le dh - 1$), we obtain $|hB| \le dh - 2$.
+\end{itemize}
+
+\emph{Case 2: $b = d - 1$ and $2 \le a < d - 1$ (or symmetrically $a = 1$ and $2 \le b \le d - 2$).} By reflection invariance $|h\{0, 1, b, d\}| = |h\{0, d-b, d-1, d\}|$, the case $a = 1, b \le d - 2$ reduces immediately to $B_c := \{0, c, d-1, d\}$ with $2 \le c < d - 1$.
+\begin{itemize}
+\item \emph{General $d \ge 5$:} If $c \ge 3$, Exclusion~(1) gives $1, 2 \notin hB_c$. If $c = 2$, then $d - 1 \ge 4 > 3$, so Exclusion~(3) with $k = 2, m = 3$ gives $1, 3 \notin hB_c$. Thus $|hB_c| \le dh - 1$.
+\item \emph{Odd $d \ge 7$:}
+  \begin{itemize}
+  \item If $c \ge 4$, Exclusion~(1) gives $1, 2, 3 \notin hB_c$.
+  \item If $c = 3$, then $d - 1 \ge 6 > 4$, so the elements of $\{0, 3, d-1, d\}$ that are $\le 4$ are $\{0, 3\}$, both divisible by $3$. Exclusion~(3) with $k = 3, m = 4$ gives $1, 2, 4 \notin hB_c$.
+  \item If $c = 2$, then $B_2 = \{0, 2, d-1, d\}$. Because $d \ge 7$ is \emph{odd}, $d - 1 \ge 6$ is \emph{even}, and $d > 5$; hence every element $v \in B_2$ with $v \le 5$ (indeed, even if $d - 1$ were $\le 5$, it is even, and here $d - 1 \ge 6 > 5$) is divisible by $2$. Applying Exclusion~(3) with $k = 2, m = 5$ shows that every element of $hB_2 \cap [0,5]$ is even, so $1, 3, 5 \notin hB_2$.
+  \end{itemize}
+  In all subcases, $hB_c$ omits three distinct elements of $[0, dh]$, yielding $|hB_c| \le dh - 2$.
+\end{itemize}
+
+\medskip
+\noindent\textbf{Part (b).} Let $d \ge 5$ and $h \ge \lfloor(d-1)^2/4\rfloor$. Since $(d-1)^2 - 4(d-2) = (d-3)^2 \ge 4$, we have $\lfloor(d-1)^2/4\rfloor \ge d - 2 \ge \lfloor d/2 \rfloor$; moreover, $h \ge 4$ for $d \ge 5$, and $h \ge 9$ for $d \ge 7$. By Lemma~\ref{lem:norm}, any element of $\Rspec(h,4)$ has the form $|hB'|$ for some primitive $B' = \{0, a', b', d'\}$.
+\begin{itemize}
+\item If $d' < d$, then $d' \le d - 1$ and $|hB'| \le d'h + 1 \le (d - 1)h + 1 = dh - (h - 1)$. Since $h \ge 4$, $|hB'| \le dh - 3 < dh$; when $d \ge 7$, $h \ge 9$ gives $|hB'| \le dh - 8 < dh - 1$.
+\item If $d' = d$, Part~(a) applies since $h \ge d - 2$, giving $|hB'| = dh + 1$ or $|hB'| \le dh - 1$ (and $|hB'| \le dh - 2$ when $d \ge 7$ is odd).
+\item If $d' > d$, then $d' \ge d + 1$ and $h \ge \lfloor d/2 \rfloor$, so Corollary~\ref{cor:lev-sum} gives
+\[
+|hB'| \ge dh + h + 1 - \left\lfloor \frac{(d - 1)^2}{4} \right\rfloor \ge dh + 1.
+\]
+\end{itemize}
+Thus no primitive four-element set can realize $dh$ for $d \ge 5$, nor $dh - 1$ when $d \ge 7$ is odd.
+\end{proof}
+
+\section{Proof of Theorem~\ref{thm:B}: Two-Band Local Classification}\label{sec:proofB}
+
+To determine $|hB|$ across all primitive sets at $d \in \{6, 7\}$ without fifteen separate ad hoc inductions, we prove a general finite-horizon sumset stabilization criterion.
+
+\begin{lemma}[Finite-Horizon Sumset Stabilization; Lean: \path{hsum_eq_stabilizedSet}]\label{lem:stabilize}
+Let $a, b, d \in \N$ satisfy $6 \le d \le 7$, $a \le d$, and $b \le d$, and put $B := \{0, a, b, d\}$. For finite sets $L_{\mathrm{miss}}, R_{\mathrm{miss}} \subset \N$ and $N \in \N$, define
+\[
+\mathcal{S}(N; L_{\mathrm{miss}}, R_{\mathrm{miss}}) := \bigl([0, N] \setminus L_{\mathrm{miss}}\bigr) \setminus \{N - r : r \in R_{\mathrm{miss}}\}.
+\]
+Assume:
+\begin{enumerate}
+\item[\textup{(i)}] $x < 6$ for all $x \in L_{\mathrm{miss}}$, and $r < 12$ for all $r \in R_{\mathrm{miss}}$;
+\item[\textup{(ii)}] \textbf{Low closure:} for every $u \in [0, 5] \setminus L_{\mathrm{miss}}$ and $v \in B$, $u + v \notin L_{\mathrm{miss}}$;
+\item[\textup{(iii)}] \textbf{High closure:} for every $r' \in [0, 11] \setminus R_{\mathrm{miss}}$ and $v \in B$, $r' + (d - v) \notin R_{\mathrm{miss}}$;
+\item[\textup{(iv)}] \textbf{Base identity at $h = 4$:} $4B = \mathcal{S}(4d; L_{\mathrm{miss}}, R_{\mathrm{miss}})$.
+\end{enumerate}
+Then for every integer $h \ge 4$,
+\[
+hB = \mathcal{S}(dh; L_{\mathrm{miss}}, R_{\mathrm{miss}}) \qquad\text{and}\qquad |hB| = dh + 1 - |L_{\mathrm{miss}}| - |R_{\mathrm{miss}}|.
+\]
+\end{lemma}
+
+\begin{proof}
+Write $h = 4 + t$ ($t \ge 0$) and induct on $t$. The base $t = 0$ is~(iv). For the inductive step, assume $hB = \mathcal{S}(N; L_{\mathrm{miss}}, R_{\mathrm{miss}})$ where $N := dh \ge 24$, so $(h+1)B = \mathcal{S}(N; L_{\mathrm{miss}}, R_{\mathrm{miss}}) + B$ and $d(h+1) = N + d$.
+
+\emph{Forward inclusion $(\subseteq)$:} Let $z = u + v$ with $u \in \mathcal{S}(N; L_{\mathrm{miss}}, R_{\mathrm{miss}})$ and $v \in B$. Since $u \le N$ and $v \le d$, we have $z \le N + d$.
+\begin{itemize}
+\item If $z \in L_{\mathrm{miss}}$, then $u \le u + v = z < 6$ by~(i), so $u \in [0,5] \setminus L_{\mathrm{miss}}$, contradicting~(ii).
+\item If $z = (N + d) - r$ for some $r \in R_{\mathrm{miss}}$, then $r < 12$ by~(i). Setting $r' := N - u \ge 0$, we have $r' + (d - v) = r < 12$, so $r' \in [0, 11]$. Because $u = N - r' \in \mathcal{S}(N; L_{\mathrm{miss}}, R_{\mathrm{miss}})$, we have $r' \notin R_{\mathrm{miss}}$, contradicting~(iii).
+\end{itemize}
+Thus $z \in \mathcal{S}(N + d; L_{\mathrm{miss}}, R_{\mathrm{miss}})$.
+
+\emph{Reverse inclusion $(\supseteq)$:} Let $z \in \mathcal{S}(N + d; L_{\mathrm{miss}}, R_{\mathrm{miss}})$, so $z \le N + d$, $z \notin L_{\mathrm{miss}}$, and $z \ne N + d - r$ for all $r \in R_{\mathrm{miss}}$.
+\begin{itemize}
+\item If $z \le N - 12$, then for every $r \in R_{\mathrm{miss}}$ we have $r < 12$ and hence $z \le N - 12 < N - r$. Together with $z \notin L_{\mathrm{miss}}$ and $z \le N$, this gives $z \in \mathcal{S}(N; L_{\mathrm{miss}}, R_{\mathrm{miss}})$, so $z = z + 0 \in (h+1)B$.
+\item If $z > N - 12$, then since $N \ge 24$ and $d \le 7$, we have $z \ge 13$ and $u := z - d \ge 6$. By~(i), $u \ge 6$ implies $u \notin L_{\mathrm{miss}}$; also $u = z - d \le N$, and if $u = N - r$ for some $r \in R_{\mathrm{miss}}$, then $z = u + d = N + d - r$, a contradiction. Hence $u \in \mathcal{S}(N; L_{\mathrm{miss}}, R_{\mathrm{miss}})$, so $z = u + d \in (h+1)B$.
+\end{itemize}
+Finally, because $L_{\mathrm{miss}} \subseteq [0, 5]$ and $\{dh - r : r \in R_{\mathrm{miss}}\} \subseteq [dh - 11, dh]$ are disjoint subsets of $[0, dh]$ (as $dh - 11 \ge 24 - 11 = 13 > 5$) and $r \mapsto dh - r$ is injective on $[0, 11]$, we obtain $|\mathcal{S}(dh; L_{\mathrm{miss}}, R_{\mathrm{miss}})| = dh + 1 - |L_{\mathrm{miss}}| - |R_{\mathrm{miss}}|$.
+\end{proof}
+
+\begin{table}[ht]
+\centering
+\small
+\caption{Exact stabilized sumset structure for all $14$ reflection classes at $d \in \{6, 7\}$.}\label{tab:classes}
+\smallskip
+\begin{tabular}{@{}lllll@{}}
+\toprule
+$d$ & Representative $B$ & Reflected partner & Missing sets $(L_{\mathrm{miss}},\, R_{\mathrm{miss}})$ & $|hB|$ (valid $h$) \\
+\midrule
+$6$ & $\{0,1,2,6\}$ & $\{0,4,5,6\}$ & $(\emptyset,\, \{1,2,3,7\})$ & $6h - 3$ ($h \ge 4$) \\
+$6$ & $\{0,1,3,6\}$ & $\{0,3,5,6\}$ & $(\emptyset,\, \{1,2,4,7\})$ & $6h - 3$ ($h \ge 4$) \\
+$6$ & $\{0,2,3,6\}$ & $\{0,3,4,6\}$ & $(\{1\},\, \{1,2,5\})$ & $6h - 3$ ($h \ge 4$) \\
+$6$ & $\{0,1,4,6\}$ & $\{0,2,5,6\}$ & $(\emptyset,\, \{1,3\})$ & $6h - 1$ ($h \ge 4$) \\
+$6$ & $\{0,1,5,6\}$ & self-dual & $(\emptyset,\, \emptyset)$ & $6h + 1$ ($h \ge 4$) \\
+\midrule
+$7$ & $\{0,1,2,7\}$ & $\{0,5,6,7\}$ & $(\emptyset,\, \{1,2,3,4,8,9\})$ & $7h - 5$ ($h \ge 4$) \\
+$7$ & $\{0,1,4,7\}$ & $\{0,3,6,7\}$ & $(\emptyset,\, \{1,2,4,5,8,11\})$ & $7h - 5$ ($h \ge 4$) \\
+$7$ & $\{0,2,4,7\}$ & $\{0,3,5,7\}$ & $(\{1,3,5\},\, \{1,2,4\})$ & $7h - 5$ ($h \ge 4$) \\
+$7$ & $\{0,3,4,7\}$ & self-dual & $(\{1,2,5\},\, \{1,2,5\})$ & $7h - 5$ ($h \ge 4$) \\
+$7$ & $\{0,1,3,7\}$ & $\{0,4,6,7\}$ & $(\emptyset,\, \{1,2,3,5,9\})$ & $7h - 4$ ($h \ge 4$) \\
+$7$ & $\{0,2,3,7\}$ & $\{0,4,5,7\}$ & $(\{1\},\, \{1,2,3,6\})$ & $7h - 4$ ($h \ge 4$) \\
+$7$ & $\{0,2,5,7\}$ & self-dual & $(\{1,3\},\, \{1,3\})$ & $7h - 3$ ($h \ge 4$) \\
+$7$ & $\{0,1,5,7\}$ & $\{0,2,6,7\}$ & $(\emptyset,\, \{1,3,5\})$ & $7h - 2$ ($h \ge 4$) \\
+$7$ & $\{0,1,6,7\}$ & self-dual & $(\emptyset,\, \emptyset)$ for $h \ge 5$ & $7h + 1$ ($h \ge 5$; $25$ at $h=4$) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{proposition}[Complete $d=6$ and $d=7$ Formulas; Lean: \path{diam_six_spectrum_values}, \path{diam_seven_spectrum_values}, \path{diam_seven_spectrum_values_four}]\label{prop:d67}
+Every primitive set $B = \{0, a, b, d\}$ with $d \in \{6, 7\}$ has $|hB|$ given by Table~\ref{tab:classes}: specifically, for $d = 6$ and $h \ge 4$, $|hB| \in \{6h-3, 6h-1, 6h+1\}$; for $d = 7$ and $h \ge 5$, $|hB| \in \{7h-5, 7h-4, 7h-3, 7h-2, 7h+1\}$; and for $d = 7$ at $h = 4$, $|4B| = 23$ or $|4B| \ge 24$.
+\end{proposition}
+
+\begin{proof}
+For $d = 6$, the pairs $(a,b)$ with $0 < a < b < 6$ number $\binom{5}{2} = 10$; only $(2,4)$ fails $\gcd(a,b,6) = 1$, leaving $9$ primitive sets in the $5$ reflection classes of Table~\ref{tab:classes}. For $d = 7$ (prime), all $\binom{6}{2} = 15$ pairs $(a,b)$ with $0 < a < b < 7$ are primitive, partitioning into the $9$ reflection classes of Table~\ref{tab:classes}. For the two extremal classes $\{0,1,5,6\}$ ($h \ge 4$) and $\{0,1,6,7\}$ ($h \ge 5$), Lemma~\ref{lem:ext-full} gives $|hB| = dh + 1$; at $h = 4$, direct evaluation of $4\{0,1,6,7\} = [0,28] \setminus \{5, 11, 17, 23\}$ gives $|4\{0,1,6,7\}| = 25 \ge 24$. For each of the remaining $4 + 8 = 12$ classes, hypotheses~(i)--(iv) of Lemma~\ref{lem:stabilize} are finite bounded checks on $[0, 4d]$ (certified in Lean~4 by kernel-level boolean evaluation \path{checkAllStabilized}), yielding the exact linear formulas in Table~\ref{tab:classes} for every $h \ge 4$, and reflection invariance extends them to all reflected partners.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:B}]
+Let $h \ge 4$, and suppose $m \in \Rspec(h,4) \cap [6h - 3, 8h - 9]$. By Lemma~\ref{lem:norm}, $m = |hB|$ for a primitive set $B = \{0, a, b, d\}$.
+\begin{itemize}
+\item \emph{Eliminating $d \le 5$:} If $d \le 4$, then $m \le dh + 1 \le 4h + 1 < 6h - 3$ for all $h \ge 4$. If $d = 5$ and $h \ge 5$, then $m \le 5h + 1 < 6h - 3$. If $d = 5$ and $h = 4$, Theorem~\ref{thm:A}(a) shows either $B = \{0,1,4,5\}$ ($m = 21$) or $m \le 19 < 21$.
+\item \emph{Eliminating $d \ge 8$:} Since $d \ge 7 + 1$ and $h \ge 4 \ge \lfloor 7/2 \rfloor = 3$, Corollary~\ref{cor:lev-sum} applied with threshold $7$ yields
+\[
+m = |hB| \ge 7h + h + 1 - \left\lfloor \frac{(7 - 1)^2}{4} \right\rfloor = 8h - 8 > 8h - 9.
+\]
+\item \emph{Evaluating $d \in \{6, 7\}$:} For $h = 4$, the window is $[21, 23]$; Proposition~\ref{prop:d67} shows $d = 6$ contributes $21, 23, 25$ and $d = 7$ contributes $23$ and values $\ge 24$, while $\{0,1,2,6\}$ and $\{0,1,4,6\}$ realize $21$ and $23$. Hence $\Rspec(4,4) \cap [21,23] = \{21, 23\}$. For $h \ge 5$, only $d \in \{6, 7\}$ can enter $[6h-3, 8h-9]$, and Proposition~\ref{prop:d67} shows that the set of sizes realized by primitive sets of diameter $d \in \{6, 7\}$ is precisely $\mathcal{T}(h)$ (witnessed by $\{0,1,2,6\}$, $\{0,1,4,6\}$, $\{0,1,5,6\}$, $\{0,1,2,7\}$, $\{0,1,3,7\}$, $\{0,2,5,7\}$, $\{0,1,5,7\}$, and $\{0,1,6,7\}$). Intersecting with $[6h-3, 8h-9]$ proves Part~(2), and for $h \ge 10$ every element of $\mathcal{T}(h)$ satisfies $6h - 3 \le m \le 7h + 1 \le 8h - 9$, proving Part~(3).\qedhere
+\end{itemize}
+\end{proof}
+
+\section{Explicit Assumptions, Scope, and Unresolved Cases}\label{sec:scope}
+
+To ensure complete transparency between the mathematical prose and the formal artifacts, we record all conventions, boundary regimes, and open cases.
+
+\begin{enumerate}
+\item \textbf{Explicit conventions in Lean~4.} In \path{FourElementSumsets}, \path{sumsetSpectrum h k} is defined over finite subsets $A \subset \Z$ (`Finset Int`) with $|A| = k$, while arithmetic expressions on cardinalities ($d * h - 1$, $6 * h - 3$, $8 * h - 9$, etc.) are stated in $\N$ (`Nat`). Under the hypotheses $d \ge 5, h \ge 4$ of Theorems~\ref{thm:A} and~\ref{thm:B}, all subtracted quantities are strictly below their minuends ($dh \ge 20$, $6h \ge 24$, $8h \ge 32$), so truncated natural-number subtraction agrees identically with integer subtraction.
+\item \textbf{Small sumset orders $h \in \{1, 2, 3\}$.} Theorem~\ref{thm:B} assumes $h \ge 4$ (when $6h - 3 \le 8h - 9$, since at $h = 3$ the interval $[15, 15]$ is a single point and $d=5, 6, 7$ bands heavily overlap). For $h = 1$, $\Rspec(1,4) = \{4\}$; for $h = 2$, $\Rspec(2,4) = [7, 10]$ by~\cite{ErdosSzemeredi1983}; and for $h = 3$, $\binom{6}{3} = 20$ bounds the entire spectrum.
+\item \textbf{Global sharpness of $h_{\mathrm{Lev}}(d) = \lfloor(d-1)^2/4\rfloor$ and sub-threshold overlaps.} For every $d \ge 5$, the primitive diameter-$(d+1)$ set $B' = \{0, 1, 2, d+1\}$ satisfies $|hB'| = (d+1)h + 1 - \lfloor(d-1)^2/4\rfloor$ for all $h \ge \lfloor d/2 \rfloor$. Specializing to $h = \lfloor(d-1)^2/4\rfloor - 1$ gives $|hB'| = dh \in \Rspec(h,4)$ for every $d \ge 5$ (e.g., $|3\{0,1,2,6\}| = 15$, $|5\{0,1,2,7\}| = 30$, $|8\{0,1,2,8\}| = 56$, $|11\{0,1,2,9\}| = 88$). Thus the threshold $h \ge \lfloor(d-1)^2/4\rfloor$ in Theorem~\ref{thm:A}(b) cannot be lowered by even $1$ for $dh \notin \Rspec(h,4)$. Below $\lfloor(d-1)^2/4\rfloor - 1$, $dh$ can still be sporadically absent at certain $(d,h)$ pairs (for instance, at $d = 8$, computation shows $8h \in \Rspec(h,4)$ for $h \in \{4,6,7,9,11\}$ but $8h \notin \Rspec(h,4)$ for $h \in \{5,8,10\}$); characterizing all sporadic sub-threshold absences for $d \ge 8$ remains open.
+\item \textbf{Transitional step $h = \lfloor(d-1)^2/4\rfloor - 1$ for $dh - 1$ at odd $d \ge 7$.} At $h = \lfloor(d-1)^2/4\rfloor - 2$, $\{0, 1, 2, d+1\}$ realizes $|hB'| = dh - 1 \in \Rspec(h,4)$. At the single intermediate integer $h = \lfloor(d-1)^2/4\rfloor - 1$, Theorem~\ref{thm:B} shows $7 \cdot 8 - 1 = 55 \notin \Rspec(8,4)$ for $d = 7$, while Theorem~\ref{thm:A}(b) certifies the joint double gap $\{dh-1, dh\} \cap \Rspec(h,4) = \emptyset$ from $h \ge \lfloor(d-1)^2/4\rfloor$.
+\item \textbf{Higher bands $d \ge 8$ and larger sets $k \ge 5$.} Local classification above $8h - 9$ (starting with affine diameter $d = 8$, which has $12$ reflection classes) and analogues of the parity-governed missing-multiple law for $\Rspec(h,k)$ with $k \ge 5$ are unresolved in this work.
+\end{enumerate}
+
+\appendix
+\section{Reproducibility and Lean 4 Verification Appendix}\label{app:repro}
+
+All results in this paper are certified in an isolated, standalone Lean~4 Lake package located in \path{proof-2.3-four-element-multiple-sumsets}.
+
+\subsection*{Pinned Toolchain and Dependencies}
+\begin{itemize}
+\item \textbf{Toolchain file} (\path{lean-toolchain}): \texttt{leanprover/lean4:v4.36.0}.
+\item \textbf{Mathlib4 pin} (\path{lakefile.toml}, \path{lake-manifest.json}):\\
+  \texttt{leanprover-community/mathlib4} (tag \texttt{v4.36.0}), commit\\
+  \texttt{fc4f59e577feb1a4956671bc04ac18aaaf8cd842}.
+\end{itemize}
+
+\subsection*{Build and Axiom-Audit Commands}
+From the isolated project directory \texttt{proof-2.3-four-element-multiple-sumsets}, run:
+\begin{verbatim}
+lake build
+lake env lean FourElementSumsets/Audit.lean
+\end{verbatim}
+Both commands exit with code \texttt{0} (`6380` build jobs, zero `sorry` or `admit`). Table~\ref{tab:lean-map} maps every mathematical statement in this paper to its exact Lean~4 declaration.
+
+\begin{table}[ht]
+\centering
+\small
+\caption{Correspondence between paper statements and certified Lean~4 declarations.}\label{tab:lean-map}
+\smallskip
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.50\textwidth}l@{}}
+\toprule
+Paper item & Lean~4 declaration (\texttt{FourElementSumsets.*}) & Source file \\
+\midrule
+Iterated sumset $hA$ & \path{hsum}, \path{mem_hsum_iff} & \path{Defs.lean} \\
+Spectrum $\Rspec(h,k)$ & \path{sumsetSpectrum} & \path{Defs.lean} \\
+Reflection invariance & \path{card_hsum_fourSet_reflect} & \path{Defs.lean} \\
+Lemma~\ref{lem:norm} & \path{mem_spectrum_four_iff} & \path{Defs.lean} \\
+Lemma~\ref{lem:zmod-step} & \path{zmod_mem_of_closed}, \path{card_add_three_zmod} & \path{Lev.lean} \\
+Proposition~\ref{prop:lev} & \path{card_mod_image_le_sdiff}, \path{lev_increment_four} & \path{Lev.lean} \\
+Corollary~\ref{cor:lev-sum} & \path{card_hsum_ge_of_diam_gt} & \path{Lev.lean} \\
+Lemma~\ref{lem:ext-full} & \path{hsum_fourSet_one_pred_eq_Iic}, \path{card_hsum_fourSet_one_pred} & \path{TheoremA.lean} \\
+Theorem~\ref{thm:A}(a) & \path{diameter_deficit_dichotomy}, \path{odd_diameter_deficit_dichotomy} & \path{TheoremA.lean} \\
+Theorem~\ref{thm:A}(b) & \path{mul_notMem_sumsetSpectrum_four} & \path{TheoremA.lean} \\
+Theorem~\ref{thm:A}(b) (odd $d$) & \path{pred_mul_notMem_sumsetSpectrum_four_of_odd}, \path{odd_double_gap_sumsetSpectrum_four} & \path{TheoremA.lean} \\
+Corollary~\ref{cor:5h} & \path{five_mul_notMem_sumsetSpectrum_four} & \path{TheoremA.lean} \\
+Lemma~\ref{lem:stabilize} & \path{hsum_eq_stabilizedSet} & \path{TheoremB.lean} \\
+Proposition~\ref{prop:d67} & \path{diam_six_spectrum_values}, \path{diam_seven_spectrum_values} & \path{TheoremB.lean} \\
+Theorem~\ref{thm:B}(1) & \path{sumsetSpectrum_four_four_inter_Icc} & \path{TheoremB.lean} \\
+Theorem~\ref{thm:B}(2) & \path{sumsetSpectrum_four_inter_twoBand} & \path{TheoremB.lean} \\
+Theorem~\ref{thm:B}(3) & \path{sumsetSpectrum_four_inter_twoBand_of_ge_ten} & \path{TheoremB.lean} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection*{Axiom Audit Output}
+Running \texttt{lake env lean FourElementSumsets/Audit.lean} executes \texttt{\#print axioms} on all thirteen exported definitions and theorems listed in \path{FourElementSumsets/Audit.lean}; every declaration reports:
+\begin{verbatim}
+depends on axioms: [propext, Classical.choice, Quot.sound]
+\end{verbatim}
+confirming that no custom axioms, \texttt{Lean.ofReduceBool} / \texttt{native\_decide} trust assumptions, or incomplete proofs appear anywhere in the dependency cone.
+
+\begin{thebibliography}{9}
+
+\bibitem{ErdosSzemeredi1983}
+P.~Erd\H{o}s and E.~Szemer\'edi,
+\emph{On sums and products of integers},
+in \emph{Studies in Pure Mathematics}, Birkh\"auser, Basel, 1983, pp.~213--218.
+
+\bibitem{Jung2026}
+M.~Jung,
+\emph{A Local Classification of Four-Element Multiple Sumsets},
+preprint, July 2026, \texttt{arXiv:2607.18694v1}.
+
+\bibitem{Lev1996}
+V.~F.~Lev,
+\emph{Structure theorem for multiple addition and the Frobenius problem},
+J.\ Number Theory \textbf{58} (1996), no.~1, 79--88.
+
+\bibitem{Nathanson2025}
+M.~B.~Nathanson,
+\emph{Problems in additive number theory, VI: Sizes of sumsets},
+work on the range of iterated sumset sizes $\Rspec(h,k)$, 2025.
+
+\bibitem{Rajagopal2026}
+P.~Rajagopal,
+\emph{Possible Sizes of Sumsets},
+Discrete Analysis (2026), Paper No.~2, \texttt{arXiv:2510.23022}.
+
+\bibitem{Schinina2026}
+S.~Schinin\`a,
+\emph{On the sizes of sumsets of finite sets of integers},
+work on iterated-sumset spectra following Nathanson, 2025--2026.
+
+\bibitem{Shin2026}
+Shin,
+\emph{Iterated-sumset spectra: The complete exponent law and its rank geometry},
+preprint, September 2026, \texttt{arXiv:2609.01690v1}.
+
+\end{thebibliography}
+
+\end{document}

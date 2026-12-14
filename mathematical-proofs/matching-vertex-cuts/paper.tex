@@ -1,0 +1,548 @@
+% Marker: PAPER-DRAFT-DEC13
+% Standalone LaTeX manuscript for Lean Research Lab --- Proof Project 1.2
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{calc}
+\usepackage[hidelinks]{hyperref}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\us}{\_\allowbreak}
+\setlength{\emergencystretch}{2.5em}
+\hbadness=10000
+
+\title{Sharp Edge Threshold and Wheel Extremal Characterization\\for Matching Minimum Vertex Cuts in Sparse Graphs}
+\author{Lean Research Lab --- Proof Project 1.2}
+\date{December 13, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Let $G = (V, E)$ be a finite, undirected, simple graph of order $n = |V|$ and size $m = |E|$. When $G$ is connected and non-complete, its vertex connectivity $\kappa(G)$ is the minimum cardinality of a vertex cut $S \subseteq V$ (a subset whose deletion leaves a nonempty disconnected subgraph $G - S$), and a vertex cut $S$ is \emph{minimum} if $|S| = \kappa(G)$. We call a minimum vertex cut $S$ a \emph{matching minimum vertex cut} if its induced subgraph satisfies $\Delta(G[S]) \le 1$, so every connected component of $G[S]$ is an isolated vertex or a single edge. Bridging recent sharp edge thresholds of Cheng, Tang, and Zhan (2026) for independent ($\Delta(G[S]) = 0$, $m \le \lfloor 3n/2 \rfloor$) and forest ($1$-degenerate, $m \le 2n$) minimum vertex cuts and of Hartel, Rauch, and Rautenbach (2025) for $k$-degenerate minimum vertex cuts ($k \ge 2$), we prove and formally verify three results:
+\begin{enumerate}[nosep,label=(\arabic*)]
+  \item \textbf{Sharp Existence Threshold:} Every connected simple graph $G$ of order $n \ge 5$ (and in particular every $n \ge 6$) with size $m \le 2n - 3$ is non-complete and admits a minimum vertex cut $S$ satisfying $\Delta(G[S]) \le 1$.
+  \item \textbf{Wheel Sharpness Family:} For every integer $n \ge 5$ (in particular, $n \ge 6$), the wheel graph $W_n = K_1 \vee C_{n-1}$ is connected and non-complete, has size $|E(W_n)| = 2n - 2$ and vertex connectivity $\kappa(W_n) = 3$, and every minimum vertex cut of $W_n$ consists of the universal hub together with two non-adjacent rim vertices, inducing $P_3$ with $\Delta(W_n[S]) = 2$.
+  \item \textbf{Complete Extremal Characterization:} For every integer $n \ge 5$ (in particular, $n \ge 6$), a connected simple graph $G$ of order $n$ and size $m \le 2n - 2$ fails to admit a matching minimum vertex cut if and only if $G$ is isomorphic to $W_n$.
+\end{enumerate}
+Our proof introduces a \emph{clique-closure deletion} $\mathrm{cc}(G, v)$ at a degree-$3$ vertex $v$ that simultaneously preserves connectivity, lifts matching $3$-cuts to $G$, and reduces the edge count by at least $2$, bypassing $\kappa(G - v) = 2$ casework. Every definition, key lemma, and main theorem is machine-checked in Lean~4 (\texttt{v4.36.0}) over Mathlib with zero \texttt{sorry}s and zero custom axioms.
+\end{abstract}
+
+\section{Introduction and Main Results}
+\label{sec:intro}
+
+Throughout this paper, all graphs are finite, undirected, loopless, and simple. For a simple graph $G = (V, E)$, we denote by $n = |V|$ its order and by $m = |E|$ its size. For a vertex $v \in V$, $N_G(v) = \{u \in V : uv \in E\}$ denotes its open neighborhood and $\deg_G(v) = |N_G(v)|$ its degree; $\delta(G)$ and $\Delta(G)$ denote the minimum and maximum degree of $G$ (with $\delta(G) = \Delta(G) = 0$ on an empty vertex set). For a subset $S \subseteq V$, $G[S]$ denotes the subgraph induced by $S$, and $G - S = G[V \setminus S]$ denotes the induced subgraph obtained by deleting $S$.
+
+Following standard graph-theoretic convention (and matching our formal definitions in Section~\ref{sec:prelim} and Appendix~\ref{app:repro}), a graph $H$ is \emph{disconnected} if $V(H)$ is nonempty and $H$ is not connected---equivalently, if there exist two vertices in $V(H)$ with no walk between them in $H$. A subset $S \subseteq V$ is a \emph{vertex cut} of $G$ if $G - S$ is disconnected, and $S$ is a \emph{minimum vertex cut} of $G$ if $S$ is a vertex cut satisfying $|S| \le |T|$ for every vertex cut $T$ of $G$. Whenever $G$ admits at least one vertex cut (in particular, whenever $G$ is connected and non-complete, written $G \ne K_n$), its \emph{vertex connectivity} $\kappa(G)$ is the common cardinality of its minimum vertex cuts.
+
+A central question in structural and extremal graph theory asks: how many edges can a connected $n$-vertex graph have before it is forced to contain a vertex cut---or a \emph{minimum} vertex cut---whose induced subgraph $G[S]$ is sparse? Between \emph{independent} minimum vertex cuts ($\Delta(G[S]) = 0$, i.e., $0$-degenerate cuts) and \emph{forest} minimum vertex cuts ($G[S]$ acyclic, i.e., $1$-degenerate cuts, which permit stars $K_{1,r}$ and paths of arbitrary maximum degree), the natural bounded-degree separator condition is
+\[
+  \Delta(G[S]) \le 1,
+\]
+meaning that $G[S]$ is $K_{1,2}$-free ($1$-improper): every connected component of $G[S]$ is either an isolated vertex $K_1$ or a single edge $K_2$ (a matching together with isolated vertices). We call a minimum vertex cut $S$ of $G$ satisfying $\Delta(G[S]) \le 1$ a \emph{matching minimum vertex cut}.
+
+\begin{table}[t]
+\centering
+\caption{Sharp edge thresholds $m(n)$ guaranteeing a structured minimum vertex cut $S$ ($|S| = \kappa(G)$) in connected simple graphs of order $n$.}
+\label{tab:thresholds}
+\smallskip
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lllll@{}}
+\toprule
+Induced condition on $G[S]$ & Sharp bound $m(n)$ & Order range & Extremal barrier at $m(n)+1$ & Reference \\
+\midrule
+Independent ($\Delta(G[S]) = 0$) & $\lfloor \tfrac{3}{2}n \rfloor$ & $n \ge 7$ & Chorded cycles ($\kappa = 2$) & Cheng--Tang--Zhan~\cite[Thm.~3]{ChengTangZhan2026} \\
+\textbf{Matching ($\Delta(G[S]) \le 1$)} & $\mathbf{2n - 3}$ & $\mathbf{n \ge 5}$ & \textbf{Unique: wheel $W_n$ ($\kappa = 3$)} & \textbf{Theorems~\ref{thm:main}--\ref{thm:extremal} (this paper)} \\
+Forest ($1$-degenerate) & $2n$ & $n \ge 7$ & $2$-chorded $C_{n-1} + v_n$ ($\kappa = 3$) & Cheng--Tang--Zhan~\cite[Thm.~4]{ChengTangZhan2026} \\
+$k$-degenerate ($k \ge 2$) & $\tfrac{k+3}{2}n + \tfrac{k-1}{2}$ & $n \ge k+6$ & Cyclic $K_{k+2}$-matchings $+ u$ & Hartel--Rauch--Rautenbach~\cite[Thm.~3]{HartelRauchRautenbach2025} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+In this paper we determine the exact edge threshold for matching minimum vertex cuts and classify all extremal graphs at one additional edge. Each theorem below corresponds directly to certified Lean~4 declarations in namespace \texttt{MatchingMinCuts} (named in parentheses and catalogued in Appendix~\ref{app:repro}).
+
+\begin{theorem}[Sharp Existence Threshold]\label{thm:main}
+Every connected simple graph $G$ of order $n \ge 5$ (and in particular every $n \ge 6$) with size $m \le 2n - 3$ is non-complete and admits a minimum vertex cut $S$ satisfying $\Delta(G[S]) \le 1$. \emph{(Lean: \texttt{exists\us matching\us min\us vertex\us cut} and \texttt{exists\us matching\us min\us vertex\us cut\us of\us five\us le}.)}
+\end{theorem}
+
+\begin{theorem}[Wheel Sharpness Family]\label{thm:wheel}
+For every integer $n \ge 5$ (and in particular every $n \ge 6$), let $W_n = K_1 \vee C_{n-1}$ be the $n$-vertex wheel graph consisting of a universal hub joined to an $(n - 1)$-cycle. Then:
+\begin{enumerate}[nosep,label=(\roman*)]
+  \item $W_n$ is connected and non-complete, with $|E(W_n)| = 2n - 2$ and $\kappa(W_n) = 3$;
+  \item every minimum vertex cut $S$ of $W_n$ has the form $S = \{h, u, w\}$, where $h$ is the hub and $u, w$ are distinct non-adjacent rim vertices, so $W_n[S] \cong P_3$ and $\Delta(W_n[S]) = 2$;
+  \item consequently, $W_n$ admits no matching minimum vertex cut.
+\end{enumerate}
+\emph{(Lean: \texttt{wheelGraph\us sharpness} and \texttt{minVertexCut\us wheelGraph\us induces\us P3}.)}
+\end{theorem}
+
+\begin{theorem}[Complete Extremal Classification]\label{thm:extremal}
+Let $G$ be a connected simple graph of order $n \ge 5$ (in particular, $n \ge 6$) and size $m \le 2n - 2$ (in particular, $m = 2n - 2$). Then $G$ fails to admit a minimum vertex cut $S$ satisfying $\Delta(G[S]) \le 1$ if and only if $G$ is isomorphic to the wheel graph $W_n$. \emph{(Lean: \texttt{extremal\us characterization\us wheel} and \texttt{extremal\us characterization\us wheel\us of\us five\us le}.)}
+\end{theorem}
+
+Table~\ref{tab:thresholds} situates Theorems~\ref{thm:main}--\ref{thm:extremal} within the minimum-cut density hierarchy. Two structural features stand out. First, relaxing independence ($\Delta(G[S]) = 0$) by a single degree to $\Delta(G[S]) \le 1$ raises the leading edge-threshold slope from $\frac{3}{2}n$ to $2n - O(1)$, sitting just three edges below the $2n$ forest minimum-cut threshold and immediately below the $(2n - 2)$-edge wheel barrier. Second, whereas Theorems~3 and~4 of Cheng, Tang, and Zhan~\cite{ChengTangZhan2026} require $n \ge 7$ due to genuine $6$-vertex exceptions---the triangular prism $K_3 \square K_2$ ($n = 6, m = 9 = \lfloor 3n/2 \rfloor$, $\kappa = 3$, every $3$-cut induces $K_2 + K_1$) and the regular octahedron $K_{2,2,2}$ ($n = 6, m = 12 = 2n$, $\kappa = 4$, every $4$-cut induces $C_4$)---Theorems~\ref{thm:main}--\ref{thm:extremal} hold without sporadic exceptions for all $n \ge 5$.
+
+\begin{remark}[Consequence for Arbitrary-Size Matching Cuts (Paper-Level Observation)]\label{rem:unrestricted}
+By Lemma~\ref{lem:wheel-cuts} below (formalized as \texttt{zero\us mem\us of\us isVertexCut\us wheelGraph} and \texttt{three\us le\us card\us of\us isVertexCut\us wheelGraph}), \emph{every} vertex cut $S$ of $W_n$ ($n \ge 5$), minimum or not, contains the universal hub $0$ and satisfies $|S| \ge 3$, so $\deg_{W_n[S]}(0) = |S| - 1 \ge 2$ and $\Delta(W_n[S]) \ge 2$. Combining this with Theorems~\ref{thm:main} and~\ref{thm:extremal} implies that for $n \ge 5$, the sharp edge threshold for arbitrary-size vertex cuts with $\Delta(G[S]) \le 1$ is also $2n - 3$, with $W_n$ as the unique $(2n - 2)$-edge extremizer. To keep our formal claims strictly aligned with exported Lean declarations without modifying the certified proof files, we note that our Lean library directly certifies the stronger minimum-cut theorems (Theorems~\ref{thm:main}--\ref{thm:extremal}) together with the hub-containment and $|S| \ge 3$ cut lemmas on $W_n$, rather than packaging this unrestricted-cut corollary as a separate Lean wrapper.
+\end{remark}
+
+\section{Related Work and Contribution Boundaries}
+\label{sec:related}
+
+To separate prior results from the contributions of the present paper, we review three strands of closely related literature.
+
+\subsection{Structured Vertex Cuts of Arbitrary Size in Sparse Graphs}
+
+A connected graph is called \emph{fragile} if it admits an independent vertex cut ($\Delta(G[S]) = 0$). Answering a conjecture of Caro (cf.~\cite{CaroYuster1999,ChenYu2002}), Chen and Yu~\cite{ChenYu2002} proved in 2002 that every connected graph of order $n$ and size $m \le 2n - 4$ is fragile; this bound is sharp for $K_2 \vee \overline{K}_{n-2}$ ($m = 2n - 3$). Le and Pfender~\cite{LePfender2013} subsequently gave a complete recursive characterization of all non-fragile graphs of order $n$ and size $2n - 3$ as graphs built from $K_3$ and the prism $K_3 \square K_2$ by gluing along edges or triangles, a result recently given a streamlined proof by Rauch and Rautenbach~\cite{RauchRautenbach2025}. Also in 2002, Chen, Faudree, and Jacobson~\cite{ChenFaudreeJacobson2002} proved that $m \le \lfloor 12n/7 \rfloor - 3$ guarantees an independent vertex cut of cardinality at most $3$.
+
+For $1$-degenerate (forest) cuts of arbitrary size, Kaneko (2003; rediscovered by Chernyshev, Rauch, and Rautenbach~\cite{ChernyshevRauchRautenbach2025}) conjectured that every graph of order $n \ge 4$ with $m < 3n - 6$ edges admits a forest vertex cut, matching maximal planar triangulations at $m = 3n - 6$. Partial bounds toward Kaneko's conjecture were established at $m < (11n - 18)/5$ by Chernyshev, Rauch, and Rautenbach~\cite{ChernyshevRauchRautenbach2025}, $m < (9n - 15)/4$ by Botler et al.~\cite{Botler2024}, and $m < (19n - 28)/8$ by Bogdanov et al.~\cite{Bogdanov2025}. For general $k$-degenerate cuts ($k \ge 1$), however, Aubian et al.~\cite{Aubian2025} (building on Bessy, Rauch, Rautenbach, and Souza~\cite{BessyRauchRautenbachSouza2025}) disproved the naive linear-interpolation conjecture, constructing sparse graphs of size $\frac{1}{2}(k + O(\sqrt{k \ln k}))n$ without $k$-degenerate cuts; Hartel, Rauch, and Rautenbach~\cite[Theorems~1--2]{HartelRauchRautenbach2025} proved matching $\frac{1}{2}(k + \Omega(\sqrt{k}))n$ lower bounds (and $m \ge (27n - 35)/10$ for $k = 2$). Separately, Bessy et al.~\cite{BessyRauchRautenbachSouza2025} proved that graphs of maximum degree $\Delta$ and sufficiently large order have cuts $S$ with $|S| \le \Delta$ and $\Delta(G[S]) \le \Delta - 3$. None of these works determine minimum-vertex-cut thresholds.
+
+\subsection{Algorithmic Matching Vertex-Cutsets vs.~$\Delta(G[S]) \le 1$ Minimum Cuts}
+
+Li, Wang, Liu, and Gao~\cite{LiWangLiuGao2025} recently introduced the \emph{matching vertex-cutset problem}. In their terminology, a matching vertex-cutset is an \emph{edge matching} $M \subseteq E(H)$ (so every vertex in $V(M)$ has degree $1$ in $H[M]$, disallowing isolated vertices in the cut) such that $H - V(M)$ is disconnected \emph{or trivial} ($K_1$), and the objective is to minimize the number of edges $|M|$ rather than to constrain a $\kappa(H)$-sized minimum vertex cut. They proved NP-completeness of deciding whether $|M| \le k$, gave an $O(nm^2)$-time $2$-approximation algorithm, and showed $\kappa_M(H) \le 3$ for plane graphs $H \notin \{K_2, K_4\}$. They do not study extremal edge-count thresholds $m(n)$ or $\kappa(G)$-sized minimum vertex cuts with $\Delta(G[S]) \le 1$.
+
+\subsection{Structured Minimum Vertex Cuts and Summary of Our Contribution}
+
+The direct predecessors of our work are two recent papers on constrained \emph{minimum} vertex cuts ($|S| = \kappa(G)$):
+\begin{itemize}[nosep]
+  \item \textbf{Cheng, Tang, and Zhan~\cite{ChengTangZhan2026} (\emph{Discrete Math.}~2026; \texttt{arXiv:2412.03869v1}):} Proved the sharp bounds $m \le \lfloor 3n/2 \rfloor$ for independent minimum vertex cuts (Theorem~3, $n \ge 7$) and $m \le 2n$ for forest minimum vertex cuts (Theorem~4, $n \ge 7$). Crucially, in their analysis of $4$-regular graphs ($m = 2n$, \cite[Lemma~9, Subcase~2.1]{ChengTangZhan2026}), when a degree-$4$ neighborhood $T = N_G(v)$ induces $C_4$, neighbor-switching replaces one vertex of $T$ by its external neighbor to produce a minimum $4$-cut inducing $K_1 + P_3$, which is a forest but has maximum degree $2 > 1$.
+  \item \textbf{Hartel, Rauch, and Rautenbach~\cite{HartelRauchRautenbach2025} (\texttt{arXiv:2512.21298v2}, Dec.~2025 / Jan.~2026):} Proved Theorem~3 that for every $k \ge 2$, every connected graph of order $n \ge k + 6$ and size $m \le \frac{k+3}{2}n + \frac{k-1}{2}$ admits a $k$-degenerate minimum vertex cut, and demonstrated sharpness via cyclic arrangements of $(k+2)$-cliques linked by matchings plus an apex vertex.
+\end{itemize}
+
+\textbf{Our contribution.} Neither~\cite{ChengTangZhan2026} nor~\cite{HartelRauchRautenbach2025} addresses bounded-maximum-degree minimum vertex cuts ($\Delta(G[S]) \le d$). For $d = 1$, we establish the exact threshold $m \le 2n - 3$ for all $n \ge 5$ (Theorem~\ref{thm:main}), verify sharpness on the wheel family $W_n$ at $m = 2n - 2$ (Theorem~\ref{thm:wheel}), and prove the complete extremal characterization that $W_n$ is the \emph{unique} connected graph of order $n \ge 5$ and size $m \le 2n - 2$ without a matching minimum vertex cut (Theorem~\ref{thm:extremal}). \emph{(Scope note on literature check: primary sources across arXiv and journal records available through December~2026 were checked; no prior proof of Theorems~\ref{thm:main}--\ref{thm:extremal} was found in those sources, and novelty is stated relative to this checked bibliography.)}
+
+\textbf{Methodological contribution.} In \cite[Proof of Theorem~4]{ChengTangZhan2026}, induction at a degree-$3$ vertex $v$ succeeds via ordinary vertex deletion $G - v$ because if $N_G(v)$ is not a forest, then $G[N_G(v)] \cong K_3$ is already a clique, forcing $\kappa(G - v) = 3$. In our problem, however, a non-matching $3$-cut $N_G(v)$ can induce $P_3$ rather than $K_3$, so $G - v$ can drop to connectivity $\kappa(G - v) = 2$. In fact, \emph{every} degree-$3$ vertex of $G$ can simultaneously satisfy $G[N_G(v)] \cong P_3$:
+
+\begin{example}[A $3$-connected $(2n-3)$-edge graph where every degree-$3$ neighborhood induces $P_3$]\label{ex:gadget}
+Define a $20$-vertex, $37$-edge ($37 = 2(20) - 3$) graph $G$ as follows: take an $8$-vertex set $Z = \{z_0, \dots, z_7\}$ carrying the single internal edge $z_6 z_7$, and attach six disjoint $2$-vertex gadgets $\{v_i, y_i\}$ ($0 \le i \le 5$), where $v_i y_i \in E(G)$, $v_i$ is adjacent to $a_i, b_i \in Z$, and $y_i$ is adjacent to $a_i, b_i, c_i \in Z$ for the six triples $(z_0,z_1,z_6)$, $(z_1,z_2,z_6)$, $(z_2,z_3,z_7)$, $(z_3,z_4,z_7)$, $(z_4,z_5,z_6)$, and $(z_5,z_0,z_7)$. Every vertex in $Z \cup \{y_0, \dots, y_5\}$ has degree $4$, the degree-$3$ vertices are precisely $v_0, \dots, v_5$, $\kappa(G) = 3$, and for every $i$ the neighborhood $N_G(v_i) = \{y_i, a_i, b_i\}$ induces the path $a_i - y_i - b_i \cong P_3$ ($\Delta = 2$, $a_i b_i \notin E(G)$), so no degree-$3$ neighborhood is either a matching cut or a clique. Nonetheless, $G$ admits non-local independent minimum $3$-cuts such as $\{z_0, z_2, z_6\}$ ($\Delta = 0$); this concrete $n = 20$ instance was checked computationally in \texttt{scripts/verify\us proof\us steps.py} to illustrate why local degree-$3$ neighborhoods need not work directly.
+\end{example}
+
+Our \emph{clique-closure deletion} $H' = \mathrm{cc}(G, v)$ (Definition~\ref{def:cc} and Figure~\ref{fig:clique-closure}) resolves this obstacle in one step: completing $N_G(v)$ into a clique adds at most $1$ missing edge while deleting $v$ removes $3$ incident edges, so $|E(H')| \le |E(G)| - 2$ matches the inductive slope $2$ of $2n - 3$ and $2n - 2$, while walk shortcutting across the new clique lifts any matching minimum cut of $H'$ directly back to $G$.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=0.95, every node/.style={circle, draw, fill=black, inner sep=1.6pt}]
+  \begin{scope}[xshift=0cm]
+    \node[fill=white, thick, label=above:$v$] (v) at (0, 1.5) {};
+    \node[label=below:$y$] (y) at (0, 0) {};
+    \node[label=left:$x$] (x) at (-1.3, 0.35) {};
+    \node[label=right:$z$] (z) at (1.3, 0.35) {};
+    \draw[thick] (v) -- (x) (v) -- (y) (v) -- (z);
+    \draw[thick] (x) -- (y) -- (z);
+    \draw[dashed, gray] (x) to[bend left=18] node[draw=none, fill=none, midway, above, font=\scriptsize] {non-edge} (z);
+    \draw[gray] (-1.3,0.35) -- (-1.9,-0.5) (-1.3,0.35) -- (-1.6,-0.7);
+    \draw[gray] (0,0) -- (-0.25,-0.8) (0,0) -- (0.25,-0.8);
+    \draw[gray] (1.3,0.35) -- (1.6,-0.7) (1.3,0.35) -- (1.9,-0.5);
+    \node[draw=none, fill=none] at (0, -1.35) {$G$: $\deg_G(v)=3$, $G[N_G(v)] \cong P_3$};
+  \end{scope}
+  \draw[-stealth, very thick] (2.4, 0.5) -- node[draw=none, fill=none, above, font=\small] {clique-closure} node[draw=none, fill=none, below, font=\scriptsize] {$-3 + 1 = -2$ edges} (4.4, 0.5);
+  \begin{scope}[xshift=6.5cm]
+    \node[label=below:$y$] (y2) at (0, 0) {};
+    \node[label=left:$x$] (x2) at (-1.3, 0.35) {};
+    \node[label=right:$z$] (z2) at (1.3, 0.35) {};
+    \draw[thick] (x2) -- (y2) -- (z2);
+    \draw[very thick] (x2) to[bend left=22] node[draw=none, fill=none, midway, above, font=\scriptsize] {added edge} (z2);
+    \draw[gray] (-1.3,0.35) -- (-1.9,-0.5) (-1.3,0.35) -- (-1.6,-0.7);
+    \draw[gray] (0,0) -- (-0.25,-0.8) (0,0) -- (0.25,-0.8);
+    \draw[gray] (1.3,0.35) -- (1.6,-0.7) (1.3,0.35) -- (1.9,-0.5);
+    \node[draw=none, fill=none] at (0, -1.35) {$H' = \mathrm{cc}(G,v) = (G - v) \cup \{xz\}$};
+  \end{scope}
+\end{tikzpicture}
+\caption{Clique-closure deletion at a degree-$3$ vertex $v$ whose neighborhood $N_G(v)$ induces $P_3$.}
+\label{fig:clique-closure}
+\end{figure}
+
+\section{Preliminaries and the Clique-Closure Reduction}
+\label{sec:prelim}
+
+We begin with basic properties of vertex cuts, minimum cuts, and degree sums (formalized in \texttt{MatchingMinCuts/Defs.lean} and \texttt{MatchingMinCuts/CliqueClosure.lean}).
+
+\begin{lemma}[Basic Cut and Degree Bounds]\label{lem:basic}
+Let $G = (V, E)$ be a simple graph of order $n = |V|$ and size $m = |E|$.
+\begin{enumerate}[nosep,label=(\roman*)]
+  \item \emph{(\texttt{maxDegree\us induce\us le\us one\us of\us card\us le\us two})} For every $S \subseteq V$ with $|S| \le 2$, $\Delta(G[S]) \le 1$.
+  \item \emph{(\texttt{IsVertexCut.card\us add\us two\us le})} For every vertex cut $S$ of $G$, $|S| + 2 \le n$.
+  \item \emph{(\texttt{exists\us vertexCut\us of\us ne\us top} and \texttt{isVertexCut\us neighbor\allowbreak Finset})} The complete graph $K_n$ has no vertex cuts. If $G \ne K_n$, then $G$ admits a minimum vertex cut $M$ with $|M| = \kappa(G)$. Moreover, if $\deg_G(v) < n - 1$, then $N_G(v)$ is a vertex cut of $G$ and $\kappa(G) \le \deg_G(v)$.
+  \item \emph{(\texttt{ne\us top\us of\us edge\us bound}, \texttt{exists\us deg\us le\us three\us of\us edge\us bound}, \texttt{exists\us deg\us le\us two\us of\us card\us five})} If $n \ge 5$ and $m \le 2n - 2$, then $G \ne K_n$ and there exists $v \in V$ with $\deg_G(v) \le 3$. If $n = 5$ and $m \le 7$, then there exists $v \in V$ with $\deg_G(v) \le 2$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+(i) If $S = \emptyset$, then $\Delta(G[S]) = 0$. If $1 \le |S| \le 2$, every vertex in the simple graph $G[S]$ has strictly fewer than $|S|$ neighbors in $S$, so $\Delta(G[S]) \le |S| - 1 \le 1$.
+
+(ii) If $S$ is a vertex cut, $G - S$ contains two vertices $u, w \in V \setminus S$ with no walk between them in $G - S$. Since every vertex is reachable from itself by the trivial walk, $u \ne w$. Hence $|V \setminus S| \ge 2$, i.e., $|S| + 2 \le n$.
+
+(iii) In $K_n$, any two distinct vertices in $V \setminus S$ remain adjacent, so $K_n$ has no vertex cuts. Conversely, if $G \ne K_n$, there exist distinct non-adjacent vertices $u, w \in V$; in $G - (V \setminus \{u, w\}) = G[\{u, w\}]$, $u$ and $w$ have no edges, so $V \setminus \{u, w\}$ is a vertex cut. Since $V$ is finite, choosing a cut of minimum size gives $|M| = \kappa(G)$. If $\deg_G(v) < n - 1$, then $|\{v\} \cup N_G(v)| = 1 + \deg_G(v) < n$, so there exists $w \in V \setminus (\{v\} \cup N_G(v))$; in $G - N_G(v)$, $v$ has no incident edges and thus cannot reach $w \ne v$, proving that $N_G(v)$ is a vertex cut and $\kappa(G) \le |N_G(v)| = \deg_G(v)$.
+
+(iv) By the handshaking lemma, $\sum_{u \in V} \deg_G(u) = 2m$. When $n \ge 5$ and $m \le 2n - 2$, we have $n - 1 \ge 4$ and $2m \le 4n - 4 < 4n \le n(n - 1) = 2|E(K_n)|$, so $G \ne K_n$; moreover, if every vertex had degree at least $4$, the degree sum would be at least $4n > 2m$, a contradiction. Similarly, if $n = 5$ and $m \le 7$, then $2m \le 14 < 15 = 3 \cdot 5$, so not every vertex can have degree at least $3$.
+\end{proof}
+
+\begin{definition}[Clique-Closure Deletion]\label{def:cc}
+Let $G = (V, E)$ be a simple graph and $v \in V$. The \emph{clique-closure deletion} $H' = \mathrm{cc}(G, v)$ (\texttt{cliqueClosure G v}) is the simple graph on vertex set $V' = \{u \in V : u \ne v\}$ in which two vertices $a, b \in V'$ are adjacent if and only if
+\[
+  a \ne b \quad \text{and} \quad \bigl(ab \in E(G) \;\lor\; (va \in E(G) \land vb \in E(G))\bigr).
+\]
+Because $V' \subseteq V$, any subset $S \subseteq V'$ embeds injectively into $V$ as a subset $\iota_v(S) \subseteq V \setminus \{v\}$ (\texttt{liftCut v S}) of the same cardinality $|\iota_v(S)| = |S|$; in mathematical prose we identify $S \subseteq V'$ with $\iota_v(S) \subseteq V \setminus \{v\}$.
+\end{definition}
+
+\begin{lemma}[Clique-Closure Lifting and Structure]\label{lem:cc}
+Let $G = (V, E)$ be a simple graph of order $n$ and size $m$, let $v \in V$, and set $H' = \mathrm{cc}(G, v)$ on $V' = V \setminus \{v\}$.
+\begin{enumerate}[nosep,label=(\roman*)]
+  \item \textbf{Walk shortcutting and cut lifting} \emph{(\texttt{IsVertexCut.\allowbreak lift\us clique\allowbreak Closure} and \texttt{clique\allowbreak Closure\us connected})}: Every vertex cut $S \subseteq V'$ of $H'$ lifts to a vertex cut $S$ of $G$. Moreover, if $G$ is connected and $n \ge 2$, then $H'$ is connected.
+  \item \textbf{Induced degree monotonicity} \emph{(\texttt{maxDegree\us induce\us liftCut\us le})}: For every $S \subseteq V'$, $\Delta(G[S]) \le \Delta(H'[S])$.
+  \item \textbf{Degree-$3$ dense neighborhood} \emph{(\texttt{degree\us three\us cliqueClosure\us structure})}: Suppose $\deg_G(v) = 3$ and $\Delta(G[N_G(v)]) \ge 2$. Then there exist pairwise distinct vertices $y, x, z \in V$ such that $N_G(v) = \{y, x, z\}$, $yx, yz \in E(G)$, and on $V' \subseteq V$ we have $E(H') = (E(G) \setminus E_G(v)) \cup \{xz\}$, where $E_G(v)$ is the set of $3$ edges of $G$ incident with $v$. Consequently, $|E(H')| + 2 \le |E(G)|$, and if $|E(G)| \le |E(H')| + 2$, then $xz \notin E(G)$ (so $G[N_G(v)] \cong P_3$ and $|E(H')| = |E(G)| - 2$).
+  \item \textbf{Unified matching min-cut lifting} \emph{(\texttt{lift\us matchingMinVertexCut\us cliqueClosure})}: Suppose $n \ge 6$, $m \le 2n - 2$, $\kappa(G) \ge 3$, $\deg_G(v) = 3$, and $\Delta(G[N_G(v)]) \ge 2$. Every matching minimum vertex cut $S \subseteq V'$ of $H'$ is also a matching minimum vertex cut of $G$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+(i) Fix $S \subseteq V'$ (so $v \notin S$) and fix $b \in V' \setminus S$. By structural induction on walks $W$ from $a \in V \setminus S$ to $b$ in $G - S$ (formalized as \texttt{walk\us shortcut\us aux}), we prove simultaneously:
+\begin{itemize}[nosep]
+  \item if $a \ne v$, then $a$ reaches $b$ in $H' - S$;
+  \item if $a = v$, then there exists $z \in V' \setminus S$ such that $vz \in E(G)$ and $z$ reaches $b$ in $H' - S$.
+\end{itemize}
+Indeed, if $W$ is the nil walk at $b$, then $a = b \ne v$ and $b$ reaches itself trivially. If $W$ begins with a step $u \to w'$ followed by a walk $W'$ from $w'$ to $b$ in $G - S$: when $u = v$, we have $vw' \in E(G)$, so $w' \ne v$ (as $G$ is loopless), and the induction hypothesis on $W'$ shows $w' \in V' \setminus S$ reaches $b$ in $H' - S$. When $u \ne v$, if $w' \ne v$ then $uw' \in E(H' - S)$ gives $u \to w'$ followed by the shortcut walk from $w'$ to $b$; if instead $w' = v$, then $vu \in E(G)$ and the second inductive clause on $W'$ yields $z \in V' \setminus S$ with $vz \in E(G)$ reaching $b$ in $H' - S$. Either $u = z$ (so $u$ already reaches $b$) or $u \ne z$, in which case $uz \in E(H' - S)$ by Definition~\ref{def:cc}, so $u$ reaches $b$ in $H' - S$.
+
+Contrapositively, if $S \subseteq V'$ disconnects $u, w \in V' \setminus S$ in $H' - S$, then $u$ and $w$ cannot be connected by a walk in $G - S$, so $S$ is a vertex cut of $G$. Taking $S = \emptyset$ when $n \ge 2$ (so $V'$ is nonempty) shows that every $x, y \in V'$ are mutually reachable in $H'$ whenever $G$ is connected.
+
+(ii) For every $S \subseteq V'$ and $x \in S$, every neighbor $y \in S$ of $x$ in $G$ satisfies $x \ne y$ and $xy \in E(G)$, hence $xy \in E(H')$. Thus $\deg_{G[S]}(x) \le \deg_{H'[S]}(x) \le \Delta(H'[S])$, whence $\Delta(G[S]) \le \Delta(H'[S])$.
+
+(iii) Since $|N_G(v)| = \deg_G(v) = 3$, $N_G(v)$ is nonempty and attains its maximum induced degree at some vertex $y \in N_G(v)$ with $\deg_{G[N_G(v)]}(y) = \Delta(G[N_G(v)]) \ge 2$. Write $N_G(v) \setminus \{y\} = \{x, z\}$ with $x \ne z$, so $y, x, z$ are pairwise distinct and $N_G(v) = \{y, x, z\}$. Every neighbor of $y$ in $G[N_G(v)]$ belongs to $\{x, z\}$; since $y$ has at least $2$ such neighbors, both $yx \in E(G)$ and $yz \in E(G)$. Now an edge $ab$ on $V'$ belongs to $E(H')$ iff either $ab \in E(G) \setminus E_G(v)$ or $\{a, b\} \subseteq \{y, x, z\}$. Since $yx, yz \in E(G) \setminus E_G(v)$, the only pair in $\{y, x, z\}$ not already guaranteed to lie in $E(G) \setminus E_G(v)$ is $xz$. Thus $E(H') = (E(G) \setminus E_G(v)) \cup \{xz\}$. Because $|E_G(v)| = \deg_G(v) = 3$ and $E_G(v) \subseteq E(G)$, $|E(G) \setminus E_G(v)| = |E(G)| - 3$. Therefore $|E(H')| \le (|E(G)| - 3) + 1 = |E(G)| - 2$, i.e., $|E(H')| + 2 \le |E(G)|$. Moreover, if $xz \in E(G)$, then $xz \in E(G) \setminus E_G(v)$ and $|E(H')| = |E(G)| - 3$, contradicting $|E(G)| \le |E(H')| + 2$.
+
+(iv) Assume $n \ge 6$, $m \le 2n - 2$, $\kappa(G) \ge 3$, $\deg_G(v) = 3$, $\Delta(G[N_G(v)]) \ge 2$, and let $S \subseteq V'$ be a matching minimum vertex cut of $H'$. Here $|V'| = n - 1 \ge 5$, and by~(iii), $|E(H')| \le m - 2 \le 2(n - 1) - 2$. We first show $|S| \le 3$:
+\begin{itemize}[nosep]
+  \item If $n = 6$, then $|V'| = 5$, so Lemma~\ref{lem:basic}(ii) applied to the cut $S$ of $H'$ gives $|S| \le 5 - 2 = 3$.
+  \item If $n \ge 7$, then $|V'| \ge 6$; by Lemma~\ref{lem:basic}(iv) applied to $H'$, some $u \in V'$ satisfies $\deg_{H'}(u) \le 3 < 5 \le |V'| - 1$. By Lemma~\ref{lem:basic}(iii), $N_{H'}(u)$ is a vertex cut of $H'$, so minimality of $S$ gives $|S| \le |N_{H'}(u)| = \deg_{H'}(u) \le 3$.
+\end{itemize}
+By~(i), $S$ is a vertex cut of $G$. For every vertex cut $T$ of $G$, $|S| \le 3 \le \kappa(G) \le |T|$, so $S$ is a minimum vertex cut of $G$. Finally, $\Delta(G[S]) \le \Delta(H'[S]) \le 1$ by~(ii).
+\end{proof}
+
+\section{Proof of Theorem~\ref{thm:main} (Sharp Existence Threshold)}
+\label{sec:existence}
+
+\begin{proof}[Proof of Theorem~\ref{thm:main}]
+Let $G = (V, E)$ be a connected simple graph of order $n \ge 5$ with $m \le 2n - 3$. Since $2n - 3 \le 2n - 2$, Lemma~\ref{lem:basic}(iv) shows immediately that $G \ne K_n$. Writing $n = k + 5$ ($k \ge 0$), we prove by induction on $k$ (matching \texttt{exists\us matching\us min\us vertex\us cut\us aux}) that $G$ admits a matching minimum vertex cut.
+
+\textbf{Base case ($k = 0$, $n = 5$):} Here $m \le 2(5) - 3 = 7$. By Lemma~\ref{lem:basic}(iv), there exists $v \in V$ with $\deg_G(v) \le 2 < 4 = n - 1$. By Lemma~\ref{lem:basic}(iii), $N_G(v)$ is a vertex cut of $G$, and $G$ has a minimum vertex cut $S$ satisfying $|S| \le |N_G(v)| = \deg_G(v) \le 2$. By Lemma~\ref{lem:basic}(i), $\Delta(G[S]) \le 1$, so $S$ is a matching minimum vertex cut.
+
+\textbf{Inductive step ($n = k + 6 \ge 6$):} Assume the statement holds for all connected simple graphs of order $k + 5$. Because $G \ne K_n$, Lemma~\ref{lem:basic}(iii) provides a minimum vertex cut $S_0$ of $G$ with $|S_0| = \kappa(G)$. If $\kappa(G) \le 2$, then $|S_0| \le 2$ and Lemma~\ref{lem:basic}(i) gives $\Delta(G[S_0]) \le 1$, completing the step.
+
+Suppose now that $\kappa(G) \ge 3$. Since $m \le 2n - 3 \le 2n - 2$, Lemma~\ref{lem:basic}(iv) yields a vertex $v \in V$ with $\deg_G(v) \le 3 < 5 \le n - 1$. By Lemma~\ref{lem:basic}(iii), $N_G(v)$ is a vertex cut of $G$, whence $3 \le \kappa(G) \le \deg_G(v) \le 3$. Thus $\deg_G(v) = \kappa(G) = 3$, and $N_G(v)$ is itself a minimum vertex cut of $G$. If $\Delta(G[N_G(v)]) \le 1$, then $N_G(v)$ is a matching minimum vertex cut of $G$.
+
+Otherwise, $\Delta(G[N_G(v)]) \ge 2$. Consider the clique-closure deletion $H' = \mathrm{cc}(G, v)$ on $V' = V \setminus \{v\}$, which has order $|V'| = n - 1 = k + 5$. By Lemma~\ref{lem:cc}(i), $H'$ is connected; by Lemma~\ref{lem:cc}(iii),
+\[
+  |E(H')| \le m - 2 \le (2n - 3) - 2 = 2(n - 1) - 3 = 2|V'| - 3.
+\]
+By the induction hypothesis applied to $H'$, there exists a matching minimum vertex cut $S' \subseteq V'$ of $H'$. Applying Lemma~\ref{lem:cc}(iv) lifts $S'$ to a matching minimum vertex cut of $G$.
+\end{proof}
+
+\section{Structure and Sharpness of Wheel Graphs (Proof of Theorem~\ref{thm:wheel})}
+\label{sec:wheel}
+
+In Lean (\texttt{MatchingMinCuts/Wheel.lean}), for $n = m_0 + 1 \ge 1$, \texttt{wheelGraph n} is defined on $\mathrm{Fin}\; n = \{0, 1, \dots, m_0\}$ with universal hub $0$ adjacent to every non-zero vertex and with non-zero vertices $i+1, j+1$ ($i, j \in \mathrm{Fin}\; m_0$) adjacent iff $i$ and $j$ are adjacent in Mathlib's cycle graph $C_{m_0}$ (\texttt{SimpleGraph.cycleGraph} $m_0$, where $i \sim j \iff i - j \equiv \pm 1 \pmod{m_0}$ for $m_0 \ge 2$). We first isolate the cycle properties required for both wheel sharpness and the extremal classification.
+
+\begin{lemma}[Cycle Connectivity and Triangle-Freeness for $r \ge 4$]\label{lem:cycle}
+Let $r = k + 4 \ge 4$ and let $C_r$ be the cycle graph on $\mathrm{Fin}\; r$.
+\begin{enumerate}[nosep,label=(\roman*)]
+  \item \emph{(\texttt{preconnected\us deleteVerts\us cycleGraph\us of\us card\us le\us one})} For any subset $R \subseteq \mathrm{Fin}\; r$ with $|R| \le 1$, $C_r - R$ is preconnected (every two remaining vertices are connected by a walk).
+  \item \emph{(\texttt{preconnected\us deleteVerts\us cycleGraph\us of\us adj\us pair})} For any adjacent pair $u w \in E(C_r)$, $C_r - \{u, w\}$ is preconnected.
+  \item \emph{(\texttt{cycleGraph\us triangle\us free})} $C_r$ is triangle-free: there are no $a, b, c \in \mathrm{Fin}\; r$ with $ab, bc, ac \in E(C_r)$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+(i) If $R = \emptyset$, $C_r$ is connected. If $R = \{b\}$, define $\alpha(d) = b + (d + 1) \pmod r$ for $0 \le d \le r - 2$. None of $\alpha(0), \dots, \alpha(r - 2)$ equals $b$, consecutive terms $\alpha(d)$ and $\alpha(d + 1)$ differ by $1 \pmod r$ and are adjacent in $C_r - \{b\}$, and every $x \ne b$ equals $\alpha((x - b \bmod r) - 1)$, so every vertex of $C_r - \{b\}$ is reachable from $\alpha(0)$.
+
+(ii) If $uw \in E(C_r)$, then $\{u, w\} = \{b - 1, b\}$ (modulo $r$) for $b \in \{u, w\}$. Restricting the same arc $\alpha(d) = b + (d + 1) \pmod r$ to $0 \le d \le r - 3$ avoids both $b$ and $b - 1$ and visits every vertex of $\mathrm{Fin}\; r \setminus \{b - 1, b\}$ via consecutive $C_r$-edges.
+
+(iii) In $\mathrm{Fin}\; r$ ($r \ge 4$), $x y \in E(C_r)$ holds iff, as natural numbers in $\{0, \dots, r - 1\}$, either $|x - y| = 1$ or $\{x, y\} = \{0, r - 1\}$ (\texttt{cycleGraph\us adj\us iff\us val\us cases}). Since $r - 1 \ge 3$, no three integers in $\{0, \dots, r - 1\}$ can pairwise satisfy $|x - y| \in \{1, r - 1\}$ (three steps of $\pm 1$ cannot sum to $0$ or $\pm r$ when $r \ge 4$).
+\end{proof}
+
+\begin{lemma}[Hub Containment and Minimum Cut Size on $W_n$]\label{lem:wheel-cuts}
+For every $n \ge 5$ and every vertex cut $S \subseteq \mathrm{Fin}\; n$ of $W_n$:
+\begin{enumerate}[nosep,label=(\roman*)]
+  \item \emph{(\texttt{zero\us mem\us of\us isVertexCut\us wheelGraph})} $0 \in S$, and $W_n - S \cong C_{n-1} - R$ where $R = \{i \in \mathrm{Fin}\;(n-1) : i + 1 \in S\}$ satisfies $|S| = |R| + 1$;
+  \item \emph{(\texttt{three\us le\us card\us of\us isVertexCut\us wheelGraph})} $|S| \ge 3$, and hence $\kappa(W_n) = 3$ \emph{(\texttt{vertexConnectivity\us wheelGraph})}.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+(i) If $0 \notin S$, then $0$ lies in $W_n - S$ and is adjacent to every other vertex of $W_n - S$, making $W_n - S$ connected and contradicting that $S$ is a vertex cut. Once $0 \in S$, the map $x \mapsto x - 1$ gives an explicit graph isomorphism $W_n - S \cong C_{n-1} - R$ (\texttt{deleteVertsWheelIsoCycle}) with $|S| = |R| + 1$.
+
+(ii) Since $n - 1 \ge 4$, if $|S| \le 2$ then $|R| \le 1$, so $C_{n-1} - R$ (and hence $W_n - S$) is preconnected by Lemma~\ref{lem:cycle}(i), contradicting that $W_n - S$ is disconnected. Thus $|S| \ge 3$ for every vertex cut $S$. Conversely, any rim vertex $v = 1$ has $\deg_{W_n}(v) = 1 + \deg_{C_{n-1}}(0) = 3 < n - 1$, so $N_{W_n}(v)$ is a $3$-cut by Lemma~\ref{lem:basic}(iii), giving $\kappa(W_n) = 3$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:wheel}]
+Let $n \ge 5$. Hub $0$ is universal, so $W_n$ is connected with $\deg_{W_n}(0) = n - 1$, while each of the $n - 1$ rim vertices has degree $1 + 2 = 3$ (as $n - 1 \ge 4$). By the degree-sum formula, $2|E(W_n)| = (n - 1) + 3(n - 1) = 4n - 4$, so $|E(W_n)| = 2n - 2$, and $W_n \ne K_n$ by Lemma~\ref{lem:basic}(iv). By Lemma~\ref{lem:wheel-cuts}(ii), $\kappa(W_n) = 3$.
+
+Now let $S$ be any minimum vertex cut of $W_n$. Then $|S| = \kappa(W_n) = 3$, and by Lemma~\ref{lem:wheel-cuts}(i), $0 \in S$ and $|R| = 2$, so $S = \{0, i + 1, j + 1\}$ for two distinct rim indices $i \ne j$ in $\mathrm{Fin}\;(n - 1)$. If $ij \in E(C_{n-1})$, then $C_{n-1} - \{i, j\}$ would be preconnected by Lemma~\ref{lem:cycle}(ii), hence $W_n - S$ would be connected, a contradiction. Therefore $ij \notin E(C_{n-1})$, so $(i+1)(j+1) \notin E(W_n)$, while $0(i+1), 0(j+1) \in E(W_n)$. In $W_n[S]$, vertex $0$ has degree $2$ and $|S| = 3$, so $W_n[S] \cong P_3$ and $\Delta(W_n[S]) = 2 > 1$. Thus no minimum vertex cut of $W_n$ satisfies $\Delta(W_n[S]) \le 1$.
+\end{proof}
+
+\section{Extremal Classification at $m = 2n - 2$ (Proof of Theorem~\ref{thm:extremal})}
+\label{sec:extremal}
+
+Because graph isomorphisms preserve vertex cuts, cut cardinalities, and induced maximum degrees (\texttt{exists\us matchingMinVertexCut\us iff\us of\us iso} in \texttt{MatchingMinCuts/Extremal.lean}), Theorem~\ref{thm:wheel}(iii) yields the ``if'' direction of Theorem~\ref{thm:extremal}: if $G \cong W_n$ ($n \ge 5$), then $G$ admits no matching minimum vertex cut.
+
+For the converse, we establish the $n = 5$ base case and the spoke-elimination lemma before completing the induction.
+
+\begin{lemma}[Base Case $n = 5$]\label{lem:base5}
+Let $G = (V, E)$ be a connected simple graph of order $|V| = 5$ and size $|E| \le 8$ that admits no matching minimum vertex cut. Then $G \cong W_5$. \emph{(Lean: \texttt{extremal\us card\us five}.)}
+\end{lemma}
+
+\begin{proof}
+If $|E| \le 7 = 2(5) - 3$, Theorem~\ref{thm:main} would produce a matching minimum vertex cut, a contradiction. Hence $|E| = 8$ and $\sum_{u \in V} \deg_G(u) = 16$. For every $u \in V$, $\deg_G(u) \le 4$; if any $u$ satisfied $\deg_G(u) \le 2 < 4$, Lemma~\ref{lem:basic}(iii) and~(i) would give $\kappa(G) \le 2$ and a matching minimum cut. Thus $\deg_G(u) \in \{3, 4\}$ for all $u \in V$. Since five numbers in $\{3, 4\}$ sum to $16$ iff one is $4$ and four are $3$, there is a unique vertex $h \in V$ of degree $4$ (which is universal in $G$), and every $u \in V \setminus \{h\}$ has $\deg_G(u) = 3$.
+
+Pick any $a \in V \setminus \{h\}$. Since $ha \in E(G)$ and $\deg_G(a) = 3$, $(N_G(a)) \setminus \{h\} = \{b, d\}$ for two distinct vertices $b, d \in V \setminus \{h, a\}$. Since $|V \setminus \{h\}| = 4$, $(V \setminus \{h\}) \setminus \{a, b, d\} = \{c\}$ for a unique fifth vertex $c$, and $ac \notin E(G)$. Because $\deg_G(c) = 3$ with $hc \in E(G)$ and $ac \notin E(G)$, the two remaining neighbors of $c$ in $V \setminus \{h, a, c\} = \{b, d\}$ must be both $b$ and $d$, so $cb, cd \in E(G)$. Finally, since $b$ is already adjacent to the three distinct vertices $h, a, c$ and $\deg_G(b) = 3$, we must have $bd \notin E(G)$ (and symmetrically $N_G(d) = \{h, a, c\}$). Mapping $(0, 1, 2, 3, 4) \in \mathrm{Fin}\; 5$ to $(h, a, b, c, d)$ gives an explicit graph isomorphism $W_5 \xrightarrow{\sim} G$.
+\end{proof}
+
+\begin{lemma}[Spoke-Elimination Lemma]\label{lem:spoke}
+Let $G = (V, E)$ be a simple graph of order $n = k + 6 \ge 6$ with $\kappa(G) \ge 3$ and no matching minimum vertex cut. Suppose $v \in V$ has $N_G(v) = \{y, x, z\}$ for pairwise distinct $y, x, z \in V \setminus \{v\}$ satisfying $yx, yz \in E(G)$ and $xz \notin E(G)$, and suppose $\psi : W_{n-1} \xrightarrow{\sim} \mathrm{cc}(G, v)$ is a graph isomorphism. Then $\psi^{-1}(x) \ne 0$ and $\psi^{-1}(z) \ne 0$. \emph{(Lean: \texttt{endpoint\us ne\us hub\us of\us no\us matching\us cut}.)}
+\end{lemma}
+
+\begin{proof}
+By symmetry between $x$ and $z$, it suffices to assume $\psi^{-1}(x) = 0$ and derive a contradiction. Write $H' = \mathrm{cc}(G, v)$ on $V' = V \setminus \{v\}$. Since $y, z$ are distinct from $x$, $\psi^{-1}(y) = i_a + 1$ and $\psi^{-1}(z) = i_c + 1$ for distinct rim indices $i_a, i_c \in \mathrm{Fin}\;(k + 4)$, and because $yz \in E(G) \subseteq E(H')$, we have $i_a i_c \in E(C_{k+4})$.
+
+In $C_{k+4}$, $N_{C_{k+4}}(i_c) = \{i_c - 1, i_c + 1\}$ has cardinality $2$ (as $k + 4 \ge 4$). Let $i_w \in \{i_c - 1, i_c + 1\} \setminus \{i_a\}$ be the other rim neighbor of $i_c$, and set $w = \psi(i_w + 1) \in V'$. Because $i_w + 1$ is distinct from $0 = \psi^{-1}(x)$, $i_a + 1 = \psi^{-1}(y)$, and $i_c + 1 = \psi^{-1}(z)$, the vertex $w$ is distinct from $x, y, z$ (as well as $v$). In particular, $w \notin \{y, x, z\} = N_G(v)$, so $vw \notin E(G)$.
+
+Since $i_c i_w \in E(C_{k+4})$, we have $zw \in E(H')$; because $vw \notin E(G)$, Definition~\ref{def:cc} forces $zw \in E(G)$. On the other hand, by Lemma~\ref{lem:cycle}(iii), $C_{k+4}$ is triangle-free, so $i_a i_w \notin E(C_{k+4})$, whence $yw \notin E(H')$ and therefore $yw \notin E(G)$. Now inspect $N_G(z)$: clearly $v, y, w \in N_G(z)$. Conversely, for any $u \in N_G(z)$ with $u \ne v$, we have $zu \in E(H')$, so $\psi^{-1}(u) \in N_{W_{k+5}}(i_c + 1) = \{0, i_a + 1, i_w + 1\}$, which means $u \in \{x, y, w\}$; since $xz \notin E(G)$, $u \ne x$, leaving $u \in \{y, w\}$. Thus
+\[
+  N_G(z) = \{v, y, w\}
+\]
+has cardinality $\deg_G(z) = 3 < 5 \le n - 1$. By Lemma~\ref{lem:basic}(iii) and $\kappa(G) \ge 3$, $S_z = N_G(z) = \{v, y, w\}$ is a minimum vertex cut of $G$. Inside $S_z$, $vw \notin E(G)$ and $yw \notin E(G)$, so $vy$ is the unique edge of $G[S_z]$ ($G[S_z] \cong K_2 + K_1$). Hence $\Delta(G[S_z]) = 1$, contradicting that $G$ has no matching minimum vertex cut.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:extremal}]
+Suppose $G = (V, E)$ is connected of order $n = k + 5 \ge 5$ with $m \le 2n - 2$ and admits no matching minimum vertex cut. We induct on $k$ (matching \texttt{extremal\us characterization\us aux}). Lemma~\ref{lem:base5} proves the base case $k = 0$ ($n = 5$).
+
+For the inductive step, let $n = k + 6 \ge 6$ and assume the result holds for order $k + 5$. By Theorem~\ref{thm:main}, $m$ cannot satisfy $m \le 2n - 3$, so $m = 2n - 2$. By Lemma~\ref{lem:basic}(iv), $G \ne K_n$ and there exists $v \in V$ with $\deg_G(v) \le 3 < n - 1$. If $\kappa(G) \le 2$, any minimum vertex cut of $G$ would have size at most $2$ and satisfy $\Delta \le 1$ by Lemma~\ref{lem:basic}(i), a contradiction; hence $\kappa(G) \ge 3$. Since $N_G(v)$ is a vertex cut of size $\deg_G(v) \le 3$, we have $\kappa(G) = \deg_G(v) = 3$, $N_G(v)$ is a minimum vertex cut of $G$, and therefore $\Delta(G[N_G(v)]) \ge 2$.
+
+Form $H' = \mathrm{cc}(G, v)$ on $V' = V \setminus \{v\}$ of order $|V'| = k + 5$. By Lemma~\ref{lem:cc}(i) and~(iii), $H'$ is connected and $|E(H')| \le m - 2 = 2|V'| - 2$. Moreover, $H'$ admits no matching minimum vertex cut, for any such cut would lift to $G$ by Lemma~\ref{lem:cc}(iv). By the induction hypothesis, $H' \cong W_{k+5}$; choose an isomorphism $\psi : W_{k+5} \xrightarrow{\sim} H'$.
+
+Then $|E(H')| = |E(W_{k+5})| = 2(k + 5) - 2 = m - 2$. By Lemma~\ref{lem:cc}(iii), $N_G(v) = \{y, x, z\}$ with $yx, yz \in E(G)$, $xz \notin E(G)$, and for all $a, b \in V'$,
+\[
+  ab \in E(H') \iff ab \in E(G) \;\lor\; \{a, b\} = \{x, z\}.
+\]
+In $H'$, $\{y, x, z\}$ induces a triangle, so $\{\psi^{-1}(y), \psi^{-1}(x), \psi^{-1}(z)\}$ is a triangle in $W_{k+5}$. Since $k + 4 \ge 4$, $C_{k+4}$ is triangle-free by Lemma~\ref{lem:cycle}(iii), so every triangle in $W_{k+5}$ contains the hub $0$ (\texttt{zero\us mem\us triangle\us wheelGraph}). By Lemma~\ref{lem:spoke}, $\psi^{-1}(x) \ne 0$ and $\psi^{-1}(z) \ne 0$; hence $\psi^{-1}(y) = 0$, i.e., $\psi(0) = y$.
+
+Write $\psi^{-1}(x) = i_0 + 1$ and $\psi^{-1}(z) = j_0 + 1$ with $i_0, j_0 \in \mathrm{Fin}\;(k + 4)$. Because $xz \in E(H')$, $i_0 j_0 \in E(C_{k+4})$, so after swapping the labels of $x$ and $z$ if necessary, we have $j_0 - i_0 = 1$ in $\mathrm{Fin}\;(k + 4)$ (i.e., $j_0 = i_0 + 1$). Define $\Phi : \mathrm{Fin}\;(k + 6) \to V$ (formalized as \texttt{wheelSubdivisionIso}) by $\Phi(0) = y$,
+\[
+  \Phi(s + 1) = \psi\bigl((j_0 + s) + 1\bigr) \quad (0 \le s < k + 4), \qquad \Phi(k + 5) = v.
+\]
+Since $s \mapsto j_0 + s$ is a bijection on $\mathrm{Fin}\;(k + 4)$, $\psi$ maps $\{1, \dots, k + 4\}$ bijectively onto $V' \setminus \{y\}$, and $v \notin V'$, $\Phi$ is a bijection from $\mathrm{Fin}\;(k + 6)$ onto $V$. Furthermore:
+\begin{itemize}[nosep]
+  \item $\Phi(0) = y$ is adjacent in $G$ to $\Phi(s + 1)$ for all $0 \le s < k + 4$ (because $\psi(0) = y$ is universal in $H'$ and $y \notin \{x, z\}$) and to $\Phi(k + 5) = v$ (because $vy \in E(G)$);
+  \item among rim vertices, $\Phi(0 + 1) = \psi(j_0 + 1) = z$ and $\Phi((k + 3) + 1) = \psi((j_0 + k + 3) + 1) = \psi(i_0 + 1) = x$; deleting $xz$ from $H'$ removes the wraparound edge between $s = 0$ and $s = k + 3$ while preserving all consecutive edges $s \sim s + 1$ ($0 \le s < k + 3$), and inserting $\Phi(k + 5) = v$ with $N_G(v) \setminus \{y\} = \{x, z\}$ adds precisely the two edges $(k + 3) \sim (k + 4)$ and $(k + 4) \sim 0$ along $C_{k+5}$.
+\end{itemize}
+Thus $\Phi$ is a graph isomorphism $W_{k+6} \xrightarrow{\sim} G$, completing the induction.
+\end{proof}
+
+\section{Explicit Assumptions, Edge-Case Conventions, and Open Problems}
+\label{sec:assumptions}
+
+\subsection{Formal Assumptions and Edge-Case Conventions}
+
+To ensure complete transparency between our prose statements and our certified Lean~4 code, we state all modeling conventions explicitly:
+\begin{enumerate}[nosep,label=(\arabic*)]
+  \item \textbf{Finite simple graphs:} All theorems take \texttt{(G : SimpleGraph V)} with \texttt{[Fintype V]}, \texttt{[DecidableEq V]}, and \texttt{[DecidableRel G.Adj]}, meaning $V$ is a finite type and $G$ is undirected, symmetric, and irreflexive (no loops or parallel edges).
+  \item \textbf{Disconnectedness and vertex cuts:} \texttt{IsDisconnected H} is defined as \texttt{Nonempty W $\land$ $\neg$ H.Connected} (equivalently, $\exists u, w \in W,\; \neg H.\mathrm{Reachable}\; u\; w$). Thus neither the empty graph $K_0$ nor the $1$-vertex graph $K_1$ is disconnected, and deleting $n - 1$ or $n$ vertices is never a vertex cut.
+  \item \textbf{Vertex connectivity fallback:} On complete graphs $K_n$ (or orders $n \le 1$), where no vertex cut exists, \texttt{vertexConnectivity G} returns the conventional value $n - 1$ (\texttt{Fintype.card V - 1}). Importantly, \texttt{IsMinVertexCut G S} is defined directly by cut minimality (\texttt{IsVertexCut G S $\land$ $\forall$ T, IsVertexCut G T $\to$ \#S $\le$ \#T}) without relying on the fallback value, and coincides with \texttt{IsVertexCut G S $\land$ \#S = vertexConnectivity G} whenever a cut exists (\texttt{isMinVertexCut\us iff\us card\us eq\us vertexConnectivity}).
+  \item \textbf{Induced maximum degree:} \texttt{(G.induce (S : Set V)).maxDegree} is $0$ when $S = \emptyset$ (or $|S| = 1$); hence empty and singleton cuts satisfy $\Delta(G[S]) = 0 \le 1$.
+  \item \textbf{Natural-number subtraction:} In Lean, bounds such as \texttt{2 * Fintype.card V - 3} and \texttt{2 * Fintype.card V - 2} use truncated natural subtraction ($\mathbb{N}$). Since all main theorems assume $n \ge 5$ (so $2n \ge 10 > 3$), truncated subtraction agrees identically with integer subtraction.
+\end{enumerate}
+
+\subsection{Behavior on Small Orders $n \le 4$}
+
+Why do Theorems~\ref{thm:main}--\ref{thm:extremal} begin at $n = 5$ (and hence cover the brief's $n \ge 6$ regime)?
+\begin{itemize}[nosep]
+  \item For $n \in \{0, 1, 2\}$, no simple graph has a vertex cut (every induced subgraph of order $\le 1$ is connected or empty).
+  \item For $n = 3$, $2n - 3 = 3 = |E(K_3)|$: the triangle $K_3$ is connected with $m = 2n - 3$ edges, yet is complete and admits no vertex cuts.
+  \item For $n = 4$, $2n - 3 = 5 < 6 = |E(K_4)|$: every connected $4$-vertex graph with $m \le 5$ is non-complete, has $\kappa(G) \le n - 2 = 2$, and therefore mathematically still admits a matching minimum vertex cut by Lemma~\ref{lem:basic}(i) (we did not formalize $n = 4$ separately because starting induction at $n = 5$ already covers $n \ge 5$). However, at $m = 2(4) - 2 = 6$, the unique $6$-edge graph $W_4 \cong K_4$ is \emph{complete} rather than a non-complete $3$-connected graph with $P_3$ minimum cuts. Thus $n = 5$ ($W_5 = K_1 \vee C_4$, $m = 8$, $\kappa = 3$) is the exact smallest order at which non-complete $(2n - 2)$-edge extremizers exist.
+\end{itemize}
+
+\subsection{Unresolved Cases and Open Directions}
+
+Several natural extensions remain open beyond the scope of our certified results:
+\begin{enumerate}[nosep,label=(\arabic*)]
+  \item \textbf{Bounded-degree minimum vertex cuts for $d \ge 2$:} What is the exact maximum size $m_{\min}(n; \Delta \le d)$ guaranteeing that every connected simple graph of sufficiently large order $n$ and size $m \le m_{\min}(n; \Delta \le d)$ admits a minimum vertex cut $S$ with $\Delta(G[S]) \le d$? Whereas $\Delta \le 0$ ($m \le \lfloor 3n/2 \rfloor$~\cite{ChengTangZhan2026}) and $\Delta \le 1$ ($m \le 2n - 3$, Theorem~\ref{thm:main}) imply $0$- and $1$-degeneracy respectively, for $d \ge 2$ the condition $\Delta(G[S]) \le d$ is \emph{incomparable} with $d$-degeneracy: $\Delta(G[S]) \le 2$ permits cycles such as $C_3$ and $C_4$ (so every graph with $\kappa(G) \le 3$ and the octahedron $K_{2,2,2}$ at $n = 6, m = 12$ satisfy $\Delta(G[S]) \le 2$) while forbidding stars $K_{1,3}$.
+  \item \textbf{Supersaturated regime $m \in \{2n - 1, 2n\}$ for $\Delta(G[S]) \le 1$:} Theorem~\ref{thm:extremal} classifies all extremizers up to $m = 2n - 2$. Classifying all connected graphs of order $n$ and size $2n - 1$ (or $2n$) with no matching minimum vertex cut---analogous to stability refinements beyond Le and Pfender's $(2n - 3)$-edge theorem~\cite{LePfender2013}---is unresolved.
+  \item \textbf{Arbitrary-size bounded-degree cuts for $d \ge 2$:} While Remark~\ref{rem:unrestricted} shows that the unrestricted and minimum-cut thresholds coincide at $2n - 3$ for $d = 1$, for large $d$ the constructions of Bessy et al.~\cite{BessyRauchRautenbachSouza2025}, Aubian et al.~\cite{Aubian2025}, and Hartel et al.~\cite{HartelRauchRautenbach2025} show that unrestricted cuts can require superlinear excess $\frac{1}{2}(d + \Omega(\sqrt{d}))n$, leaving the exact unrestricted thresholds for small $d \ge 2$ open.
+\end{enumerate}
+
+\appendix
+\section{Reproducibility and Formal Verification Appendix}
+\label{app:repro}
+
+\subsection{Pinned Toolchain, Package Configuration, and Manifest}
+
+All formal artifacts reside in the isolated directory \texttt{proof-1.2-matching-min-vertex-cuts}:
+\begin{itemize}[nosep]
+  \item \textbf{Lean toolchain (\texttt{lean-toolchain}):} \texttt{leanprover/lean4:v4.36.0}
+  \item \textbf{Lake package (\texttt{lakefile.toml}):} \texttt{matching\us min\us cuts} (v\texttt{0.1.0}), default target \texttt{MatchingMinCuts}, with \texttt{autoImplicit = false} and dependency \texttt{mathlib} (scope \texttt{leanprover-community}, \texttt{rev = "v4.36.0"}).
+  \item \textbf{Pinned \texttt{lake-manifest.json}:}
+  \begin{itemize}[nosep]
+    \item \texttt{mathlib}: \texttt{fc4f59e577feb1a4956671bc04ac18aaaf8cd842}
+    \item Transitive pins: \texttt{batteries} at \texttt{b4b25a3886a1}, \texttt{aesop} at \texttt{66ff77cf0c4c}, \texttt{Qq} at \texttt{ff055a2fcc83}, \texttt{proof\allowbreak widgets} at \texttt{2f0f3520daea}, \texttt{import\allowbreak Graph} at \texttt{8370c640afcd}, \texttt{Lean\allowbreak Search\allowbreak Client} at \texttt{4fb58e749ef3}, \texttt{plausible} at \texttt{054b228ce0ac}, and \texttt{Cli} at \texttt{50810f72af76}.
+  \end{itemize}
+\end{itemize}
+
+\subsection{Inventory of Certified Lean Declarations}
+
+Table~\ref{tab:lean-map} lists the principal definitions, helper lemmas, and exported theorems in namespace \texttt{MatchingMinCuts}, matching the statements in Sections~\ref{sec:intro}--\ref{sec:extremal}.
+
+\begin{table}[ht]
+\centering
+\caption{Mapping between paper statements and certified Lean~4 declarations (namespace \texttt{MatchingMinCuts}).}
+\label{tab:lean-map}
+\smallskip
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llll@{}}
+\toprule
+Paper item & Lean~4 declaration & File (line) & Certified content \\
+\midrule
+$G - S$ & \texttt{deleteVerts} & \texttt{Defs.lean:16} & \texttt{G.induce \{v : V | v $\notin$ S\}} \\
+Disconnectedness & \texttt{IsDisconnected} & \texttt{Defs.lean:21} & \texttt{Nonempty W $\land$ $\neg$ H.Connected} \\
+Vertex cut / Min cut & \texttt{IsVertexCut}, \texttt{IsMinVertexCut} & \texttt{Defs.lean:34,49} & Cut predicate and cut-size minimality \\
+Connectivity $\kappa(G)$ & \texttt{vertexConnectivity} & \texttt{Defs.lean:54} & Minimum cut size (or $n-1$ if none) \\
+Matching min cut & \texttt{IsMatchingMinVertexCut} & \texttt{Defs.lean:66} & \texttt{IsMinVertexCut G S $\land$ $\Delta(G[S]) \le 1$} \\
+Lemma~\ref{lem:basic}(i)--(iv) & \texttt{maxDegree\_induce\_le\_one\_of\_card\_le\_two}, & \texttt{Defs.lean:185--220} & $|S| \le 2 \implies \Delta \le 1$; degree \\
+ & \texttt{isVertexCut\_neighborFinset}, \texttt{ne\_top\_of\_edge\_bound}, & \texttt{Defs.lean:132,196} & and neighborhood cut bounds; \\
+ & \texttt{IsVertexCut.card\_add\_two\_le} & \texttt{CliqueClosure.lean:158} & $|S| + 2 \le n$ for every cut $S$ \\
+Def.~\ref{def:cc} & \texttt{cliqueClosure}, \texttt{liftCut} & \texttt{CliqueClosure.lean:13,24} & $\mathrm{cc}(G, v)$ on $\{u : V // u \ne v\}$ \\
+Lemma~\ref{lem:cc}(i)--(iv) & \texttt{IsVertexCut.lift\_cliqueClosure}, \texttt{cliqueClosure\_connected}, & \texttt{CliqueClosure.lean:87,109} & Walk shortcutting, $\Delta$-monotonicity, \\
+ & \texttt{maxDegree\_induce\_liftCut\_le}, & \texttt{CliqueClosure.lean:128} & $P_3/K_3$ edge decomposition, and \\
+ & \texttt{degree\_three\_cliqueClosure\_structure}, & \texttt{CliqueClosure.lean:176} & unified matching min-cut lifting \\
+ & \texttt{lift\_matchingMinVertexCut\_cliqueClosure} & \texttt{CliqueClosure.lean:328} & \\
+\textbf{Theorem~\ref{thm:main}} ($n \ge 5$) & \texttt{exists\_matching\_min\_vertex\_cut\_of\_five\_le} & \texttt{CliqueClosure.lean:415} & $n \ge 5, m \le 2n-3 \implies \exists$ matching min cut \\
+\textbf{Theorem~\ref{thm:main}} ($n \ge 6$) & \texttt{exists\_matching\_min\_vertex\_cut} & \texttt{CliqueClosure.lean:426} & $n \ge 6, m \le 2n-3 \implies G \ne \top \land \exists$ cut \\
+Lemma~\ref{lem:cycle}(i)--(iii) & \texttt{preconnected\_deleteVerts\_cycleGraph\_of\_card\_le\_one}, & \texttt{Wheel.lean:46} & Arc connectivity of $C_{k+4} - R$ and \\
+ & \texttt{preconnected\_deleteVerts\_cycleGraph\_of\_adj\_pair}, & \texttt{Wheel.lean:105} & triangle-freeness of $C_{k+4}$ \\
+ & \texttt{cycleGraph\_triangle\_free} & \texttt{Wheel.lean:241} & \\
+Wheel $W_n$ \& Lem.~\ref{lem:wheel-cuts} & \texttt{wheelGraph}, \texttt{zero\_mem\_of\_isVertexCut\_wheelGraph}, & \texttt{Wheel.lean:256,351} & $K_1 \vee C_{n-1}$ on $\mathrm{Fin}\;n$; $0 \in S$, \\
+ & \texttt{three\_le\_card\_of\_isVertexCut\_wheelGraph}, & \texttt{Wheel.lean:405} & $|S| \ge 3$, and $\kappa(W_n) = 3$ \\
+ & \texttt{vertexConnectivity\_wheelGraph} & \texttt{Wheel.lean:418} & \\
+\textbf{Theorem~\ref{thm:wheel}} ($n \ge 5$) & \texttt{minVertexCut\_wheelGraph\_induces\_P3}, & \texttt{Wheel.lean:507} & Every min cut of $W_n$ induces $P_3$ \\
+ & \texttt{not\_exists\_matchingMinVertexCut\_wheelGraph} & \texttt{Wheel.lean:517} & ($\Delta = 2$); no matching min cut \\
+\textbf{Theorem~\ref{thm:wheel}} ($n \ge 6$) & \texttt{wheelGraph\_sharpness} & \texttt{Wheel.lean:526} & Full $W_n$ sharpness bundle ($n \ge 6$) \\
+Iso invariance & \texttt{exists\_matchingMinVertexCut\_iff\_of\_iso} & \texttt{Extremal.lean:88} & Invariance under $G \simeq_g H$ \\
+Lemma~\ref{lem:base5} ($n = 5$) & \texttt{extremal\_card\_five} & \texttt{Extremal.lean:102} & $n = 5, m \le 8$, no cut $\implies G \simeq_g W_5$ \\
+Lemma~\ref{lem:spoke} \& Subdiv. & \texttt{endpoint\_ne\_hub\_of\_no\_matching\_cut}, & \texttt{Extremal.lean:347} & Spoke elimination ($\psi^{-1}(x) \ne 0$) and \\
+ & \texttt{wheelSubdivisionIso} & \texttt{Extremal.lean:554} & rim-subdivision $W_{k+6} \simeq_g G$ \\
+\textbf{Theorem~\ref{thm:extremal}} ($n \ge 5$) & \texttt{extremal\_characterization\_wheel\_of\_five\_le} & \texttt{Extremal.lean:974} & $n \ge 5, m \le 2n-2$: no cut $\iff G \simeq_g W_n$ \\
+\textbf{Theorem~\ref{thm:extremal}} ($n \ge 6$) & \texttt{extremal\_characterization\_wheel} & \texttt{Extremal.lean:993} & $n \ge 6, m = 2n-2$: no cut $\iff G \simeq_g W_n$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Build Verification, Axiom Audit, and Auxiliary Scripts}
+
+Inside \texttt{proof-1.2-matching-min-vertex-cuts} (with \texttt{git} on \texttt{PATH}), run:
+\begin{verbatim}
+lake build
+lake env lean MatchingMinCuts.lean
+\end{verbatim}
+\texttt{lake build} completes cleanly across all \texttt{2430} targets with zero errors and zero \texttt{sorry}s or \texttt{admit}s (the only messages from Lake are benign upstream Mathlib module-system header notices and the \texttt{\#print axioms} info lines). Running \texttt{lake env lean MatchingMinCuts.lean} emits the verbatim axiom audit:
+{\small
+\begin{verbatim}
+'MatchingMinCuts.exists_matching_min_vertex_cut' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'MatchingMinCuts.exists_matching_min_vertex_cut_of_five_le' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'MatchingMinCuts.wheelGraph_sharpness' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'MatchingMinCuts.minVertexCut_wheelGraph_induces_P3' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'MatchingMinCuts.extremal_characterization_wheel' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'MatchingMinCuts.extremal_characterization_wheel_of_five_le' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+\end{verbatim}
+}
+Thus every certified theorem depends exclusively on Lean~4's three standard classical axioms (\texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}), with no custom axioms.
+
+Finally, the subfolder \texttt{scripts/} records standalone exploratory Python scripts (\texttt{early\us tests.py}, \texttt{fast\us extremal\us search.py}, \texttt{probe\us structure.py}, \texttt{test\us n12\us extremal.py}, and \texttt{verify\us proof\us steps.py}) used during problem exploration to verify zero counterexamples at $m \le 2n - 3$ for $6 \le n \le 12$, confirm $W_n$ as the unique $(2n - 2)$-edge extremizer for $6 \le n \le 11$, and test Example~\ref{ex:gadget}. None of the mathematical or Lean proofs rely on external computation.
+
+\begin{thebibliography}{15}
+
+\bibitem{Aubian2025}
+G.~Aubian, M.~Bonamy, R.~Bourneuf, O.~Fontaine, and L.~Picasarri-Arrieta,
+On cuts of small chromatic number in sparse graphs,
+preprint, \texttt{arXiv:2510.01791v1} (October 2025).
+
+\bibitem{BessyRauchRautenbachSouza2025}
+S.~Bessy, J.~Rauch, D.~Rautenbach, and U.~S. Souza,
+Sparse vertex cutsets and the maximum degree,
+\emph{Electron.\ J.\ Combin.} \textbf{32} (2025), no.~2, Paper No.~2.32, 11~pp.
+(\texttt{arXiv:2304.10353v1}).
+
+\bibitem{Bogdanov2025}
+I.~I. Bogdanov, E.~Neustroeva, G.~Sokolov, A.~Volostnov, N.~Russkin, and V.~Voronov,
+On forest and bipartite cuts in sparse graphs,
+preprint, \texttt{arXiv:2505.16179v2} (2025).
+
+\bibitem{Botler2024}
+F.~Botler, Y.~S. Couto, C.~G. Fernandes, E.~F. de~Figueiredo, R.~G\'{o}mez, V.~F. dos~Santos, and C.~M. Sato,
+Extremal problems on forest cuts and acyclic neighborhoods in sparse graphs,
+preprint, \texttt{arXiv:2411.17885v2} (2024).
+
+\bibitem{CaroYuster1999}
+Y.~Caro and R.~Yuster,
+Graph decomposition of slim graphs,
+\emph{Graphs Combin.} \textbf{15} (1999), no.~1, 5--19.
+
+\bibitem{ChenFaudreeJacobson2002}
+G.~Chen, R.~J. Faudree, and M.~S. Jacobson,
+Fragile graphs with small independent cuts,
+\emph{J.\ Graph Theory} \textbf{41} (2002), no.~4, 327--341.
+
+\bibitem{ChenYu2002}
+G.~Chen and X.~Yu,
+A note on fragile graphs,
+\emph{Discrete Math.} \textbf{249} (2002), no.~1--3, 41--43.
+
+\bibitem{ChengTangZhan2026}
+K.~Cheng, Y.~Tang, and X.~Zhan,
+Sparse graphs with an independent or foresty minimum vertex cut,
+\emph{Discrete Math.} \textbf{349} (2026), no.~1, Paper No.~114658, 6~pp.
+(\texttt{arXiv:2412.03869v1}).
+
+\bibitem{ChernyshevRauchRautenbach2025}
+V.~Chernyshev, J.~Rauch, and D.~Rautenbach,
+Forest cuts in sparse graphs,
+\emph{Discrete Math.} \textbf{348} (2025), no.~11, Paper No.~114594, 6~pp.
+(\texttt{arXiv:2409.17724v1}).
+
+\bibitem{HartelRauchRautenbach2025}
+T.~Hartel, J.~Rauch, and D.~Rautenbach,
+Degenerate vertex cuts in sparse graphs,
+preprint, \texttt{arXiv:2512.21298v2} (January 2026).
+
+\bibitem{LePfender2013}
+V.~B. Le and F.~Pfender,
+Extremal graphs having no stable cutsets,
+\emph{Electron.\ J.\ Combin.} \textbf{20} (2013), no.~1, Paper~35, 7~pp.
+
+\bibitem{LiWangLiuGao2025}
+H.~Li, Q.~Wang, J.~Liu, and Y.~Gao,
+Complexity and algorithm for the matching vertex-cutset problem,
+preprint, \texttt{arXiv:2501.13217v1} (January 2025).
+
+\bibitem{RauchRautenbach2025}
+J.~Rauch and D.~Rautenbach,
+Revisiting extremal graphs having no stable cutsets,
+\emph{Electron.\ J.\ Combin.} \textbf{32} (2025), no.~4, Paper~P4.25
+(\texttt{arXiv:2412.00337v1}).
+
+\end{thebibliography}
+
+\end{document}

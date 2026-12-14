@@ -1,0 +1,475 @@
+% Marker: PROOF-FIRST-DEC13 / PAPER-DRAFT-DEC13
+% Project: proof-1.6-well-ve-covered-girth (Lean 4 v4.36.0 / Mathlib v4.36.0)
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs,array}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{conjecture}[theorem]{Conjecture}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\title{No Connected Well-$ve$-Covered Graph of Minimum Degree at Least Two\\Has Girth Eight}
+\author{Lean Research Lab --- Proof Project 1.6\\ {\small Formalized in Lean~4 / Mathlib}}
+\date{December 13, 2026}
+
+\setlength{\emergencystretch}{2.5em}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+In a finite simple graph $G = (V, E)$, a vertex subset $D \subseteq V$ is \emph{vertex-edge dominating} ($ve$-dominating, or \emph{isolating}) if every edge $uv \in E$ satisfies $D \cap (N_G[u] \cup N_G[v]) \neq \varnothing$. A graph $G$ is \emph{well-$ve$-covered} if all minimal independent $ve$-dominating sets of $G$ have equal cardinality, and \emph{well-$ve$-dominated} (or \emph{well-isolated}) if all minimal $ve$-dominating sets---without requiring independence---have equal cardinality. Recently, B\"uy\"uk\c{c}olak and Kuenzel (\texttt{ar\allowbreak{}Xiv:2612.08962v1}, December~5, 2026) proved that every connected well-$ve$-covered graph with minimum degree $\delta(G) \ge 2$ satisfies $g(G) \le 9$, with $g(G) = 9$ if and only if $G \cong C_9$, and conjectured that no connected well-$ve$-covered graph has $\delta(G) \ge 2$ and $g(G) = 8$ (Conjecture~5.5) and that none has $\delta(G) \ge 3$ and $g(G) = 7$ (Conjecture~5.6).
+
+In this paper, we prove Conjecture~5.5 unconditionally in full generality:
+\begin{enumerate}
+  \item We strengthen the centered $9$-cycle collapse lemma of B\"uy\"uk\c{c}olak and Kuenzel (Lemma~4.3 of \texttt{ar\allowbreak{}Xiv:2612.08962v1}) from $g(G) = 9$ to extended girth $g_e(G) \ge 8$ for all connected well-$ve$-covered graphs with $\delta(G) \ge 2$, removing all girth-nine hypotheses via $(2,2,2)$ cycle collapse and simultaneous blocked-center peeling.
+  \item Around any degree-$2$ center $r \in D$ of an efficient dominating set $D$ at $g_e(G) \ge 8$, a cross-branch fourth-layer edge $y_1 y_2 \in E(G)$ forms a centered $9$-cycle $(r, b, z_1, w_1, y_1, y_2, w_2, z_2, c)$ over $D$. When $\deg_G(w_2) \ge 3$, selecting a second fourth-layer child $u_2 \in (N_G(w_2) \cap L_4(r)) \setminus \{y_2\}$ yields an \emph{independent} $4$-for-$3$ exchange $(D \setminus \{r, w_1, w_2\}) \cup \{b, c, y_1, u_2\}$ whose unique blocked center $h$ has $\deg_G(h) = 2$ on a new centered $9$-cycle with $r$.
+  \item Consequently, \emph{every} connected well-$ve$-covered graph with $\delta(G) \ge 2$ and $g_e(G) \ge 8$ is isomorphic to $C_9$. In particular, no connected well-$ve$-covered graph has $\delta(G) \ge 2$ and $g(G) = 8$, every connected well-$ve$-covered graph $G \not\cong C_9$ with $\delta(G) \ge 2$ satisfies the sharp bound $3 \le g(G) \le 7$ (attained by $C_7$), and the girth bound for connected proper well-$ve$-covered graphs with $\delta(G) \ge 2$ drops from $8$ to $7$.
+\end{enumerate}
+All definitions, lemmas, main theorems, and extremal cycle verifications ($C_7$ and $C_9$) are formally verified from first principles in Lean~4 (\texttt{v4.36.0}) with Mathlib (\texttt{v4.36.0}) using only standard foundational axioms (\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}). Conjecture~5.6 ($\delta(G) \ge 3, g(G) = 7$) remains open; we document finite census checks and the exact $7$-cycle swap barrier in the domination bridge.
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+
+Let $G = (V, E)$ be a finite simple undirected graph. For $v \in V$, write $N_G(v)$ and $N_G[v] = \{v\} \cup N_G(v)$ for the open and closed neighborhoods of $v$, and for $D \subseteq V$ write $N_G[D] = \bigcup_{d \in D} N_G[d]$. Introduced by Peters~\cite{Peters1986} and investigated by Lewis et al.~\cite{Lewis2007,LewisEtAl2010} and Boutrig et al.~\cite{BCHH16}, a vertex $d \in V$ \emph{$ve$-dominates} an edge $uv \in E$ if $d \in N_G[u] \cup N_G[v]$. A subset $D \subseteq V$ is \emph{$ve$-dominating} if every edge of $G$ is $ve$-dominated by some vertex of $D$; equivalently, $V \setminus N_G[D]$ is an independent set, so $ve$-dominating sets coincide with the \emph{isolating sets} of Caro and Hansberg~\cite{CH17}. A $ve$-dominating set $D$ is \emph{minimal} if no proper subset $D' \subsetneq D$ is $ve$-dominating.
+
+In analogy with Plummer's \emph{well-covered} graphs~\cite{Plummer70} (where all maximal independent sets have equal cardinality), Boutrig, Chellali, and Meddah~\cite{BCM25} defined a graph $G$ to be \emph{well-$ve$-covered} if all minimal \emph{independent} $ve$-dominating sets of $G$ have equal cardinality. B\"uy\"uk\c{c}olak~\cite{Buyukcolak25} subsequently introduced the subclass of \emph{well-$ve$-dominated} (or \emph{well-isolated}) graphs, in which \emph{all} minimal $ve$-dominating sets---independent or not---have equal cardinality. Following B\"uy\"uk\c{c}olak and Kuenzel~\cite{BK26}, a well-$ve$-covered graph that is not well-$ve$-dominated is called \emph{proper well-$ve$-covered}.
+
+Recently, B\"uy\"uk\c{c}olak and Kuenzel~\cite{BK26} established high-girth bounds for connected well-$ve$-covered graphs under minimum-degree hypotheses:
+\begin{itemize}
+  \item every connected well-$ve$-covered graph with $\delta(G) \ge 2$ satisfies $g(G) \le 9$~\cite[Theorem~3.2]{BK26}, with equality $g(G) = 9$ if and only if $G \cong C_9$~\cite[Theorem~4.4]{BK26} (so every connected proper well-$ve$-covered graph with $\delta(G) \ge 2$ satisfies $g(G) \le 8$~\cite[Corollary~5.3]{BK26});
+  \item every connected bipartite well-$ve$-covered graph with $\delta(G) \ge 2$ satisfies $g(G) \le 6$, with equality if and only if $G \cong C_6$~\cite[Theorem~3.11 and Corollary~3.12]{BK26}, and $g(G) = 4$ if it is proper well-$ve$-covered or has $\delta(G) \ge 3$;
+  \item every connected well-$ve$-covered graph with $\delta(G) \ge 3$ satisfies $g(G) \le 7$~\cite[Theorem~3.9]{BK26}.
+\end{itemize}
+They posed two boundary conjectures at the end of~\cite[Section~5]{BK26}:\footnote{In the primary source \texttt{ar\allowbreak{}Xiv:2612.08962v1}, all theorem-like environments share a single per-section counter (\texttt{\textbackslash newtheorem\{conjecture\}[theorem]\{Conjecture\}}); accordingly, \texttt{\textbackslash label\{conj:no-girth-eight\}} and \texttt{\textbackslash label\{conj:no-girth-seven\}} are Conjectures~5.5 and~5.6, and Remark~3.3 precedes Proposition~3.4 through Theorem~3.9.}
+
+\begin{conjecture}[{B\"uy\"uk\c{c}olak and Kuenzel~\cite[Conjecture~5.5]{BK26}}]\label{conj:55}
+There is no connected well-$ve$-covered graph $G$ with $\delta(G) \ge 2$ and $g(G) = 8$.
+\end{conjecture}
+
+\begin{conjecture}[{B\"uy\"uk\c{c}olak and Kuenzel~\cite[Conjecture~5.6]{BK26}}]\label{conj:56}
+There is no connected well-$ve$-covered graph $G$ with $\delta(G) \ge 3$ and $g(G) = 7$.
+\end{conjecture}
+
+\subsection{Related Work and Attribution}\label{sec:related}
+
+High-girth classifications under $\delta(G) \ge 2$ are classical across combinatorial uniformity problems: Finbow, Hartnell, and Nowakowski~\cite{FHN93} proved that $C_7$ is the unique connected well-covered graph with $\delta(G) \ge 2$ and $g(G) \ge 6$; Hartnell and Rall~\cite{HR06} proved that $C_7$ is the unique connected graph with $\delta(G) \ge 2$, $g(G) \ge 6$, and uniform star-factor size; and Frendrup, Hartnell, and Vestergaard~\cite{FHV10} showed that $C_5$ and $C_7$ are the only connected equimatchable graphs with $\delta(G) \ge 2$ and $g(G) \ge 5$. For vertex-edge domination and isolation~\cite{Peters1986,Lewis2007,LewisEtAl2010,BCHH16,CH17}, structural characterizations of well-$ve$-covered and well-$ve$-dominated trees and hereditary subclasses were given by Boutrig, Chellali, and Meddah~\cite{BCM25}, B\"uy\"uk\c{c}olak~\cite{Buyukcolak25}, Orlovich and Shutro~\cite{OS26}, and Boyer, Goddard, and Henning~\cite{BGH26}, while efficient domination ($2$-packing domination) goes back to Bange, Barkauskas, and Slater~\cite{BBS88}.
+
+We distinguish known results in~\cite{BK26} from the contributions certified here:
+\begin{itemize}
+  \item \textbf{Foundational results from~\cite{BK26} formalized from first principles in our Lean~4 library:} the fourth-layer independence obstruction at $g_e(G) \ge 8$ (\cite[Lemma~3.1]{BK26}), the domination bridge, efficient-domination characterization, block cross-edge uniqueness, and existence of degree-$2$ centers at $g_e(G) \ge 8$ (\cite[Proposition~3.4, Lemma~3.5, Corollary~3.6, Lemma~3.7, and Lemma~3.8]{BK26}), and the upper bounds $g(G) \le 9$ for $\delta(G) \ge 2$ and $g(G) \le 7$ for $\delta(G) \ge 3$ (\cite[Theorems~3.2 and~3.9]{BK26}).
+  \item \textbf{Main contributions of this paper:} (i) strengthening centered $9$-cycle collapse (\cite[Lemma~4.3]{BK26}) from $g(G) = 9$ to $g_e(G) \ge 8$ for all connected well-$ve$-covered graphs (Theorem~\ref{thm:nine-cycle-collapse}); (ii) introducing an \emph{independent} $4$-for-$3$ fourth-layer exchange $(D \setminus \{r, w_1, w_2\}) \cup \{b, c, y_1, u_2\}$ around a degree-$2$ center $r \in D$ that bypasses the unicyclic matching machinery of~\cite[Lemmas~4.1--4.2]{BK26} and proves Conjecture~\ref{conj:55} unconditionally (Theorem~\ref{thm:main-wvc}); and (iii) formally certifying all consequences noted in~\cite[Section~5]{BK26} for well-$ve$-dominated and proper well-$ve$-covered graphs together with exact extremal properties of $C_7$ and $C_9$ (Corollaries~\ref{cor:proper-and-wvd} and~\ref{cor:sharpness}).
+  \item \textbf{Unresolved conjecture:} Conjecture~\ref{conj:56} ($\delta(G) \ge 3, g(G) = 7$) remains \textbf{open} (Section~\ref{sec:conj56}).
+\end{itemize}
+
+\subsection{Main Results}\label{sec:results}
+
+In~\cite[Section~4]{BK26}, the girth-nine equality proof relied on $g(G) \ge 9$ at two distinct points: first, in showing that the fourth-layer auxiliary graph $F_r(b, c)$ is a matching with unique third-layer parents (\cite[Lemmas~4.1--4.2]{BK26}, which fail at $g(G) = 8$ whenever $8$-cycles appear); and second, inside the centered $9$-cycle exchange argument (\cite[Lemma~4.3]{BK26}), where $g(G) = 9$ was invoked to forbid $8$-cycles through centers blocked either by $\{b, p\}$ or simultaneously by $\{a, t\}$.
+
+Our first theorem removes all girth-nine assumptions from the centered $9$-cycle collapse.
+
+\begin{theorem}[Strengthened Centered $9$-Cycle Collapse at $g_e(G) \ge 8$]\label{thm:nine-cycle-collapse}
+Let $G = (V, E)$ be a finite connected well-$ve$-covered simple graph with $\delta(G) \ge 2$ and extended girth $g_e(G) \ge 8$, and let $D \subseteq V$ be an efficient dominating set of $G$. If $G$ contains a centered $9$-cycle $(d, a, x, e, p, q, f, y, b)$ over $D$ (Definition~\ref{def:centered-nine}) with $\deg_G(d) = \deg_G(e) = 2$, then $|V| = 9$, $\deg_G(v) = 2$ for every $v \in V$, $g_e(G) = 9$, and $G \cong C_9$.
+\end{theorem}
+
+Around a degree-$2$ center $r \in D$ with $N_G(r) = \{b, c\}$ at $g_e(G) \ge 8$, the fourth-layer independence obstruction forces a cross-branch edge $y_1 y_2 \in E(G)$ joining fourth-layer children of distinct centers $w_1, w_2 \in D \cap L_3(r)$, creating a centered $9$-cycle $(r, b, z_1, w_1, y_1, y_2, w_2, z_2, c)$ over $D$ (Theorem~\ref{thm:fourth-layer}). If $\deg_G(w_1) = 2$ or $\deg_G(w_2) = 2$, Theorem~\ref{thm:nine-cycle-collapse} collapses $G$ to $C_9$. If instead $\deg_G(w_2) \ge 3$, then $w_2$ has a second fourth-layer child $u_2 \in (N_G(w_2) \cap L_4(r)) \setminus \{y_2\}$. Replacing $\{r, w_1, w_2\}$ by the \emph{independent} quadruple $T = \{b, c, y_1, u_2\}$---where $y_1$ covers the unique cross-edge $y_1 y_2$ between $C_{w_1}$ and $C_{w_2}$ while $y_1 u_2 \notin E(G)$ preserves independence---forces a blocked degree-$2$ center $h \in D \setminus \{r, w_1, w_2\}$ on a new centered $9$-cycle with $r$, again collapsing $G$ to $C_9$. This yields our unconditional main theorem.
+
+\begin{theorem}[Unconditional Resolution of Conjecture~\ref{conj:55} and High-Girth Classification]\label{thm:main-wvc}
+Let $G = (V, E)$ be a finite connected well-$ve$-covered simple graph with $\delta(G) \ge 2$.
+\begin{enumerate}
+  \item If $g_e(G) \ge 8$ (including the acyclic case $g_e(G) = \infty$), then $|V| = 9$, $\deg_G(v) = 2$ for every $v \in V$, $g_e(G) = 9$, and $G \cong C_9$.
+  \item In particular, $g_e(G) \neq 8$ and $g(G) \neq 8$: there is \textbf{no} connected well-$ve$-covered graph with $\delta(G) \ge 2$ and girth eight.
+  \item Either $3 \le g(G) \le 7$, or $g(G) = 9$ and $G \cong C_9$. Equivalently, $C_9$ is the unique connected well-$ve$-covered graph with $\delta(G) \ge 2$ and $g(G) > 7$.
+\end{enumerate}
+\end{theorem}
+
+Theorem~\ref{thm:main-wvc} immediately implies all consequences anticipated in~\cite[Section~5]{BK26}, together with machine-checked sharpness at $g = 7$ and $g = 9$.
+
+\begin{corollary}[Consequences for Proper Well-$ve$-Covered and Well-$ve$-Dominated Graphs]\label{cor:proper-and-wvd}
+Let $G = (V, E)$ be a finite connected simple graph with $\delta(G) \ge 2$.
+\begin{enumerate}
+  \item If $G$ is proper well-$ve$-covered, then $3 \le g(G) \le 7$ (improving~\cite[Corollary~5.3]{BK26} from $8$ to $7$).
+  \item If $G$ is well-$ve$-dominated, then $g(G) \neq 8$, and either $3 \le g(G) \le 7$ or $g(G) = 9$ and $G \cong C_9$.
+\end{enumerate}
+\end{corollary}
+
+\begin{corollary}[Certified Extremal Cycles]\label{cor:sharpness}
+The cycle graphs $C_7$ and $C_9$ are connected, $2$-regular, and well-$ve$-dominated (hence well-$ve$-covered), with $g(C_7) = 7$ and $g(C_9) = 9$. In particular, the upper bound $g(G) \le 7$ in Theorem~\ref{thm:main-wvc}(3) and Corollary~\ref{cor:proper-and-wvd}(2) for $G \not\cong C_9$ is sharp.
+\end{corollary}
+
+Table~\ref{tab:updated} updates the classification table of B\"uy\"uk\c{c}olak and Kuenzel~\cite[Table~1]{BK26}.
+
+\begin{table}[htbp]
+\centering
+\caption{Updated girth bounds for finite connected well-$ve$-covered graphs (resolving the $\delta(G) \ge 2$ girth-eight problem across both subclasses in~\cite[Table~1]{BK26}).}\label{tab:updated}
+\small
+\renewcommand{\arraystretch}{1.22}
+\setlength{\tabcolsep}{4pt}\begin{tabular}{@{}p{.18\linewidth}p{.15\linewidth}p{.22\linewidth}p{.12\linewidth}p{.23\linewidth}@{}}
+\toprule
+& \multicolumn{2}{c}{\textbf{Well-$ve$-dominated}} & \multicolumn{2}{c}{\textbf{Proper well-$ve$-covered}} \\
+\cmidrule(lr){2-3} \cmidrule(l){4-5}
+\textbf{Hypothesis} & Bound & Extremal / Status & Bound & Extremal / Status \\
+\midrule
+$\delta(G) \ge 2$ & $g \le 7$, or $g = 9$ & Sharp: $C_7$; unique $C_9$ (Thm.~\ref{thm:main-wvc}) & $g \le 7$ & $g = 8$ excluded (Cor.~\ref{cor:proper-and-wvd}(1)) \\
+Bipartite, $\delta(G) \ge 2$ & $g \le 6$ & Unique $C_6$~\cite{BK26} & $g = 4$ & Sharp ($H_{k,r},\, k \ge 2$)~\cite{BK26} \\
+$\delta(G) \ge 3$ & $g \le 7$ & \textbf{Open} at $g = 7$ (Conj.~\ref{conj:56}) & $g \le 7$ & \textbf{Open} at $g = 7$ (Conj.~\ref{conj:56}) \\
+Bipartite, $\delta(G) \ge 3$ & $g = 4$ & Sharp ($K_{k,k},\, k \ge 3$)~\cite{BK26} & $g = 4$ & Sharp ($H_{k,r},\, k \ge 3$)~\cite{BK26} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Standing Assumptions, Definitions, and Preliminaries}\label{sec:prelim}
+
+\subsection{Formal Graph Model and Girth Conventions}\label{sec:assumptions}
+
+To match our certified Lean~4 formalization verbatim, we record all standing conventions:
+\begin{enumerate}
+  \item \textbf{Finite simple graphs:} Every graph $G = (V, E)$ is a \texttt{SimpleGraph V} on a finite vertex type $V$ (\texttt{[Fintype V]}) with decidable equality and decidable irreflexive symmetric adjacency. Connectedness (\texttt{G.Connected}) includes $V \neq \varnothing$.
+  \item \textbf{Minimum degree:} For $k \in \mathbb{N}$, $\delta(G) \ge k$ (\texttt{MinDegreeAtLeast G k}) means $\deg_G(v) \ge k$ for all $v \in V$.
+  \item \textbf{Extended girth and integer girth:} Following Mathlib, the \emph{extended girth} $g_e(G) \in \mathbb{N} \cup \{\infty\}$ (\texttt{G.egirth : ENat}) is the minimum length of a cycle walk in $G$, or $\infty$ if $G$ is acyclic; the integer girth $g(G) \in \mathbb{N}$ (\texttt{G.girth : Nat}) is $\operatorname{toNat}(g_e(G))$, which equals $0$ on acyclic graphs. For every $k \ge 1$, $g(G) = k \iff g_e(G) = k$ (\texttt{girth\_\allowbreak{}eq\_\allowbreak{}iff\_\allowbreak{}egirth\_\allowbreak{}eq}) and $k \le g(G) \implies k \le g_e(G)$ (\texttt{egirth\_\allowbreak{}ge\_\allowbreak{}of\_\allowbreak{}girth\_\allowbreak{}ge}).
+\end{enumerate}
+
+\subsection{Domination, Private Edges, and Distance Layers}
+
+\begin{definition}[Domination and Uniformity Classes]
+Let $G = (V, E)$ be a finite simple graph and $D \subseteq V$.
+\begin{itemize}
+  \item $D$ is \emph{$ve$-dominating} (\texttt{IsVeDominating G D}) if $D \cap (N_G[u] \cup N_G[v]) \neq \varnothing$ for every $uv \in E$, and \emph{minimal $ve$-dominating} (\texttt{IsMinimalVeDominating G D}) if $D$ is $ve$-dominating and no $D' \subsetneq D$ is $ve$-dominating.
+  \item $D$ is \emph{minimal independent $ve$-dominating} (\texttt{IsMinimalIndepVeDominating G D}) if $D$ is independent and minimal $ve$-dominating. (Since subsets of independent sets are independent, minimality among $ve$-dominating sets and among independent $ve$-dominating sets coincide for independent $D$.)
+  \item $G$ is \emph{well-$ve$-covered} (\texttt{IsWellVeCovered G}) if $|D_1| = |D_2|$ for all minimal independent $ve$-dominating sets $D_1, D_2$; \emph{well-$ve$-dominated} (\texttt{IsWellVeDominated G}) if $|D_1| = |D_2|$ for all minimal $ve$-dominating sets $D_1, D_2$; and \emph{proper well-$ve$-covered} (\texttt{IsProperWellVeCovered G}) if it is well-$ve$-covered and not well-$ve$-dominated.
+  \item $D$ is \emph{dominating} (\texttt{IsDominating G D}) if $N_G[D] = V$, a \emph{$2$-packing} (\texttt{IsTwoPacking G D}) if $N_G[u] \cap N_G[v] = \varnothing$ for distinct $u, v \in D$, and an \emph{efficient dominating set} (\texttt{IsEfficientDomSet G D}) if it is both dominating and a $2$-packing. For $h \in D$, $C_h = N_G(h)$ denotes its \emph{block}.
+\end{itemize}
+\end{definition}
+
+An edge $uv \in E$ is a \emph{private edge} for $d \in D$ relative to $D$ (\texttt{IsPrivateEdgeFor G D d u v}) if $D \cap (N_G[u] \cup N_G[v]) = \{d\}$.
+
+\begin{lemma}[Private-Edge Criterion and Subset Monotonicity, cf.~\cite{BCHH16}]\label{lem:private-edge}
+Let $D \subseteq V$ in $G = (V, E)$.
+\begin{enumerate}
+  \item $D$ is minimal $ve$-dominating if and only if $D$ is $ve$-dominating and every $d \in D$ has a private edge relative to $D$ (equivalently, $D \setminus \{d\}$ is not $ve$-dominating for every $d \in D$).
+  \item If $V \setminus N_G[D]$ is independent in $G$, then $D$ is $ve$-dominating.
+  \item If $uv$ is a private edge for $d$ relative to $D$ and $d \in D' \subseteq D$, then $uv$ is a private edge for $d$ relative to $D'$.
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+(1) Removing $d \in D$ leaves an edge uncovered if and only if $D \cap (N_G[u] \cup N_G[v]) = \{d\}$ for some $uv \in E$, and by upward monotonicity of $ve$-domination any proper non-$ve$-dominating subset extends to $D \setminus \{d\}$ for some $d \in D$. (2) Any uncovered edge has both endpoints in $V \setminus N_G[D]$. (3) Immediate from $\{d\} \subseteq D' \cap (N_G[u] \cup N_G[v]) \subseteq D \cap (N_G[u] \cup N_G[v]) = \{d\}$.
+\end{proof}
+
+For a root $r \in V$, define the distance layers and balls recursively:
+\[
+  L_1(r) = N_G(r),\quad B_1(r) = N_G[r],\quad
+  L_{i+1}(r) = N_G(L_i(r)) \setminus B_i(r),\quad
+  B_{i+1}(r) = B_i(r) \cup L_{i+1}(r)
+\]
+for $i \in \{1, 2, 3\}$.
+
+\begin{lemma}[{Distance-Layer Obstruction, cf.~\cite[Lemma~3.1]{BK26}}]\label{lem:layer}
+Let $G$ satisfy $\delta(G) \ge 2$ and $g_e(G) \ge 8$, and let $r \in V$.
+\begin{enumerate}
+  \item $L_1(r)$, $L_2(r)$, and $L_3(r)$ are independent sets; every $t \in L_2(r)$ has a unique parent in $L_1(r)$; every $w \in L_3(r)$ has a unique parent $z \in L_2(r)$ and satisfies $N_G(w) = \{z\} \sqcup (N_G(w) \cap L_4(r))$, so $\deg_G(w) = |N_G(w) \cap L_4(r)| + 1 \ge 2$ and $N_G(w) \cap L_4(r) \neq \varnothing$.
+  \item If $G$ is well-$ve$-covered, no independent set $P \subseteq L_4(r)$ dominates every vertex of $L_3(r)$.
+\end{enumerate}
+\end{lemma}
+\begin{proof}[Proof sketch (formalized in \texttt{Layer\allowbreak{}Obstruction.lean} and \texttt{Fourth\allowbreak{}Layer\allowbreak{}Structure.lean})]
+(1) Any internal edge in $L_1(r), L_2(r), L_3(r)$ or second parent in $L_1(r), L_2(r)$ yields a closed trail of length at most $3, 5, 7, 4, 6$, contradicting $g_e(G) \ge 8$. Hence any neighbor of $w \in L_3(r)$ other than its unique $L_2$-parent $z$ lies outside $B_3(r)$ and therefore in $L_4(r)$.
+
+(2) If an independent $P \subseteq L_4(r)$ dominates $L_3(r)$, extend $P$ to a maximal independent set $A$ of $G - B_3(r)$. Then $\{r\} \cup A$ is independent and $ve$-dominating. Choose $A' \subseteq A$ minimal such that $\{r\} \cup A'$ remains $ve$-dominating, and put $T = L_1(r) \cup A'$. Each $a \in L_1(r)$ has a private edge $a z_a$ ($z_a \in L_2(r)$), and any $q \in A'$ whose $\{r\} \cup A'$-private edge $tx$ ($t \in L_2(r), x \in L_3(r)$) is covered by $L_1(r)$ repairs its private edge to $xq$. Thus $T$ is minimal independent $ve$-dominating of size $|A'| + \deg_G(r) \ge |A'| + 2$, whereas $\{r\} \cup A'$ contains a minimal independent $ve$-dominating subset of size at most $|A'| + 1$, contradicting well-$ve$-coveredness.
+\end{proof}
+
+\begin{proposition}[{Efficient Domination and Degree-Two Centers, cf.~\cite[Proposition~3.4 and Lemmas~3.5--3.8]{BK26}}]\label{prop:eds}
+Let $G$ be a well-$ve$-covered graph.
+\begin{enumerate}
+  \item If $\delta(G) \ge 1$ and $g_e(G) \ge 8$, every minimal independent $ve$-dominating set $D$ maximizing $|N_G[D]|$ dominates $G$, and every independent dominating set of the common minimal independent $ve$-dominating cardinality is an efficient dominating set. In particular, $G$ admits an efficient dominating set $D$, and $\sum_{d \in D} (\deg_G(d) + 1) = |V|$.
+  \item For any $2$-packing $D$, if $g_e(G) \ge 4$ then each block $C_h = N_G(h)$ is independent, and if $g_e(G) \ge 7$ then at most one edge joins $C_{h_1}$ and $C_{h_2}$ for distinct $h_1, h_2 \in D$.
+  \item If $G$ is connected, $\delta(G) \ge 2$, and $g_e(G) \ge 8$, every efficient dominating set $D$ of $G$ contains a vertex $r \in D$ with $\deg_G(r) = 2$.
+\end{enumerate}
+\end{proposition}
+\begin{proof}[Proof sketch (formalized in \texttt{Domination\allowbreak{}Bridge.lean} and \texttt{Efficient\allowbreak{}Domination.lean})]
+(1) For a maximum-coverage minimal independent $ve$-dominating set $D$, let $Z = V \setminus N_G[D]$, $E_v = \{p \notin D : N_G(p) \cap D = \{v\}\}$, and $A_v = \{p \in E_v : N_G(p) \cap Z \neq \varnothing\}$. Singleton private-neighbor swaps give $|E_v| = 1 \implies A_v = \varnothing$; $4$-, $5$-, and $7$-cycle exclusions rule out $|A_v| = 1$ (via $(D \setminus \{v\}) \cup \{z, q\}$) and $|A_v| = k \ge 2$ (via $(D \setminus \{v\}) \cup \{p_1, z_2, \dots, z_k\}$); and collapsing any shared neighbor of $Z$ via $(D \setminus (N_G(q) \cap D)) \cup \{q\}$ forces $Z = \varnothing$. Similarly, if an independent dominating set $D$ of minimal independent $ve$-dominating size failed to be a $2$-packing at $x \notin D$, $(D \setminus (N_G(x) \cap D)) \cup \{x\}$ would be independent $ve$-dominating (by $g_e(G) \ge 6$) of size at most $|D| - 1$.
+
+(2) Triangles forbid intra-block edges ($g_e(G) \ge 4$), and $4$- or $6$-cycles forbid two cross-edges between $C_{h_1}$ and $C_{h_2}$ ($g_e(G) \ge 7$).
+
+(3) If $\deg_G(h) \ge 3$ for all $h \in D$, fix $d \in D$, distinct $a, b \in C_d$, and cross-edges $ax, by$ ($x \in C_e, y \in C_f$). Choosing $z \in C_e \setminus \{x\}$ and $w \in C_f \setminus \{y\}$ nonadjacent and covering any $C_e$--$C_f$ edge (using $g_e(G) \ge 8$ to forbid $5$- and $7$-cycles), $(D \setminus \{d, e, f\}) \cup \{a, b, z, w\}$ is minimal independent $ve$-dominating of size $|D| + 1$ because every $q \in D \setminus \{d, e, f\}$ has at most two neighbors in $C_q$ adjacent to $\{a, b, z, w\}$ whereas $|C_q| \ge 3$.
+\end{proof}
+
+\section{Strengthening Centered $9$-Cycle Collapse to $g_e(G) \ge 8$}\label{sec:nine-cycle}
+
+\begin{definition}[Centered $9$-Cycle]\label{def:centered-nine}
+Let $D \subseteq V$ in $G = (V, E)$. An ordered $9$-tuple $(d, a, x, e, p, q, f, y, b)$ of vertices is a \emph{centered $9$-cycle over $D$} (\texttt{IsCenteredNineCycle G D d a x e p q f y b}) if $d, e, f \in D$ are pairwise distinct, $a \neq b$, $x \neq p$, $q \neq y$, and
+\[
+  da,\; ax,\; xe,\; ep,\; pq,\; qf,\; fy,\; yb,\; bd \in E(G).
+\]
+\end{definition}
+
+Whenever $D$ is a $2$-packing, $N_G[d] \supseteq \{d, a, b\}$, $N_G[e] \supseteq \{e, x, p\}$, and $N_G[f] \supseteq \{f, q, y\}$ are pairwise disjoint, so all nine vertices are distinct and form a simple $9$-cycle in $G$ (forcing $G$ to be non-acyclic with $g_e(G) \le 9$; \texttt{Is\allowbreak{}Centered\allowbreak{}Nine\allowbreak{}Cycle.not\_\allowbreak{}is\allowbreak{}Acyclic\_\allowbreak{}and\_\allowbreak{}egirth\_\allowbreak{}le\_\allowbreak{}nine}).
+
+We decompose the proof of Theorem~\ref{thm:nine-cycle-collapse} into four standalone lemmas.
+
+\begin{lemma}[$(2,2,2)$ Centered $9$-Cycle Collapse, \texttt{two\_\allowbreak{}two\_\allowbreak{}two\_\allowbreak{}nine\_\allowbreak{}cycle\_\allowbreak{}collapse}]\label{lem:nc0}
+Let $G$ be a connected well-$ve$-covered graph with $\delta(G) \ge 2$ and $g_e(G) \ge 8$, and let $D$ be an efficient dominating set of $G$. If $(d, a, x, e, p, q, f, y, b)$ is a centered $9$-cycle over $D$ with $\deg_G(d) = \deg_G(e) = \deg_G(f) = 2$, then $|V| = 9$, $\deg_G(v) = 2$ for all $v \in V$, $g_e(G) = 9$, and $G \cong C_9$.
+\end{lemma}
+\begin{proof}
+Since $\deg_G(d) = \deg_G(e) = \deg_G(f) = 2$, we have $C_d = \{a, b\}$, $C_e = \{x, p\}$, and $C_f = \{q, y\}$. Put
+\[
+  D_1 = (D \setminus \{d, e, f\}) \cup \{a, p, y\}, \qquad
+  D_2 = (D \setminus \{d, e, f\}) \cup \{b, x, q\}.
+\]
+By Proposition~\ref{prop:eds}(2) ($g_e(G) \ge 7$), $ax, pq, yb$ are the unique cross-edges among $C_d, C_e, C_f$, so $D_1$ and $D_2$ are independent dominating sets of size $|D|$, hence efficient by Proposition~\ref{prop:eds}(1). Comparing $\sum_{w \in D_i} (\deg_G(w) + 1) = |V| = \sum_{w \in D} (\deg_G(w) + 1)$ gives
+\[
+  \deg_G(a) + \deg_G(p) + \deg_G(y) = \deg_G(b) + \deg_G(x) + \deg_G(q) = 6.
+\]
+Since $\delta(G) \ge 2$, all nine cycle vertices have degree $2$ in $G$. By connectedness of $G$, $V$ consists of these nine vertices, $G \cong C_9$, and every cycle in $G$ traverses all nine vertices so $g_e(G) = 9$.
+\end{proof}
+
+\begin{lemma}[Local Exchange without Girth-Nine Hypotheses, \texttt{local\_\allowbreak{}exchange\_\allowbreak{}nine\_\allowbreak{}cycle}]\label{lem:nc1}
+Let $G$ be a well-$ve$-covered graph with $\delta(G) \ge 2$ and $g_e(G) \ge 8$, and let $D$ be an efficient dominating set of $G$ admitting \emph{no} centered $9$-cycle whose three $D$-centers all have degree~$2$. Suppose $(d, a, x, e, p, q, f, y, b)$ is a centered $9$-cycle over $D$ with $\deg_G(d) = \deg_G(e) = 2$. Then for every $t \in C_f \setminus \{q, y\}$, there exist $h \in D \setminus \{d, e, f\}$ with $\deg_G(h) = 2$ and distinct $u, v \in C_h$ such that $au, tv \in E(G)$.
+\end{lemma}
+\begin{proof}
+Fix $t \in C_f \setminus \{q, y\}$, put $T = \{a, b, p, t\}$, and set $S_t = (D \setminus \{d, e, f\}) \cup T$. By Proposition~\ref{prop:eds}(2), $S_t$ is independent of size $|D| + 1$. Let $B_t = \{h \in D \setminus \{d, e, f\} : \forall w \in C_h,\; N_G(w) \cap T \neq \varnothing\}$.
+
+For any $h \in B_t$, partition $C_h$ into $B_{ab} = \{w \in C_h : aw \in E \text{ or } bw \in E\}$, $B_p = \{w \in C_h : pw \in E\}$, and $B_t' = \{w \in C_h : tw \in E\}$. By Proposition~\ref{prop:eds}(2), $|B_{ab}|, |B_p|, |B_t'| \le 1$. Using only $g_e(G) \ge 8$ ($5$- and $7$-cycle exclusions):
+\begin{itemize}
+  \item if $u \in C_h$ has $au \in E(G)$, then $B_p = \varnothing$ (via $a - x - e - p$);
+  \item if $u \in C_h$ has $bu \in E(G)$, then $B_t' = \varnothing$ (via $b - y - f - t$);
+  \item either $B_p = \varnothing$ or $B_t' = \varnothing$ (via $p - q - f - t$).
+\end{itemize}
+Since $|C_h| = \deg_G(h) \ge 2$, $B_{ab} = \{u\}$ is nonempty. If $bu \in E(G)$, then $B_t' = \varnothing$ and $B_p = \{v\}$ ($v \neq u$), giving $\deg_G(h) = 2$ and the $(2,2,2)$ centered $9$-cycle $(d, a, x, e, p, v, h, u, b)$, contrary to hypothesis! (In~\cite[Lemma~4.3]{BK26}, this case was instead ruled out using $g(G) = 9$.) Thus $au \in E(G)$, $B_p = \varnothing$, $B_t' = \{v\}$ ($v \neq u$), $\deg_G(h) = 2$, and $C_h = \{u, v\}$ with $au, tv \in E(G)$.
+
+Now peel \emph{all} blocked centers simultaneously: $S_{\mathrm{clean}} = ((D \setminus \{d, e, f\}) \setminus B_t) \cup T \subseteq S_t$. Every vertex outside $N_G[S_{\mathrm{clean}}]$ lies in $B_t \cup (C_f \setminus \{t\})$, which is independent because $B_t \subseteq D$, $C_f$ is independent, and $2$-packing forbids edges between $B_t$ and $C_f$. In $S_t$, the edges $ax, by, ep, ft$ are private for $a, b, p, t$, and each unblocked $q_0 \in (D \setminus \{d, e, f\}) \setminus B_t$ retains a private edge $q_0 w$. By Lemma~\ref{lem:private-edge}, $S_{\mathrm{clean}}$ is minimal independent $ve$-dominating of size $|D| + 1 - |B_t|$. Well-$ve$-coveredness forces $|S_{\mathrm{clean}}| = |D|$, so $|B_t| = 1$ (without needing $g(G) = 9$ to forbid two blocked centers).
+\end{proof}
+
+\begin{lemma}[Simultaneous Exchange, \texttt{simultaneous\_\allowbreak{}exchange\_\allowbreak{}nine\_\allowbreak{}cycle}]\label{lem:nc2}
+Under the hypotheses of Lemma~\ref{lem:nc1}, assume $\deg_G(f) \ge 3$ and that for every $t \in C_f \setminus \{q, y\}$ there exist $h_t \in D \setminus \{d, e, f\}$ with $\deg_G(h_t) = 2$ and distinct $u_t, v_t \in C_{h_t}$ with $au_t, tv_t \in E(G)$. Then $\deg_G(y) = 2$.
+\end{lemma}
+\begin{proof}
+Set $Q = C_f \setminus \{y\}$ ($|Q| = k - 1$ where $k = \deg_G(f) \ge 3$) and $(h_q, u_q, v_q) = (e, x, p)$. By Proposition~\ref{prop:eds}(2), $t \mapsto h_t$, $t \mapsto u_t$, and $t \mapsto v_t$ are injective on $Q$. Put $D'' = (D \setminus (\{d, f\} \cup \{h_t : t \in Q\})) \cup (\{a, y\} \cup \{v_t : t \in Q\})$. Any edge $v_s v_t$ ($s \neq t$) closes the $7$-cycle $v_s - h_s - u_s - a - u_t - h_t - v_t - v_s$, contradicting $g_e(G) \ge 8$, and Proposition~\ref{prop:eds}(2) rules out all other edges in $D''$. Since $D''$ dominates $G$ and $|D''| = |D|$, $D''$ is efficient by Proposition~\ref{prop:eds}(1). Since $a$ is adjacent to $d$ and to $\{u_t : t \in Q\}$, $\deg_G(a) \ge k$; comparing $\sum_{w \in D''} (\deg_G(w) + 1) = \sum_{w \in D} (\deg_G(w) + 1)$ with $\deg_G(v_t) \ge 2 = \deg_G(h_t)$ forces $\deg_G(y) = 2$.
+\end{proof}
+
+\begin{lemma}[Three-Cycle Rotation Contradiction, \texttt{three\_\allowbreak{}cycle\_\allowbreak{}rotation\_\allowbreak{}contradiction}]\label{lem:nc3}
+Under the hypotheses of Lemma~\ref{lem:nc1}, $\deg_G(f) \ge 3$ is impossible.
+\end{lemma}
+\begin{proof}
+Choose $t_0 \in C_f \setminus \{q, y\}$ and let $(h_0, u_0, v_0)$ be given by Lemma~\ref{lem:nc1}. Applying Lemmas~\ref{lem:nc1}--\ref{lem:nc2} to the rotated centered $9$-cycle $(h_0, u_0, a, d, b, y, f, t_0, v_0)$ gives $\deg_G(t_0) = 2$, so $N_G(t_0) = \{f, v_0\}$. Applying Lemma~\ref{lem:nc1} at $t_0$ to $(e, x, a, d, b, y, f, q, p)$ yields $h' \in D \setminus \{e, d, f\}$ with $C_{h'} = \{u', v'\}$ and $xu', t_0 v' \in E(G)$. Since $v' \in N_G(t_0) = \{f, v_0\}$ and $v' \neq f$, we get $v' = v_0$, whence $h' = h_0$ and $u' = u_0$. Thus $xu_0 \in E(G)$, forming the triangle $a - x - u_0 - a$, a contradiction.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:nine-cycle-collapse}]
+If $D$ admits any $(2,2,2)$ centered $9$-cycle, apply Lemma~\ref{lem:nc0}; otherwise $\deg_G(f) \ge 3$, contradicting Lemma~\ref{lem:nc3}.
+\end{proof}
+
+\section{Unconditional Exclusion of Girth Eight (Proof of Theorem~\ref{thm:main-wvc})}\label{sec:main}
+
+We first record the fourth-layer centered $9$-cycle around a degree-$2$ center $r \in D$.
+
+\begin{theorem}[Fourth-Layer Centered $9$-Cycle and Girth-Eight Degree Bounds]\label{thm:fourth-layer}
+Let $G$ be a connected well-$ve$-covered graph with $\delta(G) \ge 2$ and $g_e(G) \ge 8$.
+\begin{enumerate}
+  \item (\texttt{exists\_\allowbreak{}fourth\_\allowbreak{}layer\_\allowbreak{}centered\_\allowbreak{}nine\_\allowbreak{}cycle}) For every efficient dominating set $D$ of $G$ and every $r \in D$ with $\deg_G(r) = 2$, there exist $b, c$ with $N_G(r) = \{b, c\}$ ($b \neq c$), $z_1, z_2 \in L_2(r)$, distinct $w_1, w_2 \in D \cap L_3(r)$, and $y_1 \in N_G(w_1) \cap L_4(r)$, $y_2 \in N_G(w_2) \cap L_4(r)$ such that $(r, b, z_1, w_1, y_1, y_2, w_2, z_2, c)$ is a centered $9$-cycle over $D$.
+  \item (\texttt{fourth\_\allowbreak{}layer\_\allowbreak{}girth\_\allowbreak{}eight\_\allowbreak{}structure}) In particular, if $g_e(G) = 8$, such a configuration exists and satisfies $\deg_G(w_1) \ge 3$ and $\deg_G(w_2) \ge 3$.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+(1) Set $W = D \cap L_3(r)$, $P_0 = D \cap L_4(r)$, and $Y_w = N_G(w) \cap L_4(r)$ for $w \in W$. If no edge joined $Y_{w_1}$ and $Y_{w_2}$ for distinct $w_1, w_2 \in W$, picking $c(w) \in Y_w$ (nonempty by Lemma~\ref{lem:layer}(1)) for each $w \in W$ would make $P = P_0 \cup \{c(w) : w \in W\} \subseteq L_4(r)$ an independent set dominating $L_3(r)$ (since every $x \in L_3(r) \setminus D$ has its unique $D$-neighbor outside $B_3(r)$, hence in $P_0$, and $2$-packing forbids $P_0$--$Y_w$ edges), contradicting Lemma~\ref{lem:layer}(2). Let $y_1 y_2 \in E(G)$ with $y_i \in Y_{w_i}$ ($w_1 \neq w_2$), let $z_i \in L_2(r)$ be the parent of $w_i$, and let $a_i \in L_1(r)$ be the parent of $z_i$. By $2$-packing, $z_1 \neq z_2$; if $a_1 = a_2$, then $a_1 - z_1 - w_1 - y_1 - y_2 - w_2 - z_2 - a_1$ is a $7$-cycle, contradicting $g_e(G) \ge 8$. Thus $N_G(r) = \{b, c\}$ with $b = a_1 \neq a_2 = c$, giving the centered $9$-cycle $\mathcal{C} = (r, b, z_1, w_1, y_1, y_2, w_2, z_2, c)$. (2) At $g_e(G) = 8$, Proposition~\ref{prop:eds}(1,3) gives $(D, r)$ and Theorem~\ref{thm:nine-cycle-collapse} rules out $\deg_G(w_i) = 2$.
+\end{proof}
+
+The key step resolving Conjecture~\ref{conj:55} without assuming well-$ve$-domination is the following independent $4$-for-$3$ fourth-layer exchange.
+
+\begin{lemma}[Blocked-Center Structure for the Independent Fourth-Layer Exchange]\label{lem:ge1}
+\noindent\emph{Lean:} \texttt{fourth\_\allowbreak{}layer\_\allowbreak{}indep\_\allowbreak{}blocked\_\allowbreak{}center\_\allowbreak{}yields\_\allowbreak{}nine\_\allowbreak{}cycle}.\par
+Let $G$ satisfy $\delta(G) \ge 2$ and $g_e(G) \ge 8$, let $D$ be an efficient dominating set of $G$, and let $\mathcal{C} = (r, b, z_1, w_1, y_1, y_2, w_2, z_2, c)$ be a centered $9$-cycle over $D$ with $z_2 \in L_2(r)$ and a second fourth-layer child $u_2 \in (N_G(w_2) \cap L_4(r)) \setminus \{y_2\}$. If $h \in D \setminus \{r, w_1, w_2\}$ has every neighbor $v \in C_h$ adjacent to at least one vertex of $T = \{b, c, y_1, u_2\}$, then $\deg_G(h) = 2$ and $h$ lies together with $r$ as centers on a centered $9$-cycle over $D$.
+\end{lemma}
+\begin{proof}
+Note that $u_2 \in L_4(r)$ implies $u_2 \neq z_2$. Partition $C_h$ into $B_{bc} = \{v \in C_h : bv \in E \text{ or } cv \in E\}$, $B_{y_1} = \{v \in C_h : y_1 v \in E\}$, and $B_{u_2} = \{v \in C_h : u_2 v \in E\}$. By Proposition~\ref{prop:eds}(2), $|B_{bc}|, |B_{y_1}|, |B_{u_2}| \le 1$. Furthermore, using only $g_e(G) \ge 8$:
+\begin{itemize}
+  \item if $u \in C_h$ satisfies $bu \in E(G)$, then $B_{y_1} = \varnothing$: any $v \in B_{y_1}$ closes the $5$-cycle $b - z_1 - w_1 - y_1 - u - b$ (if $u = v$) or the $7$-cycle $b - z_1 - w_1 - y_1 - v - h - u - b$ (if $u \neq v$);
+  \item if $u \in C_h$ satisfies $cu \in E(G)$, then $B_{u_2} = \varnothing$: since $u_2 \neq z_2$, any $v \in B_{u_2}$ closes the $5$-cycle $c - z_2 - w_2 - u_2 - u - c$ or the $7$-cycle $c - z_2 - w_2 - u_2 - v - h - u - c$;
+  \item either $B_{y_1} = \varnothing$ or $B_{u_2} = \varnothing$: since $u_2 \neq y_2$ and $y_1 y_2, y_2 w_2, w_2 u_2 \in E(G)$, any $u \in B_{y_1}$ and $v \in B_{u_2}$ close either the $5$-cycle $y_1 - y_2 - w_2 - u_2 - u - y_1$ (if $u = v$) or the $7$-cycle $y_1 - y_2 - w_2 - u_2 - v - h - u - y_1$ (if $u \neq v$).
+\end{itemize}
+Since $|C_h| = \deg_G(h) \ge 2$, $B_{bc} = \{u\}$ is nonempty. If $bu \in E(G)$, then $B_{y_1} = \varnothing$ and $B_{u_2} = \{v\}$ ($v \neq u$), giving $\deg_G(h) = 2$ and the centered $9$-cycle $(r, b, u, h, v, u_2, w_2, z_2, c)$ over $D$. If $cu \in E(G)$, then $B_{u_2} = \varnothing$ and $B_{y_1} = \{v\}$ ($v \neq u$), giving $\deg_G(h) = 2$ and the centered $9$-cycle $(r, c, u, h, v, y_1, w_1, z_1, b)$ over $D$.
+\end{proof}
+
+\begin{lemma}[Independent Fourth-Layer Exchange]\label{lem:ge2}
+\noindent\emph{Lean:} \texttt{fourth\_\allowbreak{}layer\_\allowbreak{}indep\_\allowbreak{}exchange\_\allowbreak{}exists\_\allowbreak{}blocked}.\par
+Let $G$ be a well-$ve$-covered graph with $\delta(G) \ge 2$ and $g_e(G) \ge 8$, let $D$ be an efficient dominating set of $G$, and let $\mathcal{C} = (r, b, z_1, w_1, y_1, y_2, w_2, z_2, c)$ be a centered $9$-cycle over $D$ with $N_G(r) = \{b, c\}$, $z_1, z_2 \in L_2(r)$, $w_1, w_2 \in D \cap L_3(r)$, and $y_1 \in N_G(w_1) \cap L_4(r)$. If $\deg_G(w_2) \ge 3$, then there exists $h \in D \setminus \{r, w_1, w_2\}$ with $\deg_G(h) = 2$ that lies together with $r$ as centers on a centered $9$-cycle over $D$.
+\end{lemma}
+\begin{proof}
+By Lemma~\ref{lem:layer}(1) and $\deg_G(w_2) \ge 3$, $|N_G(w_2) \cap L_4(r)| = \deg_G(w_2) - 1 \ge 2$, so there exists $u_2 \in (N_G(w_2) \cap L_4(r)) \setminus \{y_2\}$. Put $D_{\mathrm{rem}} = D \setminus \{r, w_1, w_2\}$, $T = \{b, c, y_1, u_2\}$, $S = D_{\mathrm{rem}} \cup T$,
+\[
+  B = \bigl\{ h \in D_{\mathrm{rem}} : \forall v \in C_h,\; N_G(v) \cap T \neq \varnothing \bigr\},
+  \qquad
+  S_{\mathrm{clean}} = (D_{\mathrm{rem}} \setminus B) \cup T.
+\]
+First, $S$ (and hence $S_{\mathrm{clean}} \subseteq S$) is \emph{independent}: $b, c \in L_1(r)$ are nonadjacent; $y_1, u_2 \in L_4(r)$ have no neighbors in $L_1(r)$; $y_1 u_2 \notin E(G)$ because $y_1 y_2$ is already the unique cross-edge between $C_{w_1}$ and $C_{w_2}$ (Proposition~\ref{prop:eds}(2)) and $u_2 \neq y_2$; and $2$-packing forbids edges between $D_{\mathrm{rem}}$ and $T$.
+
+Second, every vertex outside $N_G[S_{\mathrm{clean}}]$ lies in $B \cup (C_{w_1} \setminus \{y_1\}) \cup (C_{w_2} \setminus \{u_2\})$: indeed, $b, c$ cover $N_G[r]$, $y_1$ covers $w_1$, $u_2$ covers $w_2$, and for each $h \in B$ every neighbor in $C_h$ is covered by $T$. This complement is independent: $B \subseteq D$ is independent; $C_{w_1}$ and $C_{w_2}$ are independent; $2$-packing forbids edges from $B$ to $C_{w_1} \cup C_{w_2}$; and any edge between $C_{w_1} \setminus \{y_1\}$ and $C_{w_2} \setminus \{u_2\}$ would coincide with the unique $C_{w_1}$--$C_{w_2}$ cross-edge $y_1 y_2$, impossible since $y_1 \notin C_{w_1} \setminus \{y_1\}$! Thus $S_{\mathrm{clean}}$ is $ve$-dominating by Lemma~\ref{lem:private-edge}(2).
+
+Third, every member of $S_{\mathrm{clean}}$ has a private edge in $S$ (and hence in $S_{\mathrm{clean}}$ by Lemma~\ref{lem:private-edge}(3)):
+\begin{itemize}
+  \item each $q_0 \in D_{\mathrm{rem}} \setminus B$ has a neighbor $v \in C_{q_0}$ nonadjacent to $T$, making $q_0 v$ private for $q_0$;
+  \item $b z_1$ is private for $b$ and $c z_2$ is private for $c$ (since $r, w_1, w_2 \notin S$, $z_1, z_2 \in L_2(r)$ have unique $L_1$-parents, and $y_1, u_2 \in L_4(r)$ cannot reach $B_2(r)$);
+  \item $w_1 y_1$ is private for $y_1$ and $w_2 u_2$ is private for $u_2$ (since $S$ is independent and $N_G[w_1] \cap S = \{y_1\}$, $N_G[w_2] \cap S = \{u_2\}$).
+\end{itemize}
+Therefore $S_{\mathrm{clean}}$ is a minimal independent $ve$-dominating set of size $|D| - 3 - |B| + 4 = |D| + 1 - |B|$. Since $D$ is minimal independent $ve$-dominating of size $|D|$ and $G$ is well-$ve$-covered, $|B| = 1$. Selecting $h \in B$ and applying Lemma~\ref{lem:ge1} completes the proof.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:main-wvc}]
+(1) Assume $g_e(G) \ge 8$. By Proposition~\ref{prop:eds}(1,3) and Theorem~\ref{thm:fourth-layer}(1), $G$ admits an efficient dominating set $D$, a center $r \in D$ with $\deg_G(r) = 2$ and $N_G(r) = \{b, c\}$, and a centered $9$-cycle $\mathcal{C} = (r, b, z_1, w_1, y_1, y_2, w_2, z_2, c)$ over $D$. If $\deg_G(w_1) = 2$ or $\deg_G(w_2) = 2$, Theorem~\ref{thm:nine-cycle-collapse} applied to $\mathcal{C}$ (or its reversal) gives $|V| = 9$, $2$-regularity, $g_e(G) = 9$, and $G \cong C_9$. Otherwise $\deg_G(w_2) \ge 3$; Lemma~\ref{lem:ge2} then produces a degree-$2$ center $h \in D \setminus \{r, w_1, w_2\}$ on a centered $9$-cycle with $r$, and Theorem~\ref{thm:nine-cycle-collapse} again collapses $G$ to $C_9$.
+
+(2) If $g_e(G) = 8$ (equivalently $g(G) = 8$), then $g_e(G) \ge 8$, so (1) yields $g_e(G) = 9$, a contradiction.
+
+(3) Since $G$ is connected with $\delta(G) \ge 2$ and well-$ve$-covered, Theorem~3.2 of~\cite{BK26} (\texttt{well\allowbreak{}Ve\allowbreak{}Covered\_\allowbreak{}girth\_\allowbreak{}le\_\allowbreak{}nine}) gives $3 \le g(G) \le 9$. If $g(G) > 7$, then $g_e(G) \ge 8$, so (1) gives $g(G) = 9$ and $G \cong C_9$.
+\end{proof}
+
+\begin{proof}[Proof of Corollaries~\ref{cor:proper-and-wvd} and~\ref{cor:sharpness}]
+On any cycle $C_m$ ($m \ge 3$), every minimal cycle walk visits all $m$ vertices because $C_m$ is connected and $2$-regular, giving $g(C_m) = m$ (\texttt{cycle\allowbreak{}Graph\_\allowbreak{}girth}); moreover, an edge $(k, k+1)$ is $ve$-dominated by $D \subseteq \mathbb{Z}/m\mathbb{Z}$ if and only if $D \cap \{k-1, k, k+1, k+2\} \neq \varnothing$. Finite boolean reflection over $\mathbb{Z}/7\mathbb{Z}$ and $\mathbb{Z}/9\mathbb{Z}$ (\texttt{cycle\allowbreak{}Graph\_\allowbreak{}seven\_\allowbreak{}minimal\allowbreak{}Ve\allowbreak{}Dominating\_\allowbreak{}card} and \texttt{cycle\allowbreak{}Graph\_\allowbreak{}nine\_\allowbreak{}minimal\allowbreak{}Ve\allowbreak{}Dominating\_\allowbreak{}card}) shows that every minimal $ve$-dominating set of $C_7$ has size $2$ and every minimal $ve$-dominating set of $C_9$ has size $3$, proving Corollary~\ref{cor:sharpness}. Since well-$ve$-domination is preserved under graph isomorphism (\texttt{is\allowbreak{}Well\allowbreak{}Ve\allowbreak{}Dominated\_\allowbreak{}of\_\allowbreak{}iso}), no proper well-$ve$-covered graph is isomorphic to $C_9$, so Theorem~\ref{thm:main-wvc}(3) gives Corollary~\ref{cor:proper-and-wvd}(1); Corollary~\ref{cor:proper-and-wvd}(2) follows because every well-$ve$-dominated graph is well-$ve$-covered.
+\end{proof}
+
+\begin{remark}[Alternative Non-Independent $4$-for-$3$ Exchange]
+In \texttt{Main\allowbreak{}Theorems.lean}, we also formalize a direct well-$ve$-dominated proof using the symmetric non-independent set $(D \setminus \{r, w_1, w_2\}) \cup \{b, c, y_1, y_2\}$ (with $w_1 u_1$ and $w_2 u_2$ as private edges for $y_1$ and $y_2$). Lemma~\ref{lem:ge2} supersedes that proof by restoring independence via $u_2$ in place of $y_2$.
+\end{remark}
+
+\section{Analysis of Open Conjecture~\ref{conj:56} ($\delta(G) \ge 3,\, g(G) = 7$)}\label{sec:conj56}
+
+Conjecture~\ref{conj:56}---whether any connected well-$ve$-covered graph satisfies $\delta(G) \ge 3$ and $g(G) = 7$---remains open. We record both our exploratory finite checks (strictly separated from the formal results above) and the exact structural barrier at $g(G) = 7$:
+\begin{enumerate}
+  \item \textbf{Finite counterexample searches (\texttt{scripts/\allowbreak{}early\_\allowbreak{}tests.py}, \texttt{scripts/\allowbreak{}check\_\allowbreak{}conj56\_\allowbreak{}g7.py}):}
+  On the $24$-vertex McGee graph (the unique $(3,7)$-cage), minimal independent $ve$-dominating sets split across sizes $\{5, 6, 7, 8\}$ (and general minimal $ve$-dominating sets split across $\{7, 8\}$). On the $28$-vertex cubic Coxeter graph ($g = 7$), minimal independent $ve$-dominating sets split across $\{6, 7, 8, 9, 10\}$. Across $118$ connected girth-$7$ cyclic voltage lifts of $K_4$, $K_{3,3}$, and $Q_3$ ($24 \le |V| \le 60$) and $678$ connected $\delta(G) \ge 3, g(G) = 7$ efficient-dominating-set block graphs ($28 \le |V| \le 40$), zero counterexamples occurred.
+  \item \textbf{Why Proposition~\ref{prop:eds}(1) stalls at $g(G) = 7$ even under $\delta(G) \ge 3$:}
+  In Proposition~\ref{prop:eds}(1) (\cite[Proposition~3.4]{BK26}), Step~2a rules out $A_v = \{p\}$ for a maximum-coverage minimal independent $ve$-dominating set $D$ by forming $D^* = (D \setminus \{v\}) \cup \{z, q\}$ ($z \in N_G(p) \cap Z$, $q \in E_v \setminus \{p\}$) and using $g_e(G) \ge 8$ to forbid a center $d \in D \setminus \{v\}$ with $E_d = \{s_d, t_d\}$ and $q s_d, z t_d \in E(G)$ (which closes the $7$-cycle $C = v - p - z - t_d - d - s_d - q - v$). At $g(G) = 7$, peeling $d$ yields $D_{\mathrm{clean}} = (D \setminus \{v, d\}) \cup \{z, q\}$ of size $|D|$ rather than $|D| + 1$; when $|E_v| = 2$, $|N_G[D_{\mathrm{clean}}]| = |N_G[D]|$ ($d$ replaces $z$ in $Z$). Unlike $\delta(G) = 2$ (where $C_7$ itself realizes this swap), $\delta(G) \ge 3$ requires third incident edges along $C$, yet locally attaching $C$ to vertices shared by two or more centers of $D \setminus \{v, d\}$ preserves $E_v = \{p, q\}$, $E_d = \{s_d, t_d\}$, and $A_e = \varnothing$ for $e \in D \setminus \{v, d\}$ on both sides of the swap. Resolving Conjecture~\ref{conj:56} thus requires a global argument beyond maximum-coverage single/pair swaps.
+\end{enumerate}
+
+\appendix
+\section{Reproducibility, Certified Lean Declarations, and Axiom Audit}\label{app:repro}
+
+\subsection{Pinned Environment and Build Commands}
+
+All Lean~4 sources reside in \texttt{proof-1.6-well-ve-covered-girth/\allowbreak{}lean/\allowbreak{}} under pinned configuration:
+\begin{itemize}
+  \item \textbf{Toolchain (\texttt{lean-toolchain}):} \texttt{leanprover/\allowbreak{}lean4:v4.36.0}
+  \item \textbf{Lake configuration (\texttt{lakefile.toml}):} package \texttt{Well\allowbreak{}Ve\allowbreak{}Covered\allowbreak{}Girth}, requiring \texttt{mathlib} (\texttt{leanprover-community}, \texttt{rev = "v4.36.0"})
+  \item \textbf{Manifest (\texttt{lake-manifest.json}):} \texttt{mathlib} commit \texttt{fc4f59e577\allowbreak{}feb1a49566\allowbreak{}71bc04ac18\allowbreak{}aaaf8cd842}
+  \item \textbf{Build and audit commands (from \texttt{lean/}):}
+\begin{verbatim}
+lake build
+lake env lean WellVeCoveredGirth.lean
+\end{verbatim}
+\end{itemize}
+The build completes cleanly across all \texttt{2510} targets with exit code \texttt{0}, and \texttt{scripts/\allowbreak{}audit\_\allowbreak{}lean\_\allowbreak{}sources.py} verifies zero occurrences of \texttt{sorry}, \texttt{admit}, or custom \texttt{axiom} tokens across all 15 \texttt{.lean} files.
+
+\subsection{Declaration Map and Axiom Audit}
+
+Table~\ref{tab:lean-map} maps every mathematical statement in this paper to its certified Lean~4 declaration in namespace \texttt{Well\allowbreak{}Ve\allowbreak{}Covered\allowbreak{}Girth}.
+
+\begin{table}[htbp]
+\centering
+\caption{Paper-to-Lean correspondence in namespace \texttt{Well\allowbreak{}Ve\allowbreak{}Covered\allowbreak{}Girth}.}\label{tab:lean-map}
+\footnotesize
+\renewcommand{\arraystretch}{1.16}
+\setlength{\tabcolsep}{4pt}\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.19\linewidth}>{\raggedright\arraybackslash}p{.24\linewidth}>{\raggedright\arraybackslash}p{.52\linewidth}@{}}
+\toprule
+\textbf{Paper Statement} & \textbf{Module} & \textbf{Lean~4 Declaration(s)} \\
+\midrule
+Core definitions & \texttt{Defs.lean}, \texttt{Extremal\allowbreak{}Cycles.lean} & \texttt{Is\allowbreak{}Ve\allowbreak{}Dominating}, \texttt{Is\allowbreak{}Minimal\allowbreak{}Ve\allowbreak{}Dominating}, \texttt{Is\allowbreak{}Minimal\allowbreak{}Indep\allowbreak{}Ve\allowbreak{}Dominating}, \texttt{Is\allowbreak{}Well\allowbreak{}Ve\allowbreak{}Covered}, \texttt{Is\allowbreak{}Well\allowbreak{}Ve\allowbreak{}Dominated}, \texttt{Is\allowbreak{}Proper\allowbreak{}Well\allowbreak{}Ve\allowbreak{}Covered}, \texttt{Is\allowbreak{}Efficient\allowbreak{}Dom\allowbreak{}Set}, \texttt{Min\allowbreak{}Degree\allowbreak{}At\allowbreak{}Least} \\
+Lemma~\ref{lem:private-edge} & \texttt{Private\allowbreak{}Edge.lean}, \texttt{Nine\allowbreak{}Cycle\allowbreak{}Defs.lean}, \texttt{Extremal\allowbreak{}Cycles.lean} & \texttt{is\allowbreak{}Minimal\allowbreak{}Ve\allowbreak{}Dominating\_\allowbreak{}iff\_\allowbreak{}forall\_\allowbreak{}private\allowbreak{}Edge}, \texttt{is\allowbreak{}Minimal\allowbreak{}Ve\allowbreak{}Dominating\_\allowbreak{}iff\_\allowbreak{}forall\_\allowbreak{}erase}, \texttt{is\allowbreak{}Ve\allowbreak{}Dominating\_\allowbreak{}of\_\allowbreak{}compl\_\allowbreak{}closed\allowbreak{}Neighborhood\allowbreak{}Set\_\allowbreak{}independent}, \texttt{Is\allowbreak{}Private\allowbreak{}Edge\allowbreak{}For.mono} \\
+Small-cycle exclusions & \texttt{Small\allowbreak{}Cycles.lean} & \texttt{no\_\allowbreak{}triangle}, \texttt{no\_\allowbreak{}four\_\allowbreak{}cycle}, \texttt{no\_\allowbreak{}five\_\allowbreak{}cycle}, \texttt{no\_\allowbreak{}six\_\allowbreak{}cycle}, \texttt{no\_\allowbreak{}seven\_\allowbreak{}cycle} \\
+Lemma~\ref{lem:layer} & \texttt{Layer\allowbreak{}Obstruction.lean}, \texttt{Fourth\allowbreak{}Layer\allowbreak{}Structure.lean} & \texttt{L1\_indep}, \texttt{L2\_\allowbreak{}unique\_\allowbreak{}parent}, \texttt{L2\_indep}, \texttt{L3\_\allowbreak{}unique\_\allowbreak{}parent}, \texttt{L3\_indep}, \texttt{L3\_\allowbreak{}neighbor\allowbreak{}Finset\_\allowbreak{}eq\_\allowbreak{}insert\_\allowbreak{}parent}, \texttt{no\_\allowbreak{}indep\_\allowbreak{}fourth\_\allowbreak{}layer\_\allowbreak{}dominating\_\allowbreak{}L3} \\
+Proposition~\ref{prop:eds} & \texttt{Domination\allowbreak{}Bridge.lean}, \texttt{Efficient\allowbreak{}Domination.lean} & \texttt{max\_\allowbreak{}cov\_\allowbreak{}minimal\allowbreak{}Indep\allowbreak{}Ve\allowbreak{}Dominating\_\allowbreak{}is\allowbreak{}Dominating}, \texttt{indep\_\allowbreak{}dominating\_\allowbreak{}of\_\allowbreak{}common\_\allowbreak{}card\_\allowbreak{}is\allowbreak{}Efficient}, \texttt{exists\_\allowbreak{}efficient\allowbreak{}Dom\allowbreak{}Set}, \texttt{blocks\_\allowbreak{}independent}, \texttt{blocks\_\allowbreak{}unique\_\allowbreak{}cross\_\allowbreak{}edge}, \texttt{exists\_\allowbreak{}deg\_\allowbreak{}two\_\allowbreak{}in\_\allowbreak{}efficient\allowbreak{}Dom\allowbreak{}Set} \\
+Lemmas~\ref{lem:nc0}--\ref{lem:nc3} \& Thm.~\ref{thm:nine-cycle-collapse} & \texttt{Nine\allowbreak{}Cycle\allowbreak{}Defs.lean}, \texttt{Nine\allowbreak{}Cycle\allowbreak{}Local\allowbreak{}Exchange.lean}, \texttt{Nine\allowbreak{}Cycle\allowbreak{}Sim\allowbreak{}Exchange.lean}, \texttt{Nine\allowbreak{}Cycle\allowbreak{}Collapse.lean} & \texttt{two\_\allowbreak{}two\_\allowbreak{}two\_\allowbreak{}nine\_\allowbreak{}cycle\_\allowbreak{}collapse}, \texttt{local\_\allowbreak{}exchange\_\allowbreak{}nine\_\allowbreak{}cycle}, \texttt{simultaneous\_\allowbreak{}exchange\_\allowbreak{}nine\_\allowbreak{}cycle}, \texttt{three\_\allowbreak{}cycle\_\allowbreak{}rotation\_\allowbreak{}contradiction}, \texttt{nine\_\allowbreak{}cycle\_\allowbreak{}two\_\allowbreak{}deg\_\allowbreak{}two\_\allowbreak{}centers} \\
+General girth bounds \& Thm.~\ref{thm:fourth-layer} & \texttt{Fourth\allowbreak{}Layer\allowbreak{}Structure.lean} & \texttt{well\allowbreak{}Ve\allowbreak{}Covered\_\allowbreak{}egirth\_\allowbreak{}le\_\allowbreak{}nine}, \texttt{well\allowbreak{}Ve\allowbreak{}Covered\_\allowbreak{}girth\_\allowbreak{}le\_\allowbreak{}nine}, \texttt{well\allowbreak{}Ve\allowbreak{}Covered\_\allowbreak{}min\allowbreak{}Degree\_\allowbreak{}three\_\allowbreak{}egirth\_\allowbreak{}le\_\allowbreak{}seven}, \texttt{exists\_\allowbreak{}fourth\_\allowbreak{}layer\_\allowbreak{}centered\_\allowbreak{}nine\_\allowbreak{}cycle}, \texttt{fourth\_\allowbreak{}layer\_\allowbreak{}girth\_\allowbreak{}eight\_\allowbreak{}structure} \\
+Lemmas~\ref{lem:ge1}--\ref{lem:ge2} \& Thm.~\ref{thm:main-wvc} & \texttt{Girth\allowbreak{}Eight\allowbreak{}Exclusion.lean} & \texttt{fourth\_\allowbreak{}layer\_\allowbreak{}indep\_\allowbreak{}blocked\_\allowbreak{}center\_\allowbreak{}yields\_\allowbreak{}nine\_\allowbreak{}cycle}, \texttt{fourth\_\allowbreak{}layer\_\allowbreak{}indep\_\allowbreak{}exchange\_\allowbreak{}exists\_\allowbreak{}blocked}, \texttt{connected\_\allowbreak{}well\allowbreak{}Ve\allowbreak{}Covered\_\allowbreak{}egirth\_\allowbreak{}ge\_\allowbreak{}eight}, \texttt{no\_\allowbreak{}connected\_\allowbreak{}well\allowbreak{}Ve\allowbreak{}Covered\_\allowbreak{}egirth\_\allowbreak{}eight}, \texttt{no\_\allowbreak{}connected\_\allowbreak{}well\allowbreak{}Ve\allowbreak{}Covered\_\allowbreak{}girth\_\allowbreak{}eight}, \texttt{connected\_\allowbreak{}well\allowbreak{}Ve\allowbreak{}Covered\_\allowbreak{}girth\_\allowbreak{}dichotomy}, \texttt{connected\_\allowbreak{}well\allowbreak{}Ve\allowbreak{}Covered\_\allowbreak{}girth\_\allowbreak{}le\_\allowbreak{}seven\_\allowbreak{}of\_\allowbreak{}not\_\allowbreak{}iso\_\allowbreak{}cycle\allowbreak{}Nine} \\
+Corollaries~\ref{cor:proper-and-wvd} \& \ref{cor:sharpness} & \texttt{Extremal\allowbreak{}Cycles.lean}, \texttt{Main\allowbreak{}Theorems.lean} & \texttt{connected\_\allowbreak{}proper\allowbreak{}Well\allowbreak{}Ve\allowbreak{}Covered\_\allowbreak{}girth\_\allowbreak{}le\_\allowbreak{}seven}, \texttt{no\_\allowbreak{}connected\_\allowbreak{}well\allowbreak{}Ve\allowbreak{}Dominated\_\allowbreak{}girth\_\allowbreak{}eight}, \texttt{connected\_\allowbreak{}well\allowbreak{}Ve\allowbreak{}Dominated\_\allowbreak{}girth\_\allowbreak{}dichotomy}, \texttt{cycle\allowbreak{}Graph\_\allowbreak{}girth}, \texttt{cycle\allowbreak{}Graph\_\allowbreak{}seven\_\allowbreak{}sharpness}, \texttt{cycle\allowbreak{}Graph\_\allowbreak{}nine\_\allowbreak{}extremal} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Running \texttt{lake env lean WellVeCoveredGirth.lean} executes \texttt{\#print axioms} on all 23 top-level declarations listed in \texttt{Well\allowbreak{}Ve\allowbreak{}Covered\allowbreak{}Girth.lean} (recorded verbatim in \texttt{axiom\_\allowbreak{}audit.txt}); every declaration reports \texttt{depends on axioms: [propext, Classical.choice, Quot.sound]}.
+
+\begin{thebibliography}{99}
+
+\bibitem{BBS88}
+D.~W. Bange, A.~E. Barkauskas, and P.~J. Slater,
+Efficient dominating sets in graphs,
+in \emph{Applications of Discrete Mathematics} (R.~D. Ringeisen and F.~S. Roberts, eds.),
+SIAM, Philadelphia, 1988, pp.~189--199.
+
+\bibitem{BCHH16}
+R.~Boutrig, M.~Chellali, T.~W. Haynes, and S.~T. Hedetniemi,
+Vertex-edge domination in graphs,
+\emph{Aequationes Mathematicae} \textbf{90} (2016), no.~2, 355--366.
+
+\bibitem{BCM25}
+R.~Boutrig, M.~Chellali, and N.~Meddah,
+Well $ve$-covered graphs,
+\emph{Communications in Combinatorics and Optimization} \textbf{10} (2025), no.~1, 69--78.
+
+\bibitem{BGH26}
+G.~Boyer, W.~Goddard, and M.~A. Henning,
+On the relationships between domination, isolation, and packing,
+preprint, \texttt{ar\allowbreak{}Xiv:2606.18172v1} (2026).
+
+\bibitem{Buyukcolak25}
+Y.~B\"uy\"uk\c{c}olak,
+Well-VE-dominated graphs,
+preprint, \texttt{ar\allowbreak{}Xiv:2512.12231v2} (2025; revised August 2026).
+
+\bibitem{BK26}
+Y.~B\"uy\"uk\c{c}olak and K.~Kuenzel,
+Girth bounds for well-$ve$-covered graphs,
+preprint, \texttt{ar\allowbreak{}Xiv:2612.08962v1} (December 5, 2026).
+
+\bibitem{CH17}
+Y.~Caro and A.~Hansberg,
+Partial domination --- the isolation number of a graph,
+\emph{Filomat} \textbf{31} (2017), no.~12, 3925--3944.
+
+\bibitem{FHN93}
+A.~Finbow, B.~Hartnell, and R.~J. Nowakowski,
+A characterization of well covered graphs of girth $5$ or greater,
+\emph{Journal of Combinatorial Theory, Series~B} \textbf{57} (1993), no.~1, 44--68.
+
+\bibitem{FHV10}
+A.~Frendrup, B.~Hartnell, and P.~D. Vestergaard,
+A note on equimatchable graphs,
+\emph{Australasian Journal of Combinatorics} \textbf{46} (2010), 185--190.
+
+\bibitem{HR06}
+B.~L. Hartnell and D.~F. Rall,
+On graphs having uniform size star factors,
+\emph{Australasian Journal of Combinatorics} \textbf{34} (2006), 305--311.
+
+\bibitem{Lewis2007}
+J.~R. Lewis,
+\emph{Vertex-Edge and Edge-Vertex Parameters in Graphs},
+Ph.D.\ thesis, Clemson University, 2007.
+
+\bibitem{LewisEtAl2010}
+J.~R. Lewis, S.~T. Hedetniemi, T.~W. Haynes, and G.~H. Fricke,
+Vertex-edge domination,
+\emph{Utilitas Mathematica} \textbf{81} (2010), 193--213.
+
+\bibitem{OS26}
+Yu.~L. Orlovich and M.~A. Shutro,
+On well $ve$-covered and well $ev$-covered graphs,
+\emph{Journal of the Belarusian State University.\ Mathematics and Informatics} (2026), no.~1, 94--107.
+
+\bibitem{Peters1986}
+K.~W. Peters,
+\emph{Theoretical and Algorithmic Results on Domination and Connectivity},
+Ph.D.\ thesis, Clemson University, 1986.
+
+\bibitem{Plummer70}
+M.~D. Plummer,
+Some covering concepts in graphs,
+\emph{Journal of Combinatorial Theory} \textbf{8} (1970), no.~1, 91--98.
+
+\end{thebibliography}
+\end{document}

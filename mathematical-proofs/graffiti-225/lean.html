@@ -1,0 +1,557 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lean proof: Graffiti #225: A Counterexample</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title">🤓 Lean proof: Graffiti #225: A Counterexample</h1><nav class="bar" aria-label="File actions"><a href="../">← File list</a><a href="./">Read paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><details open><summary>Solution.lean</summary><pre><code>import Mathlib.Combinatorics.SimpleGraph.Girth
+import Mathlib.Combinatorics.SimpleGraph.Metric
+import Mathlib.Combinatorics.SimpleGraph.DegreeSum
+import Mathlib.Data.Multiset.Sort
+
+/-!
+# Disproof of Graffiti Conjecture 225
+
+**Graffiti Conjecture 225** (Siemion Fajtlowicz, *Written on the Wall*, `wow_clean.txt`
+lines 2067–2073, dated August 3, 1988, under *&quot;Conjectures for graphs of girth &gt;= 5.&quot;*):
+For every connected simple graph `G` on `n ≥ 2` vertices of girth `≥ 5` (trees included,
+i.e., `5 ≤ G.egirth`, equivalently `G.IsAcyclic ∨ 5 ≤ G.girth`), the mean pairwise
+shortest-path distance is at most the Havel–Hakimi residue.
+
+Expressed as exact integer comparisons on `n = Fintype.card V ≥ 2` vertices without
+division or rationals:
+* **Unordered-pair (Wiener index) form**:
+  `wienerIndex G ≤ havelHakimiResidue G * n.choose 2`
+* **Ordered-pair form**:
+  `orderedDistSum G ≤ havelHakimiResidue G * (n * (n - 1))`
+
+We prove that both forms are equivalent and **false**. Specifically, we construct an explicit
+40-vertex connected simple graph `G40 : SimpleGraph (Fin 40)` obtained from the path `P40`
+by adding the three chords `{0, 4}`, `{33, 38}`, and `{35, 39}` (a `C5`–path–`Θ(2,3,3)`
+barbell with 28 internal bridge-path vertices), and prove without `sorry`, unsafe tactics,
+or custom axioms:
+* `G40.Connected`
+* `G40.egirth = 5` and `G40.girth = 5` (hence `5 ≤ G.egirth`)
+* `wienerIndex G40 = 10165` and `orderedDistSum G40 = 20330`
+* `havelHakimiResidue G40 = 13`
+* `havelHakimiResidue G40 * (40).choose 2 = 13 * 780 = 10140 &lt; 10165 = wienerIndex G40`
+-/
+
+namespace Graffiti225
+
+open SimpleGraph Finset
+
+/-! ## 1. Havel–Hakimi Residue -/
+
+/-- Insert `x` into a non-increasing (`≥`) list of natural numbers. -/
+def insertDesc (x : ℕ) : List ℕ → List ℕ
+  | [] =&gt; [x]
+  | y :: ys =&gt; if x ≥ y then x :: y :: ys else y :: insertDesc x ys
+
+/-- Sort a list of natural numbers in non-increasing (`≥`) order via explicit structural recursion. -/
+def sortDesc : List ℕ → List ℕ
+  | [] =&gt; []
+  | x :: xs =&gt; insertDesc x (sortDesc xs)
+
+theorem insertDesc_eq_orderedInsert (x : ℕ) :
+    ∀ s : List ℕ, insertDesc x s = s.orderedInsert (· ≥ ·) x
+  | [] =&gt; by simp [insertDesc]
+  | y :: ys =&gt; by
+    by_cases h : x ≥ y &lt;;&gt;
+      simp [insertDesc, List.orderedInsert_cons, h, insertDesc_eq_orderedInsert x ys]
+
+theorem sortDesc_eq_insertionSort :
+    ∀ s : List ℕ, sortDesc s = s.insertionSort (· ≥ ·)
+  | [] =&gt; by simp [sortDesc]
+  | x :: xs =&gt; by
+    simp [sortDesc, List.insertionSort_cons, sortDesc_eq_insertionSort xs,
+      insertDesc_eq_orderedInsert]
+
+@[simp]
+theorem length_insertDesc (x : ℕ) : ∀ s : List ℕ, (insertDesc x s).length = s.length + 1
+  | [] =&gt; rfl
+  | y :: ys =&gt; by
+    simp only [insertDesc]
+    split &lt;;&gt; simp [length_insertDesc x ys]
+
+@[simp]
+theorem length_sortDesc : ∀ s : List ℕ, (sortDesc s).length = s.length
+  | [] =&gt; rfl
+  | x :: xs =&gt; by simp [sortDesc, length_sortDesc xs]
+
+/-- One Havel–Hakimi reduction step after deleting a leading positive entry `d + 1`:
+    subtract `1` from the following `d + 1` entries and keep the rest unchanged. -/
+def havelHakimiStep (d : ℕ) (rest : List ℕ) : List ℕ :=
+  (rest.take (d + 1)).map (· - 1) ++ rest.drop (d + 1)
+
+@[simp]
+theorem length_havelHakimiStep (d : ℕ) (rest : List ℕ) :
+    (havelHakimiStep d rest).length = rest.length := by
+  simp only [havelHakimiStep, List.length_append, List.length_map,
+    List.length_take, List.length_drop]
+  omega
+
+/-- Structural Havel–Hakimi reduction with explicit step budget `k`. -/
+def havelHakimiAux : ℕ → List ℕ → ℕ
+  | 0, s =&gt; s.length
+  | k + 1, s =&gt;
+    match sortDesc s with
+    | [] =&gt; 0
+    | 0 :: rest =&gt; (0 :: rest).length
+    | (d + 1) :: rest =&gt; havelHakimiAux k (havelHakimiStep d rest)
+
+/-- The Havel–Hakimi residue of a degree list: iteratively sort in non-increasing order,
+    delete the first term `k &gt; 0`, and decrement the next `k` terms by `1` until all
+    remaining entries are `0`; return the count of remaining zeros. -/
+def havelHakimiResidueList (s : List ℕ) : ℕ :=
+  havelHakimiAux s.length s
+
+/-- Unfolding equation confirming `havelHakimiResidueList` satisfies the exact
+    Havel–Hakimi recurrence without artificial truncation. -/
+theorem havelHakimiResidueList_unfold (s : List ℕ) :
+    havelHakimiResidueList s =
+      match sortDesc s with
+      | [] =&gt; 0
+      | 0 :: rest =&gt; (0 :: rest).length
+      | (d + 1) :: rest =&gt; havelHakimiResidueList (havelHakimiStep d rest) := by
+  unfold havelHakimiResidueList
+  cases hk : s.length with
+  | zero =&gt;
+    have hs0 : s = [] := List.eq_nil_of_length_eq_zero hk
+    subst hs0
+    rfl
+  | succ k =&gt;
+    simp only [havelHakimiAux]
+    split
+    · rfl
+    · rfl
+    · rename_i d rest hsort
+      have hlen : (sortDesc s).length = k + 1 := by simp [hk]
+      rw [hsort, List.length_cons] at hlen
+      have hrest : rest.length = k := Nat.succ.inj hlen
+      have hstep : (havelHakimiStep d rest).length = k := by simp [hrest]
+      rw [hstep]
+
+/-- Multiset of vertex degrees of a finite simple graph `G`. -/
+noncomputable def degreeMultiset {V : Type*} [Fintype V] (G : SimpleGraph V) : Multiset ℕ :=
+  Finset.univ.val.map (fun v =&gt; (G.neighborSet v).ncard)
+
+theorem degreeMultiset_eq_map_degree {V : Type*} [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] :
+    degreeMultiset G = Finset.univ.val.map (fun v =&gt; G.degree v) := by
+  simp [degreeMultiset]
+
+/-- Non-increasing degree sequence of a finite simple graph `G`. -/
+noncomputable def degreeSequence {V : Type*} [Fintype V] (G : SimpleGraph V) : List ℕ :=
+  (degreeMultiset G).sort (· ≥ ·)
+
+/-- The Havel–Hakimi residue `res(G)` of a finite simple graph `G`. -/
+noncomputable def havelHakimiResidue {V : Type*} [Fintype V] (G : SimpleGraph V) : ℕ :=
+  havelHakimiResidueList (degreeSequence G)
+
+/-! ## 2. Pairwise Shortest-Path Distance Sums and Exact-Integer Equivalence -/
+
+/-- Shortest-path distance lifted to unordered vertex pairs `Sym2 V`. -/
+noncomputable def pairDist {V : Type*} (G : SimpleGraph V) : Sym2 V → ℕ :=
+  Sym2.lift ⟨fun u v =&gt; G.dist u v, fun _ _ =&gt; G.dist_comm⟩
+
+@[simp]
+theorem pairDist_mk {V : Type*} (G : SimpleGraph V) (u v : V) :
+    pairDist G s(u, v) = G.dist u v := rfl
+
+/-- Wiener index `W(G)`: sum of shortest-path distances over all unordered pairs
+    of distinct vertices in `G`. -/
+noncomputable def wienerIndex {V : Type*} [Fintype V] (G : SimpleGraph V) : ℕ :=
+  letI := Classical.decEq V
+  ∑ z ∈ (Finset.univ : Finset (Sym2 V)).filter (fun z =&gt; ¬ z.IsDiag), pairDist G z
+
+/-- Ordered pairwise distance sum `∑ u, ∑ v, G.dist u v`. -/
+noncomputable def orderedDistSum {V : Type*} [Fintype V] (G : SimpleGraph V) : ℕ :=
+  ∑ u : V, ∑ v : V, G.dist u v
+
+/-- Twice the unordered pairwise distance sum equals the ordered pairwise distance sum. -/
+theorem two_mul_wienerIndex {V : Type*} [Fintype V] (G : SimpleGraph V) :
+    2 * wienerIndex G = orderedDistSum G := by
+  unfold wienerIndex orderedDistSum
+  let _ : DecidableEq V := Classical.decEq V
+  have hfilter :
+      ∑ z ∈ (Finset.univ : Finset (Sym2 V)).filter (fun z =&gt; ¬ z.IsDiag), pairDist G z =
+        ∑ z : Sym2 V, pairDist G z := by
+    rw [Finset.sum_filter]
+    refine Finset.sum_congr rfl fun z _ =&gt; ?_
+    induction z with
+    | _ u v =&gt;
+      by_cases h : u = v
+      · subst h; simp [Sym2.mk_isDiag_iff]
+      · simp [Sym2.mk_isDiag_iff, h]
+  rw [hfilter, Finset.mul_sum]
+  have hfiber : ∀ z : Sym2 V,
+      2 * pairDist G z =
+        ∑ p ∈ (Finset.univ : Finset (V × V)).filter (fun p =&gt; s(p.1, p.2) = z),
+          G.dist p.1 p.2 := by
+    intro z
+    induction z with
+    | _ a b =&gt;
+      by_cases hab : a = b
+      · subst hab
+        have hset : (Finset.univ : Finset (V × V)).filter (fun p =&gt; s(p.1, p.2) = s(a, a)) =
+            {(a, a)} := by
+          ext ⟨x, y⟩
+          simp
+        rw [hset]
+        simp
+      · have hset : (Finset.univ : Finset (V × V)).filter (fun p =&gt; s(p.1, p.2) = s(a, b)) =
+            {(a, b), (b, a)} := by
+          ext ⟨x, y⟩
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Sym2.eq_iff,
+            Finset.mem_insert, Finset.mem_singleton, Prod.mk.injEq]
+        rw [hset, Finset.sum_pair (by intro heq; exact hab (Prod.mk.inj heq).1)]
+        simp [SimpleGraph.dist_comm, Nat.two_mul]
+  simp_rw [hfiber, Finset.sum_filter]
+  rw [Finset.sum_comm]
+  simp only [Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
+  exact Fintype.sum_prod_type (fun p : V × V =&gt; G.dist p.1 p.2)
+
+/-- Elementary identity `2 * n.choose 2 = n * (n - 1)`. -/
+theorem two_mul_choose_two : ∀ n : ℕ, 2 * n.choose 2 = n * (n - 1)
+  | 0 =&gt; rfl
+  | 1 =&gt; rfl
+  | n + 2 =&gt; by
+    have ih : 2 * (n + 1).choose 2 = (n + 1) * n := two_mul_choose_two (n + 1)
+    rw [Nat.choose_succ_succ (n + 1) 1, Nat.choose_one_right]
+    show 2 * ((n + 1) + (n + 1).choose 2) = (n + 2) * (n + 1)
+    calc 2 * ((n + 1) + (n + 1).choose 2)
+      _ = 2 * (n + 1) + 2 * (n + 1).choose 2 := Nat.mul_add _ _ _
+      _ = 2 * (n + 1) + (n + 1) * n := by rw [ih]
+      _ = (n + 1) * 2 + (n + 1) * n := by rw [Nat.mul_comm 2 (n + 1)]
+      _ = (n + 1) * (2 + n) := (Nat.mul_add (n + 1) 2 n).symm
+      _ = (n + 1) * (n + 2) := by rw [Nat.add_comm 2 n]
+      _ = (n + 2) * (n + 1) := Nat.mul_comm _ _
+
+/-- Exact-integer unordered-pair inequality for Graffiti 225:
+    `W(G) ≤ res(G) * (Fintype.card V).choose 2`. -/
+def Graffiti225Inequality {V : Type*} [Fintype V] (G : SimpleGraph V) : Prop :=
+  wienerIndex G ≤ havelHakimiResidue G * (Fintype.card V).choose 2
+
+/-- Exact-integer ordered-pair inequality for Graffiti 225:
+    `∑ u, ∑ v, G.dist u v ≤ res(G) * (n * (n - 1))`. -/
+def Graffiti225OrderedInequality {V : Type*} [Fintype V] (G : SimpleGraph V) : Prop :=
+  orderedDistSum G ≤ havelHakimiResidue G * (Fintype.card V * (Fintype.card V - 1))
+
+theorem graffiti225Inequality_iff_ordered {V : Type*} [Fintype V] (G : SimpleGraph V) :
+    Graffiti225Inequality G ↔ Graffiti225OrderedInequality G := by
+  unfold Graffiti225Inequality Graffiti225OrderedInequality
+  rw [← two_mul_choose_two (Fintype.card V), ← two_mul_wienerIndex G]
+  rw [← Nat.mul_assoc, Nat.mul_comm (havelHakimiResidue G) 2, Nat.mul_assoc]
+  omega
+
+/-! ## 3. Girth `≥ 5` (Trees Included) Characterization and Formal Conjecture Statement -/
+
+/-- `5 ≤ G.egirth` holds if and only if `G` is acyclic (e.g., a tree when connected)
+    or has finite cycle girth at least `5`. -/
+theorem five_le_egirth_iff {V : Type*} (G : SimpleGraph V) :
+    5 ≤ G.egirth ↔ G.IsAcyclic ∨ 5 ≤ G.girth := by
+  constructor
+  · intro h
+    by_cases ha : G.IsAcyclic
+    · exact Or.inl ha
+    · right
+      obtain ⟨a, w, hcyc, hgw⟩ := G.exists_girth_eq_length.mpr ha
+      have hlen : (5 : ℕ∞) ≤ (w.length : ℕ∞) := SimpleGraph.le_egirth.mp h a w hcyc
+      have hnat : 5 ≤ w.length := by exact_mod_cast hlen
+      omega
+  · rintro (ha | hg)
+    · rw [ha.egirth_eq_top]
+      exact le_top
+    · have hcast : (5 : ℕ∞) ≤ (G.girth : ℕ∞) := by exact_mod_cast hg
+      exact le_trans hcast G.natCast_girth_le_egirth
+
+/-- **Graffiti Conjecture 225** (general finite simple graph formulation): for every connected
+    simple graph `G` on `n ≥ 2` vertices with `5 ≤ G.egirth` (trees included), the mean
+    pairwise shortest-path distance is at most the Havel–Hakimi residue, expressed as
+    the exact integer inequality `wienerIndex G ≤ havelHakimiResidue G * n.choose 2`. -/
+def Graffiti225Conjecture : Prop :=
+  ∀ (V : Type) [Fintype V] (G : SimpleGraph V),
+    2 ≤ Fintype.card V →
+    G.Connected →
+    5 ≤ G.egirth →
+    Graffiti225Inequality G
+
+/-- **Graffiti Conjecture 225** indexed over `Fin n` with explicit `G.IsAcyclic ∨ 5 ≤ G.girth`. -/
+def Graffiti225FinConjecture : Prop :=
+  ∀ (n : ℕ) (G : SimpleGraph (Fin n)),
+    2 ≤ n →
+    G.Connected →
+    (G.IsAcyclic ∨ 5 ≤ G.girth) →
+    wienerIndex G ≤ havelHakimiResidue G * n.choose 2
+
+/-! ## 4. General Certification Lemmas for Girth and Shortest-Path Metric -/
+
+/-- A simple graph with no 3-cycles and no 4-cycles has `5 ≤ G.egirth`. -/
+theorem five_le_egirth_of_no_short_cycles {V : Type*} {G : SimpleGraph V}
+    (h3 : ∀ a b : V, G.Adj a b → ∀ c : V, G.Adj b c → ¬ G.Adj c a)
+    (h4 : ∀ a b : V, G.Adj a b → ∀ c : V, G.Adj b c → a ≠ c →
+      ∀ d : V, G.Adj c d → b ≠ d → ¬ G.Adj d a) :
+    5 ≤ G.egirth := by
+  rw [SimpleGraph.le_egirth]
+  intro a w hw
+  have hlen3 : 3 ≤ w.length := hw.three_le_length
+  have hnodup : w.edges.Nodup := hw.edges_nodup
+  match w with
+  | .nil =&gt; simp at hlen3
+  | .cons _ .nil =&gt; simp at hlen3
+  | .cons _ (.cons _ .nil) =&gt; simp at hlen3
+  | .cons hab (.cons hbc (.cons hca .nil)) =&gt;
+    exact absurd hca (h3 _ _ hab _ hbc)
+  | .cons (v := b) hab (.cons (v := c) hbc (.cons (v := d) hcd (.cons hda .nil))) =&gt;
+    simp only [Walk.edges_cons, Walk.edges_nil, List.nodup_cons, List.mem_cons,
+      List.not_mem_nil, or_false, not_or] at hnodup
+    have hac : a ≠ c := by
+      intro rfl
+      exact hnodup.1.1 Sym2.eq_swap
+    have hbd : b ≠ d := by
+      intro rfl
+      exact hnodup.2.1.1 Sym2.eq_swap
+    exact absurd hda (h4 _ _ hab _ hbc hac _ hcd hbd)
+  | .cons _ (.cons _ (.cons _ (.cons _ (.cons _ rest)))) =&gt;
+    exact_mod_cast (by simp : 5 ≤ (Walk.cons _ (Walk.cons _ (Walk.cons _ (Walk.cons _ (Walk.cons _ rest))))).length)
+
+/-- Metric certification lemma: if `d : V → V → ℕ` vanishes on the diagonal,
+    is 1-Lipschitz along edges in its first argument, and admits an adjacent geodesic
+    step `nextHop u v` whenever `u ≠ v`, then `G` is connected and `G.dist = d`. -/
+theorem connected_and_dist_eq_of_nextHop {V : Type*} [Nonempty V] {G : SimpleGraph V}
+    (d : V → V → ℕ) (nextHop : V → V → V)
+    (hdiag : ∀ u, d u u = 0)
+    (hlip : ∀ u v : V, G.Adj u v → ∀ w : V, d u w ≤ d v w + 1)
+    (hstep : ∀ u v : V, u ≠ v → G.Adj u (nextHop u v) ∧ d (nextHop u v) v + 1 = d u v) :
+    G.Connected ∧ ∀ u v : V, G.dist u v = d u v := by
+  have hwalk_lb : ∀ {u v : V} (p : G.Walk u v), d u v ≤ p.length := by
+    intro u v p
+    induction p with
+    | nil =&gt; simp [hdiag]
+    | @cons x y z hxy q ih =&gt;
+      have h1 := hlip x y hxy z
+      simp only [Walk.length_cons]
+      omega
+  have hex_walk : ∀ k : ℕ, ∀ u v : V, d u v = k → ∃ p : G.Walk u v, p.length = k := by
+    intro k
+    induction k with
+    | zero =&gt;
+      intro u v h0
+      by_cases huv : u = v
+      · subst huv; exact ⟨.nil, rfl⟩
+      · have hw := (hstep u v huv).2
+        omega
+    | succ k ih =&gt;
+      intro u v hsucc
+      have huv : u ≠ v := by
+        intro rfl; rw [hdiag] at hsucc; omega
+      obtain ⟨hadj, hw⟩ := hstep u v huv
+      obtain ⟨q, hq⟩ := ih (nextHop u v) v (by omega)
+      exact ⟨.cons hadj q, by simp [hq]⟩
+  have hconn : G.Connected := by
+    rw [SimpleGraph.connected_iff_exists_forall_reachable]
+    refine ⟨Classical.arbitrary V, fun v =&gt; ?_⟩
+    obtain ⟨p, _⟩ := hex_walk _ _ v rfl
+    exact p.reachable
+  refine ⟨hconn, fun u v =&gt; le_antisymm ?_ ?_⟩
+  · obtain ⟨p, hp⟩ := hex_walk (d u v) u v rfl
+    exact hp ▸ G.dist_le p
+  · obtain ⟨p, hp⟩ := hconn.exists_walk_length_eq_dist u v
+    exact hp ▸ hwalk_lb p
+
+/-! ## 5. Explicit 40-Vertex Girth-5 Counterexample `G40` -/
+
+/-- Adjacency Boolean test for `G40` on `Fin 40`:
+    Hamiltonian path `0 - 1 - ⋯ - 39` plus the three chords `{0, 4}`, `{33, 38}`, `{35, 39}`.
+    Vertices `{0..4}` form a 5-cycle `C5` attached at vertex `4`;
+    vertices `{5..32}` form a 28-vertex internal bridge path;
+    vertices `{33..39}` form `Theta(2,3,3)` attached at degree-2 vertex `33`. -/
+def g40Adj (u v : Fin 40) : Bool :=
+  let a := min u.val v.val
+  let b := max u.val v.val
+  (a + 1 == b) || (a == 0 &amp;&amp; b == 4) || (a == 33 &amp;&amp; b == 38) || (a == 35 &amp;&amp; b == 39)
+
+/-- The counterexample simple graph `G40` on 40 vertices (`42` edges). -/
+def G40 : SimpleGraph (Fin 40) where
+  Adj u v := g40Adj u v = true
+  symm := ⟨fun u v h =&gt; by
+    dsimp only [g40Adj] at h ⊢
+    rw [Nat.min_comm, Nat.max_comm]
+    exact h⟩
+  loopless := ⟨fun u h =&gt; by
+    have hfalse : ∀ x : Fin 40, g40Adj x x = false := by decide
+    rw [hfalse u] at h
+    cases h⟩
+
+instance : DecidableRel G40.Adj := fun u v =&gt; inferInstanceAs (Decidable (g40Adj u v = true))
+
+/-- Exact distance table inside the 7-vertex `Theta(2,3,3)` block `{33..39}`. -/
+def theta7Dist (i j : ℕ) : ℕ :=
+  let rows : List (List ℕ) :=
+    [[0, 1, 2, 3, 2, 1, 2],
+     [1, 0, 1, 2, 3, 2, 2],
+     [2, 1, 0, 1, 2, 2, 1],
+     [3, 2, 1, 0, 1, 2, 2],
+     [2, 3, 2, 1, 0, 1, 2],
+     [1, 2, 2, 2, 1, 0, 1],
+     [2, 2, 1, 2, 2, 1, 0]]
+  (rows.getD i []).getD j 0
+
+/-- Closed-form shortest-path distance function on `G40`. -/
+def g40Dist (u v : Fin 40) : ℕ :=
+  let a := min u.val v.val
+  let b := max u.val v.val
+  if b ≤ 4 then
+    min (b - a) (5 - (b - a))
+  else if 33 ≤ a then
+    theta7Dist (a - 33) (b - 33)
+  else
+    let left := if a &lt; 4 then min (4 - a) (a + 1) else 0
+    let right := if 33 &lt; b then theta7Dist 0 (b - 33) else 0
+    let mid := min b 33 - max a 4
+    left + mid + right
+
+/-- Candidate neighbors of `u` in `G40` (at most 3 vertices), used to pick a geodesic step fast. -/
+def g40Neighbors (u : Fin 40) : List (Fin 40) :=
+  let base : List ℕ :=
+    (if 0 &lt; u.val then [u.val - 1] else []) ++
+    (if u.val + 1 &lt; 40 then [u.val + 1] else []) ++
+    (if u.val == 0 then [4]
+     else if u.val == 4 then [0]
+     else if u.val == 33 then [38]
+     else if u.val == 38 then [33]
+     else if u.val == 35 then [39]
+     else if u.val == 39 then [35]
+     else [])
+  base.filterMap (fun k =&gt; if h : k &lt; 40 then some ⟨k, h⟩ else none)
+
+/-- Deterministic next-hop witness along a shortest path from `u` to `v` in `G40`. -/
+def g40NextHop (u v : Fin 40) : Fin 40 :=
+  match (g40Neighbors u).find? (fun w =&gt; g40Dist w v + 1 == g40Dist u v) with
+  | some w =&gt; w
+  | none =&gt; u
+
+theorem g40_conn_and_dist : G40.Connected ∧ ∀ u v : Fin 40, G40.dist u v = g40Dist u v :=
+  connected_and_dist_eq_of_nextHop g40Dist g40NextHop (by decide) (by decide) (by decide)
+
+theorem g40_connected : G40.Connected := g40_conn_and_dist.1
+
+theorem g40_dist_eq (u v : Fin 40) : G40.dist u v = g40Dist u v := g40_conn_and_dist.2 u v
+
+/-- `G40` has extended girth at least `5` (no 3-cycles or 4-cycles). -/
+theorem g40_five_le_egirth : 5 ≤ G40.egirth :=
+  five_le_egirth_of_no_short_cycles (by decide) (by decide)
+
+/-- Explicit 5-cycle `0 - 1 - 2 - 3 - 4 - 0` in `G40`, certifying exact girth `5`. -/
+def g40Cycle5 : G40.Walk (0 : Fin 40) (0 : Fin 40) :=
+  .cons (v := 1) (by decide) &lt;|
+  .cons (v := 2) (by decide) &lt;|
+  .cons (v := 3) (by decide) &lt;|
+  .cons (v := 4) (by decide) &lt;|
+  .cons (v := 0) (by decide) .nil
+
+theorem g40Cycle5_isCycle : g40Cycle5.IsCycle :=
+  { edges_nodup := by decide
+    ne_nil := by rintro ⟨⟩
+    support_nodup := by decide }
+
+theorem g40_egirth_eq_five : G40.egirth = 5 := by
+  apply le_antisymm _ g40_five_le_egirth
+  exact g40Cycle5_isCycle.egirth_le_length
+
+theorem g40_girth_eq_five : G40.girth = 5 := by
+  simp [SimpleGraph.girth, g40_egirth_eq_five]
+
+/-- Computable vertex degree function for `G40`. -/
+def g40Deg (v : Fin 40) : ℕ :=
+  ((List.finRange 40).filter (fun w =&gt; g40Adj v w)).length
+
+theorem g40_degree_eq (v : Fin 40) : G40.degree v = g40Deg v := by
+  rw [← SimpleGraph.card_neighborFinset_eq_degree]
+  have hfin : G40.neighborFinset v = Finset.univ.filter (fun w =&gt; g40Adj v w = true) := by
+    ext w
+    rw [SimpleGraph.mem_neighborFinset, Finset.mem_filter]
+    simp [G40]
+  rw [hfin]
+  have hcalc : ∀ u : Fin 40, #(Finset.univ.filter (fun w =&gt; g40Adj u w = true)) = g40Deg u := by
+    decide
+  exact hcalc v
+
+theorem g40_degreeSequence :
+    degreeSequence G40 = sortDesc ((List.finRange 40).map g40Deg) := by
+  unfold degreeSequence
+  rw [degreeMultiset_eq_map_degree]
+  have hfun : (fun v : Fin 40 =&gt; G40.degree v) = g40Deg := by
+    funext v
+    exact g40_degree_eq v
+  have hval : (Finset.univ : Finset (Fin 40)).val.map g40Deg =
+      ((List.finRange 40).map g40Deg : Multiset ℕ) := rfl
+  rw [hfun, hval, Multiset.coe_sort, List.mergeSort_eq_insertionSort,
+    ← sortDesc_eq_insertionSort]
+
+/-- Exact Havel–Hakimi residue of `G40`: `res(G40) = 13`. -/
+theorem g40_residue : havelHakimiResidue G40 = 13 := by
+  unfold havelHakimiResidue
+  rw [g40_degreeSequence]
+  decide
+
+/-- Exact ordered pairwise shortest-path sum of `G40`: `20330`. -/
+theorem g40_orderedDistSum : orderedDistSum G40 = 20330 := by
+  unfold orderedDistSum
+  simp_rw [g40_dist_eq]
+  decide
+
+/-- Exact Wiener index (unordered pairwise shortest-path sum) of `G40`: `10165`. -/
+theorem g40_wienerIndex : wienerIndex G40 = 10165 := by
+  have h2 := two_mul_wienerIndex G40
+  rw [g40_orderedDistSum] at h2
+  omega
+
+/-! ## 6. Main Disproof Theorems for Graffiti Conjecture 225 -/
+
+/-- `G40` violates the Graffiti 225 inequality:
+    `res(G40) * (40).choose 2 = 13 * 780 = 10140 &lt; 10165 = W(G40)`. -/
+theorem g40_refutes_graffiti225 : ¬ Graffiti225Inequality G40 := by
+  unfold Graffiti225Inequality
+  rw [g40_wienerIndex, g40_residue]
+  have hcard : Fintype.card (Fin 40) = 40 := Fintype.card_fin 40
+  rw [hcard]
+  decide
+
+/-- Existential counterexample theorem in both exact-integer formulations. -/
+theorem exists_counterexample_graffiti225 :
+    ∃ (n : ℕ) (G : SimpleGraph (Fin n)),
+      2 ≤ n ∧
+      G.Connected ∧
+      5 ≤ G.egirth ∧
+      (G.IsAcyclic ∨ 5 ≤ G.girth) ∧
+      G.girth = 5 ∧
+      havelHakimiResidue G * n.choose 2 &lt; wienerIndex G ∧
+      havelHakimiResidue G * (n * (n - 1)) &lt; orderedDistSum G := by
+  refine ⟨40, G40, by decide, g40_connected, g40_five_le_egirth,
+    Or.inr (by rw [g40_girth_eq_five]), g40_girth_eq_five, ?_, ?_⟩
+  · rw [g40_residue, g40_wienerIndex]
+    decide
+  · rw [g40_residue, g40_orderedDistSum]
+    decide
+
+/-- **Main Theorem**: Graffiti Conjecture 225 is false. -/
+theorem graffiti225_false : ¬ Graffiti225Conjecture := by
+  intro hconj
+  have h40 := hconj (Fin 40) G40 (by rw [Fintype.card_fin]; decide) g40_connected g40_five_le_egirth
+  exact g40_refutes_graffiti225 h40
+
+/-- **Main Theorem (`Fin n` formulation)**: Graffiti Conjecture 225 over `Fin n` is false. -/
+theorem graffiti225Fin_false : ¬ Graffiti225FinConjecture := by
+  intro hconj
+  have h40 := hconj 40 G40 (by decide) g40_connected (Or.inr (by rw [g40_girth_eq_five]))
+  have href := g40_refutes_graffiti225
+  unfold Graffiti225Inequality at href
+  rw [Fintype.card_fin] at href
+  exact href h40
+
+end Graffiti225
+
+#print axioms Graffiti225.havelHakimiResidueList_unfold
+#print axioms Graffiti225.two_mul_wienerIndex
+#print axioms Graffiti225.graffiti225Inequality_iff_ordered
+#print axioms Graffiti225.five_le_egirth_iff
+#print axioms Graffiti225.exists_counterexample_graffiti225
+#print axioms Graffiti225.graffiti225_false
+#print axioms Graffiti225.graffiti225Fin_false
+</code></pre></details></section><footer>Mathematical Proofs</footer></main></html>

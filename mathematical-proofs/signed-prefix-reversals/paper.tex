@@ -1,0 +1,580 @@
+%% Standalone LaTeX Manuscript -- Marker: PAPER-DRAFT-DEC13
+%% Project: Lean Proof 4.3 - Three Signed Prefix Reversals in Hyperoctahedral Groups
+\documentclass[11pt,reqno]{amsart}
+
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs,graphicx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage[margin=1in]{geometry}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+\newtheorem{example}[theorem]{Example}
+
+\newcommand{\F}{\mathbb{F}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Sym}{S}
+\newcommand{\Alt}{A}
+\newcommand{\Cay}{\mathrm{Cay}}
+\newcommand{\ord}{\mathrm{ord}}
+\newcommand{\sgn}{\mathrm{sgn}}
+\newcommand{\parhom}{\mathrm{par}}
+\newcommand{\onevec}{\mathbf{1}}
+\newcommand{\zerovec}{\mathbf{0}}
+\newcommand{\ele}[1]{\mathbf{e}_{\le #1}}
+
+\title[Three Signed Prefix Reversals in Hyperoctahedral Groups]{Cohomological Sign-Kernel Tetrachotomy and Generation of Hyperoctahedral Groups by Three Signed Prefix Reversals}
+
+\author{Lean Research Lab}
+\date{December 13, 2026}
+\subjclass[2020]{Primary 20B30, 20F55, 05C25; Secondary 20J06, 68V20}
+\keywords{Hyperoctahedral group, burnt pancake graph, signed prefix reversals, cubic Cayley graphs, group cohomology, Lean 4 formalization}
+
+\setlength{\emergencystretch}{3em}
+\setlength{\emergencystretch}{3em}
+\begin{document}
+
+\begin{abstract}
+Let $B_n = \Z_2 \wr \Sym_n = \F_2^n \rtimes \Sym_n$ be the hyperoctahedral group of signed permutations of $[n] = \{0, 1, \dots, n-1\}$ of order $2^n n!$, and for $1 \le t \le n$ let $\tilde{r}_t = (\ele{t}, r_t) \in B_n$ denote the signed (burnt) prefix reversal that reverses the first $t$ positions and negates their signs. Extending the recent characterization of unoriented three-prefix-reversal generation of $\Sym_n$ by Blanco, Golubyatnikov, Konstantinova, Luo, Maslova, and Nikiforov (2026), we classify the signed subgroup $\tilde{H} = \langle \tilde{r}_k, \tilde{r}_m, \tilde{r}_n \rangle \le B_n$ ($1 \le k < m < n$, $n \ge 4$) whenever its unoriented projection $H = \langle r_k, r_m, r_n \rangle \le \Sym_n$ contains $\Alt_n$, and we determine when three burnt prefix reversals generate $B_n$.
+
+First, we give elementary, self-contained proofs that for $n \ge 5$ the only $\F_2[\Alt_n]$-submodules of $\F_2^n$ are $\{\zerovec\}$, $\langle \onevec \rangle$, $\onevec^\perp$, and $\F_2^n$ of dimensions $0, 1, n-1, n$, and that $H^1(H, \F_2^n / \langle \onevec \rangle) = 0$ whenever $\Alt_n \le H \le \Sym_n$. Second, we prove the \emph{Cohomological Sign-Kernel Tetrachotomy Theorem}: whenever $n \ge 4$ and $1 \le k < m < n$ satisfy $\Alt_n \le H = \langle r_k, r_m, r_n \rangle$, the pure sign-flip kernel $K = \{v \in \F_2^n : (v, \mathrm{id}) \in \tilde{H}\}$ falls into one of four mutually exclusive regimes:
+\begin{enumerate}[label=(\roman*),nosep]
+  \item \emph{Regime Ia (Split Cocycle Collapse, $K = \{\zerovec\}$, $\dim K = 0$, $\tilde{H} \cong H = \Sym_n$)}: holds if and only if $k \equiv 0 \pmod 4$, $m \equiv 0 \pmod 4$, and $n \equiv 3 \pmod 4$ (invisible for $n \le 10$, first occurring at $(4,8,11)$);
+  \item \emph{Regime Ib (Central Diagonal Collapse, $K = \langle \onevec \rangle$, $\dim K = 1$, $\tilde{H} \cong \Z_2 \times H$)}: holds if and only if $n$ is odd, $k$ and $m$ are both even, and $(k,m,n) \not\equiv (0,0,3) \pmod 4$;
+  \item \emph{Regime II (Demazure Hyperplane, $K = \onevec^\perp$, $\dim K = n-1$, $[\Z_2 \wr H : \tilde{H}] = 2$)}: holds if and only if $\neg(n \text{ odd} \wedge k, m \text{ even})$ and $\{k \bmod 4, m \bmod 4, n \bmod 4\} \subseteq \{0, 3\}$;
+  \item \emph{Regime III (Full Wreath Product, $K = \F_2^n$, $\dim K = n$, $\tilde{H} = \Z_2 \wr H$)}: holds in all other cases.
+\end{enumerate}
+Third, we prove via commuting squares in dihedral groups that $\langle \tilde{r}_1, \tilde{r}_m, \tilde{r}_n \rangle \neq B_n$ for all $n \ge 4$, deduce the exact criterion for $\langle \tilde{r}_k, \tilde{r}_m, \tilde{r}_n \rangle = B_n$ (including automatic lifting $\tilde{H} = B_n \iff H = \Sym_n$ whenever $n \equiv 2 \pmod 4$), construct unconditional infinite families in Regimes Ib, II, and III alongside the minimal split witness $(4,8,11)$ in Regime Ia, and derive asymptotic regime densities from the unoriented counts of Blanco et al. Every algebraic, cohomological, and group-generation theorem in this paper (all main results except the analytic M\"obius-inversion asymptotic corollary) is formally certified in Lean~4.36.0 with Mathlib using only the standard axioms \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}\label{sec:intro}
+
+The \emph{pancake graph} $\mathcal{P}_n = \Cay(\Sym_n, \{r_2, \dots, r_n\})$, arising from Dweighter's prefix-reversal sorting problem~\cite{DW75}, and its signed counterpart, the \emph{burnt pancake graph} $\mathcal{BP}_n = \Cay(B_n, \{\tilde{r}_1, \tilde{r}_2, \dots, \tilde{r}_n\})$ introduced by Gates and Papadimitriou~\cite{GP79}, are classic Cayley interconnection networks in combinatorics, theoretical computer science, and parallel routing~\cite{AK89,KF95,SW16,BBP19,JO26}. Because $\mathcal{P}_n$ and $\mathcal{BP}_n$ have vertex degrees $n-1$ and $n$ that grow with $n$, Bass and Sudborough~\cite{BS03} proposed bounded-degree spanning subgraphs generated by fixed-size subsets of prefix reversals, focusing on \emph{cubic pancake graphs} $\Cay(\Sym_n, \{r_k, r_m, r_n\})$ generated by three prefix reversals.
+
+In a recent two-part breakthrough, Blanco, Golubyatnikov, Konstantinova, Maslova, and Nikiforov~\cite{BGKMN26} and Blanco, Golubyatnikov, Konstantinova, Luo, and Maslova~\cite{BGKLM26} (with related index-relation obstructions by Lei, Zhao, Zhu, and Wu~\cite{LZZW26}) completely solved the unoriented three-prefix-reversal generation problem in $\Sym_n$, establishing necessary and sufficient arithmetic conditions on $1 < k < m < n$ for $\langle r_k, r_m, r_n \rangle$ to equal $\Sym_n$ or contain $\Alt_n$.
+
+In this paper we study the signed counterpart in the hyperoctahedral group $B_n = \Z_2 \wr \Sym_n = \F_2^n \rtimes \Sym_n$: given three distinct reversal lengths $1 \le k < m < n$ ($n \ge 4$), what is the structure of the signed subgroup $\tilde{H}_{k,m,n} = \langle \tilde{r}_k, \tilde{r}_m, \tilde{r}_n \rangle \le B_n$, and when is the cubic burnt pancake graph $\Cay(B_n, \{\tilde{r}_k, \tilde{r}_m, \tilde{r}_n\})$ connected (equivalently, $\tilde{H}_{k,m,n} = B_n$)?
+
+At first sight, one might expect that whenever $H = \langle r_k, r_m, r_n \rangle = \Sym_n$, its signed counterpart $\tilde{H}$ either generates the full wreath product $B_n = \F_2^n \rtimes \Sym_n$ or falls into the index-$2$ Demazure (even-hyperoctahedral) subgroup $\onevec^\perp \rtimes \Sym_n$ of Coxeter type $D_n$ via a sign-sum parity homomorphism. Instead, a striking cohomological collapse occurs whenever $n$ is odd and $k, m$ are both even: conjugating $\tilde{H}$ inside $B_n$ by the alternating position-parity vector $p = (0, 1, 0, 1, \dots) \in \F_2^n$ simultaneously strips the sign components of $\tilde{r}_k$ and $\tilde{r}_m$ to $\zerovec$ while mapping $\tilde{r}_n$ to $(\onevec, r_n)$, where $\onevec = (1,\dots,1)$ is central in $B_n$. Moreover, this diagonal collapse bifurcates into two distinct regimes:
+\begin{itemize}[nosep]
+  \item When $(k \bmod 4, m \bmod 4, n \bmod 4) \neq (0, 0, 3)$, the central element $(\onevec, \mathrm{id})$ is generated as a word in $\tilde{H}$, so the pure sign-flip kernel $K = \{v \in \F_2^n : (v, \mathrm{id}) \in \tilde{H}\}$ is $1$-dimensional ($K = \langle \onevec \rangle$, index $2^{n-1}$ in $\Z_2 \wr H$) and $\tilde{H} \cong \Z_2 \times H$ (appearing already at $(k,m,n) = (2,4,5)$).
+  \item When $k \equiv 0 \pmod 4$, $m \equiv 0 \pmod 4$, and $n \equiv 3 \pmod 4$ (with $\Alt_n \le H$), both $r_k$ and $r_m$ are \emph{even} permutations whereas $r_n$ is an \emph{odd} permutation (forcing $H = \Sym_n$). Every group word $w(r_k, r_m, r_n) = \mathrm{id}$ in $\Sym_n$ must then contain an even number of occurrences of $r_n$, forcing the sign kernel to vanish completely: $K = \{\zerovec\}$ ($\dim_{\F_2} K = 0$, index $2^n$ in $B_n$) and $\tilde{H} \cong \Sym_n$ embeds as a \emph{split complement} inside $B_n$. Because $1 \le k < m < n$ with $k \equiv m \equiv 0 \pmod 4$ and $n \equiv 3 \pmod 4$ requires $k \ge 4$, $m \ge 8$, and $n \ge 11$, this fourth regime is invisible for all $n \le 10$ and occurs for the first time at $(k, m, n) = (4, 8, 11)$.
+\end{itemize}
+
+\subsection{Related Work and Summary of Contributions}\label{subsec:related}
+
+To separate previously established results from our new contributions, we summarize the closest literature across three areas:
+
+\begin{enumerate}[label=\textbf{(\arabic*)},leftmargin=2em]
+  \item \textbf{Known results on unoriented three-prefix-reversal generation in $\Sym_n$}: Bass and Sudborough~\cite{BS03} identified five necessary combinatorial conditions for $\langle r_i, r_j, r_k \rangle = \Sym_n$ (notably inclusion of $r_n$, existence of an even index, and inclusion of an odd permutation) and proved generation for six infinite families (the \emph{Bass--Sudborough triples}, including $\{r_2, r_{n-1}, r_n\}$ for $n \ge 4$ and $\{r_3, r_{n-1}, r_n\}$ for odd $n \ge 5$). Blanco, Golubyatnikov, Konstantinova, Maslova, and Nikiforov~\cite{BGKMN26} classified all generating triples containing $r_2, r_3, r_{n-2},$ or $r_{n-1}$, and Lei, Zhao, Zhu, and Wu~\cite{LZZW26} derived additional non-generation conditions and shift recurrences. In December 2026, Blanco, Golubyatnikov, Konstantinova, Luo, and Maslova~\cite{BGKLM26} proved that every primitive subgroup $\langle r_k, r_m, r_n \rangle \le \Sym_n$ ($2 \le k < m < n$) contains $\Alt_n$---using Gareth Jones's CFSG-dependent classification of primitive permutation groups containing an $n$-cycle~\cite{Jon14}---and deduced a complete six-condition arithmetic characterization of $\langle r_k, r_m, r_n \rangle = \Sym_n$~\cite[Theorem~2]{BGKLM26} together with asymptotic counts via M\"obius inversion~\cite[Corollary~3]{BGKLM26}. None of~\cite{BS03,BGKMN26,LZZW26,BGKLM26} considers signed permutations or the hyperoctahedral group $B_n$.
+
+  \item \textbf{Known results on burnt and generalized pancake graphs}: Gates and Papadimitriou~\cite{GP79} introduced burnt pancake sorting on $B_n$ using all $n$ signed prefix reversals $\{\tilde{r}_1, \dots, \tilde{r}_n\}$. Subsequent work studied Gray codes and successor rules~\cite{SW16}, cycle embeddings~\cite{BBP19}, exact diameter bounds~\cite{JO26}, and adjacency/Laplacian spectra of full prefix-reversal and generalized pancake graphs~\cite{BB25,Bla26}. None of these works classifies subgroups of $B_n$ generated by three signed prefix reversals.
+
+  \item \textbf{Known results on $\F_2[\Sym_n]$-modules and group cohomology}: The Jordan--H\"older constituent structure of the permutation module $\F_2^n$ over $\Sym_n$ and $\Alt_n$ ($n \ge 5$), with heart $\onevec^\perp / (\langle \onevec \rangle \cap \onevec^\perp)$, is classical in modular representation theory, and Pollatsek~\cite{Pol71} computed $H^1(\Sym_n, \onevec^\perp / \langle \onevec \rangle) \cong \F_2$ for even $n \ge 6$ (and $0$ for odd $n \ge 5$).
+
+  \item \textbf{Contributions of the present paper}: We bridge unoriented prefix-reversal theory~\cite{BGKMN26,BGKLM26} to $B_n = \F_2^n \rtimes \Sym_n$ and provide a formal Lean~4 verification:
+  \begin{itemize}[nosep]
+    \item We give self-contained, elementary double-transposition and $3$-cycle proofs (formalized from scratch in Lean~4 without invoking representation-theory or group-cohomology libraries) of the four-subspace $\F_2[\Alt_n]$-submodule classification of $\F_2^n$ and the vanishing $H^1(H, \F_2^n / \langle \onevec \rangle) = 0$ for all $n \ge 5$ and $\Alt_n \le H \le \Sym_n$ (Theorem~\ref{thm:submodules-cohomology}), explaining in Remark~\ref{rem:pollatsek} how the connecting homomorphism $\delta : H^0(H, \F_2) \to H^1(H, \onevec^\perp / \langle \onevec \rangle)$ kills Pollatsek's class in $\F_2^n / \langle \onevec \rangle$ for even $n \ge 6$.
+    \item We establish the \emph{Cohomological Sign-Kernel Tetrachotomy Theorem} (Theorem~\ref{thm:tetrachotomy}), classifying $K_{k,m,n}$ into four exact modular regimes~(Ia), (Ib), (II), and~(III) whenever $n \ge 4$ and $\Alt_n \le H_{k,m,n}$, together with explicit group isomorphisms $\tilde{H} \cong H$ in Regime~(Ia) and $\tilde{H} \cong \Z_2 \times H$ in Regime~(Ib).
+    \item We prove the $k=1$ non-generation theorem for $n \ge 4$ via commuting squares in dihedral groups (Theorem~\ref{thm:generation}(a), avoiding the false order bound $|\langle r_m, r_n \rangle| \le 2n$; see Remark~\ref{rem:d6}), establish the exact criterion for $\tilde{H}_{k,m,n} = B_n$ (Theorem~\ref{thm:generation}(b)) and automatic lifting for $n \equiv 2 \pmod 4$ (Theorem~\ref{thm:generation}(c)), construct unconditional Lean-certified realizations in all four regimes including $(4,8,11)$ (Theorem~\ref{thm:realizations}), and derive the asymptotic regime partition (Proposition~\ref{prop:asymptotics}).
+  \end{itemize}
+\end{enumerate}
+
+\subsection{Conventions and Semidirect Product Realization}\label{subsec:conventions}
+We index positions $0$-based by $[n] = \{0, 1, \dots, n-1\}$ (matching \texttt{Fin n} in Lean~4; adding $1$ to each index translates directly to $1$-based conventions $\{1, \dots, n\}$, leaving reversal lengths $k, m, n$ unchanged). Permutations in $\Sym_n$ act on the left and compose right-to-left: $(\sigma \tau)(i) = \sigma(\tau(i))$. The left permutation action of $\Sym_n$ on $\F_2^n = (\Z/2\Z)^n$ (\texttt{permAct} in Lean) is
+\begin{equation}\label{eq:permact}
+  (\sigma \cdot v)_i = v_{\sigma^{-1}(i)}, \qquad \sigma \in \Sym_n,\; v \in \F_2^n,\; i \in [n].
+\end{equation}
+The hyperoctahedral group $B_n = \F_2^n \rtimes \Sym_n$ (\texttt{SignedPerm n}, canonically isomorphic to Mathlib's \texttt{SemidirectProduct} via \texttt{SignedPerm.equivSemidirectProduct}) is $\F_2^n \times \Sym_n$ with multiplication and inverse
+\begin{equation}\label{eq:bnmul}
+  (\epsilon, \sigma)(\delta, \tau) = (\epsilon + \sigma \cdot \delta,\; \sigma \tau), \qquad (\epsilon, \sigma)^{-1} = (\sigma^{-1} \cdot \epsilon,\; \sigma^{-1}), \qquad |B_n| = 2^n n!.
+\end{equation}
+For $t \in \N$, the \emph{unoriented prefix reversal} $r_t \in \Sym_n$ (\texttt{prefixRev n t}) acts when $t \le n$ by $r_t(i) = t - 1 - i$ for $0 \le i < t$ and $r_t(i) = i$ for $t \le i < n$ (and acts as $\mathrm{id}$ if $t > n$; note $r_0 = r_1 = \mathrm{id}$). Let $\ele{t} \in \F_2^n$ (\texttt{prefixSignVec n t}) have $(\ele{t})_i = 1$ for $i < t$ and $0$ for $i \ge t$. The \emph{signed (burnt) prefix reversal} is $\tilde{r}_t = (\ele{t}, r_t) \in B_n$ (\texttt{signedPrefixRev n t}). For $t \le n$, $r_t \cdot \ele{t} = \ele{t}$, so $(\ele{t}, \mathrm{id})(\zerovec, r_t) = (\zerovec, r_t)(\ele{t}, \mathrm{id})$: left-sign and right-sign conventions define the same involutions $\tilde{r}_t^2 = (\zerovec, \mathrm{id})$.
+
+For $1 \le k < m < n$, we define:
+\[
+  H_{k,m,n} = \langle r_k, r_m, r_n \rangle \le \Sym_n, \qquad \tilde{H}_{k,m,n} = \langle \tilde{r}_k, \tilde{r}_m, \tilde{r}_n \rangle \le B_n,
+\]
+and let $\pi : B_n \to \Sym_n$, $\pi(\epsilon, \sigma) = \sigma$ (\texttt{SignedPerm.permHom n}), so $\pi(\tilde{H}_{k,m,n}) = H_{k,m,n}$. The \emph{pure sign-flip kernel} (\texttt{signKernel n k m}) is the $\F_2$-subspace
+\[
+  K_{k,m,n} = \{ v \in \F_2^n : (v, \mathrm{id}) \in \tilde{H}_{k,m,n} \} \le \F_2^n,
+\]
+fitting into the exact sequence $1 \to K_{k,m,n} \to \tilde{H}_{k,m,n} \xrightarrow{\pi} H_{k,m,n} \to 1$, so $|\tilde{H}_{k,m,n}| = 2^{\dim_{\F_2} K_{k,m,n}} |H_{k,m,n}|$.
+
+\subsection{Statement of Main Theorems}\label{subsec:main}
+
+Let $\onevec = (1,\dots,1) \in \F_2^n$ (\texttt{allOnesVec n}), let $\langle \onevec \rangle = \{\zerovec, \onevec\}$ (\texttt{diagSubmodule n}) be the $1$-dimensional subspace of constant vectors, and let $\onevec^\perp = \{v \in \F_2^n : \sum_{i=0}^{n-1} v_i = 0\}$ (\texttt{evenSumSubmodule n}) be the $(n-1)$-dimensional even-weight hyperplane. Let $\parhom : \Sym_n \to \F_2$ (\texttt{permParity}) be the additive permutation parity ($\parhom(\sigma) = 0$ if $\sigma \in \Alt_n$ and $1$ otherwise), and let $p \in \F_2^n$ (\texttt{altParityVec n}) be the alternating vector $p_i = i \bmod 2$.
+
+\begin{theorem}[{$\F_2[\Alt_n]$-Submodules and First Cohomology Vanishing}]\label{thm:submodules-cohomology}
+Let $n \ge 5$.
+\begin{enumerate}[label=(\alph*),nosep]
+  \item Every $\Alt_n$-invariant $\F_2$-subspace $U \le \F_2^n$ is equal to one of the four canonical subspaces $\{\zerovec\}$ ($\dim_{\F_2} = 0$), $\langle \onevec \rangle$ ($\dim_{\F_2} = 1$), $\onevec^\perp$ ($\dim_{\F_2} = n-1$), or $\F_2^n$ ($\dim_{\F_2} = n$).
+  \item For every subgroup $H \le \Sym_n$ with $\Alt_n \le H$, the first cohomology group $H^1(H, \F_2^n / \langle \onevec \rangle)$ vanishes: for every map $f : H \to \F_2^n$ satisfying $f(g_1 g_2) + f(g_1) + g_1 \cdot f(g_2) \in \langle \onevec \rangle$ for all $g_1, g_2 \in H$, there exists $v \in \F_2^n$ such that $f(g) + v + g \cdot v \in \langle \onevec \rangle$ for all $g \in H$.
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[{Cohomological Sign-Kernel Tetrachotomy}]\label{thm:tetrachotomy}
+Let $n \ge 4$ and $1 \le k < m < n$ be integers such that $\Alt_n \le H = \langle r_k, r_m, r_n \rangle \le \Sym_n$. Then the pure sign-flip kernel $K = K_{k,m,n}$ falls into \emph{exactly one} of four mutually exclusive regimes:
+\begin{enumerate}[label=(\Roman*),nosep]
+  \item[(Ia)] \textbf{Split Cocycle Collapse ($K = \{\zerovec\}$, $\dim_{\F_2} K = 0$, $\tilde{H} \cong H = \Sym_n$)}: holds \emph{if and only if} $k \equiv 0 \pmod 4$, $m \equiv 0 \pmod 4$, and $n \equiv 3 \pmod 4$. Every $(\epsilon, \sigma) \in \tilde{H}$ satisfies $\epsilon + p + \sigma \cdot p = \parhom(\sigma) \onevec$.
+  \item[(Ib)] \textbf{Central Diagonal Collapse ($K = \langle \onevec \rangle$, $\dim_{\F_2} K = 1$, $\tilde{H} \cong \Z_2 \times H$)}: holds \emph{if and only if} $n$ is odd, $k$ and $m$ are both even, and $\neg(k \equiv 0 \pmod 4 \wedge m \equiv 0 \pmod 4 \wedge n \equiv 3 \pmod 4)$. In both Regimes~(Ia) and~(Ib), every $(\epsilon, \sigma) \in \tilde{H}$ obeys the twisted coboundary invariant
+  \begin{equation}\label{eq:coboundary-inv}
+    \epsilon_i + p_i + p_{\sigma^{-1}(i)} = \epsilon_j + p_j + p_{\sigma^{-1}(j)} \qquad \text{for all } 0 \le i, j < n
+  \end{equation}
+  (equivalently, $\epsilon_{\sigma(i)} - (\sigma(i) - i) \equiv \epsilon_{\sigma(j)} - (\sigma(j) - j) \pmod 2$).
+  \item[(II)] \textbf{Demazure / Even-Hyperoctahedral Hyperplane ($K = \onevec^\perp$, $\dim_{\F_2} K = n-1$, $[\Z_2 \wr H : \tilde{H}] = 2$)}: holds \emph{if and only if} $\neg(n \text{ odd} \wedge k, m \text{ even})$ and $\{k \bmod 4,\, m \bmod 4,\, n \bmod 4\} \subseteq \{0, 3\}$. Every $(\epsilon, \sigma) \in \tilde{H}$ satisfies $\sum_{i=0}^{n-1} \epsilon_i = \parhom(\sigma)$.
+  \item[(III)] \textbf{Full Wreath Product ($K = \F_2^n$, $\dim_{\F_2} K = n$, $\tilde{H} = \Z_2 \wr H$)}: holds \emph{if and only if} $\neg(n \text{ odd} \wedge k, m \text{ even})$ and $\{k \bmod 4,\, m \bmod 4,\, n \bmod 4\} \not\subseteq \{0, 3\}$.
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[{Dihedral Obstruction at $k=1$ and Hyperoctahedral Generation Criterion}]\label{thm:generation}
+Let $n \ge 4$ and $1 \le k < m < n$.
+\begin{enumerate}[label=(\alph*),nosep]
+  \item If $k = 1$, then for every $m \in \N$, all squares in $H_{1,m,n} = \langle r_1, r_m, r_n \rangle = \langle r_m, r_n \rangle$ commute: $(x^2)(y^2) = (y^2)(x^2)$ for all $x, y \in H_{1,m,n}$. Consequently, $\Alt_n \not\le H_{1,m,n}$ and $\tilde{H}_{1,m,n} \neq B_n$ (even though $\tilde{r}_1 \neq 1$ in $B_n$).
+  \item Three burnt prefix reversals $\{\tilde{r}_k, \tilde{r}_m, \tilde{r}_n\}$ generate $B_n$ \emph{if and only if}
+  \begin{equation}\label{eq:bngen}
+    2 \le k, \quad \langle r_k, r_m, r_n \rangle = \Sym_n, \quad \neg(n \text{ odd} \wedge k, m \text{ even}), \quad \text{and} \quad \{k, m, n\} \not\subseteq \{0, 3\} \pmod 4.
+  \end{equation}
+  \item In particular, whenever $n \ge 4$ satisfies $n \equiv 2 \pmod 4$ (so $n \ge 6$), both sign-kernel obstructions vanish identically and $\langle \tilde{r}_k, \tilde{r}_m, \tilde{r}_n \rangle = B_n \iff \langle r_k, r_m, r_n \rangle = \Sym_n$.
+\end{enumerate}
+\end{theorem}
+
+To state the purely arithmetic version of Theorem~\ref{thm:generation}(b), recall the six-condition predicate of Blanco et al.~\cite[Theorem~2]{BGKLM26} (\texttt{BlancoUnsignedCriterion n k m} in Lean): for $n, k, m \in \N$, let $\mathcal{B}(n, k, m)$ hold if and only if $2 \le k < m < n$ and:
+\begin{enumerate}[label=(B\arabic*),nosep]
+  \item if $n$ is odd then $n - 1 \le k + m$; and if $n$ is even then $n \le k + m$;
+  \item if $m - k$ is even, then $n$ is odd and $m$ is even;
+  \item $\neg\bigl(k \bmod 4 \in \{0,1\} \wedge m \bmod 4 \in \{0,1\} \wedge n \bmod 4 \in \{0,1\}\bigr)$ (at least one of $r_k, r_m, r_n$ is odd);
+  \item $\gcd(n - k, m - k) = 1$; and if $k + m = n - 1$, then $(n - m) \nmid n$.
+\end{enumerate}
+
+\begin{corollary}[{Conditional Arithmetic Criterion via Blanco et al.~{\cite[Theorem~2]{BGKLM26}}}]\label{cor:blanco-bridge}
+Let $n \ge 4$ and $1 \le k < m < n$. Assuming the equivalence $H_{k,m,n} = \Sym_n \iff \mathcal{B}(n, k, m)$ of~\cite[Theorem~2]{BGKLM26}, we have
+\[
+  \tilde{H}_{k,m,n} = B_n \iff \mathcal{B}(n, k, m) \;\wedge\; \neg(n \text{ odd} \wedge k, m \text{ even}) \;\wedge\; \{k, m, n\} \not\subseteq \{0, 3\} \pmod 4.
+\]
+\end{corollary}
+
+Finally, without invoking~\cite{BGKLM26} or any external group-classification hypotheses, we establish unconditional realizations of all four cohomological regimes:
+
+\begin{theorem}[{Unconditional Realizations of All Four Regimes}]\label{thm:realizations}
+\mbox{}
+\begin{enumerate}[label=(\alph*),nosep]
+  \item \textbf{Regime Ia}: For $(k,m,n) = (4,8,11)$, $H_{4,8,11} = \Sym_{11}$, $K_{4,8,11} = \{\zerovec\}$ ($\dim_{\F_2} = 0$), and $\tilde{H}_{4,8,11} \cong \Sym_{11}$.
+  \item \textbf{Regime Ib}: For every odd $n \ge 5$, $H_{2,n-1,n} = \Sym_n$, $K_{2,n-1,n} = \langle \onevec \rangle$ ($\dim_{\F_2} = 1$), and $\tilde{H}_{2,n-1,n} \cong \Z_2 \times \Sym_n$.
+  \item \textbf{Regime II}: For every $n \ge 8$ with $n \equiv 0 \pmod 4$, $H_{4,n-1,n} = \Sym_n$, $K_{4,n-1,n} = \onevec^\perp$ ($\dim_{\F_2} = n-1$), and $\tilde{H}_{4,n-1,n} \neq B_n$.
+  \item \textbf{Regime III}: For every even $n \ge 4$, $\tilde{H}_{2,n-1,n} = B_n$; and for every odd $n \ge 5$, $\tilde{H}_{3,n-1,n} = B_n$.
+\end{enumerate}
+\end{theorem}
+
+\section{Preliminaries on Prefix Reversals and Obstructions}\label{sec:prelim}
+
+\begin{lemma}[{Swap Decomposition and Parity}]\label{lem:sign}
+For $t \le n$, $r_t$ is the product of $\lfloor t/2 \rfloor$ disjoint transpositions:
+\[
+  r_t = \prod_{j=0}^{\lfloor t/2 \rfloor - 1} (j \;\; t - 1 - j).
+\]
+Consequently, $\sgn(r_t) = (-1)^{\lfloor t/2 \rfloor}$, so $r_t \in \Alt_n \iff t \bmod 4 \in \{0, 1\}$. Moreover, $\sum_{i=0}^{n-1} (\ele{t})_i = (t \bmod 2)$ in $\F_2$, and therefore
+\begin{equation}\label{eq:sumpar}
+  \sum_{i=0}^{n-1} (\ele{t})_i = \parhom(r_t) \quad \text{in } \F_2 \iff t \bmod 4 \in \{0, 3\}.
+\end{equation}
+\end{lemma}
+\begin{proof}
+For $0 \le j < \lfloor t/2 \rfloor$, we have $j < t - 1 - j < t$, so the transpositions $(j\;\; t-1-j)$ have pairwise disjoint supports; induction on $m \le \lfloor t/2 \rfloor$ shows that the first $m$ transpositions reverse $\{0,\dots,m-1\} \cup \{t-m,\dots,t-1\}$ and fix all other indices. At $m = \lfloor t/2 \rfloor$, if $t$ is even this covers $\{0, \dots, t-1\}$, while if $t$ is odd the midpoint $(t-1)/2$ is fixed by both sides. Hence the product equals $r_t$, giving $\sgn(r_t) = (-1)^{\lfloor t/2 \rfloor}$ and $\parhom(r_t) \equiv \lfloor t/2 \rfloor \pmod 2$. Since $\ele{t}$ sums $t$ ones in $\F_2$, comparing $t \bmod 2$ with $\lfloor t/2 \rfloor \bmod 2$ across $t \bmod 4 \in \{0,1,2,3\}$ yields $(0,0), (1,0), (0,1), (1,1)$, which agree precisely at $0$ and $3$.
+\end{proof}
+
+\begin{lemma}[{Consecutive-Pair Obstruction for Three Even Reversals}]\label{lem:alleven}
+Let $n \ge 4$. If $k, m, n$ are all even, then $\Alt_n \not\le H_{k,m,n}$.
+\end{lemma}
+\begin{proof}
+Consider the equivalence relation $i \sim j \iff \lfloor i/2 \rfloor = \lfloor j/2 \rfloor$ on $[n]$, partitioning $[n]$ into consecutive pairs $\{2q, 2q+1\}$. Whenever $t = 2s \le n$ is even, $i < 2s \iff \lfloor i/2 \rfloor < s$, and for $i < 2s$ we have
+\[
+  \Bigl\lfloor \frac{2s - 1 - i}{2} \Bigr\rfloor = s - 1 - \lfloor i/2 \rfloor.
+\]
+(If $2s > n$, $r_{2s} = \mathrm{id}$ trivially preserves $\sim$.) Because $r_t$ is an involution, $r_t(i) \sim r_t(j) \iff i \sim j$ for every even $t$. The set $P$ of permutations preserving $\sim$ is a subgroup of $\Sym_n$, so $H_{k,m,n} \le P$. However, for $n \ge 4$, the $3$-cycle $c = (0\;1)(1\;2) \in \Alt_n$ maps $0 \sim 1$ to $c(0) = 1$ and $c(1) = 2$, where $\lfloor 1/2 \rfloor = 0 \neq 1 = \lfloor 2/2 \rfloor$. Thus $c \notin P$ and $\Alt_n \not\le H_{k,m,n}$.
+\end{proof}
+
+\begin{lemma}[{Dihedral Commuting-Squares Obstruction at $k=1$}]\label{lem:k1}
+For any $n, m \in \N$, every pair of elements $x, y \in H_{1,m,n}$ satisfies $x^2 y^2 = y^2 x^2$. Consequently, for $n \ge 4$, $\Alt_n \not\le H_{1,m,n}$.
+\end{lemma}
+\begin{proof}
+Since $r_1 = \mathrm{id}$, $H_{1,m,n} = \langle a, b \rangle$ is generated by two involutions $a = r_m$ and $b = r_n$ ($a^2 = b^2 = 1$). Because $a(ab)a^{-1} = ba = (ab)^{-1}$, the conjugation endomorphism $x \mapsto axa^{-1}$ maps $(ab)^z \mapsto (ab)^{-z}$ for all $z \in \Z$. Consequently, the subset $D = \{(ab)^z,\; a(ab)^z : z \in \Z\}$ is a subgroup of $\Sym_n$ containing $1 = (ab)^0$, $a = a(ab)^0$, and $b = a(ab)^1$, so $H_{1,m,n} \le D$. For any $g \in D$, either $g = (ab)^z$ so $g^2 = (ab)^{2z}$, or $g = a(ab)^z$ so $g^2 = a(ab)^z a (ab)^z = (ab)^{-z}(ab)^z = 1 = (ab)^0$. Thus all squares in $H_{1,m,n}$ lie in the cyclic subgroup $\langle ab \rangle$ and commute. For $n \ge 4$, the $3$-cycles $c_1 = (0\;1)(1\;2)$ and $c_2 = (0\;1)(1\;3)$ have order $3$, so $c_1 = (c_1^{-1})^2$ and $c_2 = (c_2^{-1})^2$ are squares of elements of $\Alt_n$, yet $(c_1 c_2)(2) = c_1(2) = 0 \neq 1 = c_2(0) = (c_2 c_1)(2)$. Hence $\Alt_n \not\le H_{1,m,n}$.
+\end{proof}
+
+\begin{remark}[{Failure of the Naive Dihedral Order Bound $|H_{1,m,n}| \le 2n$}]\label{rem:d6}
+Although $H_{1,m,n} = \langle r_m, r_n \rangle \cong D_{\ord(r_m r_n)}$ is always dihedral, its order $2\,\ord(r_m r_n)$ \emph{need not be bounded by $2n$}: at $n = 5, m = 3$ (in $0$-based indexing), $r_3 = (0\;2)$ and $r_5 = (0\;4)(1\;3)$ have product $r_3 r_5 = (0\;4\;2)(1\;3)$ of order $\mathrm{lcm}(3,2) = 6$, giving $|H_{1,3,5}| = 12 > 10 = 2n$ (bounded in general by twice Landau's function $2 g(n)$). Lemma~\ref{lem:k1} avoids element-order bounds completely via the universal identity $x^2 y^2 = y^2 x^2$.
+\end{remark}
+
+\section{$\F_2[\Alt_n]$-Submodules and Vanishing of $H^1(H, \F_2^n / \langle \onevec \rangle)$}\label{sec:cohomology}
+
+Let $\mathbf{e}_i \in \F_2^n$ (\texttt{indicatorVec i}) denote the $i$-th standard basis vector and $\mathbf{e}_{ij} = \mathbf{e}_i + \mathbf{e}_j$ (\texttt{pairVec i j}) for $i, j \in [n]$. One checks directly that $\sigma \cdot \mathbf{e}_i = \mathbf{e}_{\sigma(i)}$ and $\sigma \cdot \mathbf{e}_{ij} = \mathbf{e}_{\sigma(i),\sigma(j)}$. Moreover, for $n \ge 1$, the evaluation map $v \mapsto v_0$ gives a linear isomorphism $\langle \onevec \rangle \cong \F_2$ (\texttt{finrank\_\allowbreak{}diagSubmodule}: $\dim_{\F_2} \langle \onevec \rangle = 1$), and the parity-check extension $(w_0,\dots,w_{n-2}) \mapsto (w_0,\dots,w_{n-2}, \sum_{j=0}^{n-2} w_j)$ gives a linear isomorphism $\F_2^{n-1} \cong \onevec^\perp$ (\texttt{finrank\_\allowbreak{}evenSumSubmodule}: $\dim_{\F_2} \onevec^\perp = n - 1$).
+
+\begin{proof}[Proof of Theorem~\ref{thm:submodules-cohomology}(a)]
+Let $n \ge 5$ and let $U \le \F_2^n$ be an $\Alt_n$-invariant subspace.
+
+\emph{Case 1: $U \le \langle \onevec \rangle$.} Since $\langle \onevec \rangle = \{\zerovec, \onevec\}$, either $\onevec \in U$ (giving $U = \langle \onevec \rangle$) or $\onevec \notin U$ (giving $U = \{\zerovec\}$).
+
+\emph{Case 2: $U \not\le \langle \onevec \rangle$.} Choose $v \in U \setminus \langle \onevec \rangle$. Then $v$ is non-constant, so there exists $j \neq 0$ with $v_j \neq v_0$, whence $v_0 + v_j = 1$ in $\F_2$. Because $n \ge 5$, $|[n] \setminus \{0, j\}| = n - 2 \ge 3$; choosing three distinct indices $a, b, c \in [n] \setminus \{0, j\}$, at least two of $v_a, v_b, v_c \in \F_2$ are equal by the pigeonhole principle, say $v_p = v_q$ with $p \neq q$ and $\{p, q\} \cap \{0, j\} = \varnothing$. The double transposition $\sigma = (0\;j)(p\;q)$ lies in $\Alt_n$, so $v + \sigma \cdot v \in U$. Evaluating coordinatewise:
+\[
+  (v + \sigma \cdot v)_x = \begin{cases}
+    v_0 + v_j = 1, & x \in \{0, j\},\\
+    v_p + v_q = 0, & x \in \{p, q\},\\
+    v_x + v_x = 0, & x \notin \{0, j, p, q\},
+  \end{cases}
+\]
+which shows $\mathbf{e}_{0j} = v + \sigma \cdot v \in U$.
+
+Next, for any pairwise distinct $a, b, c \in [n]$, the $3$-cycle $\tau = (a\;b)(b\;c) \in \Alt_n$ satisfies $\tau(a) = b$ and $\tau(b) = c$, sending $\mathbf{e}_{ab} \mapsto \mathbf{e}_{bc}$. Applying this to $(j, 0, z)$ gives $\mathbf{e}_{0z} \in U$ for all $z \neq 0$, and then to $(0, x, y)$ gives $\mathbf{e}_{xy} \in U$ for all $x, y \in [n]$ (as $\mathbf{e}_{xx} = \zerovec \in U$). Every $u \in \onevec^\perp$ ($\sum_{i=0}^{n-1} u_i = 0$) decomposes as
+\[
+  u = \sum_{i=0}^{n-1} u_i \mathbf{e}_{i,0},
+\]
+since at coordinate $x$ the right-hand side equals $u_x + \bigl(\sum_{i=0}^{n-1} u_i\bigr)(\mathbf{e}_0)_x = u_x$. Thus $\onevec^\perp \le U$. Finally, either $U \le \onevec^\perp$ (so $U = \onevec^\perp$), or there exists $w \in U$ with $\sum_i w_i = 1$, in which case for every $u \in \F_2^n$ either $u \in \onevec^\perp \le U$ or $u + w \in \onevec^\perp \le U$ (giving $u = (u + w) + w \in U$), so $U = \F_2^n$.
+\end{proof}
+
+\begin{lemma}[{$\F_2$-Characters over $\Alt_n$}]\label{lem:chars}
+Let $n \in \N$ and $\Alt_n \le H \le \Sym_n$. Every group homomorphism $\varphi : H \to \F_2$ vanishes on $\Alt_n$, and hence satisfies either $\varphi \equiv 0$ or $\varphi(\sigma) = \parhom(\sigma)$ for all $\sigma \in H$.
+\end{lemma}
+\begin{proof}
+Every $3$-cycle $g \in \Alt_n$ satisfies $g^3 = 1$, so $0 = \varphi(1) = \varphi(g^3) = 3\varphi(g) = \varphi(g)$ in $\F_2$. Because $\Alt_n$ is generated by $3$-cycles (\texttt{Equiv.Perm.closure\_\allowbreak{}three\_\allowbreak{}cycles\_\allowbreak{}eq\_\allowbreak{}alternating}), $\varphi|_{\Alt_n} \equiv 0$. If $\varphi \not\equiv 0$, choose $g_0 \in H$ with $\varphi(g_0) = 1$; then $g_0 \notin \Alt_n$ ($\parhom(g_0) = 1$). For any $g \in H \setminus \Alt_n$, we have $g g_0^{-1} \in \Alt_n$, so $\varphi(g) = \varphi(g g_0^{-1}) + \varphi(g_0) = 1 = \parhom(g)$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:submodules-cohomology}(b)]
+Let $n \ge 5$, $\Alt_n \le H \le \Sym_n$, and let $f : H \to \F_2^n$ satisfy $f(\sigma \tau) + f(\sigma) + \sigma \cdot f(\tau) \in \langle \onevec \rangle$ for all $\sigma, \tau \in H$. First, $f(1) = f(1 \cdot 1) + f(1) + 1 \cdot f(1) \in \langle \onevec \rangle$.
+
+For each $2 \le i < n$, define the basic $3$-cycle $s_i = (0\;i)(0\;1) = (0\;1\;i) \in \Alt_n \le H$, which maps $0 \mapsto 1 \mapsto i \mapsto 0$ and fixes all $x \notin \{0, 1, i\}$. Since $s_i^3 = 1$, applying the cocycle relation to $s_i \cdot s_i^2 = 1$ and $s_i \cdot s_i$ yields
+\[
+  f(s_i) + s_i \cdot f(s_i) + s_i^2 \cdot f(s_i) \in \langle \onevec \rangle,
+\]
+so there exists $c_i \in \F_2$ such that $f(s_i)_x + f(s_i)_{s_i^{-1}(x)} + f(s_i)_{s_i^{-2}(x)} = c_i$ for all $x \in [n]$. Set $w_i = f(s_i) + c_i \onevec$. Then:
+\begin{enumerate}[label=(\arabic*),nosep]
+  \item $f(s_i) + w_i = c_i \onevec \in \langle \onevec \rangle$;
+  \item for $x \notin \{0, 1, i\}$, $s_i^{-1}(x) = x$, so $3 f(s_i)_x = f(s_i)_x = c_i$, whence $(w_i)_x = 0$;
+  \item at $x = 0$, $f(s_i)_0 + f(s_i)_i + f(s_i)_1 = c_i$, whence $(w_i)_i = (w_i)_0 + (w_i)_1$.
+\end{enumerate}
+
+Next we show $(w_i)_1 = (w_j)_1$ for all $2 \le i \neq j < n$. Observe that $t = s_i s_j = (0\;i)(1\;j)$ is an involution fixing $[n] \setminus \{0, 1, i, j\}$. Setting $q = w_i + s_i \cdot w_j$, the cocycle condition gives $f(t) + q \in \langle \onevec \rangle$, and since $t^2 = 1$ we obtain $q + t \cdot q \in \langle \onevec \rangle$, say $q_x + q_{t(x)} = d$ for all $x$. Since $n \ge 5$, there exists $z \notin \{0, 1, i, j\}$; at $z$ we have $q_z = 0$ and $t(z) = z$, forcing $d = 0$. Evaluating at $x = 1$ (where $t(1) = j$, $s_i^{-1}(1) = 0$, and $s_i^{-1}(j) = j$) gives
+\[
+  0 = q_1 + q_j = \bigl((w_i)_1 + (w_j)_0\bigr) + \bigl(0 + (w_j)_j\bigr) = (w_i)_1 + (w_j)_0 + (w_j)_0 + (w_j)_1 = (w_i)_1 + (w_j)_1,
+\]
+so $(w_i)_1 = (w_j)_1$ for all $2 \le i, j < n$.
+
+Define $v \in \F_2^n$ by $v_0 = 0$, $v_1 = (w_2)_1$, and $v_i = (w_i)_0$ for $2 \le i < n$, and set $f'(\sigma) = f(\sigma) + v + \sigma \cdot v$. Direct coordinate evaluation on $0, 1, i$, and $[n] \setminus \{0,1,i\}$ gives $v + s_i \cdot v = w_i$, so $f'(s_i) = f(s_i) + w_i \in \langle \onevec \rangle$ for every $2 \le i < n$. Since $f'$ remains a $1$-cocycle modulo $\langle \onevec \rangle$, its kernel $G_0 = \{\sigma \in H : f'(\sigma) \in \langle \onevec \rangle\}$ is a subgroup of $H$ containing $\{s_2, \dots, s_{n-1}\}$. Because $(0\;1)(0\;b) = s_b^{-1}$, $(0\;1)(1\;b) = s_b$, and $(0\;1)(a\;b) = s_a (s_a s_b) s_a^{-1}$ for distinct $a, b \ge 2$, every product of two swaps $(a\;b)(c\;d) = ((0\;1)(a\;b))^{-1}((0\;1)(c\;d))$ lies in $G_0$ (\texttt{alternatingGroup\_\allowbreak{}le\_\allowbreak{}of\_\allowbreak{}basic\_\allowbreak{}threeCycles}), so $\Alt_n \le G_0$.
+
+Finally, let $\sigma \in H$ be arbitrary and put $u = f'(\sigma)$. For any $\tau \in \Alt_n$, normality gives $\rho = \sigma^{-1} \tau \sigma \in \Alt_n \le G_0$. Expanding $f'(\sigma \rho) = f'(\tau \sigma)$ via the cocycle relation and using $f'(\tau), f'(\rho) \in \langle \onevec \rangle$ yields $u + \tau \cdot u \in \langle \onevec \rangle$ for all $\tau \in \Alt_n$. For any $x \neq 0$, since $n \ge 5$ we may choose distinct $p, q \notin \{0, x\}$ and set $\tau = (0\;x)(x\;p) = (0\;x\;p) \in \Alt_n$; evaluating $u + \tau \cdot u = c\onevec$ at the fixed point $q$ gives $c = 0$, and evaluating at $x$ (where $\tau^{-1}(x) = 0$) gives $u_x = u_0$. Hence $u \in \langle \onevec \rangle$ for all $\sigma \in H$.
+\end{proof}
+
+\begin{remark}[{Reconciling $H^1(H, \F_2^n / \langle \onevec \rangle) = 0$ with Pollatsek~{\cite{Pol71}}}]\label{rem:pollatsek}
+Pollatsek~\cite{Pol71} proved that $H^1(\Sym_n, \onevec^\perp / \langle \onevec \rangle) \cong \F_2$ for even $n \ge 6$. Theorem~\ref{thm:submodules-cohomology}(b) shows that in the larger quotient $\F_2^n / \langle \onevec \rangle$, $H^1(H, \F_2^n / \langle \onevec \rangle) = 0$ for \emph{all} $n \ge 5$ regardless of parity: for odd $n$, $\F_2^n / \langle \onevec \rangle \cong \onevec^\perp$ already has trivial $H^1$, whereas for even $n \ge 6$ the non-split short exact sequence $0 \to \onevec^\perp / \langle \onevec \rangle \to \F_2^n / \langle \onevec \rangle \xrightarrow{\Sigma} \F_2 \to 0$ induces a connecting homomorphism $\delta : H^0(H, \F_2) \to H^1(H, \onevec^\perp / \langle \onevec \rangle)$ that maps $1 \in \F_2$ onto Pollatsek's class, killing $H^1(H, \F_2^n / \langle \onevec \rangle)$.
+\end{remark}
+
+\section{Proof of the Sign-Kernel Tetrachotomy and Generation Criterion}\label{sec:proofs}
+
+\begin{lemma}[{Base Case $n=4$}]\label{lem:n4}
+For $n = 4$, the only pair $1 \le k < m < 4$ with $\Alt_4 \le H_{k,m,4}$ is $(k,m) = (2,3)$, and $K_{2,3,4} = \F_2^4$.
+\end{lemma}
+\begin{proof}
+Lemma~\ref{lem:k1} rules out $k = 1$, forcing $(k,m) = (2,3)$. Direct calculation in $B_4$ gives $(\tilde{r}_2 \tilde{r}_3)^3 = ((1,1,1,0), \mathrm{id})$ and $(\tilde{r}_4 \tilde{r}_3)^4 = ((1,1,1,1), \mathrm{id})$, whose product is $(\mathbf{e}_3, \mathrm{id}) \in \tilde{H}_{2,3,4}$. Acting on $\mathbf{e}_3 \in K_{2,3,4}$ by $r_4, r_2, r_3$ produces $\mathbf{e}_0 = r_4 \cdot \mathbf{e}_3$, $\mathbf{e}_1 = r_2 \cdot \mathbf{e}_0$, and $\mathbf{e}_2 = r_3 \cdot \mathbf{e}_0$, spanning $\F_2^4$.
+\end{proof}
+
+\begin{lemma}[{Alternating Coboundary Identities}]\label{lem:altp}
+Recall $p_i = i \bmod 2$.
+\begin{enumerate}[label=(\alph*),nosep]
+  \item If $t \le n$ is even, then $p + r_t \cdot p = \ele{t}$.
+  \item If $n$ is odd, then $p + r_n \cdot p = \zerovec$.
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+If $t = 2s \le n$ and $i < 2s$, then $i + (2s - 1 - i) = 2s - 1$ is odd, so $p_i + p_{r_t(i)} = 1$; for $i \ge 2s$, $r_t(i) = i$ gives $p_i + p_i = 0$. If $n = 2s + 1$ is odd, then $i + (2s - i) = 2s$ is even for all $i < n$, so $p_i + p_{r_n(i)} = 0$.
+\end{proof}
+
+Define the \emph{twisted coboundary defect} $u : B_n \to \F_2^n$ (\texttt{twistedDiff}) by $u(\epsilon, \sigma) = \epsilon + p + \sigma \cdot p$. One checks directly that $u(1) = \zerovec$, $u(ab) = u(a) + \pi(a) \cdot u(b)$, and $u(v, \mathrm{id}) = v$.
+
+\begin{proposition}[{Diagonal Criterion}]\label{prop:diag}
+Under the hypotheses of Theorem~\ref{thm:tetrachotomy}, $K \le \langle \onevec \rangle \iff (n \text{ is odd} \wedge k \text{ is even} \wedge m \text{ is even})$, in which case~\eqref{eq:coboundary-inv} holds on $\tilde{H}$.
+\end{proposition}
+\begin{proof}
+($\Leftarrow$) By Lemma~\ref{lem:altp}, when $n$ is odd and $k, m$ are even, $u(\tilde{r}_k) = u(\tilde{r}_m) = \zerovec$ and $u(\tilde{r}_n) = \onevec$. Because $u(ab) = u(a) + \pi(a) \cdot u(b)$ and $\Sym_n$ fixes $\onevec$, the subset $\{g \in B_n : u(g) \in \langle \onevec \rangle\}$ is a subgroup containing $\tilde{r}_k, \tilde{r}_m, \tilde{r}_n$, hence containing $\tilde{H}$. This yields~\eqref{eq:coboundary-inv}, and evaluating on $(v, \mathrm{id}) \in \tilde{H}$ gives $v = u(v, \mathrm{id}) \in \langle \onevec \rangle$.
+
+($\Rightarrow$) Suppose $K \le \langle \onevec \rangle$. By Lemma~\ref{lem:n4} we may assume $n \ge 5$. Choosing a section $\sigma \mapsto (f(\sigma), \sigma) \in \tilde{H}$ for $\sigma \in H$, any two lifts of $\sigma$ differ by an element of $K \le \langle \onevec \rangle$, so $f : H \to \F_2^n$ is a $1$-cocycle modulo $\langle \onevec \rangle$ with $f(r_t) + \ele{t} \in \langle \onevec \rangle$ for $t \in \{k, m, n\}$. By Theorem~\ref{thm:submodules-cohomology}(b), there exists $v \in \F_2^n$ such that $\ele{t} + v + r_t \cdot v \in \langle \onevec \rangle$ for $t \in \{k, m, n\}$. For $t \in \{k, m\}$, we have $1 \le t < n$, so at index $n - 1$ (fixed by $r_t$) the vector $\ele{t} + v + r_t \cdot v$ takes value $0 + v_{n-1} + v_{n-1} = 0$, forcing $\ele{t} + v + r_t \cdot v = \zerovec$ identically. If $t = 2q + 1$ were odd, evaluating at the fixed midpoint $q < t$ would give $1 + v_q + v_q = 1 = 0$, a contradiction. Thus $k$ and $m$ are both even. Finally, $n$ cannot be even by Lemma~\ref{lem:alleven}, so $n$ is odd.
+\end{proof}
+
+\begin{proposition}[{Split vs.\ Central Dichotomy}]\label{prop:split}
+Under the hypotheses of Theorem~\ref{thm:tetrachotomy}:
+\begin{enumerate}[label=(\alph*),nosep]
+  \item $K = \{\zerovec\} \iff (k \equiv 0 \pmod 4 \wedge m \equiv 0 \pmod 4 \wedge n \equiv 3 \pmod 4)$, in which case $H = \Sym_n$ and $\pi|_{\tilde{H}} : \tilde{H} \xrightarrow{\sim} H$ is a group isomorphism (\texttt{signedSubgroupEquivUnsignedOfBot}).
+  \item $K = \langle \onevec \rangle \iff (n \text{ odd} \wedge k, m \text{ even} \wedge \neg(k \equiv 0 \pmod 4 \wedge m \equiv 0 \pmod 4 \wedge n \equiv 3 \pmod 4))$, in which case $g \mapsto (u(g)_0, \pi(g))$ defines an explicit group isomorphism $\tilde{H} \xrightarrow{\sim} \F_2 \times H$ (\texttt{signedSubgroupEquivProdOfDiag}).
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+(a) If $k \equiv m \equiv 0 \pmod 4$ and $n \equiv 3 \pmod 4$, then $n$ is odd, $k, m$ are even, and by Lemma~\ref{lem:sign} we have $\parhom(r_k) = \parhom(r_m) = 0$ and $\parhom(r_n) = 1$ (which also forces $r_n \in H \setminus \Alt_n$, so $H = \Sym_n$). Thus $u(g) = \parhom(\pi(g)) \onevec$ holds on all three generators $\tilde{r}_k, \tilde{r}_m, \tilde{r}_n$, and since $\{g \in B_n : u(g) = \parhom(\pi(g)) \onevec\}$ is a subgroup of $B_n$, every $(v, \mathrm{id}) \in \tilde{H}$ satisfies $v = \parhom(\mathrm{id}) \onevec = \zerovec$. Conversely, suppose $K = \{\zerovec\}$. Then $K \le \langle \onevec \rangle$, so $n$ is odd and $k, m$ are even by Proposition~\ref{prop:diag}. Moreover, each $\sigma \in H$ has a unique lift $(\epsilon(\sigma), \sigma) \in \tilde{H}$, and $\varphi(\sigma) = u(\epsilon(\sigma), \sigma)_0$ is a homomorphism $H \to \F_2$ satisfying $\varphi(r_k) = \varphi(r_m) = 0$ and $\varphi(r_n) = 1$. Since $\varphi(r_n) = 1 \neq 0$, Lemma~\ref{lem:chars} forces $\varphi = \parhom|_H$, so $r_k, r_m \in \Alt_n$ and $r_n \notin \Alt_n$. Combined with $k, m$ even and $n$ odd, Lemma~\ref{lem:sign} gives $k \equiv m \equiv 0 \pmod 4$ and $n \equiv 3 \pmod 4$.
+
+(b) Because $\langle \onevec \rangle = \{\zerovec, \onevec\}$ (\texttt{diagSubmodule\_\allowbreak{}eq\_\allowbreak{}span}), a subspace $K \le \langle \onevec \rangle$ satisfies $K = \langle \onevec \rangle$ if and only if $K \neq \{\zerovec\}$. When $K = \langle \onevec \rangle$, $(\onevec, \mathrm{id}) \in \tilde{H}$ satisfies $u(\onevec, \mathrm{id})_0 = 1$, making the homomorphism $g \mapsto (u(g)_0, \pi(g)) \in \F_2 \times H$ bijective.
+\end{proof}
+
+\begin{proposition}[{Demazure Hyperplane Criterion}]\label{prop:even}
+Under the hypotheses of Theorem~\ref{thm:tetrachotomy}, $K \le \onevec^\perp \iff \{k \bmod 4, m \bmod 4, n \bmod 4\} \subseteq \{0, 3\}$.
+\end{proposition}
+\begin{proof}
+($\Leftarrow$) By~\eqref{eq:sumpar}, the subgroup $\{(\epsilon, \sigma) \in B_n : \sum_i \epsilon_i = \parhom(\sigma)\}$ contains $\tilde{r}_k, \tilde{r}_m, \tilde{r}_n$, hence contains $\tilde{H}$; setting $\sigma = \mathrm{id}$ gives $\sum_i v_i = 0$ for all $v \in K$.
+
+($\Rightarrow$) Suppose $K \le \onevec^\perp$. Then $\varphi(\sigma) = \sum_i \epsilon_i$ is independent of the choice of lift $(\epsilon, \sigma) \in \tilde{H}$ and defines a homomorphism $\varphi : H \to \F_2$ with $\varphi(r_t) = t \bmod 2$ for $t \in \{k, m, n\}$. By Lemma~\ref{lem:chars}, either $\varphi \equiv 0$ (making $k, m, n$ all even, impossible by Lemma~\ref{lem:alleven}) or $\varphi = \parhom|_H$, which by~\eqref{eq:sumpar} yields $\{k \bmod 4, m \bmod 4, n \bmod 4\} \subseteq \{0, 3\}$.
+\end{proof}
+
+\begin{proof}[Proof of Theorems~\ref{thm:tetrachotomy} and~\ref{thm:generation} and Corollary~\ref{cor:blanco-bridge}]
+Since $K$ is $H$-invariant and $\Alt_n \le H$, Theorem~\ref{thm:submodules-cohomology}(a) (for $n \ge 5$) and Lemma~\ref{lem:n4} (for $n = 4$) imply $K \in \{\{\zerovec\}, \langle \onevec \rangle, \onevec^\perp, \F_2^n\}$. Note that $\onevec^\perp \not\le \langle \onevec \rangle$ for $n \ge 3$ (as $\mathbf{e}_{01} \in \onevec^\perp \setminus \langle \onevec \rangle$) and $\F_2^n \not\le \onevec^\perp$ for $n \ge 1$ (as $\mathbf{e}_0 \notin \onevec^\perp$). Combining Propositions~\ref{prop:diag}, \ref{prop:split}, and~\ref{prop:even} therefore partitions all triples with $\Alt_n \le H$ into Regimes~(Ia), (Ib), (II), and~(III), proving Theorem~\ref{thm:tetrachotomy}.
+
+For Theorem~\ref{thm:generation}: Part~(a) follows from Lemma~\ref{lem:k1} since $\pi(\tilde{H}_{1,m,n}) = H_{1,m,n} \neq \Sym_n$. For Part~(b), $\tilde{H}_{k,m,n} = B_n$ holds if and only if $\pi(\tilde{H}_{k,m,n}) = H_{k,m,n} = \Sym_n$ (which forces $2 \le k$ by Part~(a) and $\Alt_n \le H_{k,m,n}$) and $K_{k,m,n} = \F_2^n$, which by Theorem~\ref{thm:tetrachotomy}(III) is equivalent to~\eqref{eq:bngen}. Part~(c) follows immediately because $n \equiv 2 \pmod 4$ is even and satisfies $n \bmod 4 = 2 \notin \{0, 3\}$, while Corollary~\ref{cor:blanco-bridge} substitutes $H_{k,m,n} = \Sym_n \iff \mathcal{B}(n, k, m)$ into~\eqref{eq:bngen}.
+\end{proof}
+
+\subsection{Asymptotic Densities Across Regimes}\label{subsec:asymptotics}
+Let $f_B(n)$ denote the number of pairs $(k, m)$ with $1 \le k < m < n$ such that $\langle \tilde{r}_k, \tilde{r}_m, \tilde{r}_n \rangle = B_n$. By Blanco et al.~\cite[Theorem~2 and Corollary~3]{BGKLM26}, up to $O(n \log n)$, unoriented $\Sym_n$-generating triples correspond to coprime pairs $(a, b) = (n-k, n-m)$ with $1 \le b < a$, $a + b \le n$ lying in $|\mathcal{R}_n| \in \{6, 9, 8, 12\}$ admissible residue classes modulo $4$ (for $n \equiv 0, 1, 2, 3 \pmod 4$), with each admissible residue class contributing $\frac{n^2}{8\pi^2} + O(n \log n)$.
+
+\begin{proposition}[{Asymptotic Partition of $\Sym_n$-Generating Triples; Paper Corollary of~{\cite[Corollary~3]{BGKLM26}}}]\label{prop:asymptotics}
+Assuming~\cite[Theorem~2 and Corollary~3]{BGKLM26}, as $n \to \infty$ the number $f_B(n)$ of triples $\{\tilde{r}_k, \tilde{r}_m, \tilde{r}_n\}$ generating $B_n$ satisfies
+\[
+  f_B(n) = \begin{cases}
+    \dfrac{1}{2\pi^2} n^2 + O(n \log n) & \text{if } n \equiv 0 \pmod 4 \quad (\text{$4$ of $6$ classes; $2$ in Regime II}),\\[8pt]
+    \dfrac{3}{4\pi^2} n^2 + O(n \log n) & \text{if } n \equiv 1 \pmod 4 \quad (\text{$6$ of $9$ classes; $3$ in Regime Ib}),\\[8pt]
+    \dfrac{1}{\pi^2} n^2 + O(n \log n) & \text{if } n \equiv 2 \pmod 4 \quad (\text{$8$ of $8$ classes; automatic lifting}),\\[8pt]
+    \dfrac{5}{8\pi^2} n^2 + O(n \log n) & \text{if } n \equiv 3 \pmod 4 \quad (\text{$5$ of $12$ classes; $1$ Ia, $3$ Ib, $3$ II}).
+  \end{cases}
+\]
+In particular, every one of the four cohomological regimes~(Ia), (Ib), (II), and~(III) occurs with positive quadratic density along $n \equiv 3 \pmod 4$.
+\end{proposition}
+\begin{proof}
+Partition the $|\mathcal{R}_n|$ admissible residue pairs $(k \bmod 4, m \bmod 4)$ of~\cite[Corollary~3]{BGKLM26} according to Theorem~\ref{thm:tetrachotomy}:
+\begin{itemize}[nosep]
+  \item $n \equiv 0 \pmod 4$: $m - k$ must be odd and $(k,m) \notin \{0,1\}^2$, giving $8 - 2 = 6$ pairs. Of these, $(0,3)$ and $(3,0)$ lie in $\{0,3\}^2$ (Regime~II), leaving $6 - 2 = 4$ pairs in Regime~III.
+  \item $n \equiv 1 \pmod 4$: at least one of $n-k, n-m$ is odd (not both $k,m$ odd) and $(k,m) \notin \{0,1\}^2$, giving $12 - 3 = 9$ pairs. Since $n \bmod 4 = 1$, Regime~II is empty; the even pairs $(0,2), (2,0), (2,2)$ lie in Regime~Ib, leaving $9 - 3 = 6$ pairs in Regime~III.
+  \item $n \equiv 2 \pmod 4$: all $8$ admissible pairs lift to $B_n$ by Theorem~\ref{thm:generation}(c).
+  \item $n \equiv 3 \pmod 4$: all $12$ pairs not both odd are admissible; $(0,0)$ lies in Regime~Ia ($1$ class), $(0,2),(2,0),(2,2)$ lie in Regime~Ib ($3$ classes), $(0,3),(3,0),(3,3)$ lie in Regime~II ($3$ classes), leaving $12 - 1 - 3 - 3 = 5$ classes in Regime~III.
+\end{itemize}
+Multiplying each class count by $\frac{n^2}{8\pi^2} + O(n \log n)$ completes the proof.
+\end{proof}
+
+\section{Unconditional Infinite Families and Minimal Split Witness}\label{sec:families}
+
+To certify that all four cohomological regimes occur unconditionally without relying on external primitive-group classification tables, we prove $\Sym_n$-generation directly from swap and cycle algebra for three infinite families and for $(4, 8, 11)$.
+
+\begin{proof}[Proof of Theorem~\ref{thm:realizations}]
+Let $c = r_n r_{n-1} \in H_{k,n-1,n}$ (\texttt{cyclicShift n}), which is the $n$-cycle $i \mapsto (i + 1) \bmod n$. Any subgroup $H \le \Sym_n$ containing $c$ and the adjacent transposition $(0\;1)$ contains $c^j (0\;1) c^{-j} = (j\;\;j+1)$ for $0 \le j < n-1$, hence contains all transpositions $(0\;j)$ and $(x\;y)$ by transitivity of swap conjugation, so $H = \Sym_n$ (\texttt{eq\_\allowbreak{}top\_\allowbreak{}of\_\allowbreak{}cyclicShift\_\allowbreak{}and\_\allowbreak{}swap01}).
+
+\emph{Families (b) and (d.1): $(2, n-1, n)$ for $n \ge 4$.} Since $r_2 = (0\;1)$, we immediately have $H_{2,n-1,n} = \Sym_n$. Applying Theorem~\ref{thm:generation}(b) gives $\tilde{H}_{2,n-1,n} = B_n$ for even $n \ge 4$, while Theorem~\ref{thm:tetrachotomy}(Ib) and Proposition~\ref{prop:split}(b) give $K_{2,n-1,n} = \langle \onevec \rangle$ and $\tilde{H}_{2,n-1,n} \cong \Z_2 \times \Sym_n$ for odd $n \ge 5$ (since $2 \not\equiv 0 \pmod 4$).
+
+\emph{Family (d.2): $(3, n-1, n)$ for odd $n = 2s + 1 \ge 5$.} Here $r_3 = (0\;2)$. Conjugating $(0\;2)$ by $c^{2j}$ gives $(2j\;\;2j+2) \in H_{3,n-1,n}$ for $0 \le j < s$, so induction gives $(0\;\;2s) = (0\;\;n-1) \in H_{3,n-1,n}$. Conjugating $(0\;\;n-1)$ by $c$ yields $(c(0)\;\;c(n-1)) = (1\;0) = (0\;1) \in H_{3,n-1,n}$, so $H_{3,n-1,n} = \Sym_n$. Since $k = 3$ is odd and $\{3, n-1, n\}$ contains an element $\equiv 1$ or $2 \pmod 4$ for every odd $n$, Theorem~\ref{thm:generation}(b) gives $\tilde{H}_{3,n-1,n} = B_n$.
+
+\emph{Family (c): $(4, n-1, n)$ for even $n \ge 6$.} Set $a = r_4 c \in H_{4,n-1,n}$. Direct evaluation shows $a(0) = 2$, $a(2) = 0$, $a(1) = 1$, $a(x) = x + 1$ for $3 \le x < n-1$, and $a(n-1) = 3$; that is, $a = (0\;2)(3\;4\;\cdots\;n-1)$. Because $n$ is even, $n - 3$ is odd, so $a^{n-3} = (0\;2) \in H_{4,n-1,n}$. Conjugating $(0\;2)$ once and twice by $c$ gives $(1\;3), (2\;4) \in H_{4,n-1,n}$. Conjugating $(2\;4)$ by $r_4 = (0\;3)(1\;2)$ gives $(r_4(2)\;r_4(4)) = (1\;4) \in H_{4,n-1,n}$, whence $(3\;4) = (1\;3)(1\;4)(1\;3) \in H_{4,n-1,n}$ and $c^{-3}(3\;4)c^3 = (0\;1) \in H_{4,n-1,n}$, proving $H_{4,n-1,n} = \Sym_n$. When $n \equiv 0 \pmod 4$ ($n \ge 8$), we have $(4 \bmod 4, (n-1) \bmod 4, n \bmod 4) = (0, 3, 0) \in \{0,3\}^3$ and $n$ even, so Theorem~\ref{thm:tetrachotomy}(II) and Theorem~\ref{thm:generation}(b) give $K_{4,n-1,n} = \onevec^\perp$ ($\dim_{\F_2} = n - 1$) and $\tilde{H}_{4,n-1,n} \neq B_n$.
+
+\emph{Witness (a): $(4, 8, 11)$.} In $\Sym_{11}$, let $q = r_4 r_{11} r_8$; direct evaluation shows $q(0) = 0$ and $q(x) = ((x + 2) \bmod 10) + 1$ for $1 \le x \le 10$, so $P = q^7 = (1\;2\;3\;4\;5\;6\;7\;8\;9\;10)$ fixes $0$ and cycles $\{1,\dots,10\}$. Moreover, $u_1 = r_{11} P$ satisfies $u_1^2 = (0\;10)(0\;9) = (0\;9\;10) \in H_{4,8,11}$; conjugating twice by $P$ gives $s_2 = (0\;2)(0\;1) = (0\;1\;2) \in H_{4,8,11}$. Inductively conjugating $(0\;\;m+2)(0\;\;m+1)$ by $P$ yields $(0\;\;m+3)(0\;\;m+2) \in H_{4,8,11}$ and hence $s_{m+3} = (0\;\;m+3)(0\;\;m+2)\cdot s_{m+2} = (0\;\;m+3)(0\;1) \in H_{4,8,11}$ for all $0 \le m < 8$. By \texttt{alternatingGroup\_\allowbreak{}le\_\allowbreak{}of\_\allowbreak{}basic\_\allowbreak{}threeCycles}, $\Alt_{11} \le H_{4,8,11}$; since $r_{11} \notin \Alt_{11}$, $H_{4,8,11} = \Sym_{11}$. Applying Theorem~\ref{thm:tetrachotomy}(Ia) and Proposition~\ref{prop:split}(a) gives $K_{4,8,11} = \{\zerovec\}$ and $\tilde{H}_{4,8,11} \cong \Sym_{11}$.
+\end{proof}
+
+Table~\ref{tab:counts} displays the exact distribution of triples $2 \le k < m < n$ across all four regimes for $4 \le n \le 16$, verified both by exact Sims cascade computation on the faithful $2n$-point action of $B_n$ ($4 \le n \le 14$) and by the closed-form modular criteria.
+
+\begin{table}[ht]
+\centering
+\caption{Exact counts of triples $2 \le k < m < n$ with $\Alt_n \le H_{k,m,n}$ across the four sign-kernel regimes for $4 \le n \le 16$, and all proper-kernel triples $(k,m) : \dim K$ having $H_{k,m,n} = \Sym_n$.}\label{tab:counts}
+\small
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}rrrrrrrl@{}}
+\toprule
+$n$ & $\Alt_n \le H$ & $H = \Sym_n$ & Ia ($0$) & Ib ($1$) & II ($n{-}1$) & III ($B_n$) & Proper $\Sym_n$ triples $(k,m):\dim K$ \\
+\midrule
+4  & 1  & 1  & 0 & 0  & 0 & 1  & --- \\
+5  & 3  & 3  & 0 & 1  & 0 & 2  & $(2,4):1$ \\
+6  & 3  & 3  & 0 & 0  & 0 & 3  & --- \\
+7  & 8  & 8  & 0 & 3  & 1 & 4  & $(2,4):1,\; (2,6):1,\; (3,4):6,\; (4,6):1$ \\
+8  & 6  & 5  & 0 & 0  & 1 & 4  & $(4,7):7$ \\
+9  & 12 & 9  & 0 & 4  & 0 & 6  & $(2,8):1,\; (4,6):1,\; (6,8):1$ \\
+10 & 9  & 9  & 0 & 0  & 0 & 9  & --- \\
+11 & 20 & 20 & 1 & 6  & 3 & 10 & $(4,8):0$; $(2,10),(4,6),(4,10),(6,8),(6,10),(8,10):1$; $(3,8),(4,7),(7,8):10$ \\
+12 & 14 & 11 & 0 & 0  & 3 & 8  & $(4,11):11,\; (7,8):11,\; (8,11):11$ \\
+13 & 29 & 21 & 0 & 10 & 0 & 14 & $(2,10),(2,12),(6,8),(6,10),(6,12),(8,10),(10,12):1$ \\
+14 & 20 & 20 & 0 & 0  & 0 & 20 & --- \\
+15 & 35 & 35 & 2 & 10 & 5 & 18 & $(4,12),(8,12):0$; ten pairs $:1$; $(4,11),(7,8),(7,12),(8,11),(11,12):14$ \\
+16 & 24 & 19 & 0 & 0  & 6 & 13 & $(4,15),(7,12),(8,11),(8,15),(11,12),(12,15):15$ \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\section{Explicit Assumptions, Scope Boundaries, and Open Problems}\label{sec:assumptions}
+
+To ensure complete clarity regarding what is proved unconditionally, what relies on hypotheses, and what remains open, we record every assumption and scope boundary:
+
+\begin{enumerate}[label=\textbf{(\arabic*)},leftmargin=2em]
+  \item \textbf{Sharpness of degree bounds ($n \ge 5$ vs.\ $n = 4$ vs.\ $n = 3$)}: Theorem~\ref{thm:submodules-cohomology}(a)--(b) requires $n \ge 5$, which is sharp: at $n = 4$, the Klein four-group $V_4 \trianglelefteq \Alt_4$ acts trivially on the three $2$-dimensional subspaces $\mathrm{span}\{\onevec, \mathbf{e}_{01}\}$, $\mathrm{span}\{\onevec, \mathbf{e}_{02}\}$, and $\mathrm{span}\{\onevec, \mathbf{e}_{03}\}$ of $\F_2^4$, and $H^1(\Alt_4, \F_2^4 / \langle \onevec \rangle) \neq 0$. Our proof of Theorem~\ref{thm:tetrachotomy} covers $n = 4$ without gap by verifying the unique $\Alt_4$-containing triple $(2,3,4)$ directly in Lemma~\ref{lem:n4}. Likewise, $n \ge 4$ in Theorem~\ref{thm:generation}(a)--(b) is sharp: for $n \le 2$ no triple $1 \le k < m < n$ exists, whereas at $n = 3$ the unique triple $(k,m,n) = (1,2,3)$ consists of \emph{all} burnt prefix reversals and satisfies $\tilde{H}_{1,2,3} = B_3$ even though $k = 1$.
+
+  \item \textbf{Alternating-group hypothesis ($\Alt_n \le H_{k,m,n}$) and imprimitive/intransitive triples}: Theorem~\ref{thm:tetrachotomy} (\texttt{signKernel\_\allowbreak{}classification}) assumes $\Alt_n \le H_{k,m,n}$ (equivalently $H_{k,m,n} \in \{\Alt_n, \Sym_n\}$, e.g.\ $(4,8,9)$ where $H_{4,8,9} = \Alt_9$ and $\tilde{H}_{4,8,9} \cong \Z_2 \times \Alt_9$). Classifying the sign kernel $K_{k,m,n}$ when $\Alt_n \not\le H_{k,m,n}$---where $H_{k,m,n}$ is intransitive or imprimitive (including $k = 1$, where $K_{1,m,n}$ is the $\F_2[\langle r_m, r_n \rangle]$-submodule generated by $\mathbf{e}_0$ and cycle-power sign sums)---is not addressed here and remains open.
+
+  \item \textbf{Conditional bridge to Blanco et al.~\cite{BGKLM26} vs.\ unconditional Lean theorems}: Theorems~\ref{thm:submodules-cohomology}, \ref{thm:tetrachotomy}, \ref{thm:generation}(a)--(c), and~\ref{thm:realizations}(a)--(d) are proved \emph{unconditionally} in Lean~4. By contrast, Corollary~\ref{cor:blanco-bridge} (\texttt{signedSubgroup\_\allowbreak{}eq\_\allowbreak{}top\_\allowbreak{}iff\_\allowbreak{}of\_\allowbreak{}blanco}) takes the unoriented equivalence $H_{k,m,n} = \Sym_n \iff \mathcal{B}(n, k, m)$ of~\cite[Theorem~2]{BGKLM26} as an explicit hypothesis \texttt{hBlanco}, because formalizing~\cite{BGKLM26} in full generality requires Gareth Jones's CFSG-dependent classification of primitive groups containing an $n$-cycle~\cite{Jon14} (including $P\Gamma L_d(q)$ and the Mathieu groups $M_{11}, M_{23}$). Similarly, Proposition~\ref{prop:asymptotics} is an analytic paper consequence of Theorem~\ref{thm:tetrachotomy} and~\cite[Corollary~3]{BGKLM26} and is not formalized in Lean.
+
+  \item \textbf{Open metric and spectral questions}: Determining the asymptotic diameter, girth, Hamiltonicity, and Laplacian spectral gap~\cite{BB25,Bla26} of connected cubic burnt pancake graphs $\Cay(B_n, \{\tilde{r}_k, \tilde{r}_m, \tilde{r}_n\})$ in Regime~III---as well as comparing the diameter of the $\Sym_{11}$-isomorphic split burnt Cayley graph $\Cay(\tilde{H}_{4,8,11}, \{\tilde{r}_4, \tilde{r}_8, \tilde{r}_{11}\})$ in Regime~Ia with $\Cay(\Sym_{11}, \{r_4, r_8, r_{11}\})$ (they are canonically isomorphic as edge-labeled Cayley graphs!)---is an inviting direction for future work.
+\end{enumerate}
+
+\appendix
+
+\section{Reproducibility and Lean 4 Formalization Appendix}\label{app:lean}
+
+\subsection{Pinned Toolchain, Manifest, and Build Instructions}\label{subsec:build}
+The formalization resides in the standalone Lake workspace \texttt{proof-4.3-three-signed-prefix-reversals}:
+\begin{itemize}[nosep]
+  \item \textbf{Lean Toolchain} (\texttt{lean-toolchain}): \texttt{leanprover/\allowbreak{}lean4:v4.36.0}.
+  \item \textbf{Pinned Mathlib} (\texttt{lakefile.toml}, \texttt{lake-manifest.json}): \texttt{leanprover-community/\allowbreak{}mathlib4} tag \texttt{v4.36.0}, commit \texttt{fc4f59e577feb1a4956671bc04ac18aaaf8cd842}, together with its eight pinned dependencies (\texttt{plausible} \texttt{054b228ce0}, \texttt{LeanSearchClient} \texttt{4fb58e749e}, \texttt{importGraph} \texttt{8370c640af}, \texttt{proofwidgets} \texttt{2f0f3520da}, \texttt{aesop} \texttt{66ff77cf0c}, \texttt{Qq} \texttt{ff055a2fcc}, \texttt{batteries} \texttt{b4b25a3886}, \texttt{Cli} \texttt{50810f72af}).
+  \item \textbf{Build \& Verification Command}: Running
+  \begin{verbatim}
+  lake build
+  \end{verbatim}
+  from \texttt{proof-4.3-three-signed-prefix-reversals} compiles all 3,522 targets cleanly with zero warnings or errors and executes \texttt{SignedPrefixReversals/\allowbreak{}Audit.lean}.
+\end{itemize}
+
+\subsection{Declaration Correspondence Table}\label{subsec:decl-map}
+All declarations live in the \texttt{SignedPrefixReversals} namespace across six source files imported by \texttt{SignedPrefixReversals.lean}. Table~\ref{tab:lean} maps every paper definition and theorem to its Lean~4 artifact.
+
+\begin{table}[ht]
+\centering
+\caption{Exact correspondence between paper statements and certified Lean~4 declarations.}\label{tab:lean}
+\footnotesize
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lll@{}}
+\toprule
+Paper Item & File (Line) & Lean~4 Declaration \\
+\midrule
+Eq.~\eqref{eq:permact}--\eqref{eq:bnmul}, $|B_n| = 2^n n!$ & \texttt{Defs.lean} (31, 90, 143) & \texttt{permAct}, \texttt{SignedPerm}, \texttt{SignedPerm.card\_\allowbreak{}eq} \\
+$B_n \cong \F_2^n \rtimes \Sym_n$ & \texttt{Defs.lean} (180) & \texttt{SignedPerm.equivSemidirectProduct} \\
+$r_t, \tilde{r}_t, H_{k,m,n}, \tilde{H}_{k,m,n}, K_{k,m,n}$ & \texttt{Defs.lean} (212--322) & \texttt{prefixRev}, \texttt{signedPrefixRev}, \texttt{unsignedSubgroup}, \\
+ & & \texttt{signedSubgroup}, \texttt{signKernel} \\
+Lemma~\ref{lem:sign} (swap product \& sign) & \texttt{Defs.lean} (366, 436, 458) & \texttt{prefixRev\_\allowbreak{}eq\_\allowbreak{}swapProd}, \texttt{sign\_\allowbreak{}prefixRev}, \\
+ & & \texttt{prefixRev\_\allowbreak{}mem\_\allowbreak{}alternatingGroup\_\allowbreak{}iff} \\
+Eq.~\eqref{eq:sumpar} ($\sum (\ele{t})_i = \parhom(r_t)$) & \texttt{Cocycle.lean} (75, 104) & \texttt{sum\_\allowbreak{}prefixSignVec}, \texttt{sum\_\allowbreak{}prefixSignVec\_\allowbreak{}eq\_\allowbreak{}permParity\_\allowbreak{}iff} \\
+Subspaces $\langle \onevec \rangle, \onevec^\perp$ \& dimensions & \texttt{Submodules.lean} (87--188) & \texttt{diagSubmodule}, \texttt{evenSumSubmodule}, \\
+ & & \texttt{finrank\_\allowbreak{}diagSubmodule}, \texttt{finrank\_\allowbreak{}evenSumSubmodule} \\
+Theorem~\ref{thm:submodules-cohomology}(a) ($\F_2[\Alt_n]$-submodules) & \texttt{Submodules.lean} (397) & \texttt{an\_\allowbreak{}invariant\_\allowbreak{}submodule\_\allowbreak{}classification} \\
+Lemma~\ref{lem:chars} ($\F_2$-characters on $H \ge \Alt_n$) & \texttt{Cocycle.lean} (119, 167) & \texttt{zmod2\_\allowbreak{}hom\_\allowbreak{}on\_\allowbreak{}alternating\_\allowbreak{}eq\_\allowbreak{}zero}, \\
+ & & \texttt{zmod2\_\allowbreak{}hom\_\allowbreak{}eq\_\allowbreak{}zero\_\allowbreak{}or\_\allowbreak{}permParity} \\
+Lemma~\ref{lem:alleven} (all-even pair blocks) & \texttt{Cocycle.lean} (237) & \texttt{not\_\allowbreak{}alternating\_\allowbreak{}le\_\allowbreak{}of\_\allowbreak{}all\_\allowbreak{}even} \\
+Theorem~\ref{thm:submodules-cohomology}(b) ($H^1(H, \F_2^n/\langle\onevec\rangle) = 0$) & \texttt{Cocycle.lean} (442) & \texttt{first\_\allowbreak{}cohomology\_\allowbreak{}quot\_\allowbreak{}diag\_\allowbreak{}trivial} \\
+Lemma~\ref{lem:k1} ($k=1$ commuting squares) & \texttt{Trichotomy.lean} (49, 148) & \texttt{unsignedSubgroup\_\allowbreak{}one\_\allowbreak{}squares\_\allowbreak{}comm}, \\
+ & & \texttt{k\_\allowbreak{}eq\_\allowbreak{}one\_\allowbreak{}not\_\allowbreak{}alternating\_\allowbreak{}le} \\
+Lemma~\ref{lem:n4} ($n=4$ base case) & \texttt{Trichotomy.lean} (198) & \texttt{signKernel\_\allowbreak{}four\_\allowbreak{}two\_\allowbreak{}three\_\allowbreak{}eq\_\allowbreak{}top} \\
+Lemma~\ref{lem:altp} \& Eq.~\eqref{eq:coboundary-inv} & \texttt{Trichotomy.lean} (339--441) & \texttt{coboundary\_\allowbreak{}altParityVec\_\allowbreak{}even}, \\
+ & & \texttt{coboundary\_\allowbreak{}altParityVec\_\allowbreak{}odd\_\allowbreak{}self}, \\
+ & & \texttt{twisted\_\allowbreak{}coboundary\_\allowbreak{}invariant} \\
+Proposition~\ref{prop:diag} ($K \le \langle \onevec \rangle$) & \texttt{Trichotomy.lean} (459) & \texttt{signKernel\_\allowbreak{}le\_\allowbreak{}diag\_\allowbreak{}iff} \\
+Proposition~\ref{prop:split}(a)--(b) \& isomorphisms & \texttt{Trichotomy.lean} (566--771) & \texttt{signKernel\_\allowbreak{}eq\_\allowbreak{}bot\_\allowbreak{}iff}, \texttt{signKernel\_\allowbreak{}eq\_\allowbreak{}diag\_\allowbreak{}iff}, \\
+ & & \texttt{signedSubgroupEquivUnsignedOfBot}, \\
+ & & \texttt{signedSubgroupEquivProdOfDiag} \\
+Proposition~\ref{prop:even} \& Demazure invariant & \texttt{Trichotomy.lean} (855, 879) & \texttt{demazure\_\allowbreak{}parity\_\allowbreak{}invariant}, \texttt{signKernel\_\allowbreak{}le\_\allowbreak{}evenSum\_\allowbreak{}iff} \\
+Regimes II \& III criteria & \texttt{Trichotomy.lean} (1001, 1025) & \texttt{signKernel\_\allowbreak{}eq\_\allowbreak{}evenSum\_\allowbreak{}iff}, \texttt{signKernel\_\allowbreak{}eq\_\allowbreak{}top\_\allowbreak{}iff} \\
+Theorem~\ref{thm:tetrachotomy} (Sign-Kernel Tetrachotomy) & \texttt{Trichotomy.lean} (1079) & \texttt{signKernel\_\allowbreak{}classification} \\
+Theorem~\ref{thm:generation}(a)--(c) ($B_n$ criterion) & \texttt{Generation.lean} (41, 60, 106) & \texttt{k\_\allowbreak{}eq\_\allowbreak{}one\_\allowbreak{}signedSubgroup\_\allowbreak{}ne\_\allowbreak{}top}, \\
+ & & \texttt{signedSubgroup\_\allowbreak{}eq\_\allowbreak{}top\_\allowbreak{}iff}, \\
+ & & \texttt{mod\_\allowbreak{}four\_\allowbreak{}two\_\allowbreak{}signed\_\allowbreak{}iff\_\allowbreak{}unsigned} \\
+Corollary~\ref{cor:blanco-bridge} (Blanco et al.\ bridge) & \texttt{Generation.lean} (130, 140) & \texttt{BlancoUnsignedCriterion}, \\
+ & & \texttt{signedSubgroup\_\allowbreak{}eq\_\allowbreak{}top\_\allowbreak{}iff\_\allowbreak{}of\_\allowbreak{}blanco} \\
+Theorem~\ref{thm:realizations}(a) ($(4,8,11)$ split witness) & \texttt{Generation.lean} (602, 834) & \texttt{unsignedSubgroup\_\allowbreak{}11\_\allowbreak{}4\_\allowbreak{}8\_\allowbreak{}eq\_\allowbreak{}top}, \\
+ & & \texttt{split\_\allowbreak{}collapse\_\allowbreak{}four\_\allowbreak{}eight\_\allowbreak{}eleven} \\
+Theorem~\ref{thm:realizations}(b)--(d) (infinite families) & \texttt{Generation.lean} (283, 295, & \texttt{even\_\allowbreak{}two\_\allowbreak{}pred\_\allowbreak{}generates\_\allowbreak{}hyperoctahedral}, \\
+ & \quad 372, 560) & \texttt{odd\_\allowbreak{}two\_\allowbreak{}pred\_\allowbreak{}collapses\_\allowbreak{}to\_\allowbreak{}diag}, \\
+ & & \texttt{odd\_\allowbreak{}three\_\allowbreak{}pred\_\allowbreak{}generates\_\allowbreak{}hyperoctahedral}, \\
+ & & \texttt{div\_\allowbreak{}four\_\allowbreak{}four\_\allowbreak{}pred\_\allowbreak{}collapses\_\allowbreak{}to\_\allowbreak{}evenSum} \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\subsection{Axiom Audit}\label{subsec:audit}
+Module \texttt{SignedPrefixReversals/\allowbreak{}Audit.lean} invokes \texttt{\#print axioms} on all 29 main declarations:
+\texttt{SignedPerm.card\_\allowbreak{}eq}, \texttt{SignedPerm.equivSemidirectProduct}, \texttt{sign\_\allowbreak{}prefixRev}, \texttt{an\_\allowbreak{}invariant\_\allowbreak{}submodule\_\allowbreak{}classification}, \texttt{finrank\_\allowbreak{}diagSubmodule}, \texttt{finrank\_\allowbreak{}evenSumSubmodule}, \texttt{first\_\allowbreak{}cohomology\_\allowbreak{}quot\_\allowbreak{}diag\_\allowbreak{}trivial}, \texttt{not\_\allowbreak{}alternating\_\allowbreak{}le\_\allowbreak{}of\_\allowbreak{}all\_\allowbreak{}even}, \texttt{k\_\allowbreak{}eq\_\allowbreak{}one\_\allowbreak{}not\_\allowbreak{}alternating\_\allowbreak{}le}, \texttt{twisted\_\allowbreak{}coboundary\_\allowbreak{}invariant}, \texttt{demazure\_\allowbreak{}parity\_\allowbreak{}invariant}, \texttt{signKernel\_\allowbreak{}le\_\allowbreak{}diag\_\allowbreak{}iff}, \texttt{signKernel\_\allowbreak{}le\_\allowbreak{}evenSum\_\allowbreak{}iff}, \texttt{signKernel\_\allowbreak{}eq\_\allowbreak{}bot\_\allowbreak{}iff}, \texttt{signKernel\_\allowbreak{}eq\_\allowbreak{}diag\_\allowbreak{}iff}, \texttt{signKernel\_\allowbreak{}eq\_\allowbreak{}evenSum\_\allowbreak{}iff}, \texttt{signKernel\_\allowbreak{}eq\_\allowbreak{}top\_\allowbreak{}iff}, \texttt{signedSubgroupEquivUnsignedOfBot}, \texttt{signedSubgroupEquivProdOfDiag}, \texttt{signKernel\_\allowbreak{}classification}, \texttt{k\_\allowbreak{}eq\_\allowbreak{}one\_\allowbreak{}signedSubgroup\_\allowbreak{}ne\_\allowbreak{}top}, \texttt{signedSubgroup\_\allowbreak{}eq\_\allowbreak{}top\_\allowbreak{}iff}, \texttt{mod\_\allowbreak{}four\_\allowbreak{}two\_\allowbreak{}signed\_\allowbreak{}iff\_\allowbreak{}unsigned}, \texttt{signedSubgroup\_\allowbreak{}eq\_\allowbreak{}top\_\allowbreak{}iff\_\allowbreak{}of\_\allowbreak{}blanco}, \texttt{even\_\allowbreak{}two\_\allowbreak{}pred\_\allowbreak{}generates\_\allowbreak{}hyperoctahedral}, \texttt{odd\_\allowbreak{}two\_\allowbreak{}pred\_\allowbreak{}collapses\_\allowbreak{}to\_\allowbreak{}diag}, \texttt{odd\_\allowbreak{}three\_\allowbreak{}pred\_\allowbreak{}generates\_\allowbreak{}hyperoctahedral}, \texttt{div\_\allowbreak{}four\_\allowbreak{}four\_\allowbreak{}pred\_\allowbreak{}collapses\_\allowbreak{}to\_\allowbreak{}evenSum}, and \texttt{split\_\allowbreak{}collapse\_\allowbreak{}four\_\allowbreak{}eight\_\allowbreak{}eleven}.
+
+Every declaration reports \texttt{depends on axioms: [propext, Classical.choice, Quot.sound]}, and source-level inspection across all \texttt{.lean} files confirms zero occurrences of \texttt{sorry}, \texttt{admit}, \texttt{native\_\allowbreak{}decide}, or custom \texttt{axiom} declarations.
+
+\begin{thebibliography}{99}
+
+\bibitem{AK89}
+S.~B.~Akers and B.~Krishnamurthy,
+\emph{A group-theoretic model for symmetric interconnection networks},
+IEEE Trans.\ Comput.\ \textbf{38} (1989), no.~4, 555--566.
+
+\bibitem{BS03}
+D.~W.~Bass and I.~H.~Sudborough,
+\emph{Pancake problems with restricted prefix reversals and some corresponding Cayley networks},
+J.\ Parallel Distrib.\ Comput.\ \textbf{63} (2003), no.~3, 327--336.
+
+\bibitem{Bla26}
+S.~A.~Blanco,
+\emph{On the Laplacian spectral gap of generalized pancake graphs},
+arXiv preprint \href{https://arxiv.org/abs/2608.15398}{arXiv:2608.15398} (2026).
+
+\bibitem{BB25}
+S.~A.~Blanco and C.~Buehrle,
+\emph{On the spectra of prefix-reversal graphs},
+arXiv preprint \href{https://arxiv.org/abs/2506.08345}{arXiv:2506.08345} (2025).
+
+\bibitem{BBP19}
+S.~A.~Blanco, C.~Buehrle, and A.~Patidar,
+\emph{Cycles in the burnt pancake graph},
+Discrete Appl.\ Math.\ \textbf{271} (2019), 1--14.
+
+\bibitem{BGKLM26}
+S.~A.~Blanco, M.~P.~Golubyatnikov, E.~V.~Konstantinova, A.~Luo, and N.~V.~Maslova,
+\emph{Generating the symmetric group by three prefix reversals-II},
+arXiv preprint \href{https://arxiv.org/abs/2612.09987}{arXiv:2612.09987} (December 6, 2026).
+
+\bibitem{BGKMN26}
+S.~A.~Blanco, M.~P.~Golubyatnikov, E.~V.~Konstantinova, N.~V.~Maslova, and L.~A.~Nikiforov,
+\emph{Generating the symmetric group by three prefix reversals},
+Discrete Math.\ Theor.\ Comput.\ Sci.\ \textbf{28}:1 (2026), Paper No.~7, \href{https://doi.org/10.46298/dmtcs.16975}{doi:10.46298/dmtcs.16975} (arXiv:2511.16959).
+
+\bibitem{DW75}
+H.~Dweighter [J.~E.~Goodman],
+\emph{Elementary Problem E2569},
+Amer.\ Math.\ Monthly \textbf{82} (1975), no.~10, 1010.
+
+\bibitem{GP79}
+W.~H.~Gates and C.~H.~Papadimitriou,
+\emph{Bounds for sorting by prefix reversal},
+Discrete Math.\ \textbf{27} (1979), no.~1, 47--57.
+
+\bibitem{JO26}
+G.~J\"ager and N.~Oijid,
+\emph{Exact number of flips required to sort a burnt stack of pancakes},
+arXiv preprint \href{https://arxiv.org/abs/2601.09447}{arXiv:2601.09447} (2026).
+
+\bibitem{Jon14}
+G.~A.~Jones,
+\emph{Primitive permutation groups containing a cycle},
+Bull.\ Aust.\ Math.\ Soc.\ \textbf{89} (2014), no.~1, 159--165.
+
+\bibitem{KF95}
+A.~Kanevsky and C.~Feng,
+\emph{On the embedding of cycles in pancake graphs},
+Parallel Comput.\ \textbf{21} (1995), no.~6, 923--936.
+
+\bibitem{LZZW26}
+Y.~Lei, J.~Zhao, Z.~Zhu, and Y.~Wu,
+\emph{On the generation of the symmetric group by index relations of three prefix reversals},
+arXiv preprint \href{https://arxiv.org/abs/2610.30892}{arXiv:2610.30892} (2026).
+
+\bibitem{Pol71}
+H.~Pollatsek,
+\emph{First cohomology groups of some linear groups over fields of characteristic two},
+Illinois J.\ Math.\ \textbf{15} (1971), no.~3, 393--417.
+
+\bibitem{SW16}
+J.~Sawada and A.~Williams,
+\emph{Successor rules for flipping pancakes and burnt pancakes},
+Theoret.\ Comput.\ Sci.\ \textbf{609} (2016), 60--75.
+
+\end{thebibliography}
+
+\end{document}

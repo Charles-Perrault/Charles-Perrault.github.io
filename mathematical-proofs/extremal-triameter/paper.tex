@@ -1,0 +1,454 @@
+\documentclass[11pt]{amsart}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage[margin=1.1in]{geometry}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{positioning,shapes.geometric}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+
+\DeclareMathOperator{\tr}{tr}
+\DeclareMathOperator{\diam}{diam}
+\DeclarePairedDelimiter\ceil{\lceil}{\rceil}
+\DeclarePairedDelimiter\floor{\lfloor}{\rfloor}
+
+\title[Exact Extremal Triameter under Minimum Degree]{The Exact Extremal Triameter of Connected Graphs\\with Prescribed Order and Minimum Degree}
+
+\author{Lean Research Lab}
+\date{December 13, 2026}
+\subjclass[2020]{Primary: 05C12; Secondary: 05C35, 05C69, 68V20}
+\keywords{triameter, minimum degree, distance packing, canonical metric projection, clique blow-up, Lean 4 formalization}
+
+\setlength{\emergencystretch}{2.5em}
+\begin{document}
+
+\begin{abstract}
+For a finite connected simple graph $G=(V,E)$ with shortest-path metric $d_G$, the \emph{triameter} is $\tr(G)=\max\{d_G(u,v)+d_G(u,w)+d_G(v,w):u,v,w\in V\}$. Recently, Hak and Kozerenko (\texttt{ar\allowbreak{}Xiv:2611.17259v2}, November 2026) proved the sharp $2$-packing bound $\tr(G)\le 6\rho_2(G)\le 6\floor{n/(\delta(G)+1)}$, confirming a conjecture of Das and Abdio\u{g}lu, and posed as Open Question~2 the problem of determining the exact maximum
+\[
+f(n,\delta):=\max\{\tr(G): G \text{ connected simple graph},\, |V(G)|=n,\, \delta(G)=\delta\}.
+\]
+We resolve this question completely for all integers $\delta\ge 2$ and $n\ge \delta+2$. Writing $n=q(\delta+1)+r$ with $q\ge 1$ and $0\le r\le \delta$, we prove that
+\[
+f(n,\delta)=\begin{cases}
+4, & \text{if } q=1 \text{ and } r=1,\\
+6, & \text{if } q=1 \text{ and } 2\le r\le \delta,\\
+6q-5+2r, & \text{if } q\ge 2 \text{ and } r\in\{0,1,2\},\\
+6q, & \text{if } q\ge 2 \text{ and } 3\le r\le \delta.
+\end{cases}
+\]
+In particular, $f(4,2)=4$, $f(5,2)=6$, and $f(n,2)=2n-5$ for every $n\ge 6$. The proof combines a closed-neighborhood $1$-ball deficit inequality along surjective non-expanding projections onto canonical spider and unicyclic models with six families of explicit path and spider clique-blowup constructions attaining exact minimum degree $\delta$. Every definition, lemma, and theorem is formalized and machine-checked without sorry or custom axioms in Lean~4 (\texttt{v4.36.0}) over Mathlib.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+
+Let $G=(V,E)$ be a finite simple connected graph of order $n=|V|$ equipped with its shortest-path distance $d_G$. Whereas the diameter $\diam(G)=\max_{u,v\in V} d_G(u,v)$ measures the maximum two-point spread of $G$, the \emph{triameter}
+\[
+\tr(G):=\max\{d_G(u,v)+d_G(u,w)+d_G(v,w): u,v,w\in V\}
+\]
+measures the largest perimeter of a vertex triple. Introduced in metric polytope theory by Laurent~\cite{Laurent:96}---who established the sharp order bound $\tr(G)\le 2n-2$ with equality precisely for paths and three-legged spiders---the triameter governs lower bounds on total domination ($\gamma_t(G)\ge \tr(G)/4$, Henning and Yeo~\cite{HenYeo:14}), radio $k$-chromatic numbers~\cite{KolaPan:15,SahaPan:15}, and radio graceful labelings~\cite{SahaBas:20}. Its systematic graph-theoretic study was initiated by Das~\cite{Das:21} and developed further in~\cite{HakKozOl:22,DasAbd:25,Koz:26}.
+
+A classical theorem of Erd\H{o}s, Pach, Pollack, and Tuza~\cite{EPPT:89} shows that imposing a minimum-degree constraint $\delta(G)\ge \delta$ compresses the diameter from $n-1$ to $\frac{3n}{\delta+1}+O(1)$, governed by disjoint closed neighborhoods along a shortest path. For the triameter, Das and Abdio\u{g}lu~\cite{DasAbd:25} conjectured that $\tr(G)\le \frac{6n}{\delta(G)+1}$. In November 2026, Hak and Kozerenko~\cite{HakKoz:26} settled this conjecture by establishing the sharp general $k$-packing inequality
+\[
+\tr(G)\le 2(k+1)\rho_k(G)+k-2,
+\]
+which for $k=2$ yields
+\begin{equation}\label{eq:hk-bound}
+\tr(G)\le 6\rho_2(G)\le 6\floor*{\frac{n}{\delta(G)+1}}.
+\end{equation}
+They also showed via path clique-blowups of order $n=q(\delta+1)$ and triameter $6q-5$ ($q\ge 2$) that the leading constant $6$ is asymptotically tight for every $\delta\ge 2$~\cite[Proposition~5.2]{HakKoz:26}, while noting an additive gap of up to $5$ between $6q-5$ and $6\floor{n/(\delta+1)}$. In Section~7 of~\cite{HakKoz:26}, they posed:
+
+\begin{quote}
+\textbf{Open Question 2} (Hak and Kozerenko~\cite{HakKoz:26})\textbf{.} \emph{Find the exact value of $\max\{\tr(G): |V(G)|=n,\, \delta(G)=\delta\}$.}
+\end{quote}
+
+Note that for $\delta=1$ and $n\ge 3$, paths have minimum degree $1$ and attain $\tr(P_n)=2n-2$~\cite{Laurent:96,Das:21}; meanwhile for $n=\delta+1$ ($\delta\ge 2$), $K_{\delta+1}$ is the unique graph of order $\delta+1$ and minimum degree $\delta$, giving $\tr(K_{\delta+1})=3$. Thus the nontrivial regime is $\delta\ge 2$ and $n\ge \delta+2$.
+
+\subsection{Main Results}
+
+Write $n=q(\delta+1)+r$ with integers $q\ge 1$ and $0\le r\le \delta$, and define
+\[
+f(n,\delta):=\max\{\tr(G): G \text{ connected simple graph},\, |V(G)|=n,\, \delta(G)=\delta\}.
+\]
+Our main theorem determines $f(n,\delta)$ unconditionally for all $\delta\ge 2$ and $n\ge \delta+2$.
+
+\begin{theorem}[Exact Extremal Triameter under Minimum Degree]\label{thm:main}
+Let $\delta\ge 2$ and $n\ge \delta+2$ be integers, and write $n=q(\delta+1)+r$ with $q\ge 1$ and $0\le r\le \delta$.
+\begin{enumerate}[label=(\roman*)]
+\item \textbf{Sharp Upper Bound:} Every connected simple graph $G$ on $n$ vertices with $\delta(G)\ge \delta$ satisfies $\tr(G)\le F(n,\delta)$, where
+\begin{equation}\label{eq:F-def}
+F(n,\delta):=\begin{cases}
+4, & \text{if } q=1 \text{ and } r=1,\\
+6, & \text{if } q=1 \text{ and } 2\le r\le \delta,\\
+6q-5+2r, & \text{if } q\ge 2 \text{ and } r\in\{0,1,2\},\\
+6q, & \text{if } q\ge 2 \text{ and } 3\le r\le \delta.
+\end{cases}
+\end{equation}
+\item \textbf{Exact Realizability:} For every $\delta\ge 2$ and $n\ge \delta+2$, there exists a connected simple graph $G$ on $n$ vertices with exact minimum degree $\delta(G)=\delta$ such that $\tr(G)=F(n,\delta)$.
+\end{enumerate}
+Consequently, $f(n,\delta)=F(n,\delta)$ for all $\delta\ge 2$ and $n\ge \delta+2$.
+\end{theorem}
+
+When $\delta=2$, the remainder $r=n\bmod 3$ automatically satisfies $r\in\{0,1,2\}$, so the plateau regime $3\le r\le \delta$ is vacuous and $F(n,2)$ collapses to a linear function for all $n\ge 6$.
+
+\begin{corollary}[Minimum Degree Two]\label{cor:delta2}
+We have $f(4,2)=4$, $f(5,2)=6$, and
+\[
+f(n,2)=2n-5 \qquad \text{for every integer } n\ge 6.
+\]
+\end{corollary}
+
+\subsection{Structural Phase Transition and Proof Method}
+
+Theorem~\ref{thm:main} uncovers a sharp structural transition governed by the remainder $r=n\bmod(\delta+1)$:
+\begin{itemize}
+\item \textbf{Two-ended path regime ($q\ge 2$, $r\in\{0,1,2\}$):} Each additional remainder vertex lengthens an optimal path clique-blowup by one layer while maintaining two vertices in at least one end bag, increasing the triameter with slope $2$ ($6q-5$, $6q-3$, $6q-1$). A genuine three-legged spider of perimeter $6q$ cannot yet form because its three leaf closed neighborhoods plus internal blocks require at least $q(\delta+1)+3$ vertices.
+\item \textbf{Three-legged spider plateau ($q\ge 2$, $3\le r\le \delta$):} Once $r\ge 3$, a clique blow-up of the spider $S(3q-2,1,1)$ becomes feasible on $q(\delta+1)+r$ vertices and attains perimeter $6q$, matching the global $2$-packing ceiling~\eqref{eq:hk-bound}, so no further increase can occur until $n$ reaches $(q+1)(\delta+1)$.
+\end{itemize}
+
+Why does the pure $2$-packing inequality~\eqref{eq:hk-bound} lose up to $5$ in the remainder $r\in\{0,1,2\}$? Inequality~\eqref{eq:hk-bound} bounds $|V(G)|\ge |P|(\delta+1)$ by counting only vertices inside pairwise disjoint closed neighborhoods of a $2$-packing $P$, discarding all uncovered vertices of the canonical quotient $H_T$ and ignoring the fact that degree-$1$ feet of $H_T$ absorb only $2$ quotient vertices rather than $3$. Our key upper-bound device (Lemma~\ref{lem:master-packing}) retains both contributions simultaneously:
+\[
+|V(G)| + \sum_{x\in P} |B_{H_T}(x,1)| \;\ge\; |P|(\delta+1) + |V(H_T)|.
+\]
+Rewriting $|P|(\delta+1)-3|P|=|P|(\delta-2)$ converts every $2$-packing $P\subseteq V(H_T)$ into a lower bound of the form $|P|(\delta-2)+|V(H_T)|+(\text{foot/root bonus})\le n$. Taking four explicit $2$-packing templates on $S(\ell_1,\ell_2,\ell_3)$ and $U(\ell_1,\ell_2,\ell_3)$ yields clean single-parameter lower bounds in $S=\ell_1+\ell_2+\ell_3$ (Propositions~\ref{prop:spider-univ} and~\ref{prop:uni-univ}) that establish Theorem~\ref{thm:main}(i) across every parity and degeneracy branch.
+
+\section{Canonical Projections and the Master Packing-Ball Inequality}
+
+Throughout, graphs are finite, simple, and undirected. For $u\in V(G)$, let $N_G(u)=\{v\in V(G): uv\in E(G)\}$ and $N_G[u]=\{u\}\cup N_G(u)$, so $|N_G[u]|=\deg_G(u)+1$. For $u,v,w\in V(G)$, write $d_G(u,v,w):=d_G(u,v)+d_G(u,w)+d_G(v,w)$.
+
+\begin{lemma}[Distinct Maximizing Triple]\label{lem:distinct}
+If $G$ is connected and $|V(G)|\ge 3$, then for every $u,v,w\in V(G)$ there exist pairwise distinct vertices $a_1,a_2,a_3\in V(G)$ such that $d_G(u,v,w)\le d_G(a_1,a_2,a_3)$.
+\end{lemma}
+\begin{proof}
+If $u=v=w$, pick any two distinct vertices $y\neq z$ in $V(G)\setminus\{u\}$; then $d_G(u,u,u)=0\le d_G(u,y,z)$. If exactly two coincide, say $u=v\neq w$, choose $z\in V(G)\setminus\{u,w\}$ (possible since $|V(G)|\ge 3$); by the triangle inequality $d_G(u,w)\le d_G(u,z)+d_G(z,w)$, whence $d_G(u,u,w)=2d_G(u,w)\le d_G(u,w,z)$. The other cases follow by symmetry.
+\end{proof}
+
+\subsection{Master Closed-Neighborhood Packing-Ball Inequality}
+
+Let $(X,d_X)$ be a finite symmetric pseudometric space ($d_X(x,x)=0$, $d_X(x,y)=d_X(y,x)$, and $d_X(x,z)\le d_X(x,y)+d_X(y,z)$). For $x\in X$, denote the closed $1$-ball by $B_X(x,1):=\{y\in X: d_X(x,y)\le 1\}$. A subset $P\subseteq X$ is a \emph{$2$-packing} if $d_X(x,y)\ge 3$ for all distinct $x,y\in P$; by the triangle inequality, the balls $\{B_X(x,1)\}_{x\in P}$ are then pairwise disjoint.
+
+\begin{lemma}[Master Packing-Ball Inequality]\label{lem:master-packing}
+Let $G=(V,E)$ be a finite graph with $\deg_G(v)\ge \delta$ for all $v\in V$, and let $\varphi:V\to X$ be a surjective map onto $(X,d_X)$ that is non-expanding: $d_X(\varphi(u),\varphi(v))\le d_G(u,v)$ for all $u,v\in V$. For any family $P\subseteq X$ whose closed $1$-balls $\{B_X(x,1)\}_{x\in P}$ are pairwise disjoint,
+\begin{equation}\label{eq:master}
+|P|(\delta+1) + |X| \;\le\; |V| + \sum_{x\in P} |B_X(x,1)|.
+\end{equation}
+\end{lemma}
+\begin{proof}
+Since $\varphi$ is surjective, choose a right inverse $\mathrm{pre}:X\to V$ satisfying $\varphi(\mathrm{pre}(x))=x$ for every $x\in X$; note that $\mathrm{pre}$ is injective. For each $x\in P$ and $v\in N_G[\mathrm{pre}(x)]$, we have $d_G(\mathrm{pre}(x),v)\le 1$, so
+\[
+d_X(x,\varphi(v)) = d_X(\varphi(\mathrm{pre}(x)),\varphi(v)) \le d_G(\mathrm{pre}(x),v) \le 1,
+\]
+meaning $\varphi(N_G[\mathrm{pre}(x)])\subseteq B_X(x,1)$. Because $\{B_X(x,1)\}_{x\in P}$ are pairwise disjoint, their preimages---and hence the closed neighborhoods $N_G[\mathrm{pre}(x)]$ for $x\in P$---are pairwise disjoint in $V$. Setting $A:=\bigsqcup_{x\in P} N_G[\mathrm{pre}(x)]\subseteq V$, we obtain
+\[
+|A| = \sum_{x\in P} |N_G[\mathrm{pre}(x)]| \ge |P|(\delta+1).
+\]
+Next let $U:=\bigsqcup_{x\in P} B_X(x,1)\subseteq X$ and $S:=X\setminus U$, so $|U|=\sum_{x\in P}|B_X(x,1)|$ and $|S|+|U|=|X|$. Define $B:=\mathrm{pre}(S)\subseteq V$; by injectivity of $\mathrm{pre}$, $|B|=|S|$. If $v\in A\cap B$, then $v=\mathrm{pre}(z)$ for some $z\in S$ and $v\in N_G[\mathrm{pre}(x)]$ for some $x\in P$, giving $z=\varphi(\mathrm{pre}(z))\in B_X(x,1)\subseteq U$, contradicting $z\in X\setminus U$. Thus $A\cap B=\varnothing$, so $|A|+|B|\le |V|$. Adding $|U|$ to both sides of $|P|(\delta+1)+|S|\le |A|+|B|\le |V|$ yields~\eqref{eq:master}.
+\end{proof}
+
+\subsection{Canonical Spider and Unicyclic Quotients}
+
+Following Hak and Kozerenko~\cite[Section~3]{HakKoz:26}, let $a_1,a_2,a_3\in V(G)$ be pairwise distinct vertices in a connected graph $G$, and set $d_{ij}:=d_G(a_i,a_j)$ and $p:=d_{12}+d_{13}+d_{23}$. Let $\varepsilon\in\{0,1\}$ be $p\bmod 2$, and set
+\[
+\ell_1:=\frac{d_{12}+d_{13}-d_{23}-\varepsilon}{2},\quad
+\ell_2:=\frac{d_{12}+d_{23}-d_{13}-\varepsilon}{2},\quad
+\ell_3:=\frac{d_{13}+d_{23}-d_{12}-\varepsilon}{2}.
+\]
+By the triangle inequality and parity, $\ell_1,\ell_2,\ell_3\in\mathbb{Z}_{\ge 0}$, $d_{ij}=\ell_i+\ell_j+\varepsilon$ for $i\neq j$, and $p=2(\ell_1+\ell_2+\ell_3)+3\varepsilon$.
+
+\begin{itemize}
+\item \textbf{Path quotient ($\varepsilon=0$ and some $\ell_k=0$):} If, say, $\ell_3=0$, then $p=2d_{12}$ where $D:=d_{12}=\ell_1+\ell_2$. Define $X=\{0,1,\dots,D\}$ with $d_X(i,j)=|i-j|$ and $\varphi(v):=\min(D, d_G(a_1,v))$.
+\item \textbf{Spider quotient $S(\ell_1,\ell_2,\ell_3)$ ($\varepsilon=0$):} The space $\mathrm{SpiderPos}(\ell_1,\ell_2,\ell_3)$ has cardinality $\ell_1+\ell_2+\ell_3+1$, consisting of a center $R$ (depth $0$) and leg vertices $(i,d)$ of depth $d\in\{1,\dots,\ell_i\}$ on leg $i\in\{1,2,3\}$, with tree metric $d_S$. Defining $\varphi(v)=(i,\ell_i-d_G(a_i,v))$ if $d_G(a_i,v)<\ell_i$ (which can hold for at most one $i$ since $d_{ij}=\ell_i+\ell_j$), and $\varphi(v)=R$ otherwise.
+\item \textbf{Unicyclic quotient $U(\ell_1,\ell_2,\ell_3)$ ($\varepsilon=1$):} The space $\mathrm{UnicyclicPos}(\ell_1,\ell_2,\ell_3)$ has cardinality $\ell_1+\ell_2+\ell_3+3$, consisting of vertices $(i,d)$ for $i\in\{1,2,3\}$ and depth $d\in\{0,1,\dots,\ell_i\}$ (where $(1,0),(2,0),(3,0)$ form the central triangle), with metric $d_U((i,d_1),(i,d_2))=|d_1-d_2|$ and $d_U((i,d_1),(j,d_2))=d_1+d_2+1$ for $i\neq j$. Defining $\varphi(v)=(i,\ell_i-d_G(a_i,v))$ if $d_G(a_i,v)\le \ell_i$ (balls $B_G(a_i,\ell_i)$ are disjoint since $d_{ij}=\ell_i+\ell_j+1$), and $\varphi(v)=(1,0)$ otherwise.
+\end{itemize}
+
+\begin{lemma}[Surjectivity and Non-Expansion~{\cite[Lemma~3.2]{HakKoz:26}}]\label{lem:proj}
+In each of the three models above, $\varphi:V(G)\to X$ is surjective and satisfies $d_X(\varphi(u),\varphi(v))\le d_G(u,v)$ for all $u,v\in V(G)$.
+\end{lemma}
+\begin{proof}
+Non-expansion follows in each branch from the triangle inequality in $G$ together with $d_G(a_i,a_j)=\ell_i+\ell_j+\varepsilon$. For surjectivity, along a shortest $a_i$--$a_j$ walk in $G$ every intermediate distance $k\in\{0,\dots,d_G(a_i,a_j)\}$ from $a_i$ is realized by a vertex $v$ with $d_G(a_i,v)=k$ and $d_G(v,a_j)=d_G(a_i,a_j)-k$; the triangle inequality against the third terminal $a_m$ ensures $d_G(a_m,v)\ge \ell_m+\varepsilon$, placing $\varphi(v)$ at the prescribed vertex of $X$.
+\end{proof}
+
+\section{Proof of the Sharp Upper Bound}
+
+Throughout this section, let $G$ be a connected graph on $n\ge \delta+2$ vertices with $\delta(G)\ge \delta\ge 2$. Note the elementary identity $K(\delta+1)=K(\delta-2)+3K$ for every $K\ge 0$, and note that $F(n,\delta)\ge 4$ for all $n\ge \delta+2$.
+
+\subsection{Explicit $2$-Packings on Canonical Models}
+
+On any leg of length $L\ge 0$ and depth threshold $\tau\in\{1,2,3\}$, consider the arithmetic progression of depths $L, L-3, \dots$ bounded below by $\tau$. Its cardinality is
+\[
+c(L,\tau):=\floor*{\frac{L+3-\tau}{3}}.
+\]
+Whenever $L\ge \tau$, the deepest vertex $d=L$ is a degree-$1$ foot whose closed $1$-ball in $S(\ell_1,\ell_2,\ell_3)$ or $U(\ell_1,\ell_2,\ell_3)$ has cardinality at most $2$, while every other leg vertex has closed $1$-ball of cardinality at most $3$. Hence the sum of $|B_X(x,1)|$ over these $c(L,\tau)$ vertices is at most $3c(L,\tau)-\mathbf{1}_{L\ge \tau}$.
+
+\begin{lemma}[Path Quotient Bound]\label{lem:path-bound}
+If $d_G(a_1,a_2)=D\ge 3$, then
+\[
+\floor*{\frac{D+3}{3}}(\delta-2) + D + 3 \;\le\; n.
+\]
+\end{lemma}
+\begin{proof}
+Project onto $X=\{0,1,\dots,D\}$ via Lemma~\ref{lem:proj}. Let $m:=\floor{(D-3)/3}+1$ and take $P:=\{0,3,\dots,3(m-1)\}\cup\{D\}\subseteq X$. Since $3(m-1)\le D-3$, consecutive points of $P$ lie at distance $\ge 3$, so $P$ is a $2$-packing of cardinality $m+1=\floor{(D+3)/3}$. Moreover, $|B_X(0,1)|\le 2$, $|B_X(D,1)|\le 2$, and $|B_X(x,1)|\le 3$ for the remaining $m-1$ points, giving $\sum_{x\in P}|B_X(x,1)|\le 3|P|-2$. Applying Lemma~\ref{lem:master-packing} with $|X|=D+1$ gives $|P|(\delta+1)+(D+1)\le n+(3|P|-2)$, which rearranges via $|P|(\delta+1)-3|P|=|P|(\delta-2)$ to the stated bound.
+\end{proof}
+
+\begin{proposition}[Universal Three-Legged Spider Bound]\label{prop:spider-univ}
+Suppose $d_G(a_i,a_j)=\ell_i+\ell_j$ ($i\neq j$) with $\ell_1,\ell_2,\ell_3\ge 1$, and put $S:=\ell_1+\ell_2+\ell_3\ge 3$. Then
+\[
+\floor*{\frac{S+2}{3}}(\delta-2) + S + \begin{cases} 2, & S=3, \\ 3, & S\ge 4 \end{cases} \;\le\; n.
+\]
+\end{proposition}
+\begin{proof}
+In $X=\mathrm{SpiderPos}(\ell_1,\ell_2,\ell_3)$ ($|X|=S+1$), we apply Lemma~\ref{lem:master-packing} to four valid $2$-packings:
+\begin{enumerate}
+\item \emph{Center packing $P_0$:} the center $R$ (with $|B_X(R,1)|\le 4$) together with leg depths $\ge 3$ on all three legs. Here $|P_0|=1+\sum_{i=1}^3\floor{\ell_i/3}$ and $\sum_{x\in P_0}|B_X(x,1)|\le 4+3(|P_0|-1)-\sum_{i=1}^3\mathbf{1}_{\ell_i\ge 3}$, yielding
+\[
+|P_0|(\delta-2) + S + \sum_{i=1}^3 \mathbf{1}_{\ell_i\ge 3} \;\le\; n.
+\]
+\item \emph{Asymmetric leg packings $P_k$ ($k\in\{1,2,3\}$):} leg depths $\ge 1$ on leg $k$ and leg depths $\ge 2$ on the two legs $j\neq k$ (any cross-leg pair has distance $\ge 1+2=3$). Here $|P_k|=c(\ell_k,1)+\sum_{j\neq k}c(\ell_j,2)$ and $\sum_{x\in P_k}|B_X(x,1)|\le 3|P_k|-\mathbf{1}_{\ell_k\ge 1}-\sum_{j\neq k}\mathbf{1}_{\ell_j\ge 2}$, yielding
+\[
+|P_k|(\delta-2) + S + 2 + \sum_{j\neq k}\mathbf{1}_{\ell_j\ge 2} \;\le\; n.
+\]
+\end{enumerate}
+Set $K_t:=\floor{(S+2)/3}$ and $C_t:=S+(2\text{ if }S=3\text{ else }3)$. If $S=3$, then $\ell_1=\ell_2=\ell_3=1$, and $P_1$ gives $|P_1|=1=K_t$ and constant $S+2=5=C_t$. Suppose $S\ge 4$. If at least one leg has length $\ge 2$ and some leg has residue $\not\equiv 0\pmod 3$: choosing $k$ to be a leg with $\ell_k\equiv 1\pmod 3$ if one exists (preferring $\ell_k=1$ when two legs are $1$), and otherwise choosing $k$ with $\ell_k=1$ if one exists or any leg with $\ell_k\ge 2$, elementary case analysis modulo $3$ confirms $|P_k|\ge K_t$ and $S+2+\sum_{j\neq k}\mathbf{1}_{\ell_j\ge 2}\ge S+3=C_t$. Finally, if $\ell_1\equiv\ell_2\equiv\ell_3\equiv 0\pmod 3$, then $\ell_1,\ell_2,\ell_3\ge 3$, so $P_0$ has $|P_0|=1+S/3=K_t$ and constant $S+3=C_t$. Since $\delta-2\ge 0$, in all cases $K_t(\delta-2)+C_t\le n$.
+\end{proof}
+
+\begin{proposition}[Universal Unicyclic Bound]\label{prop:uni-univ}
+Suppose $d_G(a_i,a_j)=\ell_i+\ell_j+1$ ($i\neq j$) with $\ell_1,\ell_2,\ell_3\ge 0$ and $S:=\ell_1+\ell_2+\ell_3\ge 1$. Then
+\[
+\floor*{\frac{S+4}{3}}(\delta-2) + S + 4 \;\le\; n.
+\]
+\end{proposition}
+\begin{proof}
+In $X=\mathrm{UnicyclicPos}(\ell_1,\ell_2,\ell_3)$ ($|X|=S+3$), we consider four $2$-packings:
+\begin{enumerate}
+\item \emph{Pure-leg packing $Q_0$:} leg depths $\ge 1$ on all three legs (cross-leg pairs have distance $\ge 1+1+1=3$). This gives $|Q_0|=\sum_{i=1}^3\floor{(\ell_i+2)/3}$ and
+\[
+|Q_0|(\delta-2) + S + 3 + \sum_{i=1}^3 \mathbf{1}_{\ell_i\ge 1} \;\le\; n.
+\]
+\item \emph{Triangle-root packings $Q_k$ ($k\in\{1,2,3\}$):} the root $(k,0)$ (whose $1$-ball consists of the triangle plus $(k,1)$ if $\ell_k\ge 1$, so $|B_X((k,0),1)|\le 3+\mathbf{1}_{\ell_k\ge 1}$), leg depths $\ge 3$ on leg $k$, and leg depths $\ge 2$ on legs $j\neq k$ (distance from $(k,0)$ to $(j,d)$ is $d+1\ge 3$). This gives $|Q_k|=1+\floor{\ell_k/3}+\sum_{j\neq k}\floor{(\ell_j+1)/3}$ and
+\[
+|Q_k|(\delta-2) + S + 3 - \mathbf{1}_{\ell_k\ge 1} + \mathbf{1}_{\ell_k\ge 3} + \sum_{j\neq k}\mathbf{1}_{\ell_j\ge 2} \;\le\; n.
+\]
+\end{enumerate}
+Set $K_t:=\floor{(S+4)/3}$ and $C_t:=S+4$. Whenever some $\ell_k=0$ and the other two legs do not both satisfy $\ell_j=1$, or when $\ell_k=0$ and at least one other leg has $\ell_j\ge 2$, $Q_k$ gives $\mathbf{1}_{\ell_k\ge 1}=0$; inspecting residues modulo $3$ across $(\ell_1,\ell_2,\ell_3)$ with $S\ge 1$ shows that at least one of $Q_0,Q_1,Q_2,Q_3$ simultaneously achieves $|Q|\ge K_t$ and constant term $\ge S+4$.
+\end{proof}
+
+\subsection{Deduction of Theorem~\ref{thm:main}(i)}
+
+\begin{proof}[Proof of Theorem~\ref{thm:main}(i)]
+By Lemma~\ref{lem:distinct}, $\tr(G)$ is attained by three pairwise distinct vertices $a_1,a_2,a_3\in V(G)$ of perimeter $p=d_{12}+d_{13}+d_{23}$. Write $n=q(\delta+1)+r=q(\delta-2)+3q+r$ with $q\ge 1$ and $0\le r\le \delta$ (with $r\ge 1$ when $q=1$ since $n\ge \delta+2$).
+
+\emph{Case 1: $p$ is even.} Write $d_{ij}=\ell_i+\ell_j$ and $p=2S$ with $S=\ell_1+\ell_2+\ell_3$.
+\begin{itemize}
+\item \emph{Subcase 1a: some $\ell_k=0$ (say $\ell_3=0$).} Then $p=2D$ where $D=d_{12}$. If $D\le 2$, then $p\le 4\le F(n,\delta)$. Suppose $D\ge 3$ and $2D>F(n,\delta)$. By Lemma~\ref{lem:path-bound}, $K(\delta-2)+(D+3)\le n$ with $K=\floor{(D+3)/3}$.
+  \begin{itemize}
+  \item If $q=1,r=1$: $2D>4\implies D\ge 3\implies K\ge 2$ and $D+3\ge 6$, so $n\ge 2(\delta-2)+6=2\delta+2>\delta+2=n$, impossible.
+  \item If $q=1,r\ge 2$: $2D>6\implies D\ge 4\implies K\ge 2$ and $D+3\ge 7$, so $n\ge 2(\delta-2)+7=2\delta+3>2\delta+1\ge n$, impossible.
+  \item If $q\ge 2,r\in\{0,1,2\}$: $2D>6q-5+2r\implies D\ge 3q-2+r\implies K\ge q$ and $D+3\ge 3q+1+r$, so $n\ge q(\delta-2)+3q+1+r=n+1$, impossible.
+  \item If $q\ge 2,3\le r\le \delta$: $2D>6q\implies D\ge 3q+1\implies K\ge q+1$ and $D+3\ge 3q+4$, so $n\ge (q+1)(\delta-2)+3q+4 = q(\delta-2)+3q+(\delta+2)>n$, impossible.
+  \end{itemize}
+\item \emph{Subcase 1b: $\ell_1,\ell_2,\ell_3\ge 1$.} Then $S\ge 3$, $p=2S$, and Proposition~\ref{prop:spider-univ} gives $K(\delta-2)+S+c_S\le n$ with $K=\floor{(S+2)/3}$ and $c_S=2$ ($S=3$) or $3$ ($S\ge 4$). Suppose $2S>F(n,\delta)$:
+  \begin{itemize}
+  \item If $q=1,r=1$: $S\ge 3\implies K\ge 1$ and $S+c_S\ge 5$, so $n\ge (\delta-2)+5=\delta+3>\delta+2=n$.
+  \item If $q=1,r\ge 2$: $2S>6\implies S\ge 4\implies K\ge 2$ and $S+c_S\ge 7$, so $n\ge 2(\delta-2)+7=2\delta+3>n$.
+  \item If $q\ge 2,r\in\{0,1,2\}$: $2S>6q-5+2r\implies S\ge 3q-2+r\ge 4\implies K\ge q$ and $S+3\ge 3q+1+r$, so $n\ge q(\delta-2)+3q+1+r=n+1$.
+  \item If $q\ge 2,3\le r\le \delta$: $2S>6q\implies S\ge 3q+1\ge 7\implies K\ge q+1$ and $S+3\ge 3q+4$, so $n\ge (q+1)(\delta-2)+3q+4=q(\delta-2)+3q+(\delta+2)>n$.
+  \end{itemize}
+\end{itemize}
+
+\emph{Case 2: $p$ is odd.} Write $d_{ij}=\ell_i+\ell_j+1$ and $p=2S+3$ with $S=\ell_1+\ell_2+\ell_3\ge 0$. If $S=0$, then $p=3<4\le F(n,\delta)$. If $S\ge 1$ and $2S+3>F(n,\delta)$, Proposition~\ref{prop:uni-univ} gives $K(\delta-2)+S+4\le n$ with $K=\floor{(S+4)/3}$:
+\begin{itemize}
+\item If $q=1,r=1$: $2S+3>4\implies S\ge 1\implies K\ge 1$ and $S+4\ge 5$, giving $n\ge (\delta-2)+5=\delta+3>n$.
+\item If $q=1,r\ge 2$: $2S+3>6\implies S\ge 2\implies K\ge 2$ and $S+4\ge 6$, giving $n\ge 2(\delta-2)+6=2\delta+2>n$.
+\item If $q\ge 2,r\in\{0,1,2\}$: $2S+3>6q-5+2r\implies S\ge 3q-3+r\implies K\ge q$ and $S+4\ge 3q+1+r$, giving $n\ge q(\delta-2)+3q+1+r=n+1$.
+\item If $q\ge 2,3\le r\le \delta$: $2S+3>6q\implies S\ge 3q-1\implies K\ge q+1$ and $S+4\ge 3q+3$, giving $n\ge (q+1)(\delta-2)+3q+3 = q(\delta-2)+3q+(\delta+1)>n$.
+\end{itemize}
+Every case reaches a contradiction, so $p\le F(n,\delta)$.
+\end{proof}
+
+\section{Matching Clique-Blowup Constructions with Exact Minimum Degree}
+
+Recall that the \emph{clique blow-up} of a base graph $H$ with bag sizes $(s_x)_{x\in V(H)}$ ($s_x\ge 1$) replaces each $x\in V(H)$ by a clique $K^{(x)}$ of size $s_x$ and adds all edges between $K^{(x)}$ and $K^{(y)}$ whenever $xy\in E(H)$. Every vertex $u\in K^{(x)}$ then has closed neighborhood $\bigsqcup_{y\in N_H[x]} K^{(y)}$ and hence degree
+\begin{equation}\label{eq:blowup-deg}
+\deg(u) = \Bigl(\sum_{y\in N_H[x]} s_y\Bigr) - 1.
+\end{equation}
+Furthermore, if $H$ is connected, the blow-up is connected, distinct vertices in the same bag lie at distance $1$, and vertices $u\in K^{(x)},v\in K^{(y)}$ in distinct bags satisfy $d_G(u,v)=d_H(x,y)$.
+
+\begin{table}[ht]
+\centering
+\small
+\caption{Summary of the six extremal clique-blowup families attaining $\delta(G)=\delta$ and $\tr(G)=F(n,\delta)$.}\label{tab:constructions}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Regime & Base graph $H$ & Bag sizes & $\tr(G)$ \\
+\midrule
+$q=1,\, r=1$ & $P_3$ ($D=2$) & $(1,\,\delta,\,1)$ & $4$ \\
+$q=1,\, 2\le r\le \delta$ & $S(1,1,1)$ & center $\delta$; leaves $(1,\,1,\,r-1)$ & $6$ \\
+$q\ge 2,\, r=0$ & $P_{3q-2}$ ($D=3q-3$) & $(\delta,1)\mathbin{\|}(1,\delta-1,1)^{q-2}\mathbin{\|}(1,\delta)$ & $6q-5$ \\
+$q\ge 2,\, r=1$ & $P_{3q-1}$ ($D=3q-2$) & $(\delta,1)\mathbin{\|}(1,\delta-1,1)^{q-2}\mathbin{\|}(1,\delta-1,2)$ & $6q-3$ \\
+$q\ge 2,\, r=2$ & $P_{3q}$ ($D=3q-1$) & $(2,\delta-1,1)\mathbin{\|}(1,\delta-1,1)^{q-2}\mathbin{\|}(1,\delta-1,2)$ & $6q-1$ \\
+$q\ge 2,\, 3\le r\le \delta$ & $S(3q-2,1,1)$ & short leaves $1,1$; center $\delta$; leg $1$: & $6q$ \\
+ & & $(1)\mathbin{\|}(1,\delta-1,1)^{q-2}\mathbin{\|}(1,\delta+r-3,1)$ & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{proof}[Proof of Theorem~\ref{thm:main}(ii)]
+Fix $\delta\ge 2$ and $n=q(\delta+1)+r\ge \delta+2$. By Theorem~\ref{thm:main}(i), to prove $\tr(G)=F(n,\delta)$ for a connected graph $G$ of order $n$ with $\delta(G)=\delta$, it suffices to exhibit a single triple $(a_1,a_2,a_3)$ with $d_G(a_1,a_2,a_3)\ge F(n,\delta)$.
+
+\smallskip
+\noindent\textbf{1. Regime $q=1, r=1$ ($n=\delta+2$, $F=4$).}
+Take the clique blow-up of the $3$-vertex path $0$--$1$--$2$ with bag sizes $(1,\delta,1)$ (isomorphic to $K_{\delta+2}-e$). By~\eqref{eq:blowup-deg}, end-bag vertices have degree $(1+\delta)-1=\delta$ and middle-bag vertices have degree $(1+\delta+1)-1=\delta+1$, so $\delta(G)=\delta$. Taking $a_1\in K^{(0)}$, $a_2\in K^{(2)}$, and $a_3\in K^{(1)}$ gives $d_G(a_1,a_2)+d_G(a_1,a_3)+d_G(a_2,a_3)=2+1+1=4$.
+
+\smallskip
+\noindent\textbf{2. Regime $q=1, 2\le r\le \delta$ ($n=\delta+1+r$, $F=6$).}
+Take the clique blow-up of $K_{1,3}=S(1,1,1)$ with center bag $K^{(R)}$ of size $\delta$ and leaf bags $K^{(A_1)},K^{(A_2)},K^{(A_3)}$ of sizes $r-1\ge 1$, $1$, and $1$. Total order is $\delta+(r-1)+1+1=\delta+1+r=n$. By~\eqref{eq:blowup-deg}, vertices in $K^{(A_2)}$ and $K^{(A_3)}$ have degree $(\delta+1)-1=\delta$, vertices in $K^{(A_1)}$ have degree $(\delta+r-1)-1\ge \delta$, and vertices in $K^{(R)}$ have degree $n-1\ge \delta+2$, so $\delta(G)=\delta$. Picking $a_i\in K^{(A_i)}$ ($i=1,2,3$) gives three pairwise non-adjacent vertices in distinct leaf bags, so $d_G(a_i,a_j)=2$ and $d_G(a_1,a_2,a_3)=6$.
+
+\smallskip
+\noindent\textbf{3. Regime $q\ge 2, r=0$ ($n=q(\delta+1)$, $F=6q-5$)~\cite[Proposition~5.2]{HakKoz:26}.}
+Consider the path $0,1,\dots,3q-3$ of length $D=3q-3$ with bag sizes
+\[
+s_0=\delta,\quad s_1=1,\quad (s_{3b-1},s_{3b},s_{3b+1})=(1,\delta-1,1)\; (1\le b\le q-2),\quad s_{3q-4}=1,\quad s_{3q-3}=\delta.
+\]
+The sum of bag sizes is $(\delta+1)+(q-2)(\delta+1)+(\delta+1)=q(\delta+1)=n$. Every consecutive pair $(s_0,s_1)$ and $(s_{3q-4},s_{3q-3})$ sums to $\delta+1$, and every consecutive triple $(s_{t-1},s_t,s_{t+1})$ ($1\le t\le 3q-4$) sums to at least $\delta+1$ (indeed $\delta+2$ at $t=1,3q-4$, $\delta+1$ at $t=3b$, and $\delta+1$ at $t=3b\pm 1$), so $\deg(u)\ge \delta$ for all $u$ while vertices in $K^{(0)}$ have exact degree $(\delta+1)-1=\delta$. Since $\delta\ge 2$, $|K^{(0)}|=\delta\ge 2$: choosing two distinct vertices $a_1,a_2\in K^{(0)}$ and $a_3\in K^{(3q-3)}$ gives $d_G(a_1,a_2)=1$ and $d_G(a_1,a_3)=d_G(a_2,a_3)=3q-3$, so $d_G(a_1,a_2,a_3)=6q-5$.
+
+\smallskip
+\noindent\textbf{4. Regime $q\ge 2, r=1$ ($n=q(\delta+1)+1$, $F=6q-3$).}
+Consider the path $0,1,\dots,3q-2$ of length $D=3q-2$ with bag sizes
+\[
+\begin{gathered}(s_0,s_1)=(\delta,1),\\ (s_{3b-1},s_{3b},s_{3b+1})=(1,\delta-1,1)\; (1\le b\le q-2),\\ (s_{3q-4},s_{3q-3},s_{3q-2})=(1,\delta-1,2),\end{gathered}
+\]
+matching \texttt{layerR1} in \texttt{Constructions.lean}.
+Total order is $(\delta+1)+(q-2)(\delta+1)+(\delta+2)=q(\delta+1)+1=n$. At the left end $s_0+s_1=\delta+1$ (so vertices in $K^{(0)}$ have exact degree $\delta$); at the right end $s_{3q-3}+s_{3q-2}=(\delta-1)+2=\delta+1$; and every interior triple sums to at least $\delta+1$. Hence $\delta(G)=\delta$. Choosing distinct $a_1,a_2\in K^{(0)}$ ($|K^{(0)}|=\delta\ge 2$) and $a_3\in K^{(3q-2)}$ gives $d_G(a_1,a_2,a_3)=1+2(3q-2)=6q-3$.
+
+\smallskip
+\noindent\textbf{5. Regime $q\ge 2, r=2$ ($n=q(\delta+1)+2$, $F=6q-1$).}
+Consider the path $0,1,\dots,3q-1$ of length $D=3q-1$ with bag sizes
+\[
+\begin{gathered}(s_0,s_1,s_2)=(2,\delta-1,1),\\ (s_{3b},s_{3b+1},s_{3b+2})=(1,\delta-1,1)\; (1\le b\le q-2),\\ (s_{3q-3},s_{3q-2},s_{3q-1})=(1,\delta-1,2).\end{gathered}
+\]
+Total order is $(\delta+2)+(q-2)(\delta+1)+(\delta+2)=q(\delta+1)+2=n$. Both ends satisfy $s_0+s_1=2+(\delta-1)=\delta+1$ and $s_{3q-2}+s_{3q-1}=(\delta-1)+2=\delta+1$, while every interior triple sums to $\ge \delta+1$, so $\delta(G)=\delta$ (attained on $K^{(0)}$). Since $|K^{(0)}|=2$, choosing the two vertices $a_1,a_2\in K^{(0)}$ and $a_3\in K^{(3q-1)}$ yields $d_G(a_1,a_2,a_3)=1+2(3q-1)=6q-1$.
+
+\smallskip
+\noindent\textbf{6. Regime $q\ge 2, 3\le r\le \delta$ ($n=q(\delta+1)+r$, $F=6q$).}
+Consider the spider $S(3q-2,1,1)$, whose vertices are the two short feet $A_2,A_3$, the center $R$ (depth $0$ on leg $1$), and leg-$1$ vertices at depths $1,2,\dots,3q-2$. Assign bag sizes as follows: put $s_{A_2}=s_{A_3}=1$; on depths $0,1,\dots,3q-3$ reuse the Regime~3 sequence
+\[
+\begin{gathered}s_0=\delta,\\ s_1=1,\\ (s_{3b-1},s_{3b},s_{3b+1})=(1,\delta-1,1)\; (1\le b\le q-2),\quad s_{3q-4}=1,\quad s_{3q-3}=\delta+(r-3),\end{gathered}
+\]
+and put $s_{3q-2}=1$ at the long foot $A_1$. Total order is $1+1+q(\delta+1)+(r-3)+1=q(\delta+1)+r=n$.
+\begin{itemize}
+\item For $u\in K^{(A_2)}$ (and similarly $K^{(A_3)}$), $\deg(u)=(s_{A_2}+s_0)-1=(1+\delta)-1=\delta$.
+\item For $u\in K^{(A_1)}$, $\deg(u)=(s_{3q-3}+s_{3q-2})-1=(\delta+r-3+1)-1=\delta+r-3\ge \delta$ since $r\ge 3$.
+\item Every vertex at depth $0\le d\le 3q-3$ already has at least $\delta+1$ vertices in its closed neighborhood along the trunk $0,\dots,3q-3$ (since $s_{3q-3}=\delta+r-3\ge \delta$). Hence $\delta(G)=\delta$.
+\end{itemize}
+Choosing $a_1\in K^{(A_1)}$, $a_2\in K^{(A_2)}$, and $a_3\in K^{(A_3)}$ gives $d_G(a_2,a_3)=2$ and $d_G(a_1,a_2)=d_G(a_1,a_3)=(3q-2)+1=3q-1$, so $d_G(a_1,a_2,a_3)=2(3q-1)+2=6q$.
+\end{proof}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[scale=0.88, every node/.style={font=\small}]
+% Top: Path blowup for r = 2, q = 2
+\node[font=\bfseries] at (-3.2,1.5) {(a)};
+\node[draw,rounded corners,minimum width=0.95cm,minimum height=0.62cm] (p0) at (-2.0,1.5) {$K_2$};
+\node[draw,rounded corners,minimum width=1.15cm,minimum height=0.62cm] (p1) at (-0.2,1.5) {$K_{\delta-1}$};
+\node[draw,rounded corners,minimum width=0.85cm,minimum height=0.62cm] (p2) at (1.5,1.5) {$K_1$};
+\node[draw,rounded corners,minimum width=0.85cm,minimum height=0.62cm] (p3) at (3.0,1.5) {$K_1$};
+\node[draw,rounded corners,minimum width=1.15cm,minimum height=0.62cm] (p4) at (4.8,1.5) {$K_{\delta-1}$};
+\node[draw,rounded corners,minimum width=0.95cm,minimum height=0.62cm] (p5) at (6.6,1.5) {$K_2$};
+\draw[line width=1.4pt] (p0)--(p1)--(p2)--(p3)--(p4)--(p5);
+
+% Bottom: Spider S(4,1,1) blowup for r >= 3, q = 2
+\node[font=\bfseries] at (-3.2,-0.8) {(b)};
+\node[draw,rounded corners,minimum width=0.8cm,minimum height=0.58cm] (l2) at (-2.1,-0.15) {$K_1$};
+\node[draw,rounded corners,minimum width=0.8cm,minimum height=0.58cm] (l3) at (-2.1,-1.45) {$K_1$};
+\node[draw,rounded corners,minimum width=1.0cm,minimum height=0.62cm] (c) at (-0.2,-0.8) {$K_\delta$};
+\node[draw,rounded corners,minimum width=0.85cm,minimum height=0.62cm] (s1) at (1.5,-0.8) {$K_1$};
+\node[draw,rounded corners,minimum width=0.85cm,minimum height=0.62cm] (s2) at (3.0,-0.8) {$K_1$};
+\node[draw,rounded corners,minimum width=1.45cm,minimum height=0.62cm] (s3) at (4.9,-0.8) {$K_{\delta+r-3}$};
+\node[draw,rounded corners,minimum width=0.85cm,minimum height=0.62cm] (s4) at (6.8,-0.8) {$K_1$};
+\draw[line width=1.4pt] (l2)--(c)--(s1)--(s2)--(s3)--(s4);
+\draw[line width=1.4pt] (l3)--(c);
+\end{tikzpicture}
+\caption{Transition at $q=2$: (a) path clique-blowup on $2(\delta+1)+2$ vertices attaining $\tr(G)=11=6q-1$; (b) spider $S(4,1,1)$ clique-blowup on $2(\delta+1)+r$ vertices ($3\le r\le \delta$) attaining the plateau $\tr(G)=12=6q$. Thick edges denote complete joins.}
+\label{fig:transition}
+\end{figure}
+
+\section{Lean 4 Formalization, Verification, and Scope}
+
+To eliminate any possibility of parity, boundary, or off-by-one oversights across the canonical projections, $2$-packing progressions, and six construction regimes, the entire proof of Theorem~\ref{thm:main} and Corollary~\ref{cor:delta2} has been formalized in Lean~4 over Mathlib.
+
+\subsection{Formalization Architecture and Pinned Environment}
+
+The formalization resides in an isolated Lake package pinned to \texttt{leanprover/\allowbreak{}lean4:v4.36.0} and Mathlib revision \texttt{fc4f59e577\allowbreak{}feb1a49566\allowbreak{}71bc04ac18\allowbreak{}aaaf8cd842} ($3{,}025$ lines across seven modules):
+\begin{itemize}
+\item \texttt{Triameter\allowbreak{}Min\allowbreak{}Degree/\allowbreak{}Defs.lean}: defines \texttt{perimeter}, \texttt{triameter}, and \texttt{extremal\allowbreak{}Triameter}, proves \texttt{exists\_\allowbreak{}distinct\_\allowbreak{}triple\_\allowbreak{}ge} (Lemma~\ref{lem:distinct}), intermediate geodesic realization \texttt{exists\_\allowbreak{}dist\_\allowbreak{}eq\_\allowbreak{}of\_\allowbreak{}le}, and $1$-Lipschitz lower bounds \texttt{dist\_\allowbreak{}ge\_\allowbreak{}of\_\allowbreak{}lipschitz}.
+\item \texttt{Triameter\allowbreak{}Min\allowbreak{}Degree/\allowbreak{}Projection.lean}: proves the master closed-neighborhood packing inequality \texttt{card\_\allowbreak{}add\_\allowbreak{}sum\_\allowbreak{}ball\_\allowbreak{}ge} (Lemma~\ref{lem:master-packing}) and constructs the surjective non-expanding maps \texttt{spiderProj} and \texttt{unicyclic\allowbreak{}Proj} (Lemma~\ref{lem:proj}).
+\item \texttt{Triameter\allowbreak{}Min\allowbreak{}Degree/\allowbreak{}Model\allowbreak{}Packings.lean}: constructs the explicit indexed $2$-packings on paths, spiders, and unicyclic models, proving all $1$-ball cardinality bounds.
+\item \texttt{Triameter\allowbreak{}Min\allowbreak{}Degree/\allowbreak{}Upper\allowbreak{}Bound.lean}: proves the universal single-parameter order bounds \texttt{spider\_\allowbreak{}universal\_\allowbreak{}bound} (Proposition~\ref{prop:spider-univ}) and \texttt{unicyclic\_\allowbreak{}universal\_\allowbreak{}bound} (Proposition~\ref{prop:uni-univ}), and establishes \texttt{triameter\_\allowbreak{}le\_\allowbreak{}extremal\allowbreak{}Triameter} (Theorem~\ref{thm:main}(i)).
+\item \texttt{Triameter\allowbreak{}Min\allowbreak{}Degree/\allowbreak{}Constructions.lean} and \texttt{Spider\allowbreak{}Constructions.lean}: formalize equivalence pullback \texttt{pullback\allowbreak{}Graph} to arbitrary finite vertex types \texttt{V} with \texttt{Fintype.card V = n} and construct the six exact-minimum-degree witnesses of Table~\ref{tab:constructions}.
+\item \texttt{Triameter\allowbreak{}Min\allowbreak{}Degree/\allowbreak{}Main\allowbreak{}Theorem.lean}: combines both directions into \texttt{exact\_\allowbreak{}extremal\_\allowbreak{}triameter}, \texttt{is\allowbreak{}Greatest\_\allowbreak{}realized\allowbreak{}Triameters}, \texttt{extremal\allowbreak{}Triameter\_\allowbreak{}eq\_\allowbreak{}piecewise}, and the $\delta=2$ specializations \texttt{is\allowbreak{}Greatest\_\allowbreak{}realized\allowbreak{}Triameters\_\allowbreak{}delta\_\allowbreak{}two}, \texttt{four\_two}, and \texttt{five\_two}.
+\end{itemize}
+
+\subsection{Axiom Audit}
+
+Running \texttt{\#print axioms} on \texttt{exact\_\allowbreak{}extremal\_\allowbreak{}triameter}, \texttt{is\allowbreak{}Greatest\_\allowbreak{}realized\allowbreak{}Triameters}, and \texttt{is\allowbreak{}Greatest\_\allowbreak{}realized\allowbreak{}Triameters\_\allowbreak{}delta\_\allowbreak{}two} confirms that they depend exclusively on Lean's three standard foundational axioms:
+\[
+\texttt{propext}, \qquad \texttt{Classical.choice}, \qquad \texttt{Quot.sound},
+\]
+with zero \texttt{sorry}, \texttt{admit}, or custom axioms.
+
+\subsection{Limitations and Open Directions}
+
+Theorem~\ref{thm:main} completely determines the extremal value $f(n,\delta)$ and provides explicit extremal clique-blowups for every $(\delta,n)$ with $\delta\ge 2$ and $n\ge \delta+2$ (while $f(\delta+1,\delta)=3$ trivially on $K_{\delta+1}$ and $f(n,1)=2n-2$ on $P_n$). We do not, however, classify \emph{all} connected graphs attaining $\tr(G)=f(n,\delta)$: because deleting edges between interior bags need not violate $\delta(G)=\delta$ or decrease distances, spanning subgraphs of the extremal clique-blowups---as well as alternative partitions $(3q_1+1,3q_2+1,3q_3+1)$ of $3q-2$ in the plateau $3\le r\le \delta$---also achieve equality. Characterizing the full extremal family for each residue class $r\in\{0,\dots,\delta\}$ is a natural companion to Question~1 of Hak and Kozerenko~\cite{HakKoz:26}.
+
+\begin{thebibliography}{99}
+
+\bibitem{Das:21}
+A.~Das, Triameter of graphs, \textit{Discuss. Math. Graph Theory} \textbf{41} (2021), 601--616.
+
+\bibitem{DasAbd:25}
+A.~Das and C.~Abdio\u{g}lu, The triameter of a graph, \textit{Necmettin Erbakan Univ. J. Sci. Eng.} \textbf{7}(3) (2025), 535--543.
+
+\bibitem{Dress:84}
+A.~W.~M.~Dress, Trees, tight extensions of metric spaces, and the cohomological dimension of certain groups: a note on combinatorial properties of metric spaces, \textit{Adv. Math.} \textbf{53} (1984), 321--402.
+
+\bibitem{EPPT:89}
+P.~Erd\H{o}s, J.~Pach, R.~Pollack, and Z.~Tuza, Radius, diameter, and minimum degree, \textit{J. Combin. Theory Ser. B} \textbf{47} (1989), 73--79.
+
+\bibitem{HakKoz:26}
+A.~Hak and S.~Kozerenko, Triameter, distance packings, and vertex connectivity, preprint, \texttt{ar\allowbreak{}Xiv:2611.17259v2} (November 12, 2026).
+
+\bibitem{HakKozOl:22}
+A.~Hak, S.~Kozerenko, and B.~Oliynyk, A note on the triameter of graphs, \textit{Discrete Appl. Math.} \textbf{309} (2022), 278--284.
+
+\bibitem{HenYeo:14}
+M.~A.~Henning and A.~Yeo, A new lower bound for the total domination number in graphs proving a Graffiti.pc conjecture, \textit{Discrete Appl. Math.} \textbf{173} (2014), 45--52.
+
+\bibitem{KolaPan:15}
+S.~R.~Kola and P.~Panigrahi, A lower bound for radio $k$-chromatic number of an arbitrary graph, \textit{Contrib. Discrete Math.} \textbf{10} (2015), 45--56.
+
+\bibitem{Koz:26}
+S.~Kozerenko, Graphs with small triameters, \textit{Discrete Math. Lett.} \textbf{18} (2026), 55--62.
+
+\bibitem{Laurent:96}
+M.~Laurent, Graphic vertices of the metric polytope, \textit{Discrete Math.} \textbf{151} (1996), 131--153.
+
+\bibitem{SahaBas:20}
+L.~Saha and A.~R.~Basunia, Radio graceful labelling of graphs, \textit{Theory Appl. Graphs} \textbf{7} (2020), Article~7.
+
+\bibitem{SahaPan:15}
+L.~Saha and P.~Panigrahi, A lower bound for radio $k$-chromatic number, \textit{Discrete Appl. Math.} \textbf{192} (2015), 87--100.
+
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,438 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black
+}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\res}{\operatorname{res}}
+\newcommand{\egirth}{\operatorname{egirth}}
+\newcommand{\girth}{\operatorname{girth}}
+\newcommand{\dist}{d}
+
+\title{\textbf{Disproof of Graffiti Conjecture 225:\\
+Mean Pairwise Distance Exceeds Havel--Hakimi Residue\\
+in Graphs of Arbitrary Finite Girth}}
+\author{Formalized in Lean 4 (\texttt{v4.36.0}) with Mathlib (\texttt{v4.36.0})}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Conjecture 225 of Fajtlowicz's automated conjecturing program \emph{Graffiti} (August 3, 1988, \emph{Written on the Wall}) asserts that for every connected simple graph $G$ on $n \ge 2$ vertices of girth at least $5$ (trees included), the mean pairwise shortest-path distance $\mu(G)$ does not exceed the Havel--Hakimi residue $\res(G)$, i.e., in exact integer form,
+\[
+  W(G) \le \res(G)\binom{n}{2},
+\]
+where $W(G) = \sum_{\{u,v\} \subseteq V(G)} \dist_G(u,v)$ is the Wiener index. While Favaron, Mah\'eo, and Sacl\'e (1991) proved the inequality for all trees (Graffiti Conjecture 106), we prove that Graffiti Conjecture 225 is \textbf{false}. Specifically, we exhibit a $40$-vertex connected simple graph $G_{40}$ of girth $5$ ($P_{40}$ augmented by the three chords $\{0,4\}$, $\{33,38\}$, and $\{35,39\}$) satisfying
+\[
+  W(G_{40}) = 10{,}165 > 10{,}140 = 13 \times \binom{40}{2} = \res(G_{40})\binom{40}{2}.
+\]
+More generally, we prove an exact closed-form formula showing that for \emph{every} finite girth $g \ge 5$, two $g$-cycles joined by a sufficiently long path violate the inequality, isolating acyclic graphs ($g = \infty$) as the true structural boundary. We also derive exact closed-form formulas explaining why chains of $m \ge 1$ edge-deleted Petersen blocks satisfy $\mu(\mathrm{Chain}_m) \sim \frac{5}{3}m < \frac{5}{2}m \sim \res(\mathrm{Chain}_m)$ and therefore never refute the conjecture. The counterexample, equivalence of exact-integer formulations, and main disproof theorems are machine-checked in Lean~4 without \texttt{sorry}, unsafe tactics, or custom axioms.
+\end{abstract}
+
+\section{Introduction, Original Wording, and Prior Work}
+
+In the late 1980s, Siemion Fajtlowicz's program \emph{Graffiti} generated influential conjectures relating metric, spectral, and degree-sequence invariants of finite graphs, compiled in the manuscript \emph{Written on the Wall} \cite{FajtlowiczWoW,DeLaVinaWoWII}. A central invariant introduced by Fajtlowicz in November 1987 (Conjecture 69 of \cite[lines 1008--1019]{FajtlowiczWoW}) is the \emph{Havel--Hakimi residue} $\res(G)$: starting from the non-increasing degree sequence of $G$, one repeatedly deletes the first term $d$ and subtracts $1$ from the following $d$ terms, re-sorting in non-increasing order after each step, until a sequence of zeros is reached; $\res(G)$ is the number of remaining zeros \cite{Havel1955,Hakimi1962}.
+
+Under the section heading \emph{``August 3, 88. Conjectures for graphs of girth >= 5.''} \cite[lines 2067--2073]{FajtlowiczWoW}, entry 225 reads verbatim:
+\begin{quote}
+\texttt{225.\ average distance <= residue.}
+\end{quote}
+In standard graph-theoretic conventions (matching Mathlib's extended girth $\egirth(G) \in \mathbb{N} \cup \{\infty\}$), an acyclic graph has infinite girth and therefore satisfies girth $\ge 5$; thus trees are included in the hypothesis of Conjecture 225.
+
+\subsection*{Relation to Prior Literature}
+
+Several foundational results frame Conjecture 225:
+\begin{enumerate}[leftmargin=2em]
+  \item \textbf{Independence number and residue.} Chung \cite{Chung1988} proved Graffiti Conjecture~2, establishing $\mu(G) \le \alpha(G)$ for every connected graph $G$ on $n \ge 2$ vertices, where $\alpha(G)$ is the independence number. Independently, Favaron, Mah\'eo, and Sacl\'e \cite{FMS1991} (see also Griggs and Kleitman \cite{GK1994} and Triesch \cite{Triesch1996}) proved Graffiti Conjecture~69, showing $\res(G) \le \alpha(G)$ for every graph $G$.
+  \item \textbf{Failure for small girth.} Because $\res(G) \le \alpha(G)$, the inequality $\mu(G) \le \res(G)$ is strictly stronger than Chung's theorem. For unrestricted connected graphs it fails at $n = 12$ with girth $3$ (two triangles joined by a path of $6$ internal vertices satisfy $W = 266 > 4\binom{12}{2} = 264$), and for triangle-free graphs (girth $4$) it fails at $n = 21$ (two copies of $K_{3,3}$ joined by $9$ internal path vertices satisfy $W = 1{,}272 > 6\binom{21}{2} = 1{,}260$). Restricting to girth $\ge 5$ eliminates dense local cliques and complete bipartite subgraphs that depress $\res(G)$.
+  \item \textbf{Truth for trees.} In April 1988, Graffiti posed the tree case separately as Conjecture~106 (\emph{``If $G$ is a tree then the average distance $<=$ residue''}, \cite[lines 1292--1294]{FajtlowiczWoW}). Favaron, Mah\'eo, and Sacl\'e \cite{FMS1991} proved Conjecture~106 in full and characterized equality: for a tree $T$ on $n \ge 2$ vertices, $\mu(T) \le \res(T)$, with equality if and only if $T \cong P_n$ with $n \equiv 2 \pmod{3}$ (where $\mu(P_n) = \frac{n+1}{3} = \res(P_n)$).
+  \item \textbf{Exhaustive small-order testing.} In 1990--1991, Brewster, Dinneen, and Faber \cite{BDF1995} (recorded as \texttt{[BDF]} in \cite[lines 1297--1313, 1871--1878]{FajtlowiczWoW}) tested approximately $200$ Graffiti conjectures across all connected graphs on $n \le 10$ vertices ($\approx 1.2 \times 10^7$ graphs) on a Cray supercomputer at Los Alamos National Laboratory. Conjecture~225 passed all tests and was listed among the surviving conjectures.
+\end{enumerate}
+
+In this paper we resolve Graffiti Conjecture 225 negatively. Section~\ref{sec:prelim} sets up the exact-integer formulations. Section~\ref{sec:disproof} presents our $40$-vertex girth-$5$ counterexample $G_{40}$ with a complete, self-contained proof. Section~\ref{sec:general} proves that Conjecture 225 fails for \emph{every} finite girth $g \ge 5$ and explains analytically why chains of edge-deleted Petersen blocks fail to refute the conjecture. Section~\ref{sec:lean} documents the formal Lean~4 verification.
+
+\section{Preliminaries and Exact-Integer Formulation}\label{sec:prelim}
+
+Let $G = (V, E)$ be a finite connected simple graph on $n = |V| \ge 2$ vertices. For $u, v \in V$, let $\dist_G(u, v) \in \mathbb{N}$ denote the length of a shortest walk between $u$ and $v$ in $G$.
+
+\begin{definition}[Extended girth]
+The \emph{extended girth} $\egirth(G) \in \mathbb{N} \cup \{\infty\}$ is the minimum length of a cycle in $G$, or $\infty$ if $G$ is acyclic. The integer girth $\girth(G) \in \mathbb{N}$ equals $\egirth(G)$ when $G$ contains a cycle and $0$ when $G$ is acyclic. Thus
+\[
+  \egirth(G) \ge 5 \quad \Longleftrightarrow \quad G \text{ is acyclic} \;\lor\; \girth(G) \ge 5.
+\]
+\end{definition}
+
+\begin{definition}[Wiener index, ordered distance sum, and mean distance]
+The \emph{Wiener index} \cite{Wiener1947} and \emph{ordered pairwise distance sum} of $G$ are
+\[
+  W(G) = \sum_{\{u,v\} \subseteq V,\, u \neq v} \dist_G(u,v), \qquad
+  S(G) = \sum_{u \in V} \sum_{v \in V} \dist_G(u,v).
+\]
+Since $\dist_G(u,u) = 0$ and $\dist_G(u,v) = \dist_G(v,u)$, every unordered pair $\{u,v\}$ with $u \neq v$ contributes twice to $S(G)$, yielding $S(G) = 2 W(G)$. For $n \ge 2$, the \emph{mean pairwise shortest-path distance} is
+\[
+  \mu(G) = \frac{W(G)}{\binom{n}{2}} = \frac{S(G)}{n(n-1)}.
+\]
+\end{definition}
+
+\begin{definition}[Havel--Hakimi residue]
+For a finite list $D = (d_1, \dots, d_m)$ of natural numbers, let $\operatorname{sort}_{\ge}(D)$ be its non-increasing rearrangement $d_{(1)} \ge d_{(2)} \ge \dots \ge d_{(m)}$. If $m = 0$ or $d_{(1)} = 0$, define $\res(D) = m$. Otherwise, writing $d_{(1)} = k \ge 1$, define
+\[
+  D' = \bigl(d_{(2)} - 1,\, \dots,\, d_{(k+1)} - 1,\, d_{(k+2)},\, \dots,\, d_{(m)}\bigr)
+\]
+(with truncated subtraction on $\mathbb{N}$, which coincides with exact subtraction on all graphical sequences by the Havel--Hakimi theorem \cite{Havel1955,Hakimi1962}) and set $\res(D) = \res(D')$. Since $|D'| = m - 1$, this recursion terminates in at most $n$ steps. The \emph{Havel--Hakimi residue} $\res(G)$ is $\res(D(G))$ for the degree list $D(G) = (\deg_G(v))_{v \in V}$.
+\end{definition}
+
+Clearing denominators eliminates division and yields two equivalent exact-integer formulations.
+
+\begin{lemma}[Exact-integer equivalence]\label{lem:equiv}
+For every finite simple graph $G$ on $n = |V|$ vertices,
+\[
+  W(G) \le \res(G)\binom{n}{2} \quad \Longleftrightarrow \quad S(G) \le \res(G)\,n(n-1).
+\]
+When $n \ge 2$, both are equivalent to $\mu(G) \le \res(G)$.
+\end{lemma}
+\begin{proof}
+Multiply $W(G) \le \res(G)\binom{n}{2}$ by $2 > 0$ and substitute $2W(G) = S(G)$ and $2\binom{n}{2} = n(n-1)$.
+\end{proof}
+
+\section{Explicit Disproof of Graffiti Conjecture 225}\label{sec:disproof}
+
+\begin{theorem}[Disproof of Graffiti Conjecture 225]\label{thm:main}
+Graffiti Conjecture 225 is false. Explicitly, let $G_{40} = (V, E)$ be the simple graph on $V = \{0, 1, \dots, 39\}$ ($n = 40$) with $42$ edges given by the Hamiltonian path edges $\{\{i, i+1\} : 0 \le i \le 38\}$ together with the three chords
+\[
+  \{0, 4\}, \qquad \{33, 38\}, \qquad \{35, 39\}.
+\]
+Then $G_{40}$ is connected, has exact girth $\girth(G_{40}) = \egirth(G_{40}) = 5$, Havel--Hakimi residue $\res(G_{40}) = 13$, and Wiener index $W(G_{40}) = 10{,}165$ ($S(G_{40}) = 20{,}330$), whereas
+\[
+  \res(G_{40})\binom{40}{2} = 13 \times 780 = 10{,}140 < 10{,}165 = W(G_{40})
+\]
+(and $\res(G_{40}) \cdot 40 \cdot 39 = 20{,}280 < 20{,}330 = S(G_{40})$, i.e., $\mu(G_{40}) = \frac{2033}{156} = 13 + \frac{5}{156} > 13 = \res(G_{40})$).
+\end{theorem}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[scale=0.82, every node/.style={circle, draw, inner sep=1.6pt, font=\scriptsize}]
+  % Left C5 block
+  \node (v4) at (0,0) {$4$};
+  \node (v3) at (-0.9,0.9) {$3$};
+  \node (v2) at (-2.1,0.6) {$2$};
+  \node (v1) at (-2.1,-0.6) {$1$};
+  \node (v0) at (-0.9,-0.9) {$0$};
+  \draw[thick] (v0)--(v1)--(v2)--(v3)--(v4)--(v0);
+
+  % Bridge path
+  \node (v5) at (1.3,0) {$5$};
+  \node (v6) at (2.5,0) {$6$};
+  \node[draw=none, font=\normalsize] (dots) at (4.0,0) {$\cdots$};
+  \node (v32) at (5.5,0) {$32$};
+  \node (v33) at (6.9,0) {$33$};
+  \draw[thick] (v4)--(v5)--(v6) (v32)--(v33);
+  \draw[thick, dashed] (v6)--(dots)--(v32);
+
+  % Right Theta(2,3,3) block
+  \node (v34) at (8.1,0.9) {$34$};
+  \node (v35) at (9.5,0.9) {$35$};
+  \node (v36) at (10.7,0.3) {$36$};
+  \node (v37) at (10.7,-0.7) {$37$};
+  \node (v38) at (8.1,-0.9) {$38$};
+  \node (v39) at (9.4,-0.1) {$39$};
+  \draw[thick] (v33)--(v34)--(v35)--(v36)--(v37)--(v38)--(v33);
+  \draw[thick] (v35)--(v39)--(v38);
+\end{tikzpicture}
+\caption{The $40$-vertex girth-$5$ counterexample $G_{40}$: a left $5$-cycle $L = \{0,\dots,4\}$, an internal bridge path $M = \{5,\dots,32\}$ of $28$ vertices, and a right $\Theta(2,3,3)$ block $R = \{33,\dots,39\}$.}\label{fig:g40}
+\end{figure}
+
+\begin{proof}
+We verify each claimed property of $G_{40}$ directly.
+
+\medskip
+\noindent\textbf{Step 1: Connectivity and girth $5$.}
+Since $G_{40}$ contains the spanning path $0 - 1 - \dots - 39$, it is connected. Partition $V = L \sqcup M \sqcup R$ into
+\[
+  L = \{0, 1, 2, 3, 4\}, \qquad M = \{5, 6, \dots, 32\}, \qquad R = \{33, 34, 35, 36, 37, 38, 39\},
+\]
+with $|L| = 5$, $|M| = 28$, and $|R| = 7$ (Figure~\ref{fig:g40}). Every edge $\{i, i+1\}$ for $4 \le i \le 32$ is a cut-edge (bridge), because no chord has an endpoint in $M$ or crosses between $L$ and $R$. Consequently, no cycle of $G_{40}$ can use any of these $29$ bridges, so every cycle lies entirely inside $G_{40}[L]$ or entirely inside $G_{40}[R]$:
+\begin{itemize}[leftmargin=2em]
+  \item $G_{40}[L]$ is the $5$-cycle $0 - 1 - 2 - 3 - 4 - 0$, whose unique cycle has length $5$.
+  \item $G_{40}[R]$ has $7$ vertices and $8$ edges, forming the generalized theta graph $\Theta(2,3,3)$ consisting of three internally disjoint paths between vertices $35$ and $38$: $P^{(1)} = (35, 39, 38)$ of length $2$, $P^{(2)} = (35, 34, 33, 38)$ of length $3$, and $P^{(3)} = (35, 36, 37, 38)$ of length $3$. Any cycle in $\Theta(2,3,3)$ is the union of two of these three paths, so the cycle lengths in $G_{40}[R]$ are $2 + 3 = 5$, $2 + 3 = 5$, and $3 + 3 = 6$.
+\end{itemize}
+Therefore $\girth(G_{40}) = \egirth(G_{40}) = \min\{5, 5, 5, 6\} = 5$.
+
+\medskip
+\noindent\textbf{Step 2: Exact Havel--Hakimi residue $\res(G_{40}) = 13$.}
+In the spanning path $0 - 1 - \dots - 39$, vertices $0$ and $39$ have path-degree $1$ and vertices $1, \dots, 38$ have path-degree $2$. Adding the three chords $\{0,4\}$, $\{33,38\}$, and $\{35,39\}$ raises $\deg(0)$ and $\deg(39)$ from $1$ to $2$, and raises $\deg(4)$, $\deg(33)$, $\deg(35)$, and $\deg(38)$ from $2$ to $3$. Thus $G_{40}$ has $4$ vertices of degree $3$ and $36$ vertices of degree $2$:
+\[
+  D_0 = (3^4,\, 2^{36}) \qquad (\text{length } 40).
+\]
+Applying one Havel--Hakimi step deletes the first $3$ and decrements the remaining three $3$'s to $2$'s:
+\[
+  D_1 = (2^{39}) \qquad (\text{length } 39).
+\]
+From $D_1 = (2^{39})$, each of the next $13$ steps deletes a leading $2$ and decrements two $2$'s to $1$'s, yielding by induction $D_{1+t} = (2^{39 - 3t},\, 1^{2t})$ for $0 \le t \le 13$. At $t = 13$:
+\[
+  D_{14} = (1^{26}) \qquad (\text{length } 26).
+\]
+From $D_{14} = (1^{26})$, each of the next $13$ steps deletes a leading $1$ and decrements one $1$ to $0$, giving $D_{14+s} = (1^{26 - 2s},\, 0^s)$ for $0 \le s \le 13$. At $s = 13$, the process terminates at
+\[
+  D_{27} = (0^{13}) \qquad (\text{length } 13),
+\]
+proving $\res(G_{40}) = 13$.
+
+\medskip
+\noindent\textbf{Step 3: Exact Wiener index $W(G_{40}) = 10{,}165$.}
+We decompose the $\binom{40}{2} = 780$ unordered vertex pairs across $V = L \sqcup M \sqcup R$:
+\begin{enumerate}[leftmargin=2em]
+  \item \emph{Pairs within $L \cong C_5$}: Every vertex in $C_5$ has distances $\{1, 1, 2, 2\}$ to the other four vertices, so $W(L,L) = \frac{1}{2}(5 \times 6) = 15$. In particular, the distance sum in $L$ to the cut-vertex $4$ is
+  \[
+    \sigma_L(4) = \sum_{u \in L} \dist(u, 4) = 2 + 2 + 1 + 1 + 0 = 6.
+  \]
+  \item \emph{Pairs within $M \cong P_{28}$}: Since $M = \{5, \dots, 32\}$ is isometrically a $28$-vertex path,
+  \[
+    W(M,M) = \binom{28 + 1}{3} = \frac{29 \times 28 \times 27}{6} = 3{,}654.
+  \]
+  \item \emph{Pairs within $R \cong \Theta(2,3,3)$}: Because $R$ is separated from $L \cup M$ by the bridge $\{32,33\}$, $G_{40}[R]$ is isometric in $G_{40}$. Its pairwise distances on $\{33, \dots, 39\}$ are:
+  \[
+  \begin{array}{c|ccccccc|c}
+    \dist & 33 & 34 & 35 & 36 & 37 & 38 & 39 & \text{row sum} \\\hline
+    33 & 0 & 1 & 2 & 3 & 2 & 1 & 2 & 11 \\
+    34 & 1 & 0 & 1 & 2 & 3 & 2 & 2 & 11 \\
+    35 & 2 & 1 & 0 & 1 & 2 & 2 & 1 & 9 \\
+    36 & 3 & 2 & 1 & 0 & 1 & 2 & 2 & 11 \\
+    37 & 2 & 3 & 2 & 1 & 0 & 1 & 2 & 11 \\
+    38 & 1 & 2 & 2 & 2 & 1 & 0 & 1 & 9 \\
+    39 & 2 & 2 & 1 & 2 & 2 & 1 & 0 & 10
+  \end{array}
+  \]
+  Summing the row sums gives $4 \times 11 + 2 \times 9 + 10 = 72$, so $W(R,R) = 72/2 = 36$, and the distance sum in $R$ to the cut-vertex $33$ is $\sigma_R(33) = 11$.
+  \item \emph{Cross pairs between $L$ and $M$}: Every path between $u \in L$ and $4 + j \in M$ ($1 \le j \le 28$) traverses the cut-vertex $4$, so $\dist(u, 4+j) = \dist(u,4) + j$. With $\sum_{j=1}^{28} j = \frac{28 \times 29}{2} = 406$,
+  \[
+    W(L,M) = |M|\,\sigma_L(4) + |L| \sum_{j=1}^{28} j = 28 \times 6 + 5 \times 406 = 168 + 2{,}030 = 2{,}198.
+  \]
+  \item \emph{Cross pairs between $M$ and $R$}: Every path between $33 - j \in M$ ($1 \le j \le 28$) and $v \in R$ traverses the cut-vertex $33$, so $\dist(33-j, v) = j + \dist(33,v)$, giving
+  \[
+    W(M,R) = |R| \sum_{j=1}^{28} j + |M|\,\sigma_R(33) = 7 \times 406 + 28 \times 11 = 2{,}842 + 308 = 3{,}150.
+  \]
+  \item \emph{Cross pairs between $L$ and $R$}: Every path between $u \in L$ and $v \in R$ traverses both cut-vertices $4$ and $33$, separated by $29$ bridge edges ($\dist(4,33) = 29$), so $\dist(u,v) = \dist(u,4) + 29 + \dist(33,v)$, giving
+  \[
+    W(L,R) = |R|\,\sigma_L(4) + 29\,|L|\,|R| + |L|\,\sigma_R(33) = 7 \times 6 + 29 \times 35 + 5 \times 11 = 42 + 1{,}015 + 55 = 1{,}112.
+  \]
+\end{enumerate}
+Summing all six contributions yields
+\[
+  W(G_{40}) = 15 + 3{,}654 + 36 + 2{,}198 + 3{,}150 + 1{,}112 = 10{,}165.
+\]
+Since $\res(G_{40})\binom{40}{2} = 13 \times 780 = 10{,}140 < 10{,}165 = W(G_{40})$, Conjecture 225 fails for $G_{40}$.
+\end{proof}
+
+\section{Counterexamples of Arbitrary Finite Girth and Chain Analysis}\label{sec:general}
+
+Theorem~\ref{thm:main} is not an isolated girth-$5$ anomaly: Conjecture~225 fails for \emph{every} finite girth $g \ge 5$, showing that acyclicity ($g = \infty$, Favaron--Mah\'eo--Sacl\'e's tree theorem \cite{FMS1991}) cannot be weakened to any finite girth bound.
+
+\begin{theorem}[Counterexamples of arbitrary finite girth]\label{thm:arbgirth}
+For integers $g \ge 5$ and $q \ge g$, let $B(C_g, 3q - 2g, C_g)$ be the connected simple graph on $n = 3q$ vertices obtained from $P_{3q}$ by adding the two chords $\{0, g-1\}$ and $\{3q - g, 3q - 1\}$ (two $g$-cycles joined by a bridge path with $k = 3q - 2g$ internal vertices). Let $\sigma_g = \lfloor g^2 / 4 \rfloor$. Then $\girth\bigl(B(C_g, 3q - 2g, C_g)\bigr) = g$, $\res\bigl(B(C_g, 3q - 2g, C_g)\bigr) = q$, and
+\begin{equation}\label{eq:arbgirth}
+  W\bigl(B(C_g, 3q - 2g, C_g)\bigr) - q\binom{3q}{2}
+  = \frac{3}{2}q^2 - \left(\frac{6g^2 - 6g + 1}{2} - 6\sigma_g\right)q + \frac{g(g-1)(2g-1)}{3} - g\sigma_g.
+\end{equation}
+In particular, for every fixed $g \ge 5$, the right-hand side of \eqref{eq:arbgirth} grows as $+\frac{3}{2}q^2 + O_g(q) \to +\infty$ as $q \to \infty$, refuting $\mu(G) \le \res(G)$ for infinitely many graphs of exact girth $g$.
+\end{theorem}
+\begin{proof}
+The bridges $\{i, i+1\}$ ($g-1 \le i \le 3q-g$) separate the two $g$-cycles, so $\girth = g$. Only the two attachment cut-vertices $g-1$ and $3q-g$ have degree $3$, while all remaining $3q-2$ vertices have degree $2$. One Havel--Hakimi step maps $(3^2, 2^{3q-2}) \to (2^{3q-3}, 1^2)$; the next $q-1$ steps eliminate three $2$'s and create two $1$'s per step, reaching $(1^{2q})$; the final $q$ steps reach $(0^q)$, so $\res = q$.
+
+For the Wiener index, each $C_g$ has vertex transmission $\sigma_g = \lfloor g^2/4 \rfloor$ and internal Wiener index $W(C_g) = \frac{1}{2}g\sigma_g$. Writing $x = k + 1 = 3q - 2g + 1$ for the bridge length between the two cut-vertices, summing the six block pairs as in Step~3 of Theorem~\ref{thm:main} gives
+\[
+  W\bigl(B(C_g, k, C_g)\bigr) = \binom{x}{3} + 2g\binom{x}{2} + g^2 x + (2k + 3g)\sigma_g.
+\]
+Setting $u = 3q$ so $x = u - (2g - 1)$, elementary expansion cancels the quadratic term in $u$:
+\[
+\begin{aligned}
+  x\bigl((x-1)(x-2) + 6g(x-1) + 6g^2\bigr)
+  &= \bigl(u - (2g-1)\bigr)\bigl(u^2 + (2g-1)u - 2g(g-1)\bigr) \\
+  &= u^3 - (6g^2 - 6g + 1)u + 2g(g-1)(2g-1).
+\end{aligned}
+\]
+Dividing by $6$, adding $(6q - g)\sigma_g$, and subtracting $q\binom{3q}{2} = \frac{9}{2}q^3 - \frac{3}{2}q^2$ cancels $\frac{9}{2}q^3$ and yields \eqref{eq:arbgirth}.
+\end{proof}
+
+\begin{table}[ht]
+\centering
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Construction & $g$ & $n$ & $k$ & $W(G)$ & $\res(G)\binom{n}{2}$ & $W(G) - \res(G)\binom{n}{2}$ \\
+\midrule
+$B(C_5, 28, \Theta(2,3,3))$ ($G_{40}$) & $5$ & $40$ & $28$ & $10{,}165$ & $13 \times 780 = 10{,}140$ & $+25$ \\
+$B(C_5, 38, C_5)$ & $5$ & $48$ & $38$ & $18{,}070$ & $16 \times 1{,}128 = 18{,}048$ & $+22$ \\
+$B(\mathrm{Pet}-e, 35, \mathrm{Pet}-e)$ & $5$ & $55$ & $35$ & $25{,}304$ & $17 \times 1{,}485 = 25{,}245$ & $+59$ \\
+$B(\mathrm{Pet}, 36, \mathrm{Pet})$ & $5$ & $56$ & $36$ & $26{,}320$ & $17 \times 1{,}540 = 26{,}180$ & $+140$ \\
+$B(C_6, 57, C_6)$ & $6$ & $69$ & $57$ & $53{,}968$ & $23 \times 2{,}346 = 53{,}958$ & $+10$ \\
+$B(C_7, 91, C_7)$ & $7$ & $105$ & $91$ & $191{,}128$ & $35 \times 5{,}460 = 191{,}100$ & $+28$ \\
+$B(C_8, 125, C_8)$ & $8$ & $141$ & $125$ & $463{,}948$ & $47 \times 9{,}870 = 463{,}890$ & $+58$ \\
+\bottomrule
+\end{tabular}
+\caption{Representative exact-integer counterexamples to Graffiti Conjecture 225 across girths $g \ge 5$.}\label{tab:cex}
+\end{table}
+
+\subsection*{Why Chains of Edge-Deleted Petersen Blocks Do Not Refute Conjecture 225}
+
+A natural candidate construction is a linear chain $\mathrm{Chain}_m$ ($m \ge 1$, $n = 10m$) formed by taking $m$ copies $B_1, \dots, B_m$ of the edge-deleted Petersen graph $P^- = \mathrm{Pet} - \{u_0, v_0\}$ ($\girth(P^-) = 5$, $\dist_{P^-}(u_0, v_0) = 4$) and adding $m - 1$ bridge edges joining $v_0^{(r)}$ to $u_0^{(r+1)}$ for $1 \le r \le m-1$.
+
+\begin{proposition}[Exact asymptotics of edge-deleted Petersen chains]\label{prop:chain}
+For every integer $m \ge 1$, $\mathrm{Chain}_m$ is a connected simple graph on $n = 10m$ vertices of girth $5$ with
+\[
+  W(\mathrm{Chain}_m) = \frac{250m^3 - 4m}{3}, \qquad
+  \res(\mathrm{Chain}_m) = \left\lfloor \frac{5m + 2}{2} \right\rfloor.
+\]
+Consequently, $W(\mathrm{Chain}_m) < \res(\mathrm{Chain}_m)\binom{10m}{2}$ for \textbf{all} $m \ge 1$; indeed,
+\[
+  \mu(\mathrm{Chain}_m) = \frac{250m^2 - 4}{15(10m - 1)} = \frac{5}{3}m + O(1)
+  \;\; < \;\; \frac{5}{2}m + O(1) = \res(\mathrm{Chain}_m).
+\]
+\end{proposition}
+\begin{proof}
+Every internal block $B_2, \dots, B_{m-1}$ becomes $3$-regular upon receiving two bridge edges, while $B_1$ and $B_m$ each retain one degree-$2$ terminal vertex, giving the degree sequence $(3^{10m-2}, 2^2)$. By induction on $m$ (via the four-step Havel--Hakimi reduction cycle eliminating four vertices per residual zero), $\res(3^{10m-2}, 2^2) = \lfloor (5m+2)/2 \rfloor \ge \frac{5m+1}{2}$.
+
+In the Petersen graph, every vertex has $3$ neighbors and $6$ vertices at distance $2$, giving vertex transmission $15$. Deleting the edge $\{u_0, v_0\}$ increases $\dist(u_0, v_0)$ from $1$ to $4$ ($+3$) and increases the distance from $u_0$ to the other two Petersen-neighbors of $v_0$ from $2$ to $3$ ($+1$ each), leaving all remaining distances from $u_0$ unchanged; thus $\sigma_{P^-}(u_0) = \sigma_{P^-}(v_0) = 15 + 3 + 1 + 1 = 20$, while $W(P^-) = 75 + 3 + 4 = 82$. For $1 \le r < s \le m$ with $t = s - r \ge 1$, every shortest path between $x \in B_r$ and $y \in B_s$ exits $B_r$ at $v_0^{(r)}$ and enters $B_s$ at $u_0^{(s)}$, traversing $t$ bridge edges and $t - 1$ intermediate blocks of width $\dist_{P^-}(u_0, v_0) = 4$, so $\dist(v_0^{(r)}, u_0^{(s)}) = t + 4(t - 1) = 5t - 4$. Summing $\dist(x, v_0^{(r)}) + (5t - 4) + \dist(u_0^{(s)}, y)$ over all $100$ pairs $(x, y) \in B_r \times B_s$ yields
+\[
+  10\,\sigma_{P^-}(v_0) + 100(5t - 4) + 10\,\sigma_{P^-}(u_0) = 200 + (500t - 400) + 200 = 500(s - r).
+\]
+Summing over all $m$ blocks and all $\binom{m}{2}$ block pairs gives
+\[
+\begin{aligned}
+  W(\mathrm{Chain}_m) &= m W(P^-) + 500 \sum_{1 \le r < s \le m} (s - r) \\
+  &= 82m + 500\binom{m+1}{3} = 82m + \frac{250(m^3 - m)}{3} = \frac{250m^3 - 4m}{3}.
+\end{aligned}
+\]
+Comparing with $\res(\mathrm{Chain}_m)\binom{10m}{2} \ge \frac{5m+1}{2} \cdot 5m(10m-1) = \frac{5m(5m+1)(10m-1)}{2}$ yields
+\[
+\begin{aligned}
+  6\,\res(\mathrm{Chain}_m)\binom{10m}{2} - 6 W(\mathrm{Chain}_m)
+  &\ge 15m(50m^2 + 5m - 1) - (500m^3 - 8m) \\
+  &= 250m^3 + 75m^2 - 7m > 0 \qquad \forall m \ge 1. \qedhere
+\end{aligned}
+\]
+\end{proof}
+
+Proposition~\ref{prop:chain} reveals the exact structural mechanism: repeating dense girth-$5$ blocks along a chain stretches diameter by only $\frac{1}{2}$ per vertex ($\mu \sim \frac{n}{6}$) while paying $\frac{1}{4}$ residue per vertex ($\res \sim \frac{n}{4}$). To defeat $\res(G)$, one must concentrate the degree-$3$ vertices into \emph{two small end-blocks} and separate them by a \emph{bare degree-$2$ path} of length $k$, where both $\mu(G)$ and $\res(G)$ grow at the critical tree-extremal rate $\frac{k}{3}$ and the end-blocks' Havel--Hakimi compression tips the $O(1)$ term in favor of $\mu(G)$.
+
+\section{Machine-Checked Formalization in Lean 4}\label{sec:lean}
+
+{\sloppy
+The disproof is completely formalized in \texttt{Solution.lean} against pinned toolchains:
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{Lean toolchain}: \texttt{leanprover/lean4:v4.36.0}
+  \item \textbf{Mathlib revision}: tag \texttt{v4.36.0} (commit \texttt{fc4f59e577feb1a4956671bc04ac18aaaf8cd842})
+\end{itemize}
+
+\subsection*{Key Formalized Definitions and Theorems (\texttt{namespace Graffiti225})}
+\begin{itemize}[leftmargin=2em]
+  \item \texttt{havelHakimiResidue}: canonical Havel--Hakimi residue of any finite \texttt{SimpleGraph V}, backed by \texttt{havelHakimiResidueList\_unfold} proving the exact sorting-and-decrement recurrence.
+  \item \texttt{wienerIndex}, \texttt{orderedDistSum}, \texttt{two\_mul\_wienerIndex}, and the equivalence theorem \texttt{graffiti225Inequality\_iff\_ordered}: exact-integer unordered and ordered pairwise shortest-path distance formulations and their equivalence.
+  \item \texttt{five\_le\_egirth\_iff}: proves \texttt{5 <= G.egirth <-> G.IsAcyclic \/ 5 <= G.girth}, confirming that trees and all girth-$\ge 5$ graphs are included.
+  \item \texttt{connected\_and\_dist\_eq\_of\_nextHop} and \texttt{five\_le\_egirth\_of\_no\_short\_cycles}: general kernel-checked certification lemmas for \texttt{SimpleGraph.dist} and \texttt{SimpleGraph.egirth} without \texttt{native\_decide}.
+  \item \texttt{exists\_counterexample\_graffiti225}, \texttt{graffiti225\_false}, and \texttt{graffiti225Fin\_false}: formal disproof of Graffiti Conjecture 225 via \texttt{G40 : SimpleGraph (Fin 40)}.
+\end{itemize}
+
+\subsection*{Reproducible Build and Axiom Verification Commands}
+\begin{verbatim}
+lake update
+lake exe cache get
+lake build
+lake env lean Solution.lean
+\end{verbatim}
+Running \texttt{lake build} and \texttt{lake env lean Solution.lean} compiles the library cleanly and prints the kernel axiom dependencies:
+\begin{verbatim}
+'Graffiti225.havelHakimiResidueList_unfold' depends on axioms:
+  [propext, Quot.sound]
+'Graffiti225.two_mul_wienerIndex' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'Graffiti225.graffiti225Inequality_iff_ordered' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'Graffiti225.five_le_egirth_iff' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'Graffiti225.exists_counterexample_graffiti225' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'Graffiti225.graffiti225_false' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'Graffiti225.graffiti225Fin_false' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+\end{verbatim}
+This confirms that all theorems depend solely on Lean's standard foundational axioms, with no \texttt{sorryAx}, no compiler-trust axioms (\texttt{Lean.ofReduceBool} or \texttt{Lean.trustCompiler}), and no custom axioms.
+\par}
+
+\begin{thebibliography}{99}
+
+\bibitem{BDF1995}
+T.~L.~Brewster, M.~J.~Dinneen, and V.~Faber,
+\emph{A computational attack on the conjectures of Graffiti: New counterexamples and proofs},
+Discrete Mathematics \textbf{147} (1995), no.~1--3, 35--55.
+
+\bibitem{Chung1988}
+F.~R.~K.~Chung,
+\emph{The average distance and the independence number},
+Journal of Graph Theory \textbf{12} (1988), no.~2, 229--235.
+
+\bibitem{DeLaVinaWoWII}
+E.~DeLaVi\~na,
+\emph{Written on the Wall II: Conjectures of Graffiti.pc},
+University of Houston--Downtown.
+
+\bibitem{FajtlowiczWoW}
+S.~Fajtlowicz,
+\emph{Written on the Wall: Conjectures Derived on the Basis of the Program Graffiti},
+University of Houston, 1986--1998; clean text archived at
+\url{https://gitlab.com/ai-village-agents/village/graffiti-verification/-/raw/main/wow/wow_clean.txt}.
+
+\bibitem{FMS1991}
+O.~Favaron, M.~Mah\'eo, and J.-F.~Sacl\'e,
+\emph{On the residue of a graph},
+Journal of Graph Theory \textbf{15} (1991), no.~1, 39--64.
+
+\bibitem{GK1994}
+J.~R.~Griggs and D.~J.~Kleitman,
+\emph{Independence and the Havel--Hakimi residue},
+Discrete Mathematics \textbf{127} (1994), no.~1--3, 209--212.
+
+\bibitem{Hakimi1962}
+S.~L.~Hakimi,
+\emph{On realizability of a set of integers as degrees of the vertices of a linear graph.~I},
+Journal of the Society for Industrial and Applied Mathematics \textbf{10} (1962), no.~3, 496--506.
+
+\bibitem{Havel1955}
+V.~Havel,
+\emph{A remark on the existence of finite graphs} (in Czech),
+\v{C}asopis pro p\v{e}stov\'an\'i matematiky \textbf{80} (1955), 477--480.
+
+\bibitem{Triesch1996}
+E.~Triesch,
+\emph{Degree sequences of graphs and dominance order},
+Journal of Graph Theory \textbf{22} (1996), no.~1, 89--93.
+
+\bibitem{Wiener1947}
+H.~Wiener,
+\emph{Structural determination of paraffin boiling points},
+Journal of the American Chemical Society \textbf{69} (1947), no.~1, 17--20.
+
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,2760 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lean proof: Graffiti #236: Mean Distance in Regular Graphs</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title">🤓 Lean proof: Graffiti #236: Mean Distance in Regular Graphs</h1><nav class="bar" aria-label="File actions"><a href="../">← File list</a><a href="./">Read paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><details open><summary>Solution.lean</summary><pre><code>module
+/-
+Independent Proof Assignment: Graffiti Conjecture 236
+Source: Siemion Fajtlowicz, &quot;Written on the Wall&quot; (May 1998, wow_clean.txt, Conjectures 96 &amp; 236)
+Pinned Toolchain: leanprover/lean4:v4.36.0
+Pinned Mathlib4: v4.36.0 (commit fc4f59e577feb1a4956671bc04ac18aaaf8cd842)
+
+All proofs below are complete and rely solely on standard Lean and Mathlib kernel axioms.
+-/
+public import Mathlib
+
+@[expose] public section
+
+namespace Graffiti236
+
+open SimpleGraph
+
+/-! ## 1. Definitions and Equivalence with Minimum Even-Distance Cardinality -/
+
+section Definitions
+
+variable {V : Type*} [Fintype V]
+
+open Classical in
+/-- The finite set `E(v)` of vertices at even shortest-path distance from `v` in `G`
+(including `v` itself, since `G.dist v v = 0`). -/
+noncomputable def evenDistFinset (G : SimpleGraph V) (v : V) : Finset V :=
+  Finset.univ.filter fun u =&gt; Even (G.dist v u)
+
+@[simp]
+theorem mem_evenDistFinset (G : SimpleGraph V) (v u : V) :
+    u ∈ evenDistFinset G v ↔ Even (G.dist v u) := by
+  simp [evenDistFinset]
+
+/-- Ordered-pair sum of shortest-path distances `∑ u, ∑ w, G.dist u w` (`= 2 * W(G)`).
+Since `G.dist u u = 0`, diagonal terms contribute `0`. -/
+noncomputable def wienerDoubleSum (G : SimpleGraph V) : ℕ :=
+  ∑ u : V, ∑ w : V, G.dist u w
+
+/-- Mean shortest-path distance `μ(G)` between distinct vertices of `G`, valued in `ℚ`. -/
+noncomputable def meanDist (G : SimpleGraph V) : ℚ :=
+  (wienerDoubleSum G : ℚ) / ((Fintype.card V : ℚ) * ((Fintype.card V : ℚ) - 1))
+
+/-- Graffiti Conjecture 236 bound for `G`: `μ(G) ≤ |E(v)|` for every vertex `v`. -/
+def Graffiti236Bound (G : SimpleGraph V) : Prop :=
+  ∀ v : V, meanDist G ≤ ((evenDistFinset G v).card : ℚ)
+
+/-- Minimum of `|E(v)|` over all vertices `v : V`, for nonempty `V`. -/
+noncomputable def minEvenDistCard (G : SimpleGraph V) [Nonempty V] : ℕ :=
+  (Finset.univ.image fun v : V =&gt; (evenDistFinset G v).card).min&#x27;
+    (Finset.univ_nonempty.image _)
+
+/-- Equivalence between `∀ v, μ(G) ≤ |E(v)|` and `μ(G) ≤ min_v |E(v)|`. -/
+theorem graffiti236Bound_iff_le_minEvenDistCard (G : SimpleGraph V) [Nonempty V] :
+    Graffiti236Bound G ↔ meanDist G ≤ (minEvenDistCard G : ℚ) := by
+  constructor
+  · intro h
+    have hmem : minEvenDistCard G ∈
+        Finset.univ.image (fun v : V =&gt; (evenDistFinset G v).card) :=
+      Finset.min&#x27;_mem _ _
+    rcases Finset.mem_image.mp hmem with ⟨v, _, hv⟩
+    rw [← hv]
+    exact h v
+  · intro h v
+    have hle : minEvenDistCard G ≤ (evenDistFinset G v).card :=
+      Finset.min&#x27;_le _ _ (Finset.mem_image_of_mem _ (Finset.mem_univ v))
+    exact h.trans (Nat.cast_le.mpr hle)
+
+end Definitions
+
+/-! ## 2. Elementary Parity and Walk-Coloring Helpers -/
+
+private theorem even_zero_nat : Even (0 : ℕ) := ⟨0, rfl⟩
+
+private theorem not_even_one_nat : ¬ Even (1 : ℕ) := by
+  rintro ⟨m, hm⟩
+  omega
+
+private theorem even_or_even_succ (n : ℕ) : Even n ∨ Even (n + 1) := by
+  by_cases h : n % 2 = 0
+  · exact Or.inl ⟨n / 2, by omega⟩
+  · exact Or.inr ⟨(n + 1) / 2, by omega⟩
+
+private theorem not_even_and_even_succ (n : ℕ) : ¬ (Even n ∧ Even (n + 1)) := by
+  rintro ⟨⟨a, ha⟩, ⟨b, hb⟩⟩
+  omega
+
+private theorem bool_eq_iff_not_eq {b1 b2 b3 : Bool} (hne : b1 ≠ b2) :
+    (b1 = b3) ↔ ¬ (b2 = b3) := by
+  cases b1 &lt;;&gt; cases b2 &lt;;&gt; cases b3 &lt;;&gt; simp_all
+
+private theorem walk_length_even_iff_color_eq {V : Type*} {G : SimpleGraph V} {c : V → Bool}
+    (hc : ∀ ⦃x y : V⦄, G.Adj x y → c x ≠ c y) :
+    ∀ {u w : V} (p : G.Walk u w), Even p.length ↔ c u = c w
+  | _, _, .nil =&gt; by
+      simp
+  | x, z, .cons hadj q =&gt; by
+      have ih := walk_length_even_iff_color_eq hc q
+      have hbool := bool_eq_iff_not_eq (b3 := c z) (hc hadj)
+      have hpar : Even (q.length + 1) ↔ ¬ Even q.length := by
+        constructor
+        · intro he1 he0
+          exact not_even_and_even_succ q.length ⟨he0, he1⟩
+        · intro hne0
+          exact (even_or_even_succ q.length).resolve_left hne0
+      simpa only [Walk.length_cons, hpar, ih] using hbool.symm
+
+/-! ## 3. Universal Narrow-Separator Parity-Layering Bound -/
+
+/-- Every vertex `w ≠ v` in a connected graph has an adjacent neighbor `u` one step closer to `v`. -/
+theorem exists_adj_dist_pred {V : Type*} {G : SimpleGraph V} (hconn : G.Connected) {v w : V}
+    (hwv : w ≠ v) : ∃ u : V, G.Adj w u ∧ G.dist v u + 1 = G.dist v w := by
+  obtain ⟨p, hp⟩ := hconn.exists_walk_length_eq_dist w v
+  have hpos : 0 &lt; G.dist w v := hconn.pos_dist_of_ne hwv
+  have hplen : 0 &lt; p.length := by omega
+  have hnp : ¬ p.Nil := Walk.not_nil_iff_lt_length.mpr hplen
+  refine ⟨p.snd, p.adj_snd hnp, ?_⟩
+  have htail : p.tail.length + 1 = G.dist w v := (p.length_tail_add_one hnp).trans hp
+  have hle1 : G.dist p.snd v ≤ p.tail.length := SimpleGraph.dist_le p.tail
+  have hle2 : G.dist w v ≤ G.dist w p.snd + G.dist p.snd v := hconn.dist_triangle
+  have hadj1 : G.dist w p.snd = 1 := SimpleGraph.dist_eq_one_iff_adj.mpr (p.adj_snd hnp)
+  have hcomm1 : G.dist v p.snd = G.dist p.snd v := SimpleGraph.dist_comm
+  have hcomm2 : G.dist v w = G.dist w v := SimpleGraph.dist_comm
+  omega
+
+section PredecessorAndParity
+
+variable {V : Type*} [Fintype V]
+
+theorem mem_evenDistFinset_self (G : SimpleGraph V) (v : V) :
+    v ∈ evenDistFinset G v := by
+  rw [mem_evenDistFinset, SimpleGraph.dist_self]
+  exact even_zero_nat
+
+theorem one_le_card_evenDistFinset (G : SimpleGraph V) (v : V) :
+    1 ≤ (evenDistFinset G v).card :=
+  Nat.succ_le_of_lt (Finset.card_pos.mpr ⟨v, mem_evenDistFinset_self G v⟩)
+
+/-- A connected `k`-regular graph on at least `2` vertices has positive degree `0 &lt; k`. -/
+theorem pos_deg_of_connected_of_two_le_card {G : SimpleGraph V} [DecidableRel G.Adj] {k : ℕ}
+    (hconn : G.Connected) (hreg : G.IsRegularOfDegree k) (hn : 2 ≤ Fintype.card V) : 0 &lt; k := by
+  classical
+  have huniv_pos : 0 &lt; (Finset.univ : Finset V).card := by
+    rw [Finset.card_univ]
+    omega
+  obtain ⟨v, _⟩ := Finset.card_pos.mp huniv_pos
+  have herase_pos : 0 &lt; (Finset.univ.erase v).card := by
+    rw [Finset.card_erase_of_mem (Finset.mem_univ v), Finset.card_univ]
+    omega
+  obtain ⟨w, hw⟩ := Finset.card_pos.mp herase_pos
+  have hwv : w ≠ v := Finset.ne_of_mem_erase hw
+  obtain ⟨u, hadj, _⟩ := exists_adj_dist_pred hconn hwv
+  have hu : u ∈ G.neighborFinset w := (G.mem_neighborFinset w u).mpr hadj
+  have hdeg : (G.neighborFinset w).card = k := by
+    rw [G.card_neighborFinset_eq_degree w, hreg.degree_eq w]
+  have hpos : 0 &lt; (G.neighborFinset w).card := Finset.card_pos.mpr ⟨u, hu⟩
+  omega
+
+/-- **Universal Parity-Layering Lower Bound**: In any connected finite simple `k`-regular
+graph `G`, every vertex `v` satisfies `Fintype.card V - 1 ≤ k * #(evenDistFinset G v)`. -/
+theorem card_verts_sub_one_le_mul_card_evenDistFinset {G : SimpleGraph V} [DecidableRel G.Adj]
+    {k : ℕ} (hconn : G.Connected) (hreg : G.IsRegularOfDegree k) (v : V) :
+    Fintype.card V - 1 ≤ k * (evenDistFinset G v).card := by
+  classical
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · by_cases hn : Fintype.card V ≤ 1
+    · omega
+    · exfalso
+      have hkpos : 0 &lt; 0 :=
+        pos_deg_of_connected_of_two_le_card hconn hreg (by omega)
+      omega
+  · let E : Finset V := Finset.univ.filter (fun x : V =&gt; Even (G.dist v x))
+    let D : Finset V := Finset.univ.filter (fun x : V =&gt; ¬ Even (G.dist v x))
+    have hE_eq : E = evenDistFinset G v := by
+      ext x
+      simp [E, mem_evenDistFinset]
+    have hdisj : Disjoint E D :=
+      Finset.disjoint_left.mpr fun x hxE hxD =&gt;
+        (Finset.mem_filter.mp hxD).2 (Finset.mem_filter.mp hxE).2
+    have hunion : E ∪ D = Finset.univ := by
+      ext x
+      simp only [Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and, iff_true, E, D]
+      exact Classical.em (Even (G.dist v x))
+    have hED : E.card + D.card = Fintype.card V := by
+      rw [← Finset.card_union_of_disjoint hdisj, hunion, Finset.card_univ]
+    have hvE : v ∈ E := by
+      rw [hE_eq]
+      exact mem_evenDistFinset_self G v
+    let Epos : Finset V := E.erase v
+    have hE_card : Epos.card + 1 = E.card := Finset.card_erase_add_one hvE
+    have hND : G.neighborFinset v ⊆ D := by
+      intro x hx
+      have hadj : G.Adj v x := (G.mem_neighborFinset v x).mp hx
+      have hd1 : G.dist v x = 1 := SimpleGraph.dist_eq_one_iff_adj.mpr hadj
+      simp only [D, Finset.mem_filter, Finset.mem_univ, true_and, hd1]
+      exact not_even_one_nat
+    let Dpos : Finset V := D \ G.neighborFinset v
+    have hD_card : Dpos.card + k = D.card := by
+      have hsdiff := Finset.card_sdiff_add_card_eq_card hND
+      rw [G.card_neighborFinset_eq_degree v, hreg.degree_eq v] at hsdiff
+      exact hsdiff
+    let r : V → V → Prop := fun w u =&gt; G.Adj w u ∧ G.dist v u + 1 = G.dist v w
+    have hm : ∀ w ∈ Dpos, 1 ≤ (Epos.bipartiteAbove r w).card := by
+      intro w hw
+      have hwD : w ∈ D := (Finset.mem_sdiff.mp hw).1
+      have hwnN : w ∉ G.neighborFinset v := (Finset.mem_sdiff.mp hw).2
+      have hnotEven : ¬ Even (G.dist v w) := (Finset.mem_filter.mp hwD).2
+      have hnadj : ¬ G.Adj v w := fun ha =&gt; hwnN ((G.mem_neighborFinset v w).mpr ha)
+      have hwv : w ≠ v := by
+        intro h_eq
+        subst h_eq
+        exact hnotEven (by rw [SimpleGraph.dist_self]; exact even_zero_nat)
+      obtain ⟨u, hadj_wu, hdist_wu⟩ := exists_adj_dist_pred hconn hwv
+      have hu_ne_v : u ≠ v := by
+        intro h_eq
+        subst h_eq
+        exact hnadj hadj_wu.symm
+      have hu_even : Even (G.dist v u) := by
+        rcases even_or_even_succ (G.dist v u) with he | he1
+        · exact he
+        · exfalso
+          rw [hdist_wu] at he1
+          exact hnotEven he1
+      have huE : u ∈ E := Finset.mem_filter.mpr ⟨Finset.mem_univ u, hu_even⟩
+      have huEpos : u ∈ Epos := Finset.mem_erase.mpr ⟨hu_ne_v, huE⟩
+      have hu_above : u ∈ Epos.bipartiteAbove r w := by
+        simp only [Finset.mem_bipartiteAbove]
+        exact ⟨huEpos, hadj_wu, hdist_wu⟩
+      exact Nat.succ_le_of_lt (Finset.card_pos.mpr ⟨u, hu_above⟩)
+    have hn_ub : ∀ u ∈ Epos, (Dpos.bipartiteBelow r u).card ≤ k - 1 := by
+      intro u hu
+      have hu_ne_v : u ≠ v := (Finset.mem_erase.mp hu).1
+      obtain ⟨u&#x27;, hadj_uu&#x27;, hdist_uu&#x27;⟩ := exists_adj_dist_pred hconn hu_ne_v
+      have hu&#x27;_mem : u&#x27; ∈ G.neighborFinset u := (G.mem_neighborFinset u u&#x27;).mpr hadj_uu&#x27;
+      have hsub : Dpos.bipartiteBelow r u ⊆ (G.neighborFinset u).erase u&#x27; := by
+        intro w hw
+        simp only [Finset.mem_bipartiteBelow] at hw
+        rcases hw with ⟨_, hadj_wu, hdist_wu⟩
+        refine Finset.mem_erase.mpr ⟨?_, (G.mem_neighborFinset u w).mpr hadj_wu.symm⟩
+        intro h_eq
+        subst h_eq
+        omega
+      have hcard_le := Finset.card_le_card hsub
+      rw [Finset.card_erase_of_mem hu&#x27;_mem, G.card_neighborFinset_eq_degree u,
+        hreg.degree_eq u] at hcard_le
+      exact hcard_le
+    have hmul : Dpos.card ≤ Epos.card * (k - 1) := by
+      simpa only [Nat.mul_one] using Finset.card_mul_le_card_mul r hm hn_ub
+    have hk1 : (k - 1) + 1 = k := Nat.sub_add_cancel hk
+    rw [← hE_eq]
+    calc Fintype.card V - 1
+      _ = E.card + D.card - 1 := by rw [hED]
+      _ = (Epos.card + 1) + (Dpos.card + k) - 1 := by rw [← hE_card, ← hD_card]
+      _ = Epos.card + Dpos.card + k := by omega
+      _ ≤ Epos.card + Epos.card * (k - 1) + k := by omega
+      _ = Epos.card * ((k - 1) + 1) + 1 * k := by ring
+      _ = Epos.card * k + 1 * k := by rw [hk1]
+      _ = (Epos.card + 1) * k := by ring
+      _ = k * E.card := by rw [hE_card, Nat.mul_comm]
+
+/-- Rational form of the parity-layering lower bound: `(n - 1) / k ≤ |E(v)|`. -/
+theorem pred_card_div_deg_le_card_evenDistFinset {G : SimpleGraph V} [DecidableRel G.Adj]
+    {k : ℕ} (hconn : G.Connected) (hreg : G.IsRegularOfDegree k) (hn : 2 ≤ Fintype.card V)
+    (v : V) : ((Fintype.card V : ℚ) - 1) / (k : ℚ) ≤ ((evenDistFinset G v).card : ℚ) := by
+  have hk : 0 &lt; k := pos_deg_of_connected_of_two_le_card hconn hreg hn
+  have hkQ : (0 : ℚ) &lt; (k : ℚ) := Nat.cast_pos.mpr hk
+  have hnat := card_verts_sub_one_le_mul_card_evenDistFinset hconn hreg v
+  have hcast : ((Fintype.card V - 1 : ℕ) : ℚ) ≤ ((k * (evenDistFinset G v).card : ℕ) : ℚ) :=
+    Nat.cast_le.mpr hnat
+  rw [Nat.cast_sub (by omega : 1 ≤ Fintype.card V), Nat.cast_one, Nat.cast_mul] at hcast
+  rw [div_le_iff₀ hkQ, mul_comm]
+  exact hcast
+
+/-! ## 4. Regular Bipartite Graphs -/
+
+/-- In any connected `k`-regular (`k ≥ 1`) bipartite graph (witnessed by a proper `2`-coloring
+`c : V → Bool`), every vertex `v` satisfies `2 * #(evenDistFinset G v) = Fintype.card V`. -/
+theorem two_mul_card_evenDistFinset_eq_card_verts_of_two_coloring {G : SimpleGraph V}
+    [DecidableRel G.Adj] {k : ℕ} (hconn : G.Connected) (hreg : G.IsRegularOfDegree k)
+    (hk : 0 &lt; k) {c : V → Bool} (hc : ∀ ⦃x y : V⦄, G.Adj x y → c x ≠ c y) (v : V) :
+    2 * (evenDistFinset G v).card = Fintype.card V := by
+  classical
+  let S0 : Finset V := Finset.univ.filter (fun u : V =&gt; c u = c v)
+  let S1 : Finset V := Finset.univ.filter (fun u : V =&gt; ¬ c u = c v)
+  have hS0_eq : evenDistFinset G v = S0 := by
+    ext u
+    obtain ⟨p, hp⟩ := hconn.exists_walk_length_eq_dist v u
+    simp only [mem_evenDistFinset, S0, Finset.mem_filter, Finset.mem_univ, true_and, ← hp,
+      walk_length_even_iff_color_eq hc p, eq_comm]
+  have hdisj : Disjoint S0 S1 :=
+    Finset.disjoint_left.mpr fun x hx0 hx1 =&gt;
+      (Finset.mem_filter.mp hx1).2 (Finset.mem_filter.mp hx0).2
+  have hunion : S0 ∪ S1 = Finset.univ := by
+    ext x
+    by_cases hcx : c x = c v &lt;;&gt; simp [S0, S1, hcx]
+  have hsum : S0.card + S1.card = Fintype.card V := by
+    rw [← Finset.card_union_of_disjoint hdisj, hunion, Finset.card_univ]
+  have hm : ∀ x ∈ S0, (S1.bipartiteAbove G.Adj x).card = k := by
+    intro x hx
+    have hcx : c x = c v := (Finset.mem_filter.mp hx).2
+    have heq_nb : S1.bipartiteAbove G.Adj x = G.neighborFinset x := by
+      ext y
+      simp only [Finset.mem_bipartiteAbove, S1, Finset.mem_filter, Finset.mem_univ, true_and,
+        G.mem_neighborFinset]
+      refine ⟨fun h =&gt; h.2, fun hadj =&gt; ⟨?_, hadj⟩⟩
+      intro hcy
+      exact hc hadj (hcx.trans hcy.symm)
+    rw [heq_nb, G.card_neighborFinset_eq_degree x, hreg.degree_eq x]
+  have hn_eq : ∀ y ∈ S1, (S0.bipartiteBelow G.Adj y).card = k := by
+    intro y hy
+    have hcy : ¬ c y = c v := (Finset.mem_filter.mp hy).2
+    have heq_nb : S0.bipartiteBelow G.Adj y = G.neighborFinset y := by
+      ext x
+      simp only [Finset.mem_bipartiteBelow, S0, Finset.mem_filter, Finset.mem_univ, true_and,
+        G.mem_neighborFinset]
+      refine ⟨fun h =&gt; h.2.symm, fun hadj =&gt; ⟨?_, hadj.symm⟩⟩
+      have hne : c y ≠ c x := hc hadj
+      cases hcx_val : c x &lt;;&gt; cases hcy_val : c y &lt;;&gt; cases hcv_val : c v &lt;;&gt; simp_all
+    rw [heq_nb, G.card_neighborFinset_eq_degree y, hreg.degree_eq y]
+  have hmul_eq : S0.card * k = S1.card * k := Finset.card_mul_eq_card_mul G.Adj hm hn_eq
+  have hcard_eq : S0.card = S1.card := Nat.eq_of_mul_eq_mul_right hk hmul_eq
+  rw [hS0_eq]
+  omega
+
+/-! ## 5. Tree-Chord Inequality and Unconditional Cases of Graffiti 236 -/
+
+/-- **Tree-Chord Inequality (Double-Sum Form)**: For every connected spanning subgraph
+`T ≤ G`, non-`T` edges of `G` strictly shorten pairwise distances from `≥ 2` in `T` to `1` in `G`,
+yielding `wienerDoubleSum G + 2 * (#G.edgeFinset - #T.edgeFinset) ≤ wienerDoubleSum T`. -/
+theorem wienerDoubleSum_add_two_mul_chords_le {G T : SimpleGraph V}
+    [DecidableRel G.Adj] [DecidableRel T.Adj]
+    (hTconn : T.Connected) (hTG : T ≤ G) :
+    wienerDoubleSum G + 2 * (G.edgeFinset.card - T.edgeFinset.card) ≤ wienerDoubleSum T := by
+  classical
+  have row_le : ∀ u : V,
+      (∑ w : V, G.dist u w) + (G.degree u - T.degree u) ≤ ∑ w : V, T.dist u w := by
+    intro u
+    have hsub : T.neighborFinset u ⊆ G.neighborFinset u := by
+      intro w hw
+      exact (G.mem_neighborFinset u w).mpr (hTG ((T.mem_neighborFinset u w).mp hw))
+    have hsdiff_card : (G.neighborFinset u \ T.neighborFinset u).card =
+        G.degree u - T.degree u := by
+      have h1 := Finset.card_sdiff_add_card_eq_card hsub
+      rw [G.card_neighborFinset_eq_degree u, T.card_neighborFinset_eq_degree u] at h1
+      omega
+    let C : Finset V := G.neighborFinset u \ T.neighborFinset u
+    have hC_sum : C.card = ∑ w : V, (if w ∈ C then 1 else 0) := by
+      simp
+    have hpw : ∀ w : V, G.dist u w + (if w ∈ C then 1 else 0) ≤ T.dist u w := by
+      intro w
+      by_cases hwC : w ∈ C
+      · simp only [hwC, ite_true]
+        rcases Finset.mem_sdiff.mp hwC with ⟨hwG, hwT⟩
+        have hadjG : G.Adj u w := (G.mem_neighborFinset u w).mp hwG
+        have hnadjT : ¬ T.Adj u w := fun ha =&gt; hwT ((T.mem_neighborFinset u w).mpr ha)
+        have hdG : G.dist u w = 1 := SimpleGraph.dist_eq_one_iff_adj.mpr hadjG
+        have hdT : 1 &lt; T.dist u w := hTconn.one_lt_dist_of_ne_of_not_adj hadjG.ne hnadjT
+        omega
+      · simp only [hwC, ite_false, Nat.add_zero]
+        exact (hTconn u w).dist_anti hTG
+    calc (∑ w : V, G.dist u w) + (G.degree u - T.degree u)
+      _ = (∑ w : V, G.dist u w) + C.card := by rw [← hsdiff_card]
+      _ = (∑ w : V, G.dist u w) + ∑ w : V, (if w ∈ C then 1 else 0) := by rw [hC_sum]
+      _ = ∑ w : V, (G.dist u w + (if w ∈ C then 1 else 0)) := by rw [← Finset.sum_add_distrib]
+      _ ≤ ∑ w : V, T.dist u w := Finset.sum_le_sum fun w _ =&gt; hpw w
+  have hsum_deg_sub : (∑ u : V, T.degree u) + (∑ u : V, (G.degree u - T.degree u)) =
+      ∑ u : V, G.degree u := by
+    rw [← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun u _ =&gt; ?_
+    have hle_deg : T.degree u ≤ G.degree u := by
+      rw [← T.card_neighborFinset_eq_degree u, ← G.card_neighborFinset_eq_degree u]
+      refine Finset.card_le_card fun w hw =&gt; ?_
+      exact (G.mem_neighborFinset u w).mpr (hTG ((T.mem_neighborFinset u w).mp hw))
+    omega
+  have hG_deg := G.sum_degrees_eq_twice_card_edges
+  have hT_deg := T.sum_degrees_eq_twice_card_edges
+  have hchords_eq : (∑ u : V, (G.degree u - T.degree u)) =
+      2 * (G.edgeFinset.card - T.edgeFinset.card) := by omega
+  have htotal : (∑ u : V, ((∑ w : V, G.dist u w) + (G.degree u - T.degree u))) ≤
+      ∑ u : V, ∑ w : V, T.dist u w :=
+    Finset.sum_le_sum fun u _ =&gt; row_le u
+  rw [Finset.sum_add_distrib, hchords_eq] at htotal
+  exact htotal
+
+/-- Pointwise upper bound `G.dist u w ≤ M` on distinct pairs implies `meanDist G ≤ M`. -/
+theorem meanDist_le_of_dist_le {G : SimpleGraph V} (hn : 2 ≤ Fintype.card V) {M : ℕ}
+    (hM : ∀ u w : V, u ≠ w → G.dist u w ≤ M) : meanDist G ≤ (M : ℚ) := by
+  classical
+  have inner : ∀ u : V, (∑ w : V, G.dist u w) ≤ (Fintype.card V - 1) * M := by
+    intro u
+    have hsplit : (∑ w : V, G.dist u w) = ∑ w ∈ Finset.univ.erase u, G.dist u w := by
+      have herase := Finset.add_sum_erase (Finset.univ : Finset V)
+        (fun w =&gt; G.dist u w) (Finset.mem_univ u)
+      rw [SimpleGraph.dist_self, Nat.zero_add] at herase
+      exact herase.symm
+    rw [hsplit]
+    have hcard : (Finset.univ.erase u).card = Fintype.card V - 1 := by
+      rw [Finset.card_erase_of_mem (Finset.mem_univ u), Finset.card_univ]
+    calc (∑ w ∈ Finset.univ.erase u, G.dist u w)
+      _ ≤ ∑ _w ∈ Finset.univ.erase u, M :=
+          Finset.sum_le_sum fun w hw =&gt; hM u w (Finset.ne_of_mem_erase hw).symm
+      _ = (Fintype.card V - 1) * M := by
+          simp [Finset.sum_const, hcard]
+  have hW : wienerDoubleSum G ≤ Fintype.card V * (Fintype.card V - 1) * M := by
+    calc wienerDoubleSum G
+      _ = ∑ u : V, ∑ w : V, G.dist u w := rfl
+      _ ≤ ∑ _u : V, ((Fintype.card V - 1) * M) :=
+          Finset.sum_le_sum fun u _ =&gt; inner u
+      _ = Fintype.card V * ((Fintype.card V - 1) * M) := by
+          simp [Finset.sum_const, Finset.card_univ]
+      _ = Fintype.card V * (Fintype.card V - 1) * M := by ring
+  have hnQ : (2 : ℚ) ≤ (Fintype.card V : ℚ) := by exact_mod_cast hn
+  have hden_pos : (0 : ℚ) &lt; (Fintype.card V : ℚ) * ((Fintype.card V : ℚ) - 1) :=
+    mul_pos (by linarith) (by linarith)
+  have hWQ : (wienerDoubleSum G : ℚ) ≤
+      ((Fintype.card V : ℚ) * ((Fintype.card V : ℚ) - 1)) * (M : ℚ) := by
+    have hcast : (wienerDoubleSum G : ℚ) ≤
+        ((Fintype.card V * (Fintype.card V - 1) * M : ℕ) : ℚ) := Nat.cast_le.mpr hW
+    rwa [Nat.cast_mul, Nat.cast_mul, Nat.cast_sub (by omega : 1 ≤ Fintype.card V),
+      Nat.cast_one] at hcast
+  rw [meanDist, div_le_iff₀ hden_pos, mul_comm]
+  exact hWQ
+
+/-- **Complete Graphs**: Every complete graph on `n ≥ 2` vertices satisfies Graffiti 236. -/
+theorem graffiti236_of_complete {G : SimpleGraph V} (hn : 2 ≤ Fintype.card V)
+    (hcomp : ∀ u w : V, u ≠ w → G.Adj u w) : Graffiti236Bound G := by
+  intro v
+  have h1nat : meanDist G ≤ ((1 : ℕ) : ℚ) :=
+    meanDist_le_of_dist_le hn fun u w huw =&gt;
+      le_of_eq (SimpleGraph.dist_eq_one_iff_adj.mpr (hcomp u w huw))
+  have hv1 : ((1 : ℕ) : ℚ) ≤ ((evenDistFinset G v).card : ℚ) :=
+    Nat.cast_le.mpr (one_le_card_evenDistFinset G v)
+  exact h1nat.trans hv1
+
+/-- **Dense Regular Graphs (`n ≤ 2k + 1`)**: Every connected `k`-regular graph of order
+`2 ≤ n ≤ 2k + 1` has diameter at most `2` and satisfies Graffiti Conjecture 236. -/
+theorem graffiti236_of_card_le_two_mul_deg_add_one {G : SimpleGraph V} [DecidableRel G.Adj]
+    {k : ℕ} (hconn : G.Connected) (hreg : G.IsRegularOfDegree k) (hn : 2 ≤ Fintype.card V)
+    (hcard : Fintype.card V ≤ 2 * k + 1) : Graffiti236Bound G := by
+  classical
+  by_cases hcomp_card : Fintype.card V ≤ k + 1
+  · refine graffiti236_of_complete hn fun u w huw =&gt; ?_
+    by_contra hnadj
+    have hsub : G.neighborFinset u ⊆ (Finset.univ.erase u).erase w := by
+      intro z hz
+      have hadj_uz : G.Adj u z := (G.mem_neighborFinset u z).mp hz
+      refine Finset.mem_erase.mpr ⟨?_, Finset.mem_erase.mpr ⟨hadj_uz.ne&#x27;, Finset.mem_univ z⟩⟩
+      intro hzw
+      subst hzw
+      exact hnadj hadj_uz
+    have hw_mem : w ∈ Finset.univ.erase u := Finset.mem_erase.mpr ⟨huw.symm, Finset.mem_univ w⟩
+    have hcard_le := Finset.card_le_card hsub
+    rw [G.card_neighborFinset_eq_degree u, hreg.degree_eq u,
+      Finset.card_erase_of_mem hw_mem, Finset.card_erase_of_mem (Finset.mem_univ u),
+      Finset.card_univ] at hcard_le
+    omega
+  · have hdiam2 : ∀ u w : V, u ≠ w → G.dist u w ≤ 2 := by
+      intro u w huw
+      by_cases hadj : G.Adj u w
+      · rw [SimpleGraph.dist_eq_one_iff_adj.mpr hadj]
+        omega
+      · have hsub : G.neighborFinset u ∪ G.neighborFinset w ⊆
+            (Finset.univ.erase u).erase w := by
+          intro z hz
+          rcases Finset.mem_union.mp hz with hzu | hzw
+          · have hau : G.Adj u z := (G.mem_neighborFinset u z).mp hzu
+            refine Finset.mem_erase.mpr ⟨?_, Finset.mem_erase.mpr ⟨hau.ne&#x27;, Finset.mem_univ z⟩⟩
+            intro h_eq
+            subst h_eq
+            exact hadj hau
+          · have haw : G.Adj w z := (G.mem_neighborFinset w z).mp hzw
+            refine Finset.mem_erase.mpr ⟨haw.ne&#x27;, Finset.mem_erase.mpr ⟨?_, Finset.mem_univ z⟩⟩
+            intro h_eq
+            subst h_eq
+            exact hadj haw.symm
+        have hw_mem : w ∈ Finset.univ.erase u :=
+          Finset.mem_erase.mpr ⟨huw.symm, Finset.mem_univ w⟩
+        have hunion_le := Finset.card_le_card hsub
+        rw [Finset.card_erase_of_mem hw_mem, Finset.card_erase_of_mem (Finset.mem_univ u),
+          Finset.card_univ] at hunion_le
+        have hsum_ui := Finset.card_union_add_card_inter (G.neighborFinset u) (G.neighborFinset w)
+        rw [G.card_neighborFinset_eq_degree u, hreg.degree_eq u,
+          G.card_neighborFinset_eq_degree w, hreg.degree_eq w] at hsum_ui
+        have hinter_pos : 0 &lt; (G.neighborFinset u ∩ G.neighborFinset w).card := by omega
+        obtain ⟨z, hz⟩ := Finset.card_pos.mp hinter_pos
+        rcases Finset.mem_inter.mp hz with ⟨hzu, hzw⟩
+        have hau : G.Adj u z := (G.mem_neighborFinset u z).mp hzu
+        have haw : G.Adj z w := ((G.mem_neighborFinset w z).mp hzw).symm
+        simpa using SimpleGraph.dist_le (Walk.cons hau (Walk.cons haw Walk.nil))
+    have hmu2 : meanDist G ≤ ((2 : ℕ) : ℚ) := meanDist_le_of_dist_le hn hdiam2
+    intro v
+    have hpar := card_verts_sub_one_le_mul_card_evenDistFinset hconn hreg v
+    have h2le : 2 ≤ (evenDistFinset G v).card := by
+      by_contra hlt2
+      have hm01 : (evenDistFinset G v).card = 0 ∨ (evenDistFinset G v).card = 1 := by omega
+      rcases hm01 with hm0 | hm1
+      · rw [hm0, Nat.mul_zero] at hpar
+        omega
+      · rw [hm1, Nat.mul_one] at hpar
+        omega
+    exact hmu2.trans (Nat.cast_le.mpr h2le)
+
+/-- **Low-Diameter Regular Graphs (`diam ≤ 3`)**: Every connected `k`-regular graph on
+`n ≥ 2` vertices whose pairwise distances are at most `3` satisfies Graffiti Conjecture 236. -/
+theorem graffiti236_of_dist_le_three {G : SimpleGraph V} [DecidableRel G.Adj] {k : ℕ}
+    (hconn : G.Connected) (hreg : G.IsRegularOfDegree k) (hn : 2 ≤ Fintype.card V)
+    (hd3 : ∀ u w : V, G.dist u w ≤ 3) : Graffiti236Bound G := by
+  by_cases hcard : Fintype.card V ≤ 2 * k + 1
+  · exact graffiti236_of_card_le_two_mul_deg_add_one hconn hreg hn hcard
+  · have hmu3 : meanDist G ≤ ((3 : ℕ) : ℚ) := meanDist_le_of_dist_le hn fun u w _ =&gt; hd3 u w
+    intro v
+    have hpar := card_verts_sub_one_le_mul_card_evenDistFinset hconn hreg v
+    have h3le : 3 ≤ (evenDistFinset G v).card := by
+      by_contra hlt3
+      have hm012 : (evenDistFinset G v).card = 0 ∨ (evenDistFinset G v).card = 1 ∨
+          (evenDistFinset G v).card = 2 := by omega
+      rcases hm012 with hm0 | hm1 | hm2
+      · rw [hm0, Nat.mul_zero] at hpar
+        omega
+      · rw [hm1, Nat.mul_one] at hpar
+        omega
+      · rw [hm2] at hpar
+        omega
+    exact hmu3.trans (Nat.cast_le.mpr h3le)
+
+/-- **`1`-Regular Connected Graphs**: Every connected `1`-regular graph on `n ≥ 2` vertices
+has diameter `1` (hence `G ≅ K₂`) and satisfies Graffiti Conjecture 236. -/
+theorem graffiti236_of_deg_eq_one {G : SimpleGraph V} [DecidableRel G.Adj]
+    (hconn : G.Connected) (hreg : G.IsRegularOfDegree 1) (hn : 2 ≤ Fintype.card V) :
+    Graffiti236Bound G := by
+  classical
+  refine graffiti236_of_complete hn fun u w huw =&gt; ?_
+  by_contra hnadj
+  have hgt1 : 1 &lt; G.dist u w := hconn.one_lt_dist_of_ne_of_not_adj huw hnadj
+  obtain ⟨p, hp⟩ := hconn.exists_walk_length_eq_dist u w
+  obtain ⟨x, a, b, hxa, hab, _, hxb⟩ := Walk.exists_adj_adj_not_adj_ne hp hgt1
+  have hx_mem : x ∈ G.neighborFinset a := (G.mem_neighborFinset a x).mpr hxa.symm
+  have hb_erase : b ∈ (G.neighborFinset a).erase x :=
+    Finset.mem_erase.mpr ⟨hxb.symm, (G.mem_neighborFinset a b).mpr hab⟩
+  have hpos_er : 0 &lt; ((G.neighborFinset a).erase x).card := Finset.card_pos.mpr ⟨b, hb_erase⟩
+  rw [Finset.card_erase_of_mem hx_mem, G.card_neighborFinset_eq_degree a,
+    hreg.degree_eq a] at hpos_er
+  omega
+
+/-! ## 6. Rational Mean-Distance Bridge -/
+
+/-- **Rational Mean-Distance Bridge**: Any connected `k`-regular graph satisfying
+`meanDist G ≤ (n - 1) / k` satisfies Graffiti Conjecture 236. -/
+theorem graffiti236_of_meanDist_le_pred_card_div_deg {G : SimpleGraph V} [DecidableRel G.Adj]
+    {k : ℕ} (hconn : G.Connected) (hreg : G.IsRegularOfDegree k) (hn : 2 ≤ Fintype.card V)
+    (hub : meanDist G ≤ ((Fintype.card V : ℚ) - 1) / (k : ℚ)) : Graffiti236Bound G := by
+  intro v
+  exact hub.trans (pred_card_div_deg_le_card_evenDistFinset hconn hreg hn v)
+
+end PredecessorAndParity
+
+/-! ## 7. Geodesic Triple-Counting and Unconditional Proof of Graffiti Conjecture 236 -/
+
+section GeodesicTripleCounting
+
+open Classical in
+/-- Count of ordered vertex pairs at shortest-path distance `1`. -/
+noncomputable def distEqOneCount {V : Type*} [Fintype V] (G : SimpleGraph V) : ℕ :=
+  ((Finset.univ ×ˢ Finset.univ).filter fun p : V × V =&gt; G.dist p.1 p.2 = 1).card
+
+open Classical in
+/-- Count of ordered vertex pairs at shortest-path distance `2`. -/
+noncomputable def distEqTwoCount {V : Type*} [Fintype V] (G : SimpleGraph V) : ℕ :=
+  ((Finset.univ ×ˢ Finset.univ).filter fun p : V × V =&gt; G.dist p.1 p.2 = 2).card
+
+open Classical in
+/-- Finite set of ordered vertex pairs at shortest-path distance at least `3`. -/
+noncomputable def distGeThreePairs {V : Type*} [Fintype V] (G : SimpleGraph V) : Finset (V × V) :=
+  (Finset.univ ×ˢ Finset.univ).filter fun p : V × V =&gt; 3 ≤ G.dist p.1 p.2
+
+/-- Count of ordered vertex pairs at shortest-path distance at least `3`. -/
+noncomputable def distGeThreeCount {V : Type*} [Fintype V] (G : SimpleGraph V) : ℕ :=
+  (distGeThreePairs G).card
+
+/-- Geodesic slack multiplicity upper bound `max(0, 3 - (d(u, z) + d(z, v) - d(u, v)))` in `ℕ`. -/
+noncomputable def geodesicSlackWeight {V : Type*} (G : SimpleGraph V) (u v z : V) : ℕ :=
+  3 - (G.dist u z + G.dist z v - G.dist u v)
+
+open Classical in
+/-- Pairwise closed-neighborhood multiplicity bound along a shortest `(u, v)`-path. -/
+noncomputable def geodesicPairWeight {V : Type*} [Fintype V] (G : SimpleGraph V) (u v : V) : ℕ :=
+  4 + ∑ z : V, if z ≠ u ∧ z ≠ v then geodesicSlackWeight G u v z else 0
+
+/-- Total geodesic triple sum `S₃(G)` over ordered pairs at distance at least `3`. -/
+noncomputable def geodesicTripleSum {V : Type*} [Fintype V] (G : SimpleGraph V) : ℕ :=
+  ∑ p ∈ distGeThreePairs G, geodesicPairWeight G p.1 p.2
+
+/-- Auxiliary **Geodesic Triple-Counting Inequality (GTCI)** at degree parameter `k`:
+`k * ((k + 1) * (c₁ + 2 * c₂) + S₃(G)) ≤ (k + 1) * (n * (n - 1)² + k * c₃)`. -/
+def GTCI {V : Type*} [Fintype V] (G : SimpleGraph V) (k : ℕ) : Prop :=
+  k * ((k + 1) * (distEqOneCount G + 2 * distEqTwoCount G) + geodesicTripleSum G) ≤
+    (k + 1) * (Fintype.card V * (Fintype.card V - 1) ^ 2 + k * distGeThreeCount G)
+
+private theorem walk_getVert_dist_bounds {V : Type*} {G : SimpleGraph V}
+    (hconn : G.Connected) :
+    ∀ {u v : V} (p : G.Walk u v) (i : ℕ), i ≤ p.length →
+      G.dist u (p.getVert i) ≤ i ∧ G.dist (p.getVert i) v ≤ p.length - i
+  | u, v, p, 0, _ =&gt; by
+      simp only [Walk.getVert_zero, SimpleGraph.dist_self, zero_le, Nat.sub_zero, true_and]
+      exact SimpleGraph.dist_le p
+  | _, _, .nil, _ + 1, hi =&gt; by
+      simp at hi
+  | u, v, @Walk.cons _ _ _ mid _ hadj q, i + 1, hi =&gt; by
+      simp only [Walk.length_cons] at hi
+      have ih := walk_getVert_dist_bounds hconn q i (by omega)
+      simp only [Walk.getVert_cons_succ, Walk.length_cons, Nat.succ_sub_succ_eq_sub]
+      refine ⟨?_, ih.2⟩
+      have htri : G.dist u (q.getVert i) ≤ G.dist u mid + G.dist mid (q.getVert i) :=
+        hconn.dist_triangle
+      have hd1 : G.dist u mid = 1 := SimpleGraph.dist_eq_one_iff_adj.mpr hadj
+      have h1 := ih.1
+      omega
+
+/-- Along any shortest path between `u` and `v` (`d(u, v) ≥ 3`), summing closed-neighborhood
+sizes yields `(d(u, v) + 1) * (k + 1) ≤ geodesicPairWeight G u v`. -/
+theorem geodesicPairWeight_ge {V : Type*} [Fintype V] {G : SimpleGraph V}
+    [DecidableRel G.Adj] {k : ℕ} (hconn : G.Connected) (hdeg : ∀ x : V, k ≤ G.degree x)
+    {u v : V} (hd : 3 ≤ G.dist u v) :
+    (G.dist u v + 1) * (k + 1) ≤ geodesicPairWeight G u v := by
+  classical
+  set d := G.dist u v
+  have huv : u ≠ v := by
+    intro heq; subst heq; simp [d] at hd
+  obtain ⟨p, hp⟩ := hconn.exists_walk_length_eq_dist u v
+  let I : Finset ℕ := Finset.range (d + 1)
+  let B : ℕ → Finset V := fun i =&gt; insert (p.getVert i) (G.neighborFinset (p.getVert i))
+  have hB_card : ∀ i ∈ I, k + 1 ≤ (B i).card := by
+    intro i _
+    have hnot : p.getVert i ∉ G.neighborFinset (p.getVert i) := G.notMem_neighborFinset_self _
+    rw [Finset.card_insert_of_notMem hnot, G.card_neighborFinset_eq_degree]
+    have hdi := hdeg (p.getVert i)
+    omega
+  have hsum_B : (d + 1) * (k + 1) ≤ ∑ i ∈ I, (B i).card := by
+    calc (d + 1) * (k + 1)
+      _ = ∑ _i ∈ I, (k + 1) := by simp [I, Finset.sum_const]
+      _ ≤ ∑ i ∈ I, (B i).card := Finset.sum_le_sum hB_card
+  let mult : V → ℕ := fun z =&gt; (I.filter fun i =&gt; z ∈ B i).card
+  have hswap : (∑ i ∈ I, (B i).card) = ∑ z : V, mult z := by
+    have h1 : ∀ i ∈ I, (B i).card = ∑ z : V, (if z ∈ B i then 1 else 0) := fun _ _ =&gt; by simp
+    rw [Finset.sum_congr rfl h1, Finset.sum_comm]
+    refine Finset.sum_congr rfl fun z _ =&gt; by simp [mult]
+  have hmem_dist : ∀ z : V, ∀ i ∈ I, z ∈ B i →
+      i ≤ d ∧ G.dist u z ≤ i + 1 ∧ G.dist z v ≤ (d - i) + 1 := by
+    intro z i hi hz
+    have hid : i ≤ d := by have hr := Finset.mem_range.mp hi; omega
+    have hwb := walk_getVert_dist_bounds hconn p i (by omega)
+    rw [hp] at hwb
+    have hdz : G.dist (p.getVert i) z ≤ 1 := by
+      rcases Finset.mem_insert.mp hz with rfl | hnb
+      · simp
+      · rw [SimpleGraph.dist_eq_one_iff_adj.mpr ((G.mem_neighborFinset _ _).mp hnb)]
+    have htri1 : G.dist u z ≤ G.dist u (p.getVert i) + G.dist (p.getVert i) z := hconn.dist_triangle
+    have htri2 : G.dist z v ≤ G.dist z (p.getVert i) + G.dist (p.getVert i) v := hconn.dist_triangle
+    have hdz_symm : G.dist z (p.getVert i) = G.dist (p.getVert i) z := SimpleGraph.dist_comm
+    exact ⟨hid, by omega, by omega⟩
+  have hmult_u : mult u ≤ 2 := by
+    have hsub : I.filter (fun i =&gt; u ∈ B i) ⊆ ({0, 1} : Finset ℕ) := by
+      intro i hi
+      rcases Finset.mem_filter.mp hi with ⟨hiI, huB⟩
+      obtain ⟨_, _, hdv⟩ := hmem_dist u i hiI huB
+      have hd_uv : G.dist u v = d := rfl
+      rw [hd_uv] at hdv
+      have hi01 : i = 0 ∨ i = 1 := by omega
+      simp [hi01]
+    exact (Finset.card_le_card hsub).trans (by decide)
+  have hmult_v : mult v ≤ 2 := by
+    have hsub : I.filter (fun i =&gt; v ∈ B i) ⊆ ({d - 1, d} : Finset ℕ) := by
+      intro i hi
+      rcases Finset.mem_filter.mp hi with ⟨hiI, hvB⟩
+      obtain ⟨hid, hdu, _⟩ := hmem_dist v i hiI hvB
+      have hd_uv : G.dist u v = d := rfl
+      rw [hd_uv] at hdu
+      have hid1 : i = d - 1 ∨ i = d := by omega
+      rcases hid1 with rfl | rfl &lt;;&gt; simp
+    have hc2 : ({d - 1, d} : Finset ℕ).card ≤ 2 :=
+      (Finset.card_insert_le _ _).trans (by simp)
+    exact (Finset.card_le_card hsub).trans hc2
+  have hmult_z : ∀ z ∈ (Finset.univ.erase u).erase v, mult z ≤ geodesicSlackWeight G u v z := by
+    intro z _
+    let S := I.filter fun i =&gt; z ∈ B i
+    change S.card ≤ geodesicSlackWeight G u v z
+    by_cases hS : S.Nonempty
+    · let i0 := S.min&#x27; hS
+      let i1 := S.max&#x27; hS
+      have hi0_mem : i0 ∈ S := Finset.min&#x27;_mem S hS
+      have hi1_mem : i1 ∈ S := Finset.max&#x27;_mem S hS
+      have hi0_le_i1 : i0 ≤ i1 := Finset.min&#x27;_le S i1 hi1_mem
+      have hsub : S ⊆ (Finset.range (i1 + 1 - i0)).image (fun t =&gt; i0 + t) := by
+        intro j hj
+        have h0j : i0 ≤ j := Finset.min&#x27;_le S j hj
+        have hj1 : j ≤ i1 := Finset.le_max&#x27; S j hj
+        refine Finset.mem_image.mpr ⟨j - i0, Finset.mem_range.mpr (by omega), by omega⟩
+      have hScard : S.card ≤ i1 + 1 - i0 := by
+        calc S.card
+          _ ≤ ((Finset.range (i1 + 1 - i0)).image (fun t =&gt; i0 + t)).card := Finset.card_le_card hsub
+          _ ≤ (Finset.range (i1 + 1 - i0)).card := Finset.card_image_le
+          _ = i1 + 1 - i0 := Finset.card_range _
+      rcases Finset.mem_filter.mp hi0_mem with ⟨hi0I, hz0⟩
+      rcases Finset.mem_filter.mp hi1_mem with ⟨hi1I, hz1⟩
+      obtain ⟨hid0, hdu0, _⟩ := hmem_dist z i0 hi0I hz0
+      obtain ⟨hid1, _, hdv1⟩ := hmem_dist z i1 hi1I hz1
+      have htri : d ≤ G.dist u z + G.dist z v := hconn.dist_triangle
+      unfold geodesicSlackWeight
+      change S.card ≤ 3 - (G.dist u z + G.dist z v - d)
+      omega
+    · rw [Finset.not_nonempty_iff_eq_empty.mp hS, Finset.card_empty]
+      exact Nat.zero_le _
+  have hv_mem : v ∈ Finset.univ.erase u := Finset.mem_erase.mpr ⟨huv.symm, Finset.mem_univ v⟩
+  have hsplit1 := (Finset.add_sum_erase (Finset.univ : Finset V) mult (Finset.mem_univ u)).symm
+  have hsplit2 := (Finset.add_sum_erase (Finset.univ.erase u) mult hv_mem).symm
+  have hrest : (∑ z ∈ (Finset.univ.erase u).erase v, mult z) ≤
+      ∑ z ∈ (Finset.univ.erase u).erase v, geodesicSlackWeight G u v z :=
+    Finset.sum_le_sum hmult_z
+  have herase_eq : (∑ z ∈ (Finset.univ.erase u).erase v, geodesicSlackWeight G u v z) =
+      ∑ z : V, if z ≠ u ∧ z ≠ v then geodesicSlackWeight G u v z else 0 := by
+    have hf : (Finset.univ.erase u).erase v =
+        Finset.univ.filter (fun z : V =&gt; z ≠ u ∧ z ≠ v) := by
+      ext z; simp [Finset.mem_erase, and_comm]
+    rw [hf, Finset.sum_filter]
+  have hpair_eq : geodesicPairWeight G u v =
+      4 + ∑ z ∈ (Finset.univ.erase u).erase v, geodesicSlackWeight G u v z := by
+    rw [geodesicPairWeight, herase_eq]
+  rw [hpair_eq]
+  omega
+
+private theorem card_filter_mul_eq_sum {α : Type*} (s : Finset α) (p : α → Prop)
+    [DecidablePred p] (c : ℕ) :
+    (s.filter p).card * c = ∑ x ∈ s, (if p x then c else 0) := by
+  rw [Finset.card_eq_sum_ones, Finset.sum_mul, Finset.sum_filter]
+  simp
+
+/-- **Geodesic Neighborhood Multiplicity Inequality**:
+`2W(G) * (k + 1) + c₃ * (k + 1) ≤ (c₁ + 2 * c₂) * (k + 1) + S₃(G)` for every connected graph
+with minimum degree `≥ k`. -/
+theorem wienerDoubleSum_mul_succ_le_geodesicTripleSum {V : Type*} [Fintype V]
+    {G : SimpleGraph V} [DecidableRel G.Adj] {k : ℕ}
+    (hconn : G.Connected) (hdeg : ∀ x : V, k ≤ G.degree x) :
+    wienerDoubleSum G * (k + 1) + distGeThreeCount G * (k + 1) ≤
+      (distEqOneCount G + 2 * distEqTwoCount G) * (k + 1) + geodesicTripleSum G := by
+  classical
+  let P : Finset (V × V) := Finset.univ ×ˢ Finset.univ
+  have hW : wienerDoubleSum G * (k + 1) = ∑ p ∈ P, G.dist p.1 p.2 * (k + 1) := by
+    rw [wienerDoubleSum, Finset.sum_mul]
+    simp_rw [Finset.sum_mul]
+    rw [← Finset.sum_product&#x27;]
+  have hc1 : distEqOneCount G * (k + 1) =
+      ∑ p ∈ P, (if G.dist p.1 p.2 = 1 then k + 1 else 0) := by
+    simpa [distEqOneCount, P] using card_filter_mul_eq_sum P (fun p =&gt; G.dist p.1 p.2 = 1) (k + 1)
+  have hc2 : 2 * distEqTwoCount G * (k + 1) =
+      ∑ p ∈ P, (if G.dist p.1 p.2 = 2 then 2 * (k + 1) else 0) := by
+    have h := card_filter_mul_eq_sum P (fun p =&gt; G.dist p.1 p.2 = 2) (2 * (k + 1))
+    calc 2 * distEqTwoCount G * (k + 1)
+      _ = distEqTwoCount G * (2 * (k + 1)) := by ring
+      _ = ∑ p ∈ P, (if G.dist p.1 p.2 = 2 then 2 * (k + 1) else 0) := h
+  have hc3 : distGeThreeCount G * (k + 1) =
+      ∑ p ∈ P, (if 3 ≤ G.dist p.1 p.2 then k + 1 else 0) := by
+    simpa [distGeThreeCount, distGeThreePairs, P] using
+      card_filter_mul_eq_sum P (fun p =&gt; 3 ≤ G.dist p.1 p.2) (k + 1)
+  have hs3 : geodesicTripleSum G =
+      ∑ p ∈ P, (if 3 ≤ G.dist p.1 p.2 then geodesicPairWeight G p.1 p.2 else 0) := by
+    simp [geodesicTripleSum, distGeThreePairs, P, Finset.sum_filter]
+  have hpw : ∀ p ∈ P,
+      G.dist p.1 p.2 * (k + 1) + (if 3 ≤ G.dist p.1 p.2 then k + 1 else 0) ≤
+        ((if G.dist p.1 p.2 = 1 then k + 1 else 0) +
+          (if G.dist p.1 p.2 = 2 then 2 * (k + 1) else 0)) +
+          (if 3 ≤ G.dist p.1 p.2 then geodesicPairWeight G p.1 p.2 else 0) := by
+    intro p _
+    rcases lt_trichotomy (G.dist p.1 p.2) 2 with hlt2 | hd2 | hgt2
+    · have hd01 : G.dist p.1 p.2 = 0 ∨ G.dist p.1 p.2 = 1 := by omega
+      rcases hd01 with hd0 | hd1
+      · rw [hd0]; simp
+      · rw [hd1]; simp
+    · rw [hd2]; simp
+    · have hd3 : 3 ≤ G.dist p.1 p.2 := by omega
+      have hne1 : G.dist p.1 p.2 ≠ 1 := by omega
+      have hne2 : G.dist p.1 p.2 ≠ 2 := by omega
+      simp only [hd3, hne1, hne2, ite_true, ite_false, Nat.add_zero]
+      have hge := geodesicPairWeight_ge hconn hdeg hd3
+      linarith
+  calc wienerDoubleSum G * (k + 1) + distGeThreeCount G * (k + 1)
+    _ = (∑ p ∈ P, G.dist p.1 p.2 * (k + 1)) +
+          (∑ p ∈ P, (if 3 ≤ G.dist p.1 p.2 then k + 1 else 0)) := by rw [hW, hc3]
+    _ = ∑ p ∈ P, (G.dist p.1 p.2 * (k + 1) + (if 3 ≤ G.dist p.1 p.2 then k + 1 else 0)) :=
+        Finset.sum_add_distrib.symm
+    _ ≤ ∑ p ∈ P, (((if G.dist p.1 p.2 = 1 then k + 1 else 0) +
+          (if G.dist p.1 p.2 = 2 then 2 * (k + 1) else 0)) +
+          (if 3 ≤ G.dist p.1 p.2 then geodesicPairWeight G p.1 p.2 else 0)) :=
+        Finset.sum_le_sum hpw
+    _ = (∑ p ∈ P, (if G.dist p.1 p.2 = 1 then k + 1 else 0)) +
+          (∑ p ∈ P, (if G.dist p.1 p.2 = 2 then 2 * (k + 1) else 0)) +
+          (∑ p ∈ P, (if 3 ≤ G.dist p.1 p.2 then geodesicPairWeight G p.1 p.2 else 0)) := by
+        rw [Finset.sum_add_distrib, Finset.sum_add_distrib]
+    _ = distEqOneCount G * (k + 1) + 2 * distEqTwoCount G * (k + 1) + geodesicTripleSum G := by
+        rw [← hc1, ← hc2, ← hs3]
+    _ = (distEqOneCount G + 2 * distEqTwoCount G) * (k + 1) + geodesicTripleSum G := by ring
+
+private def psiNat (d1 d2 d3 : ℕ) : ℕ :=
+  if 3 ≤ d1 then 3 - (d2 + d3 - d1) else 0
+
+private theorem psiNat_eq_of_lt {d1 d2 d3 : ℕ} (h : ¬ 3 ≤ d1) : psiNat d1 d2 d3 = 0 := by
+  simp [psiNat, h]
+
+private theorem psiNat_le_three (d1 d2 d3 : ℕ) : psiNat d1 d2 d3 ≤ 3 := by
+  unfold psiNat
+  split_ifs &lt;;&gt; omega
+
+private theorem pair_psiNat_le_four {x y z : ℕ} (hx : 1 ≤ x)
+    (hxy : z ≤ x + y) (hzx : y ≤ z + x)
+    (hy3 : 3 ≤ y) (hz3 : 3 ≤ z) :
+    psiNat y x z + psiNat z x y ≤ 4 := by
+  simp only [psiNat, hy3, hz3, ite_true]
+  omega
+
+private theorem six_perm_triangle_ineq {a b c : ℕ}
+    (ha : 1 ≤ a) (hb : 1 ≤ b) (hc : 1 ≤ c)
+    (hab : c ≤ a + b) (hbc : a ≤ b + c) (hca : b ≤ c + a) :
+    (psiNat a c b + psiNat a b c + psiNat b a c + psiNat b c a + psiNat c a b + psiNat c b a) +
+      2 * ((if 3 ≤ a ∧ 3 ≤ c then 1 else 0) + (if 3 ≤ c ∧ 3 ≤ a then 1 else 0) +
+           (if 3 ≤ a ∧ 3 ≤ b then 1 else 0) + (if 3 ≤ b ∧ 3 ≤ a then 1 else 0) +
+           (if 3 ≤ b ∧ 3 ≤ c then 1 else 0) + (if 3 ≤ c ∧ 3 ≤ b then 1 else 0)) ≤
+      3 * ((if 3 ≤ a then 1 else 0) + (if 3 ≤ a then 1 else 0) +
+           (if 3 ≤ b then 1 else 0) + (if 3 ≤ b then 1 else 0) +
+           (if 3 ≤ c then 1 else 0) + (if 3 ≤ c then 1 else 0)) := by
+  have sym1 : psiNat a c b = psiNat a b c := by simp [psiNat, Nat.add_comm]
+  have sym2 : psiNat b a c = psiNat b c a := by simp [psiNat, Nat.add_comm]
+  have sym3 : psiNat c a b = psiNat c b a := by simp [psiNat, Nat.add_comm]
+  rw [sym1, sym2, sym3]
+  by_cases ha3 : 3 ≤ a &lt;;&gt; by_cases hb3 : 3 ≤ b &lt;;&gt; by_cases hc3 : 3 ≤ c
+  · simp only [psiNat, ha3, hb3, hc3, and_self, ite_true]
+    omega
+  · simp only [ha3, hb3, hc3, and_self, and_false, false_and, ite_true, ite_false]
+    rw [psiNat_eq_of_lt hc3]
+    have hp := pair_psiNat_le_four hc (by omega) (by omega) ha3 hb3
+    omega
+  · simp only [ha3, hb3, hc3, and_self, and_false, false_and, ite_true, ite_false]
+    rw [psiNat_eq_of_lt hb3]
+    have hp := pair_psiNat_le_four hb (by omega) (by omega) ha3 hc3
+    omega
+  · simp only [ha3, hb3, hc3, and_false, false_and, ite_true, ite_false]
+    rw [psiNat_eq_of_lt hb3, psiNat_eq_of_lt hc3]
+    have hle := psiNat_le_three a b c
+    omega
+  · simp only [ha3, hb3, hc3, and_self, and_false, false_and, ite_true, ite_false]
+    rw [psiNat_eq_of_lt ha3]
+    have hp := pair_psiNat_le_four ha (by omega) (by omega) hb3 hc3
+    omega
+  · simp only [ha3, hb3, hc3, and_false, false_and, ite_true, ite_false]
+    rw [psiNat_eq_of_lt ha3, psiNat_eq_of_lt hc3]
+    have hle := psiNat_le_three b c a
+    omega
+  · simp only [ha3, hb3, hc3, and_false, false_and, ite_true, ite_false]
+    rw [psiNat_eq_of_lt ha3, psiNat_eq_of_lt hb3]
+    have hle := psiNat_le_three c a b
+    omega
+  · simp only [psiNat, ha3, hb3, hc3, and_self, ite_false]
+    omega
+
+open Classical in
+/-- Number `g_x` of vertices at shortest-path distance at least `3` from `x`. -/
+noncomputable def farCount {V : Type*} [Fintype V] (G : SimpleGraph V) (x : V) : ℕ :=
+  (Finset.univ.filter fun y : V =&gt; 3 ≤ G.dist x y).card
+
+open Classical in
+private noncomputable def psiTriple {V : Type*} (G : SimpleGraph V) (x y z : V) : ℕ :=
+  if x ≠ y ∧ y ≠ z ∧ x ≠ z then psiNat (G.dist x y) (G.dist x z) (G.dist z y) else 0
+
+open Classical in
+private noncomputable def wed3Triple {V : Type*} (G : SimpleGraph V) (x y z : V) : ℕ :=
+  if x ≠ y ∧ y ≠ z ∧ x ≠ z then (if 3 ≤ G.dist x y ∧ 3 ≤ G.dist x z then 1 else 0) else 0
+
+open Classical in
+private noncomputable def ind3Triple {V : Type*} (G : SimpleGraph V) (x y z : V) : ℕ :=
+  if x ≠ y ∧ y ≠ z ∧ x ≠ z then (if 3 ≤ G.dist x y then 1 else 0) else 0
+
+private theorem psiTriple_pos {V : Type*} (G : SimpleGraph V) {x y z : V}
+    (h : x ≠ y ∧ y ≠ z ∧ x ≠ z) :
+    psiTriple G x y z = psiNat (G.dist x y) (G.dist x z) (G.dist z y) := by
+  unfold psiTriple; split_ifs; rfl
+
+private theorem psiTriple_neg {V : Type*} (G : SimpleGraph V) {x y z : V}
+    (h : ¬ (x ≠ y ∧ y ≠ z ∧ x ≠ z)) : psiTriple G x y z = 0 := by
+  unfold psiTriple; split_ifs; rfl
+
+private theorem wed3Triple_pos {V : Type*} (G : SimpleGraph V) {x y z : V}
+    (h : x ≠ y ∧ y ≠ z ∧ x ≠ z) :
+    wed3Triple G x y z = (if 3 ≤ G.dist x y ∧ 3 ≤ G.dist x z then 1 else 0) := by
+  unfold wed3Triple; split_ifs &lt;;&gt; rfl
+
+private theorem wed3Triple_neg {V : Type*} (G : SimpleGraph V) {x y z : V}
+    (h : ¬ (x ≠ y ∧ y ≠ z ∧ x ≠ z)) : wed3Triple G x y z = 0 := by
+  unfold wed3Triple; split_ifs; rfl
+
+private theorem ind3Triple_pos {V : Type*} (G : SimpleGraph V) {x y z : V}
+    (h : x ≠ y ∧ y ≠ z ∧ x ≠ z) :
+    ind3Triple G x y z = (if 3 ≤ G.dist x y then 1 else 0) := by
+  unfold ind3Triple; split_ifs &lt;;&gt; rfl
+
+private theorem ind3Triple_neg {V : Type*} (G : SimpleGraph V) {x y z : V}
+    (h : ¬ (x ≠ y ∧ y ≠ z ∧ x ≠ z)) : ind3Triple G x y z = 0 := by
+  unfold ind3Triple; split_ifs; rfl
+
+private theorem sum_triple_six_perms {V : Type*} [Fintype V] (F : V → V → V → ℕ) :
+    (∑ x : V, ∑ y : V, ∑ z : V,
+      (F x y z + F x z y + F y x z + F y z x + F z x y + F z y x)) =
+      6 * ∑ x : V, ∑ y : V, ∑ z : V, F x y z := by
+  have swap23 : ∀ G&#x27; : V → V → V → ℕ,
+      (∑ x : V, ∑ y : V, ∑ z : V, G&#x27; x z y) = ∑ x : V, ∑ y : V, ∑ z : V, G&#x27; x y z := fun _ =&gt;
+    Finset.sum_congr rfl fun _ _ =&gt; Finset.sum_comm
+  have swap12 : ∀ G&#x27; : V → V → V → ℕ,
+      (∑ x : V, ∑ y : V, ∑ z : V, G&#x27; y x z) = ∑ x : V, ∑ y : V, ∑ z : V, G&#x27; x y z := fun _ =&gt;
+    Finset.sum_comm
+  have p2 : (∑ x : V, ∑ y : V, ∑ z : V, F x z y) = ∑ x : V, ∑ y : V, ∑ z : V, F x y z :=
+    swap23 F
+  have p3 : (∑ x : V, ∑ y : V, ∑ z : V, F y x z) = ∑ x : V, ∑ y : V, ∑ z : V, F x y z :=
+    swap12 F
+  have p4 : (∑ x : V, ∑ y : V, ∑ z : V, F y z x) = ∑ x : V, ∑ y : V, ∑ z : V, F x y z :=
+    (swap12 fun a b c =&gt; F a c b).trans p2
+  have p5 : (∑ x : V, ∑ y : V, ∑ z : V, F z x y) = ∑ x : V, ∑ y : V, ∑ z : V, F x y z :=
+    (swap23 fun a b c =&gt; F b a c).trans p3
+  have p6 : (∑ x : V, ∑ y : V, ∑ z : V, F z y x) = ∑ x : V, ∑ y : V, ∑ z : V, F x y z :=
+    (swap23 fun a b c =&gt; F b c a).trans p4
+  simp only [Finset.sum_add_distrib, p2, p3, p4, p5, p6]
+  ring
+
+/-- **6-Permutation Metric Triple Bound**: In every connected finite simple graph on `n ≥ 2`
+vertices, `S₃(G) + 2 * ∑ x, g_x² ≤ 3 * n * c₃`. -/
+theorem geodesicTripleSum_add_two_sum_sq_le {V : Type*} [Fintype V] {G : SimpleGraph V}
+    (hconn : G.Connected) (hn : 2 ≤ Fintype.card V) :
+    geodesicTripleSum G + 2 * ∑ x : V, (farCount G x) ^ 2 ≤
+      3 * Fintype.card V * distGeThreeCount G := by
+  classical
+  have h_s3 : geodesicTripleSum G =
+      4 * distGeThreeCount G + ∑ x : V, ∑ y : V, ∑ z : V, psiTriple G x y z := by
+    have hpair : ∀ p ∈ distGeThreePairs G,
+        geodesicPairWeight G p.1 p.2 = 4 + ∑ z : V, psiTriple G p.1 p.2 z := by
+      intro p hp
+      have hd3 : 3 ≤ G.dist p.1 p.2 := (Finset.mem_filter.mp hp).2
+      have hxy : p.1 ≠ p.2 := by intro heq; rw [heq, SimpleGraph.dist_self] at hd3; omega
+      have hsum_z : (∑ z : V, if z ≠ p.1 ∧ z ≠ p.2 then geodesicSlackWeight G p.1 p.2 z else 0) =
+          ∑ z : V, psiTriple G p.1 p.2 z := by
+        refine Finset.sum_congr rfl fun z _ =&gt; ?_
+        have hcomm : G.dist z p.2 = G.dist p.2 z := SimpleGraph.dist_comm
+        by_cases hcond : p.1 ≠ p.2 ∧ p.2 ≠ z ∧ p.1 ≠ z
+        · have hne_z : z ≠ p.1 ∧ z ≠ p.2 := ⟨hcond.2.2.symm, hcond.2.1.symm⟩
+          rw [psiTriple_pos G hcond]
+          split_ifs
+          simp [psiNat, hd3, geodesicSlackWeight, hcomm]
+        · rw [psiTriple_neg G hcond]
+          split_ifs with hz
+          · exact False.elim (hcond ⟨hxy, hz.2.symm, hz.1.symm⟩)
+          · rfl
+      unfold geodesicPairWeight
+      rw [hsum_z]
+    calc geodesicTripleSum G
+      _ = ∑ p ∈ distGeThreePairs G, (4 + ∑ z : V, psiTriple G p.1 p.2 z) :=
+          Finset.sum_congr rfl hpair
+      _ = 4 * distGeThreeCount G + ∑ p ∈ distGeThreePairs G, ∑ z : V, psiTriple G p.1 p.2 z := by
+          rw [Finset.sum_add_distrib, Finset.sum_const, distGeThreeCount]
+          simp [Nat.mul_comm]
+      _ = 4 * distGeThreeCount G + ∑ x : V, ∑ y : V, ∑ z : V, psiTriple G x y z := by
+          congr 1
+          rw [distGeThreePairs, Finset.sum_filter]
+          change (∑ p ∈ Finset.univ ×ˢ Finset.univ, _) = _
+          rw [Finset.sum_product]
+          refine Finset.sum_congr rfl fun x _ =&gt; Finset.sum_congr rfl fun y _ =&gt; ?_
+          by_cases hd3 : 3 ≤ G.dist x y
+          · simp [hd3]
+          · simp [hd3, psiTriple, psiNat]
+  have h_ind3 : (∑ x : V, ∑ y : V, ∑ z : V, ind3Triple G x y z) =
+      distGeThreeCount G * (Fintype.card V - 2) := by
+    have hinner : ∀ x y : V,
+        (∑ z : V, ind3Triple G x y z) = if 3 ≤ G.dist x y then Fintype.card V - 2 else 0 := by
+      intro x y
+      by_cases hd3 : 3 ≤ G.dist x y
+      · have hxy : x ≠ y := by intro heq; rw [heq, SimpleGraph.dist_self] at hd3; omega
+        have hy_mem : y ∈ Finset.univ.erase x :=
+          Finset.mem_erase.mpr ⟨hxy.symm, Finset.mem_univ y⟩
+        have hf_eq : Finset.univ.filter (fun z : V =&gt; x ≠ y ∧ y ≠ z ∧ x ≠ z) =
+            (Finset.univ.erase x).erase y := by
+          ext z; simp [Finset.mem_erase, hxy, ne_comm]
+        simp only [hd3, ite_true]
+        calc (∑ z : V, ind3Triple G x y z)
+          _ = ∑ z : V, (if x ≠ y ∧ y ≠ z ∧ x ≠ z then 1 else 0) := by
+              refine Finset.sum_congr rfl fun z _ =&gt; ?_; simp [ind3Triple, hd3]
+          _ = (Finset.univ.filter (fun z : V =&gt; x ≠ y ∧ y ≠ z ∧ x ≠ z)).card := by simp
+          _ = ((Finset.univ.erase x).erase y).card := by rw [hf_eq]
+          _ = Fintype.card V - 2 := by
+              rw [Finset.card_erase_of_mem hy_mem, Finset.card_erase_of_mem (Finset.mem_univ x),
+                Finset.card_univ]
+              omega
+      · simp [ind3Triple, hd3]
+    simp_rw [hinner]
+    have hprod := (Finset.sum_product (s := (Finset.univ : Finset V))
+      (t := (Finset.univ : Finset V))
+      (f := fun p : V × V =&gt; if 3 ≤ G.dist p.1 p.2 then Fintype.card V - 2 else 0)).symm
+    rw [hprod]
+    simpa [distGeThreeCount, distGeThreePairs] using
+      (card_filter_mul_eq_sum (Finset.univ ×ˢ Finset.univ)
+        (fun p : V × V =&gt; 3 ≤ G.dist p.1 p.2) (Fintype.card V - 2)).symm
+  have h_wed3 : (∑ x : V, ∑ y : V, ∑ z : V, wed3Triple G x y z) =
+      ∑ x : V, farCount G x * (farCount G x - 1) := by
+    refine Finset.sum_congr rfl fun x _ =&gt; ?_
+    let Fx : Finset V := Finset.univ.filter fun z : V =&gt; 3 ≤ G.dist x z
+    have hFx_card : Fx.card = farCount G x := by simp [Fx, farCount]
+    have hy_sum : ∀ y : V,
+        (∑ z : V, wed3Triple G x y z) = if y ∈ Fx then farCount G x - 1 else 0 := by
+      intro y
+      by_cases hy : y ∈ Fx
+      · have hd_xy : 3 ≤ G.dist x y := (Finset.mem_filter.mp hy).2
+        have hxy : x ≠ y := by intro heq; rw [heq, SimpleGraph.dist_self] at hd_xy; omega
+        have hf_eq : Finset.univ.filter
+            (fun z : V =&gt; (x ≠ y ∧ y ≠ z ∧ x ≠ z) ∧ 3 ≤ G.dist x z) = Fx.erase y := by
+          ext z
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_erase, Fx]
+          constructor
+          · rintro ⟨⟨_, hyz, _⟩, hdz⟩; exact ⟨hyz.symm, hdz⟩
+          · rintro ⟨hzy, hdz⟩
+            have hxz : x ≠ z := by intro heq; rw [heq, SimpleGraph.dist_self] at hdz; omega
+            exact ⟨⟨hxy, hzy.symm, hxz⟩, hdz⟩
+        simp only [hy, ite_true]
+        calc (∑ z : V, wed3Triple G x y z)
+          _ = ∑ z : V, (if (x ≠ y ∧ y ≠ z ∧ x ≠ z) ∧ 3 ≤ G.dist x z then 1 else 0) := by
+              refine Finset.sum_congr rfl fun z _ =&gt; ?_
+              by_cases hdist : x ≠ y ∧ y ≠ z ∧ x ≠ z
+              · simp [wed3Triple, hdist, hd_xy]
+              · simp [wed3Triple, hdist]
+          _ = (Finset.univ.filter
+                (fun z : V =&gt; (x ≠ y ∧ y ≠ z ∧ x ≠ z) ∧ 3 ≤ G.dist x z)).card := by simp
+          _ = (Fx.erase y).card := by rw [hf_eq]
+          _ = farCount G x - 1 := by rw [Finset.card_erase_of_mem hy, hFx_card]
+      · have hnot : ¬ 3 ≤ G.dist x y := fun h =&gt; hy (Finset.mem_filter.mpr ⟨Finset.mem_univ y, h⟩)
+        simp [hy, wed3Triple, hnot]
+    simp_rw [hy_sum]
+    have hmul := card_filter_mul_eq_sum (Finset.univ : Finset V)
+      (fun y =&gt; 3 ≤ G.dist x y) (farCount G x - 1)
+    simpa [Fx, farCount] using hmul.symm
+  have h_c3_sum : distGeThreeCount G = ∑ x : V, farCount G x := by
+    rw [distGeThreeCount, distGeThreePairs, Finset.card_eq_sum_ones, Finset.sum_filter,
+      Finset.sum_product]
+    refine Finset.sum_congr rfl fun x _ =&gt; by simp [farCount]
+  have h_pw : ∀ x y z : V,
+      (psiTriple G x y z + psiTriple G x z y + psiTriple G y x z +
+        psiTriple G y z x + psiTriple G z x y + psiTriple G z y x) +
+        2 * (wed3Triple G x y z + wed3Triple G x z y + wed3Triple G y x z +
+          wed3Triple G y z x + wed3Triple G z x y + wed3Triple G z y x) ≤
+        3 * (ind3Triple G x y z + ind3Triple G x z y + ind3Triple G y x z +
+          ind3Triple G y z x + ind3Triple G z x y + ind3Triple G z y x) := by
+    intro x y z
+    by_cases hdist : x ≠ y ∧ y ≠ z ∧ x ≠ z
+    · rcases hdist with ⟨hxy, hyz, hxz⟩
+      have d1 : x ≠ y ∧ y ≠ z ∧ x ≠ z := ⟨hxy, hyz, hxz⟩
+      have d2 : x ≠ z ∧ z ≠ y ∧ x ≠ y := ⟨hxz, hyz.symm, hxy⟩
+      have d3 : y ≠ x ∧ x ≠ z ∧ y ≠ z := ⟨hxy.symm, hxz, hyz⟩
+      have d4 : y ≠ z ∧ z ≠ x ∧ y ≠ x := ⟨hyz, hxz.symm, hxy.symm⟩
+      have d5 : z ≠ x ∧ x ≠ y ∧ z ≠ y := ⟨hxz.symm, hxy, hyz.symm⟩
+      have d6 : z ≠ y ∧ y ≠ x ∧ z ≠ x := ⟨hyz.symm, hxy.symm, hxz.symm⟩
+      rw [psiTriple_pos G d1, psiTriple_pos G d2, psiTriple_pos G d3,
+        psiTriple_pos G d4, psiTriple_pos G d5, psiTriple_pos G d6,
+        wed3Triple_pos G d1, wed3Triple_pos G d2, wed3Triple_pos G d3,
+        wed3Triple_pos G d4, wed3Triple_pos G d5, wed3Triple_pos G d6,
+        ind3Triple_pos G d1, ind3Triple_pos G d2, ind3Triple_pos G d3,
+        ind3Triple_pos G d4, ind3Triple_pos G d5, ind3Triple_pos G d6]
+      have c_yx : G.dist y x = G.dist x y := SimpleGraph.dist_comm
+      have c_zy : G.dist z y = G.dist y z := SimpleGraph.dist_comm
+      have c_zx : G.dist z x = G.dist x z := SimpleGraph.dist_comm
+      rw [c_yx, c_zy, c_zx]
+      have t1 : G.dist x z ≤ G.dist x y + G.dist y z := hconn.dist_triangle
+      have t2 : G.dist x y ≤ G.dist y z + G.dist x z := by
+        have h := @Connected.dist_triangle _ _ x z y hconn
+        rw [c_zy] at h; omega
+      have t3 : G.dist y z ≤ G.dist x z + G.dist x y := by
+        have h := @Connected.dist_triangle _ _ y x z hconn
+        rw [c_yx] at h; omega
+      have h6 := six_perm_triangle_ineq
+        (hconn.pos_dist_of_ne hxy) (hconn.pos_dist_of_ne hyz) (hconn.pos_dist_of_ne hxz)
+        t1 t2 t3
+      linarith
+    · have nd2 : ¬ (x ≠ z ∧ z ≠ y ∧ x ≠ y) := fun ⟨h1, h2, h3⟩ =&gt; hdist ⟨h3, h2.symm, h1⟩
+      have nd3 : ¬ (y ≠ x ∧ x ≠ z ∧ y ≠ z) := fun ⟨h1, h2, h3⟩ =&gt; hdist ⟨h1.symm, h3, h2⟩
+      have nd4 : ¬ (y ≠ z ∧ z ≠ x ∧ y ≠ x) := fun ⟨h1, h2, h3⟩ =&gt; hdist ⟨h3.symm, h1, h2.symm⟩
+      have nd5 : ¬ (z ≠ x ∧ x ≠ y ∧ z ≠ y) := fun ⟨h1, h2, h3⟩ =&gt; hdist ⟨h2, h3.symm, h1.symm⟩
+      have nd6 : ¬ (z ≠ y ∧ y ≠ x ∧ z ≠ x) := fun ⟨h1, h2, h3⟩ =&gt; hdist ⟨h2.symm, h1.symm, h3.symm⟩
+      rw [psiTriple_neg G hdist, psiTriple_neg G nd2, psiTriple_neg G nd3,
+        psiTriple_neg G nd4, psiTriple_neg G nd5, psiTriple_neg G nd6,
+        wed3Triple_neg G hdist, wed3Triple_neg G nd2, wed3Triple_neg G nd3,
+        wed3Triple_neg G nd4, wed3Triple_neg G nd5, wed3Triple_neg G nd6,
+        ind3Triple_neg G hdist, ind3Triple_neg G nd2, ind3Triple_neg G nd3,
+        ind3Triple_neg G nd4, ind3Triple_neg G nd5, ind3Triple_neg G nd6]
+  have h_sum6 :
+      6 * (∑ x : V, ∑ y : V, ∑ z : V, psiTriple G x y z) +
+        2 * (6 * (∑ x : V, ∑ y : V, ∑ z : V, wed3Triple G x y z)) ≤
+        3 * (6 * (∑ x : V, ∑ y : V, ∑ z : V, ind3Triple G x y z)) := by
+    rw [← sum_triple_six_perms (psiTriple G), ← sum_triple_six_perms (wed3Triple G),
+      ← sum_triple_six_perms (ind3Triple G)]
+    simp_rw [Finset.mul_sum, ← Finset.sum_add_distrib]
+    exact Finset.sum_le_sum fun x _ =&gt; Finset.sum_le_sum fun y _ =&gt; Finset.sum_le_sum fun z _ =&gt;
+      h_pw x y z
+  have h_div6 :
+      (∑ x : V, ∑ y : V, ∑ z : V, psiTriple G x y z) +
+        2 * (∑ x : V, farCount G x * (farCount G x - 1)) ≤
+        3 * (distGeThreeCount G * (Fintype.card V - 2)) := by
+    rw [h_wed3, h_ind3] at h_sum6
+    omega
+  have h_sq_ident : (∑ x : V, farCount G x * (farCount G x - 1)) + distGeThreeCount G =
+      ∑ x : V, (farCount G x) ^ 2 := by
+    rw [h_c3_sum, ← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun x _ =&gt; ?_
+    rcases Nat.eq_zero_or_pos (farCount G x) with h0 | hpos
+    · simp [h0]
+    · zify [hpos]
+      ring
+  have h_rhs_ident :
+      4 * distGeThreeCount G + 2 * distGeThreeCount G +
+        3 * (distGeThreeCount G * (Fintype.card V - 2)) =
+      3 * Fintype.card V * distGeThreeCount G := by
+    zify [hn]
+    ring
+  omega
+
+/-- **Unconditional GTCI for `1 ≤ k ≤ 8`**: Every connected finite simple graph on `n ≥ 2`
+vertices with minimum degree `≥ k` and `1 ≤ k ≤ 8` satisfies `GTCI G k`. -/
+theorem gtci_of_deg_le_eight {V : Type*} [Fintype V] {G : SimpleGraph V}
+    [DecidableRel G.Adj] {k : ℕ} (hconn : G.Connected) (hn : 2 ≤ Fintype.card V)
+    (hk1 : 1 ≤ k) (hk8 : k ≤ 8) (hdeg : ∀ x : V, k ≤ G.degree x) :
+    GTCI G k := by
+  classical
+  have h_c1_deg : distEqOneCount G = ∑ x : V, G.degree x := by
+    rw [distEqOneCount, Finset.card_eq_sum_ones, Finset.sum_filter, Finset.sum_product]
+    refine Finset.sum_congr rfl fun x _ =&gt; ?_
+    simp_rw [SimpleGraph.dist_eq_one_iff_adj]
+    rw [← G.card_neighborFinset_eq_degree x, G.neighborFinset_eq_filter]
+    simp
+  have h_c1_ge : Fintype.card V * k ≤ distEqOneCount G := by
+    rw [h_c1_deg]
+    calc Fintype.card V * k
+      _ = ∑ _x : V, k := by simp [Finset.sum_const]
+      _ ≤ ∑ x : V, G.degree x := Finset.sum_le_sum fun x _ =&gt; hdeg x
+  have h_part : distEqOneCount G + distEqTwoCount G + distGeThreeCount G =
+      Fintype.card V * (Fintype.card V - 1) := by
+    let P : Finset (V × V) := Finset.univ ×ˢ Finset.univ
+    have h1 := card_filter_mul_eq_sum P (fun p =&gt; G.dist p.1 p.2 = 1) 1
+    have h2 := card_filter_mul_eq_sum P (fun p =&gt; G.dist p.1 p.2 = 2) 1
+    have h3 := card_filter_mul_eq_sum P (fun p =&gt; 3 ≤ G.dist p.1 p.2) 1
+    simp only [Nat.mul_one] at h1 h2 h3
+    change (P.filter _).card + (P.filter _).card + (P.filter _).card = _
+    rw [h1, h2, h3, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib, Finset.sum_product]
+    have hrow : ∀ x : V,
+        (∑ y : V, ((if G.dist x y = 1 then 1 else 0) + (if G.dist x y = 2 then 1 else 0) +
+          (if 3 ≤ G.dist x y then 1 else 0))) = Fintype.card V - 1 := by
+      intro x
+      have herase := Finset.add_sum_erase (Finset.univ : Finset V)
+        (fun y =&gt; (if G.dist x y = 1 then 1 else 0) + (if G.dist x y = 2 then 1 else 0) +
+          (if 3 ≤ G.dist x y then 1 else 0)) (Finset.mem_univ x)
+      rw [← herase]
+      have hdiag : (if G.dist x x = 1 then 1 else 0) + (if G.dist x x = 2 then 1 else 0) +
+          (if 3 ≤ G.dist x x then 1 else 0) = 0 := by
+        rw [SimpleGraph.dist_self]; decide
+      rw [hdiag, Nat.zero_add]
+      have h1_erase : ∀ y ∈ Finset.univ.erase x,
+          (if G.dist x y = 1 then 1 else 0) + (if G.dist x y = 2 then 1 else 0) +
+            (if 3 ≤ G.dist x y then 1 else 0) = 1 := by
+        intro y hy
+        have hpos : 0 &lt; G.dist x y := hconn.pos_dist_of_ne (Finset.ne_of_mem_erase hy).symm
+        rcases lt_trichotomy (G.dist x y) 2 with hlt | heq | hgt
+        · have hd1 : G.dist x y = 1 := by omega
+          rw [hd1]; decide
+        · rw [heq]; decide
+        · have hd3 : 3 ≤ G.dist x y := by omega
+          have hne1 : G.dist x y ≠ 1 := by omega
+          have hne2 : G.dist x y ≠ 2 := by omega
+          simp [hd3, hne1, hne2]
+      rw [Finset.sum_congr rfl h1_erase, Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ x),
+        Finset.card_univ, smul_eq_mul, Nat.mul_one]
+    simp_rw [hrow]
+    simp [Finset.sum_const]
+  have h_c3_sum : distGeThreeCount G = ∑ x : V, farCount G x := by
+    rw [distGeThreeCount, distGeThreePairs, Finset.card_eq_sum_ones, Finset.sum_filter,
+      Finset.sum_product]
+    refine Finset.sum_congr rfl fun x _ =&gt; by simp [farCount]
+  have h_s3_bound := geodesicTripleSum_add_two_sum_sq_le hconn hn
+  have huniv_pos : 0 &lt; (Finset.univ : Finset V).card := by rw [Finset.card_univ]; omega
+  obtain ⟨v0, _⟩ := Finset.card_pos.mp huniv_pos
+  have hk_lt_n : k &lt; Fintype.card V := lt_of_le_of_lt (hdeg v0) (G.degree_lt_card_verts v0)
+  set nZ : ℤ := (Fintype.card V : ℤ)
+  set kZ : ℤ := (k : ℤ)
+  set A : ℤ := nZ - 1 - kZ
+  have hkZ1 : (1 : ℤ) ≤ kZ := Nat.one_le_cast.mpr hk1
+  have hkZ8 : kZ ≤ 8 := by dsimp [kZ]; omega
+  have hnZ2 : (2 : ℤ) ≤ nZ := by dsimp [nZ]; omega
+  have hA_nonneg : 0 ≤ A := by dsimp [A, nZ, kZ]; omega
+  have h_vquad : ∀ x : V,
+      kZ * (3 * A * (farCount G x : ℤ) - 2 * (farCount G x : ℤ) ^ 2) ≤ (kZ + 1) * A ^ 2 := by
+    intro x
+    set gx : ℤ := (farCount G x : ℤ)
+    have hid : 8 * ((kZ + 1) * A ^ 2 - kZ * (3 * A * gx - 2 * gx ^ 2)) =
+        kZ * (4 * gx - 3 * A) ^ 2 + (8 - kZ) * A ^ 2 := by ring
+    have h8k : 0 ≤ 8 - kZ := by linarith
+    have hpos1 : 0 ≤ kZ * (4 * gx - 3 * A) ^ 2 := mul_nonneg (by linarith) (sq_nonneg _)
+    have hpos2 : 0 ≤ (8 - kZ) * A ^ 2 := mul_nonneg h8k (sq_nonneg _)
+    linarith
+  have h_sum_vquad :
+      ∑ x : V, (kZ * (3 * A * (farCount G x : ℤ) - 2 * (farCount G x : ℤ) ^ 2)) ≤
+        nZ * ((kZ + 1) * A ^ 2) := by
+    calc ∑ x : V, (kZ * (3 * A * (farCount G x : ℤ) - 2 * (farCount G x : ℤ) ^ 2))
+      _ ≤ ∑ _x : V, ((kZ + 1) * A ^ 2) := Finset.sum_le_sum fun x _ =&gt; h_vquad x
+      _ = nZ * ((kZ + 1) * A ^ 2) := by simp [Finset.sum_const, nZ]
+  have hc3Z : (distGeThreeCount G : ℤ) = ∑ x : V, (farCount G x : ℤ) := by
+    rw [h_c3_sum, Nat.cast_sum]
+  have h_sum_expand :
+      (∑ x : V, (kZ * (3 * A * (farCount G x : ℤ) - 2 * (farCount G x : ℤ) ^ 2))) =
+        3 * kZ * A * (distGeThreeCount G : ℤ) -
+          2 * kZ * (∑ x : V, ((farCount G x : ℤ) ^ 2)) := by
+    rw [hc3Z, Finset.mul_sum, Finset.mul_sum, ← Finset.sum_sub_distrib]
+    refine Finset.sum_congr rfl fun x _ =&gt; by ring
+  have h_s3Z : (geodesicTripleSum G : ℤ) +
+      2 * (∑ x : V, ((farCount G x : ℤ) ^ 2)) ≤ 3 * nZ * (distGeThreeCount G : ℤ) := by
+    have h := Int.ofNat_le.mpr h_s3_bound
+    push_cast at h
+    simpa [nZ, mul_assoc] using h
+  have h_partZ : (distEqOneCount G : ℤ) + (distEqTwoCount G : ℤ) + (distGeThreeCount G : ℤ) =
+      nZ * (nZ - 1) := by
+    have h : ((distEqOneCount G + distEqTwoCount G + distGeThreeCount G : ℕ) : ℤ) =
+        ((Fintype.card V * (Fintype.card V - 1) : ℕ) : ℤ) := congrArg Nat.cast h_part
+    push_cast at h
+    rw [Nat.cast_sub (by omega : 1 ≤ Fintype.card V), Nat.cast_one] at h
+    simpa [nZ] using h
+  have h_c1Z : nZ * kZ ≤ (distEqOneCount G : ℤ) := by
+    have h := Int.ofNat_le.mpr h_c1_ge
+    push_cast at h
+    simpa [nZ, kZ] using h
+  have h_alg :
+      (kZ + 1) * (nZ * (nZ - 1) ^ 2 + kZ * (distGeThreeCount G : ℤ)) -
+        kZ * ((kZ + 1) * ((distEqOneCount G : ℤ) + 2 * (distEqTwoCount G : ℤ)) +
+          (geodesicTripleSum G : ℤ)) =
+      (nZ * ((kZ + 1) * A ^ 2) -
+          (3 * kZ * A * (distGeThreeCount G : ℤ) - 2 * kZ * (∑ x : V, ((farCount G x : ℤ) ^ 2)))) +
+        kZ * (3 * nZ * (distGeThreeCount G : ℤ) -
+          ((geodesicTripleSum G : ℤ) + 2 * (∑ x : V, ((farCount G x : ℤ) ^ 2)))) +
+        kZ * (kZ + 1) * ((distEqOneCount G : ℤ) - nZ * kZ) +
+        2 * kZ * (kZ + 1) * (nZ * (nZ - 1) -
+          ((distEqOneCount G : ℤ) + (distEqTwoCount G : ℤ) + (distGeThreeCount G : ℤ))) := by
+    dsimp [A]
+    ring
+  rw [← h_partZ, sub_self, mul_zero, add_zero] at h_alg
+  have h1_nn : 0 ≤ nZ * ((kZ + 1) * A ^ 2) -
+      (3 * kZ * A * (distGeThreeCount G : ℤ) - 2 * kZ * (∑ x : V, ((farCount G x : ℤ) ^ 2))) := by
+    linarith [h_sum_vquad, h_sum_expand]
+  have h2_nn : 0 ≤ kZ * (3 * nZ * (distGeThreeCount G : ℤ) -
+      ((geodesicTripleSum G : ℤ) + 2 * (∑ x : V, ((farCount G x : ℤ) ^ 2)))) :=
+    mul_nonneg (by linarith) (by linarith)
+  have h3_nn : 0 ≤ kZ * (kZ + 1) * ((distEqOneCount G : ℤ) - nZ * kZ) :=
+    mul_nonneg (mul_nonneg (by linarith) (by linarith)) (by linarith)
+  have h_goalZ :
+      kZ * ((kZ + 1) * ((distEqOneCount G : ℤ) + 2 * (distEqTwoCount G : ℤ)) +
+          (geodesicTripleSum G : ℤ)) ≤
+        (kZ + 1) * (nZ * (nZ - 1) ^ 2 + kZ * (distGeThreeCount G : ℤ)) := by
+    linarith [h_alg, h1_nn, h2_nn, h3_nn]
+  unfold GTCI
+  have h_cast_rhs :
+      (((k + 1) * (Fintype.card V * (Fintype.card V - 1) ^ 2 + k * distGeThreeCount G) : ℕ) : ℤ) =
+        (kZ + 1) * (nZ * (nZ - 1) ^ 2 + kZ * (distGeThreeCount G : ℤ)) := by
+    push_cast
+    rw [Nat.cast_sub (by omega : 1 ≤ Fintype.card V), Nat.cast_one]
+  have h_cast_lhs :
+      ((k * ((k + 1) * (distEqOneCount G + 2 * distEqTwoCount G) + geodesicTripleSum G) : ℕ) : ℤ) =
+        kZ * ((kZ + 1) * ((distEqOneCount G : ℤ) + 2 * (distEqTwoCount G : ℤ)) +
+          (geodesicTripleSum G : ℤ)) := by
+    push_cast; rfl
+  exact Int.ofNat_le.mp (by rw [h_cast_lhs, h_cast_rhs]; exact h_goalZ)
+
+/-- Combining geodesic neighborhood multiplicity with `GTCI G k` yields
+`k * wienerDoubleSum G ≤ n * (n - 1)²`. -/
+theorem wienerDoubleSum_mul_le_of_gtci {V : Type*} [Fintype V] {G : SimpleGraph V}
+    [DecidableRel G.Adj] {k : ℕ} (hconn : G.Connected)
+    (hdeg : ∀ x : V, k ≤ G.degree x) (hgtci : GTCI G k) :
+    k * wienerDoubleSum G ≤ Fintype.card V * (Fintype.card V - 1) ^ 2 := by
+  have hmul := Nat.mul_le_mul_left k (wienerDoubleSum_mul_succ_le_geodesicTripleSum hconn hdeg)
+  unfold GTCI at hgtci
+  have h1 : (k + 1) * (k * wienerDoubleSum G) + (k + 1) * (k * distGeThreeCount G) ≤
+      (k + 1) * (Fintype.card V * (Fintype.card V - 1) ^ 2) +
+        (k + 1) * (k * distGeThreeCount G) :=
+    calc (k + 1) * (k * wienerDoubleSum G) + (k + 1) * (k * distGeThreeCount G)
+      _ = k * (wienerDoubleSum G * (k + 1) + distGeThreeCount G * (k + 1)) := by ring
+      _ ≤ k * ((distEqOneCount G + 2 * distEqTwoCount G) * (k + 1) + geodesicTripleSum G) := hmul
+      _ = k * ((k + 1) * (distEqOneCount G + 2 * distEqTwoCount G) + geodesicTripleSum G) := by ring
+      _ ≤ (k + 1) * (Fintype.card V * (Fintype.card V - 1) ^ 2 + k * distGeThreeCount G) := hgtci
+      _ = (k + 1) * (Fintype.card V * (Fintype.card V - 1) ^ 2) +
+            (k + 1) * (k * distGeThreeCount G) := by ring
+  have h2 : (k + 1) * (k * wienerDoubleSum G) ≤
+      (k + 1) * (Fintype.card V * (Fintype.card V - 1) ^ 2) := by omega
+  exact Nat.le_of_mul_le_mul_left h2 (Nat.succ_pos k)
+
+/-- Rational form of the GTCI upper bound: `GTCI G k` implies `meanDist G ≤ (n - 1) / k`. -/
+theorem meanDist_le_of_gtci {V : Type*} [Fintype V] {G : SimpleGraph V}
+    [DecidableRel G.Adj] {k : ℕ} (hconn : G.Connected) (hn : 2 ≤ Fintype.card V)
+    (hk : 1 ≤ k) (hdeg : ∀ x : V, k ≤ G.degree x) (hgtci : GTCI G k) :
+    meanDist G ≤ ((Fintype.card V : ℚ) - 1) / (k : ℚ) := by
+  have hW := wienerDoubleSum_mul_le_of_gtci hconn hdeg hgtci
+  have hcast : ((k * wienerDoubleSum G : ℕ) : ℚ) ≤
+      ((Fintype.card V * (Fintype.card V - 1) ^ 2 : ℕ) : ℚ) := Nat.cast_le.mpr hW
+  rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_pow,
+    Nat.cast_sub (by omega : 1 ≤ Fintype.card V), Nat.cast_one] at hcast
+  have hnQ : (2 : ℚ) ≤ (Fintype.card V : ℚ) := by exact_mod_cast hn
+  have hkQ : (0 : ℚ) &lt; (k : ℚ) := Nat.cast_pos.mpr (by omega)
+  have hden_pos : (0 : ℚ) &lt; (Fintype.card V : ℚ) * ((Fintype.card V : ℚ) - 1) :=
+    mul_pos (by linarith) (by linarith)
+  rw [meanDist, div_le_iff₀ hden_pos]
+  by_contra hlt
+  have hlt&#x27; := lt_of_not_ge hlt
+  have hneg : (((Fintype.card V : ℚ) - 1) / (k : ℚ) *
+      ((Fintype.card V : ℚ) * ((Fintype.card V : ℚ) - 1)) -
+      (wienerDoubleSum G : ℚ)) * (k : ℚ) &lt; 0 :=
+    mul_neg_of_neg_of_pos (by linarith) hkQ
+  have hexp : (((Fintype.card V : ℚ) - 1) / (k : ℚ) *
+      ((Fintype.card V : ℚ) * ((Fintype.card V : ℚ) - 1)) -
+      (wienerDoubleSum G : ℚ)) * (k : ℚ) =
+      (Fintype.card V : ℚ) * ((Fintype.card V : ℚ) - 1) ^ 2 -
+        (k : ℚ) * (wienerDoubleSum G : ℚ) := by
+    calc (((Fintype.card V : ℚ) - 1) / (k : ℚ) *
+          ((Fintype.card V : ℚ) * ((Fintype.card V : ℚ) - 1)) -
+          (wienerDoubleSum G : ℚ)) * (k : ℚ)
+      _ = (((Fintype.card V : ℚ) - 1) / (k : ℚ) * (k : ℚ)) *
+            ((Fintype.card V : ℚ) * ((Fintype.card V : ℚ) - 1)) -
+            (k : ℚ) * (wienerDoubleSum G : ℚ) := by ring
+      _ = ((Fintype.card V : ℚ) - 1) *
+            ((Fintype.card V : ℚ) * ((Fintype.card V : ℚ) - 1)) -
+            (k : ℚ) * (wienerDoubleSum G : ℚ) := by
+          rw [div_mul_cancel₀ _ (ne_of_gt hkQ)]
+      _ = (Fintype.card V : ℚ) * ((Fintype.card V : ℚ) - 1) ^ 2 -
+            (k : ℚ) * (wienerDoubleSum G : ℚ) := by ring
+  linarith
+
+/-- **Unconditional Minimum-Degree Mean Distance Bound for `1 ≤ k ≤ 8`**:
+Every connected finite simple graph on `n ≥ 2` vertices with minimum degree `≥ k`
+and `1 ≤ k ≤ 8` satisfies `meanDist G ≤ (n - 1) / k`. -/
+theorem meanDist_le_pred_card_div_of_min_deg_le_eight {V : Type*} [Fintype V]
+    {G : SimpleGraph V} [DecidableRel G.Adj] {k : ℕ}
+    (hconn : G.Connected) (hn : 2 ≤ Fintype.card V)
+    (hk1 : 1 ≤ k) (hk8 : k ≤ 8) (hdeg : ∀ x : V, k ≤ G.degree x) :
+    meanDist G ≤ ((Fintype.card V : ℚ) - 1) / (k : ℚ) :=
+  meanDist_le_of_gtci hconn hn hk1 hdeg (gtci_of_deg_le_eight hconn hn hk1 hk8 hdeg)
+
+/-- **Unconditional Graffiti Conjecture 236 for All Degrees `k ≤ 8`**:
+Every connected finite simple `k`-regular graph on `n ≥ 2` vertices with `k ≤ 8`
+satisfies `Graffiti236Bound G` unconditionally and without any external hypotheses. -/
+theorem graffiti236_of_deg_le_eight {V : Type*} [Fintype V]
+    {G : SimpleGraph V} [DecidableRel G.Adj] {k : ℕ}
+    (hconn : G.Connected) (hreg : G.IsRegularOfDegree k)
+    (hn : 2 ≤ Fintype.card V) (hk8 : k ≤ 8) :
+    Graffiti236Bound G := by
+  have hk1 : 1 ≤ k := pos_deg_of_connected_of_two_le_card hconn hreg hn
+  have hdeg : ∀ x : V, k ≤ G.degree x := fun x =&gt; le_of_eq (hreg.degree_eq x).symm
+  exact graffiti236_of_meanDist_le_pred_card_div_deg hconn hreg hn
+    (meanDist_le_pred_card_div_of_min_deg_le_eight hconn hn hk1 hk8 hdeg)
+
+/-! ### Unconditional Proof of Regular GTCI and Graffiti Conjecture 236 for All Degrees -/
+
+private def notShortNat (d1 d2 d3 : ℕ) : ℕ :=
+  if ¬ (d1 ≤ 2 ∧ d2 ≤ 2 ∧ d3 ≤ 2) then 1 else 0
+
+private def edgeFarNat (d1 d2 d3 : ℕ) : ℕ :=
+  if d1 = 1 ∧ 3 ≤ d2 ∧ 3 ≤ d3 then 1 else 0
+
+private theorem pair_psiNat_le_three {x y z : ℕ} (hx : 2 ≤ x)
+    (hxy : z ≤ x + y) (hzx : y ≤ z + x) (hy3 : 3 ≤ y) (hz3 : 3 ≤ z) :
+    psiNat y x z + psiNat z x y ≤ 3 := by
+  simp only [psiNat, hy3, hz3, ite_true]
+  omega
+
+private theorem notShortNat_of_left {a b c : ℕ} (ha : 3 ≤ a) : notShortNat a b c = 1 := by
+  unfold notShortNat
+  have h : ¬ a ≤ 2 := by omega
+  simp [h]
+
+private theorem notShortNat_of_mid {a b c : ℕ} (hb : 3 ≤ b) : notShortNat a b c = 1 := by
+  unfold notShortNat
+  have h : ¬ b ≤ 2 := by omega
+  simp [h]
+
+private theorem notShortNat_of_right {a b c : ℕ} (hc : 3 ≤ c) : notShortNat a b c = 1 := by
+  unfold notShortNat
+  have h : ¬ c ≤ 2 := by omega
+  simp [h]
+
+private theorem six_perm_edge_far_ineq {a b c : ℕ}
+    (ha : 1 ≤ a) (hb : 1 ≤ b) (hc : 1 ≤ c)
+    (hab : c ≤ a + b) (hbc : a ≤ b + c) (hca : b ≤ c + a) :
+    (psiNat a c b + psiNat c a b + psiNat a b c +
+     psiNat b a c + psiNat c b a + psiNat b c a) ≤
+      (notShortNat a c b + notShortNat c a b + notShortNat a b c +
+       notShortNat b a c + notShortNat c b a + notShortNat b c a) +
+      (edgeFarNat a c b + edgeFarNat c a b + edgeFarNat a b c +
+       edgeFarNat b a c + edgeFarNat c b a + edgeFarNat b c a) := by
+  have sym1 : psiNat a c b = psiNat a b c := by simp [psiNat, Nat.add_comm]
+  have sym2 : psiNat b a c = psiNat b c a := by simp [psiNat, Nat.add_comm]
+  have sym3 : psiNat c a b = psiNat c b a := by simp [psiNat, Nat.add_comm]
+  have ns_eq :
+      notShortNat a c b + notShortNat c a b + notShortNat a b c +
+        notShortNat b a c + notShortNat c b a + notShortNat b c a =
+      6 * notShortNat a b c := by
+    unfold notShortNat
+    by_cases ha2 : a ≤ 2 &lt;;&gt; by_cases hb2 : b ≤ 2 &lt;;&gt; by_cases hc2 : c ≤ 2 &lt;;&gt;
+      simp [ha2, hb2, hc2]
+  have ef1 : edgeFarNat a c b = edgeFarNat a b c := by
+    unfold edgeFarNat
+    by_cases h1 : a = 1 &lt;;&gt; by_cases h2 : 3 ≤ b &lt;;&gt; by_cases h3 : 3 ≤ c &lt;;&gt; simp [h1, h2, h3]
+  have ef2 : edgeFarNat b c a = edgeFarNat b a c := by
+    unfold edgeFarNat
+    by_cases h1 : b = 1 &lt;;&gt; by_cases h2 : 3 ≤ a &lt;;&gt; by_cases h3 : 3 ≤ c &lt;;&gt; simp [h1, h2, h3]
+  have ef3 : edgeFarNat c b a = edgeFarNat c a b := by
+    unfold edgeFarNat
+    by_cases h1 : c = 1 &lt;;&gt; by_cases h2 : 3 ≤ a &lt;;&gt; by_cases h3 : 3 ≤ b &lt;;&gt; simp [h1, h2, h3]
+  rw [sym1, sym2, sym3, ns_eq, ef1, ef2, ef3]
+  by_cases ha3 : 3 ≤ a &lt;;&gt; by_cases hb3 : 3 ≤ b &lt;;&gt; by_cases hc3 : 3 ≤ c
+  · rw [notShortNat_of_left ha3]
+    simp only [psiNat, ha3, hb3, hc3, ite_true]
+    omega
+  · rw [notShortNat_of_left ha3, psiNat_eq_of_lt hc3]
+    by_cases hc1 : c = 1
+    · have hef : edgeFarNat c a b = 1 := by simp [edgeFarNat, hc1, ha3, hb3]
+      have hp := pair_psiNat_le_four hc (by omega) (by omega) ha3 hb3
+      rw [← sym1, hef]
+      omega
+    · have hp := pair_psiNat_le_three (by omega : 2 ≤ c) (by omega) (by omega) ha3 hb3
+      rw [← sym1]
+      omega
+  · rw [notShortNat_of_left ha3, psiNat_eq_of_lt hb3]
+    by_cases hb1 : b = 1
+    · have hef : edgeFarNat b a c = 1 := by simp [edgeFarNat, hb1, ha3, hc3]
+      have hp := pair_psiNat_le_four hb (by omega) (by omega) ha3 hc3
+      rw [← sym3, hef]
+      omega
+    · have hp := pair_psiNat_le_three (by omega : 2 ≤ b) (by omega) (by omega) ha3 hc3
+      rw [← sym3]
+      omega
+  · rw [notShortNat_of_left ha3, psiNat_eq_of_lt hb3, psiNat_eq_of_lt hc3]
+    have hle := psiNat_le_three a b c
+    omega
+  · rw [notShortNat_of_mid hb3, psiNat_eq_of_lt ha3]
+    by_cases ha1 : a = 1
+    · have hef : edgeFarNat a b c = 1 := by simp [edgeFarNat, ha1, hb3, hc3]
+      have hp := pair_psiNat_le_four ha (by omega) (by omega) hb3 hc3
+      rw [← sym2, ← sym3, hef]
+      omega
+    · have hp := pair_psiNat_le_three (by omega : 2 ≤ a) (by omega) (by omega) hb3 hc3
+      rw [← sym2, ← sym3]
+      omega
+  · rw [notShortNat_of_mid hb3, psiNat_eq_of_lt ha3, psiNat_eq_of_lt hc3]
+    have hle := psiNat_le_three b c a
+    omega
+  · rw [notShortNat_of_right hc3, psiNat_eq_of_lt ha3, psiNat_eq_of_lt hb3]
+    have hle := psiNat_le_three c b a
+    omega
+  · rw [psiNat_eq_of_lt ha3, psiNat_eq_of_lt hb3, psiNat_eq_of_lt hc3]
+    omega
+
+private theorem notShort_add_edgeFar_of_one (u v : ℕ) :
+    notShortNat 1 u v + edgeFarNat 1 u v =
+      (if 3 ≤ u then 1 else 0) + (if 3 ≤ v then 1 else 0) := by
+  unfold notShortNat edgeFarNat
+  by_cases hu : 3 ≤ u &lt;;&gt; by_cases hv : 3 ≤ v
+  · have hnu : ¬ u ≤ 2 := by omega
+    simp [hu, hv, hnu]
+  · have hnu : ¬ u ≤ 2 := by omega
+    simp [hu, hv, hnu]
+  · have hnv : ¬ v ≤ 2 := by omega
+    simp [hu, hv, hnv]
+  · have hu2 : u ≤ 2 := by omega
+    have hv2 : v ≤ 2 := by omega
+    simp [hu, hv, hu2, hv2]
+
+private theorem notShort_add_edgeFar_of_two_short {u v : ℕ} (hu : u ≤ 2) (hv : v ≤ 2) :
+    notShortNat 2 u v + edgeFarNat 2 u v = 0 := by
+  simp [notShortNat, edgeFarNat, hu, hv]
+
+private theorem notShort_add_edgeFar_of_two_le_one (u v : ℕ) :
+    notShortNat 2 u v + edgeFarNat 2 u v ≤ 1 := by
+  unfold notShortNat edgeFarNat
+  split_ifs &lt;;&gt; omega
+
+private theorem notShort_add_edgeFar_of_ge_three {d u v : ℕ} (hd : 3 ≤ d) :
+    notShortNat d u v + edgeFarNat d u v = 1 := by
+  have hnot2 : ¬ d ≤ 2 := by omega
+  have hne1 : d ≠ 1 := by omega
+  simp [notShortNat, edgeFarNat, hnot2, hne1]
+
+open Classical in
+private noncomputable def notShortTriple {V : Type*} (G : SimpleGraph V) (x y z : V) : ℕ :=
+  if x ≠ y ∧ y ≠ z ∧ x ≠ z then notShortNat (G.dist x y) (G.dist x z) (G.dist z y) else 0
+
+open Classical in
+private noncomputable def edgeFarTriple {V : Type*} (G : SimpleGraph V) (x y z : V) : ℕ :=
+  if x ≠ y ∧ y ≠ z ∧ x ≠ z then edgeFarNat (G.dist x y) (G.dist x z) (G.dist z y) else 0
+
+private theorem notShortTriple_pos {V : Type*} (G : SimpleGraph V) {x y z : V}
+    (h : x ≠ y ∧ y ≠ z ∧ x ≠ z) :
+    notShortTriple G x y z = notShortNat (G.dist x y) (G.dist x z) (G.dist z y) := by
+  unfold notShortTriple; split_ifs; rfl
+
+private theorem notShortTriple_neg {V : Type*} (G : SimpleGraph V) {x y z : V}
+    (h : ¬ (x ≠ y ∧ y ≠ z ∧ x ≠ z)) : notShortTriple G x y z = 0 := by
+  unfold notShortTriple; split_ifs; rfl
+
+private theorem edgeFarTriple_pos {V : Type*} (G : SimpleGraph V) {x y z : V}
+    (h : x ≠ y ∧ y ≠ z ∧ x ≠ z) :
+    edgeFarTriple G x y z = edgeFarNat (G.dist x y) (G.dist x z) (G.dist z y) := by
+  unfold edgeFarTriple; split_ifs; rfl
+
+private theorem edgeFarTriple_neg {V : Type*} (G : SimpleGraph V) {x y z : V}
+    (h : ¬ (x ≠ y ∧ y ≠ z ∧ x ≠ z)) : edgeFarTriple G x y z = 0 := by
+  unfold edgeFarTriple; split_ifs; rfl
+
+private theorem exists_common_neighbor_of_dist_eq_two {V : Type*} {G : SimpleGraph V}
+    (hconn : G.Connected) {x y : V} (hd2 : G.dist x y = 2) :
+    ∃ v : V, G.Adj x v ∧ G.Adj v y := by
+  obtain ⟨p, hp⟩ := hconn.exists_walk_length_eq_dist x y
+  rw [hd2] at hp
+  match p with
+  | .nil =&gt; simp at hp
+  | .cons _ .nil =&gt; simp at hp
+  | .cons h1 (.cons h2 .nil) =&gt; exact ⟨_, h1, h2⟩
+  | .cons _ (.cons _ (.cons _ _)) =&gt;
+      simp only [Walk.length_cons] at hp
+      omega
+
+private theorem distEqOneCount_eq_of_regular {V : Type*} [Fintype V] {G : SimpleGraph V}
+    [DecidableRel G.Adj] {k : ℕ} (hreg : G.IsRegularOfDegree k) :
+    distEqOneCount G = Fintype.card V * k := by
+  classical
+  rw [distEqOneCount, Finset.card_eq_sum_ones, Finset.sum_filter, Finset.sum_product]
+  have hrow : ∀ x : V, (∑ y : V, if G.dist x y = 1 then 1 else 0) = k := by
+    intro x
+    simp_rw [SimpleGraph.dist_eq_one_iff_adj]
+    rw [← hreg.degree_eq x, ← G.card_neighborFinset_eq_degree x, G.neighborFinset_eq_filter]
+    simp
+  simp_rw [hrow, Finset.sum_const, Finset.card_univ, smul_eq_mul]
+
+private theorem dist_counts_sum_eq {V : Type*} [Fintype V] {G : SimpleGraph V}
+    (hconn : G.Connected) :
+    distEqOneCount G + distEqTwoCount G + distGeThreeCount G =
+      Fintype.card V * (Fintype.card V - 1) := by
+  classical
+  let P : Finset (V × V) := Finset.univ ×ˢ Finset.univ
+  have h1 := card_filter_mul_eq_sum P (fun p =&gt; G.dist p.1 p.2 = 1) 1
+  have h2 := card_filter_mul_eq_sum P (fun p =&gt; G.dist p.1 p.2 = 2) 1
+  have h3 := card_filter_mul_eq_sum P (fun p =&gt; 3 ≤ G.dist p.1 p.2) 1
+  simp only [Nat.mul_one] at h1 h2 h3
+  change (P.filter _).card + (P.filter _).card + (P.filter _).card = _
+  rw [h1, h2, h3, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib, Finset.sum_product]
+  have hrow : ∀ x : V,
+      (∑ y : V, ((if G.dist x y = 1 then 1 else 0) + (if G.dist x y = 2 then 1 else 0) +
+        (if 3 ≤ G.dist x y then 1 else 0))) = Fintype.card V - 1 := by
+    intro x
+    have herase := Finset.add_sum_erase (Finset.univ : Finset V)
+      (fun y =&gt; (if G.dist x y = 1 then 1 else 0) + (if G.dist x y = 2 then 1 else 0) +
+        (if 3 ≤ G.dist x y then 1 else 0)) (Finset.mem_univ x)
+    rw [← herase]
+    have hdiag : (if G.dist x x = 1 then 1 else 0) + (if G.dist x x = 2 then 1 else 0) +
+        (if 3 ≤ G.dist x x then 1 else 0) = 0 := by
+      rw [SimpleGraph.dist_self]; decide
+    rw [hdiag, Nat.zero_add]
+    have h1_erase : ∀ y ∈ Finset.univ.erase x,
+        (if G.dist x y = 1 then 1 else 0) + (if G.dist x y = 2 then 1 else 0) +
+          (if 3 ≤ G.dist x y then 1 else 0) = 1 := by
+      intro y hy
+      have hpos : 0 &lt; G.dist x y := hconn.pos_dist_of_ne (Finset.ne_of_mem_erase hy).symm
+      rcases lt_trichotomy (G.dist x y) 2 with hlt | heq | hgt
+      · have hd1 : G.dist x y = 1 := by omega
+        rw [hd1]; decide
+      · rw [heq]; decide
+      · have hd3 : 3 ≤ G.dist x y := by omega
+        have hne1 : G.dist x y ≠ 1 := by omega
+        have hne2 : G.dist x y ≠ 2 := by omega
+        simp [hd3, hne1, hne2]
+    rw [Finset.sum_congr rfl h1_erase, Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ x),
+      Finset.card_univ, smul_eq_mul, Nat.mul_one]
+  simp_rw [hrow]
+  simp [Finset.sum_const]
+
+/-- **Exact Regular Geodesic Triple Bound**: For every connected `k`-regular graph `G` on `n ≥ 2`
+vertices, `geodesicTripleSum G ≤ 3 * (k + 1) * distGeThreeCount G + n * (n - 1 - k) ^ 2`. -/
+theorem geodesicTripleSum_le_of_regular {V : Type*} [Fintype V] {G : SimpleGraph V}
+    [DecidableRel G.Adj] {k : ℕ} (hconn : G.Connected) (hreg : G.IsRegularOfDegree k)
+    (hn : 2 ≤ Fintype.card V) :
+    geodesicTripleSum G ≤
+      3 * (k + 1) * distGeThreeCount G + Fintype.card V * (Fintype.card V - 1 - k) ^ 2 := by
+  classical
+  have huniv_pos : 0 &lt; (Finset.univ : Finset V).card := by rw [Finset.card_univ]; omega
+  obtain ⟨v0, _⟩ := Finset.card_pos.mp huniv_pos
+  have hk_lt_n : k &lt; Fintype.card V := by
+    rw [← hreg.degree_eq v0]; exact G.degree_lt_card_verts v0
+  have h_s3 : geodesicTripleSum G =
+      4 * distGeThreeCount G + ∑ x : V, ∑ y : V, ∑ z : V, psiTriple G x y z := by
+    have hpair : ∀ p ∈ distGeThreePairs G,
+        geodesicPairWeight G p.1 p.2 = 4 + ∑ z : V, psiTriple G p.1 p.2 z := by
+      intro p hp
+      have hd3 : 3 ≤ G.dist p.1 p.2 := (Finset.mem_filter.mp hp).2
+      have hxy : p.1 ≠ p.2 := by intro heq; rw [heq, SimpleGraph.dist_self] at hd3; omega
+      unfold geodesicPairWeight
+      congr 1
+      refine Finset.sum_congr rfl fun z _ =&gt; ?_
+      have hcomm : G.dist z p.2 = G.dist p.2 z := SimpleGraph.dist_comm
+      by_cases hcond : p.1 ≠ p.2 ∧ p.2 ≠ z ∧ p.1 ≠ z
+      · have hne_z : z ≠ p.1 ∧ z ≠ p.2 := ⟨hcond.2.2.symm, hcond.2.1.symm⟩
+        rw [psiTriple_pos G hcond]
+        split_ifs
+        simp [psiNat, hd3, geodesicSlackWeight, hcomm]
+      · rw [psiTriple_neg G hcond]
+        split_ifs with hz
+        · exact False.elim (hcond ⟨hxy, hz.2.symm, hz.1.symm⟩)
+        · rfl
+    calc geodesicTripleSum G
+      _ = ∑ p ∈ distGeThreePairs G, (4 + ∑ z : V, psiTriple G p.1 p.2 z) :=
+          Finset.sum_congr rfl hpair
+      _ = 4 * distGeThreeCount G + ∑ p ∈ distGeThreePairs G, ∑ z : V, psiTriple G p.1 p.2 z := by
+          rw [Finset.sum_add_distrib, Finset.sum_const, distGeThreeCount]
+          simp [Nat.mul_comm]
+      _ = 4 * distGeThreeCount G + ∑ x : V, ∑ y : V, ∑ z : V, psiTriple G x y z := by
+          congr 1
+          rw [distGeThreePairs, Finset.sum_filter]
+          change (∑ p ∈ Finset.univ ×ˢ Finset.univ, _) = _
+          rw [Finset.sum_product]
+          refine Finset.sum_congr rfl fun x _ =&gt; Finset.sum_congr rfl fun y _ =&gt; ?_
+          by_cases hd3 : 3 ≤ G.dist x y
+          · simp [hd3]
+          · simp [hd3, psiTriple, psiNat]
+  have h_pw : ∀ x y z : V,
+      (psiTriple G x y z + psiTriple G x z y + psiTriple G y x z +
+        psiTriple G y z x + psiTriple G z x y + psiTriple G z y x) ≤
+      (notShortTriple G x y z + notShortTriple G x z y + notShortTriple G y x z +
+        notShortTriple G y z x + notShortTriple G z x y + notShortTriple G z y x) +
+      (edgeFarTriple G x y z + edgeFarTriple G x z y + edgeFarTriple G y x z +
+        edgeFarTriple G y z x + edgeFarTriple G z x y + edgeFarTriple G z y x) := by
+    intro x y z
+    by_cases hdist : x ≠ y ∧ y ≠ z ∧ x ≠ z
+    · rcases hdist with ⟨hxy, hyz, hxz⟩
+      have d1 : x ≠ y ∧ y ≠ z ∧ x ≠ z := ⟨hxy, hyz, hxz⟩
+      have d2 : x ≠ z ∧ z ≠ y ∧ x ≠ y := ⟨hxz, hyz.symm, hxy⟩
+      have d3 : y ≠ x ∧ x ≠ z ∧ y ≠ z := ⟨hxy.symm, hxz, hyz⟩
+      have d4 : y ≠ z ∧ z ≠ x ∧ y ≠ x := ⟨hyz, hxz.symm, hxy.symm⟩
+      have d5 : z ≠ x ∧ x ≠ y ∧ z ≠ y := ⟨hxz.symm, hxy, hyz.symm⟩
+      have d6 : z ≠ y ∧ y ≠ x ∧ z ≠ x := ⟨hyz.symm, hxy.symm, hxz.symm⟩
+      rw [psiTriple_pos G d1, psiTriple_pos G d2, psiTriple_pos G d3,
+        psiTriple_pos G d4, psiTriple_pos G d5, psiTriple_pos G d6,
+        notShortTriple_pos G d1, notShortTriple_pos G d2, notShortTriple_pos G d3,
+        notShortTriple_pos G d4, notShortTriple_pos G d5, notShortTriple_pos G d6,
+        edgeFarTriple_pos G d1, edgeFarTriple_pos G d2, edgeFarTriple_pos G d3,
+        edgeFarTriple_pos G d4, edgeFarTriple_pos G d5, edgeFarTriple_pos G d6]
+      have c_yx : G.dist y x = G.dist x y := SimpleGraph.dist_comm
+      have c_zy : G.dist z y = G.dist y z := SimpleGraph.dist_comm
+      have c_zx : G.dist z x = G.dist x z := SimpleGraph.dist_comm
+      rw [c_yx, c_zy, c_zx]
+      have t1 : G.dist x z ≤ G.dist x y + G.dist y z := hconn.dist_triangle
+      have t2 : G.dist x y ≤ G.dist y z + G.dist x z := by
+        have h := @Connected.dist_triangle _ _ x z y hconn; rw [c_zy] at h; omega
+      have t3 : G.dist y z ≤ G.dist x z + G.dist x y := by
+        have h := @Connected.dist_triangle _ _ y x z hconn; rw [c_yx] at h; omega
+      exact six_perm_edge_far_ineq
+        (hconn.pos_dist_of_ne hxy) (hconn.pos_dist_of_ne hyz) (hconn.pos_dist_of_ne hxz) t1 t2 t3
+    · have nd2 : ¬ (x ≠ z ∧ z ≠ y ∧ x ≠ y) := fun ⟨h1, h2, h3⟩ =&gt; hdist ⟨h3, h2.symm, h1⟩
+      have nd3 : ¬ (y ≠ x ∧ x ≠ z ∧ y ≠ z) := fun ⟨h1, h2, h3⟩ =&gt; hdist ⟨h1.symm, h3, h2⟩
+      have nd4 : ¬ (y ≠ z ∧ z ≠ x ∧ y ≠ x) := fun ⟨h1, h2, h3⟩ =&gt; hdist ⟨h3.symm, h1, h2.symm⟩
+      have nd5 : ¬ (z ≠ x ∧ x ≠ y ∧ z ≠ y) := fun ⟨h1, h2, h3⟩ =&gt; hdist ⟨h2, h3.symm, h1.symm⟩
+      have nd6 : ¬ (z ≠ y ∧ y ≠ x ∧ z ≠ x) := fun ⟨h1, h2, h3⟩ =&gt; hdist ⟨h2.symm, h1.symm, h3.symm⟩
+      rw [psiTriple_neg G hdist, psiTriple_neg G nd2, psiTriple_neg G nd3,
+        psiTriple_neg G nd4, psiTriple_neg G nd5, psiTriple_neg G nd6,
+        notShortTriple_neg G hdist, notShortTriple_neg G nd2, notShortTriple_neg G nd3,
+        notShortTriple_neg G nd4, notShortTriple_neg G nd5, notShortTriple_neg G nd6,
+        edgeFarTriple_neg G hdist, edgeFarTriple_neg G nd2, edgeFarTriple_neg G nd3,
+        edgeFarTriple_neg G nd4, edgeFarTriple_neg G nd5, edgeFarTriple_neg G nd6]
+  have h_sum6 :
+      6 * (∑ x : V, ∑ y : V, ∑ z : V, psiTriple G x y z) ≤
+      6 * (∑ x : V, ∑ y : V, ∑ z : V, (notShortTriple G x y z + edgeFarTriple G x y z)) := by
+    have h_add :
+        (∑ x : V, ∑ y : V, ∑ z : V, (notShortTriple G x y z + edgeFarTriple G x y z)) =
+        (∑ x : V, ∑ y : V, ∑ z : V, notShortTriple G x y z) +
+          (∑ x : V, ∑ y : V, ∑ z : V, edgeFarTriple G x y z) := by
+      simp only [Finset.sum_add_distrib]
+    rw [h_add, Nat.mul_add, ← sum_triple_six_perms (psiTriple G),
+      ← sum_triple_six_perms (notShortTriple G), ← sum_triple_six_perms (edgeFarTriple G),
+      ← Finset.sum_add_distrib]
+    refine Finset.sum_le_sum fun x _ =&gt; ?_
+    rw [← Finset.sum_add_distrib]
+    refine Finset.sum_le_sum fun y _ =&gt; ?_
+    rw [← Finset.sum_add_distrib]
+    exact Finset.sum_le_sum fun z _ =&gt; h_pw x y z
+  have h_div6 : (∑ x : V, ∑ y : V, ∑ z : V, psiTriple G x y z) ≤
+      ∑ x : V, ∑ y : V, ∑ z : V, (notShortTriple G x y z + edgeFarTriple G x y z) :=
+    Nat.le_of_mul_le_mul_left h_sum6 (by decide)
+  have h_pair_bound : ∀ x y : V,
+      (∑ z : V, (notShortTriple G x y z + edgeFarTriple G x y z)) ≤
+        (if G.dist x y = 1 then farCount G x + farCount G y else 0) +
+        (if G.dist x y = 2 then Fintype.card V - 1 - k else 0) +
+        (if 3 ≤ G.dist x y then Fintype.card V - 2 else 0) := by
+    intro x y
+    rcases lt_trichotomy (G.dist x y) 2 with hlt2 | hd2 | hgt2
+    · have hd01 : G.dist x y = 0 ∨ G.dist x y = 1 := by omega
+      rcases hd01 with hd0 | hd1
+      · have hxy : x = y := hconn.dist_eq_zero_iff.mp hd0
+        subst hxy
+        have h0 : ∀ z : V, notShortTriple G x x z + edgeFarTriple G x x z = 0 := fun z =&gt; by
+          have hnd : ¬ (x ≠ x ∧ x ≠ z ∧ x ≠ z) := fun h =&gt; h.1 rfl
+          rw [notShortTriple_neg G hnd, edgeFarTriple_neg G hnd]
+        simp_rw [h0]
+        simp
+      · have hxy : x ≠ y := by intro heq; rw [heq, SimpleGraph.dist_self] at hd1; omega
+        have h_z_eq : ∀ z : V,
+            notShortTriple G x y z + edgeFarTriple G x y z =
+              (if 3 ≤ G.dist x z then 1 else 0) + (if 3 ≤ G.dist y z then 1 else 0) := by
+          intro z
+          by_cases hdist : x ≠ y ∧ y ≠ z ∧ x ≠ z
+          · have hzy_comm : G.dist z y = G.dist y z := SimpleGraph.dist_comm
+            rw [notShortTriple_pos G hdist, edgeFarTriple_pos G hdist, hd1, hzy_comm,
+              notShort_add_edgeFar_of_one]
+          · rw [notShortTriple_neg G hdist, edgeFarTriple_neg G hdist, Nat.add_zero]
+            by_cases hzx : z = x
+            · subst hzx
+              have h1 : ¬ 3 ≤ G.dist y z := by rw [SimpleGraph.dist_comm, hd1]; decide
+              simp [h1]
+            · have hzy : z = y := by
+                by_contra hzy; exact hdist ⟨hxy, Ne.symm hzy, Ne.symm hzx⟩
+              subst hzy
+              have h1 : ¬ 3 ≤ G.dist x z := by rw [hd1]; decide
+              simp [h1]
+        have hsum_xy : (∑ z : V, (notShortTriple G x y z + edgeFarTriple G x y z)) =
+            farCount G x + farCount G y := by
+          simp_rw [h_z_eq, Finset.sum_add_distrib]
+          simp [farCount]
+        rw [hsum_xy, hd1]
+        simp
+    · obtain ⟨v, hxv, hvy⟩ := exists_common_neighbor_of_dist_eq_two hconn hd2
+      let B : Finset V := insert v (G.neighborFinset v)
+      have hnot_v : v ∉ G.neighborFinset v := G.notMem_neighborFinset_self v
+      have hB_card : B.card = k + 1 := by
+        rw [Finset.card_insert_of_notMem hnot_v, G.card_neighborFinset_eq_degree, hreg.degree_eq v]
+      have h_zero_on_B : ∀ z ∈ B, notShortTriple G x y z + edgeFarTriple G x y z = 0 := by
+        intro z hz
+        have hdvz : G.dist v z ≤ 1 := by
+          rcases Finset.mem_insert.mp hz with rfl | hnb
+          · simp
+          · rw [SimpleGraph.dist_eq_one_iff_adj.mpr ((G.mem_neighborFinset v z).mp hnb)]
+        have hdxv : G.dist x v = 1 := SimpleGraph.dist_eq_one_iff_adj.mpr hxv
+        have hdyv : G.dist y v = 1 := SimpleGraph.dist_eq_one_iff_adj.mpr hvy.symm
+        have hdxz : G.dist x z ≤ 2 := by
+          have htri := @Connected.dist_triangle _ _ x v z hconn; omega
+        have hdz_y : G.dist z y ≤ 2 := by
+          rw [SimpleGraph.dist_comm]
+          have htri := @Connected.dist_triangle _ _ y v z hconn; omega
+        by_cases hdist : x ≠ y ∧ y ≠ z ∧ x ≠ z
+        · rw [notShortTriple_pos G hdist, edgeFarTriple_pos G hdist, hd2,
+            notShort_add_edgeFar_of_two_short hdxz hdz_y]
+        · rw [notShortTriple_neg G hdist, edgeFarTriple_neg G hdist]
+      have h_le_one : ∀ z ∈ Finset.univ \ B, notShortTriple G x y z + edgeFarTriple G x y z ≤ 1 := by
+        intro z _
+        by_cases hdist : x ≠ y ∧ y ≠ z ∧ x ≠ z
+        · rw [notShortTriple_pos G hdist, edgeFarTriple_pos G hdist, hd2]
+          exact notShort_add_edgeFar_of_two_le_one _ _
+        · rw [notShortTriple_neg G hdist, edgeFarTriple_neg G hdist]
+          exact Nat.zero_le _
+      have hB_sub : B ⊆ Finset.univ := Finset.subset_univ B
+      have hsum_B0 : (∑ z ∈ B, (notShortTriple G x y z + edgeFarTriple G x y z)) = 0 :=
+        Finset.sum_eq_zero h_zero_on_B
+      have huniv_split :
+          (∑ z : V, (notShortTriple G x y z + edgeFarTriple G x y z)) =
+            (∑ z ∈ Finset.univ \ B, (notShortTriple G x y z + edgeFarTriple G x y z)) +
+              (∑ z ∈ B, (notShortTriple G x y z + edgeFarTriple G x y z)) :=
+        (Finset.sum_sdiff hB_sub).symm
+      have hsum_le : (∑ z : V, (notShortTriple G x y z + edgeFarTriple G x y z)) ≤
+          Fintype.card V - 1 - k := by
+        rw [huniv_split, hsum_B0, Nat.add_zero]
+        have hcard_sd := Finset.card_sdiff_add_card_eq_card hB_sub
+        rw [Finset.card_univ, hB_card] at hcard_sd
+        have h1 : (∑ z ∈ Finset.univ \ B, (notShortTriple G x y z + edgeFarTriple G x y z)) ≤
+            (Finset.univ \ B).card := by
+          simpa using Finset.sum_le_sum h_le_one
+        omega
+      rw [hd2]
+      simpa using hsum_le
+    · have hd3 : 3 ≤ G.dist x y := by omega
+      have hne1 : G.dist x y ≠ 1 := by omega
+      have hne2 : G.dist x y ≠ 2 := by omega
+      have hxy : x ≠ y := by intro heq; rw [heq, SimpleGraph.dist_self] at hd3; omega
+      have hy_mem : y ∈ Finset.univ.erase x :=
+        Finset.mem_erase.mpr ⟨hxy.symm, Finset.mem_univ y⟩
+      have h_eq : ∀ z : V,
+          notShortTriple G x y z + edgeFarTriple G x y z =
+            if x ≠ y ∧ y ≠ z ∧ x ≠ z then 1 else 0 := by
+        intro z
+        by_cases hdist : x ≠ y ∧ y ≠ z ∧ x ≠ z
+        · rw [notShortTriple_pos G hdist, edgeFarTriple_pos G hdist,
+            notShort_add_edgeFar_of_ge_three hd3]
+          simp [hdist]
+        · rw [notShortTriple_neg G hdist, edgeFarTriple_neg G hdist]
+          simp [hdist]
+      have hf_eq : Finset.univ.filter (fun z : V =&gt; x ≠ y ∧ y ≠ z ∧ x ≠ z) =
+          (Finset.univ.erase x).erase y := by
+        ext z; simp [Finset.mem_erase, hxy, ne_comm]
+      have hsum_eq : (∑ z : V, (notShortTriple G x y z + edgeFarTriple G x y z)) =
+          Fintype.card V - 2 := by
+        simp_rw [h_eq]
+        have hc : (∑ z : V, if x ≠ y ∧ y ≠ z ∧ x ≠ z then 1 else 0) =
+            (Finset.univ.filter (fun z : V =&gt; x ≠ y ∧ y ≠ z ∧ x ≠ z)).card := by simp
+        rw [hc, hf_eq, Finset.card_erase_of_mem hy_mem,
+          Finset.card_erase_of_mem (Finset.mem_univ x), Finset.card_univ]
+        omega
+      rw [hsum_eq]
+      simp [hd3, hne1, hne2]
+  have h_c3_sum : distGeThreeCount G = ∑ x : V, farCount G x := by
+    rw [distGeThreeCount, distGeThreePairs, Finset.card_eq_sum_ones, Finset.sum_filter,
+      Finset.sum_product]
+    refine Finset.sum_congr rfl fun x _ =&gt; by simp [farCount]
+  have h_sum_d1 : (∑ x : V, ∑ y : V, if G.dist x y = 1 then farCount G x + farCount G y else 0) =
+      2 * k * distGeThreeCount G := by
+    have hsplit : ∀ x y : V,
+        (if G.dist x y = 1 then farCount G x + farCount G y else 0) =
+          (if G.dist x y = 1 then farCount G x else 0) +
+          (if G.dist x y = 1 then farCount G y else 0) := fun x y =&gt; by split_ifs &lt;;&gt; simp
+    simp_rw [hsplit, Finset.sum_add_distrib]
+    have hleft : (∑ x : V, ∑ y : V, if G.dist x y = 1 then farCount G x else 0) =
+        k * distGeThreeCount G := by
+      have hrow : ∀ x : V, (∑ y : V, if G.dist x y = 1 then farCount G x else 0) =
+          k * farCount G x := by
+        intro x
+        have h := (card_filter_mul_eq_sum (Finset.univ : Finset V)
+          (fun y =&gt; G.dist x y = 1) (farCount G x)).symm
+        rw [h]
+        have hdeg : (Finset.univ.filter fun y : V =&gt; G.dist x y = 1).card = k := by
+          simp_rw [SimpleGraph.dist_eq_one_iff_adj]
+          rw [← G.neighborFinset_eq_filter, G.card_neighborFinset_eq_degree, hreg.degree_eq x]
+        rw [hdeg]
+      simp_rw [hrow, ← Finset.mul_sum, h_c3_sum]
+    have hright : (∑ x : V, ∑ y : V, if G.dist x y = 1 then farCount G y else 0) =
+        k * distGeThreeCount G := by
+      rw [Finset.sum_comm]
+      have hcomm : ∀ y x : V,
+          (if G.dist x y = 1 then farCount G y else 0) =
+          (if G.dist y x = 1 then farCount G y else 0) := fun y x =&gt; by rw [SimpleGraph.dist_comm]
+      simp_rw [hcomm]
+      exact hleft
+    rw [hleft, hright]
+    ring
+  let P : Finset (V × V) := Finset.univ ×ˢ Finset.univ
+  have h_sum_d2 : (∑ x : V, ∑ y : V, if G.dist x y = 2 then Fintype.card V - 1 - k else 0) =
+      distEqTwoCount G * (Fintype.card V - 1 - k) := by
+    rw [← Finset.sum_product&#x27;]
+    simpa [distEqTwoCount, P] using
+      (card_filter_mul_eq_sum P (fun p =&gt; G.dist p.1 p.2 = 2) (Fintype.card V - 1 - k)).symm
+  have h_sum_d3 : (∑ x : V, ∑ y : V, if 3 ≤ G.dist x y then Fintype.card V - 2 else 0) =
+      distGeThreeCount G * (Fintype.card V - 2) := by
+    rw [← Finset.sum_product&#x27;]
+    simpa [distGeThreeCount, distGeThreePairs, P] using
+      (card_filter_mul_eq_sum P (fun p =&gt; 3 ≤ G.dist p.1 p.2) (Fintype.card V - 2)).symm
+  have h_c1_eq := distEqOneCount_eq_of_regular hreg
+  have h_part := dist_counts_sum_eq hconn
+  have h_total_triple :
+      (∑ x : V, ∑ y : V, ∑ z : V, (notShortTriple G x y z + edgeFarTriple G x y z)) ≤
+        2 * k * distGeThreeCount G + distEqTwoCount G * (Fintype.card V - 1 - k) +
+          distGeThreeCount G * (Fintype.card V - 2) := by
+    calc (∑ x : V, ∑ y : V, ∑ z : V, (notShortTriple G x y z + edgeFarTriple G x y z))
+      _ ≤ ∑ x : V, ∑ y : V,
+            ((if G.dist x y = 1 then farCount G x + farCount G y else 0) +
+             (if G.dist x y = 2 then Fintype.card V - 1 - k else 0) +
+             (if 3 ≤ G.dist x y then Fintype.card V - 2 else 0)) :=
+          Finset.sum_le_sum fun x _ =&gt; Finset.sum_le_sum fun y _ =&gt; h_pair_bound x y
+      _ = (∑ x : V, ∑ y : V, if G.dist x y = 1 then farCount G x + farCount G y else 0) +
+          (∑ x : V, ∑ y : V, if G.dist x y = 2 then Fintype.card V - 1 - k else 0) +
+          (∑ x : V, ∑ y : V, if 3 ≤ G.dist x y then Fintype.card V - 2 else 0) := by
+          simp only [Finset.sum_add_distrib]
+      _ = 2 * k * distGeThreeCount G + distEqTwoCount G * (Fintype.card V - 1 - k) +
+            distGeThreeCount G * (Fintype.card V - 2) := by
+          rw [h_sum_d1, h_sum_d2, h_sum_d3]
+  have h_c2_eq : distEqTwoCount G + distGeThreeCount G =
+      Fintype.card V * (Fintype.card V - 1 - k) := by
+    rw [h_c1_eq] at h_part
+    have hsub : Fintype.card V * (Fintype.card V - 1) - Fintype.card V * k =
+        Fintype.card V * (Fintype.card V - 1 - k) := by
+      have h1 : Fintype.card V - 1 - k + k = Fintype.card V - 1 := by omega
+      calc Fintype.card V * (Fintype.card V - 1) - Fintype.card V * k
+        _ = Fintype.card V * (Fintype.card V - 1 - k + k) - Fintype.card V * k := by rw [h1]
+        _ = Fintype.card V * (Fintype.card V - 1 - k) + Fintype.card V * k - Fintype.card V * k := by
+            rw [Nat.mul_add]
+        _ = Fintype.card V * (Fintype.card V - 1 - k) := Nat.add_sub_cancel _ _
+    omega
+  have h_s3_le : geodesicTripleSum G ≤
+      4 * distGeThreeCount G + 2 * k * distGeThreeCount G +
+        distEqTwoCount G * (Fintype.card V - 1 - k) +
+        distGeThreeCount G * (Fintype.card V - 2) := by
+    omega
+  have h_alg_nat :
+      4 * distGeThreeCount G + 2 * k * distGeThreeCount G +
+        distEqTwoCount G * (Fintype.card V - 1 - k) +
+        distGeThreeCount G * (Fintype.card V - 2) =
+      3 * (k + 1) * distGeThreeCount G + Fintype.card V * (Fintype.card V - 1 - k) ^ 2 := by
+    have hk_le_pred : k ≤ Fintype.card V - 1 := by omega
+    have h1 : 1 ≤ Fintype.card V := by omega
+    zify [hn, hk_le_pred, h1] at h_c2_eq ⊢
+    linear_combination (Fintype.card V - 1 - (k : ℤ)) * h_c2_eq
+  omega
+
+/-- **Unconditional Regular GTCI**: Every connected `k`-regular graph on `n ≥ 2` vertices
+satisfies `GTCI G k` across all degrees `k`. -/
+theorem gtci_of_regular {V : Type*} [Fintype V] {G : SimpleGraph V}
+    [DecidableRel G.Adj] {k : ℕ} (hconn : G.Connected) (hreg : G.IsRegularOfDegree k)
+    (hn : 2 ≤ Fintype.card V) : GTCI G k := by
+  classical
+  have huniv_pos : 0 &lt; (Finset.univ : Finset V).card := by rw [Finset.card_univ]; omega
+  obtain ⟨v0, _⟩ := Finset.card_pos.mp huniv_pos
+  have hk_lt_n : k &lt; Fintype.card V := by
+    rw [← hreg.degree_eq v0]; exact G.degree_lt_card_verts v0
+  have h_s3 := geodesicTripleSum_le_of_regular hconn hreg hn
+  have h_c1_eq := distEqOneCount_eq_of_regular hreg
+  have h_part := dist_counts_sum_eq hconn
+  unfold GTCI
+  have hk_le_pred : k ≤ Fintype.card V - 1 := by omega
+  have h1 : 1 ≤ Fintype.card V := by omega
+  zify [hk_le_pred, h1] at h_s3 h_c1_eq h_part ⊢
+  have h_ident :
+      ((k : ℤ) + 1) * ((Fintype.card V : ℤ) * ((Fintype.card V : ℤ) - 1) ^ 2 +
+          (k : ℤ) * (distGeThreeCount G : ℤ)) -
+        (k : ℤ) * (((k : ℤ) + 1) * ((distEqOneCount G : ℤ) + 2 * (distEqTwoCount G : ℤ)) +
+          (geodesicTripleSum G : ℤ)) =
+      (Fintype.card V : ℤ) * ((Fintype.card V : ℤ) - 1 - (k : ℤ)) ^ 2 +
+        (k : ℤ) * (3 * ((k : ℤ) + 1) * (distGeThreeCount G : ℤ) +
+          (Fintype.card V : ℤ) * ((Fintype.card V : ℤ) - 1 - (k : ℤ)) ^ 2 -
+          (geodesicTripleSum G : ℤ)) := by
+    linear_combination
+      -2 * (k : ℤ) * ((k : ℤ) + 1) * h_part + (k : ℤ) * ((k : ℤ) + 1) * h_c1_eq
+  have h_sq_nn : 0 ≤ (Fintype.card V : ℤ) * ((Fintype.card V : ℤ) - 1 - (k : ℤ)) ^ 2 :=
+    mul_nonneg (by positivity) (sq_nonneg _)
+  have h_s3_nn : 0 ≤ (k : ℤ) * (3 * ((k : ℤ) + 1) * (distGeThreeCount G : ℤ) +
+      (Fintype.card V : ℤ) * ((Fintype.card V : ℤ) - 1 - (k : ℤ)) ^ 2 -
+      (geodesicTripleSum G : ℤ)) :=
+    mul_nonneg (by positivity) (by linarith)
+  linarith
+
+/-- **Exact Integer Wiener Slack Inequality for Regular Graphs**:
+`(k + 1) * (k * wienerDoubleSum G) + n * (n - 1 - k)^2 ≤ (k + 1) * (n * (n - 1)^2)`. -/
+theorem wienerDoubleSum_mul_deg_add_slack_le {V : Type*} [Fintype V] {G : SimpleGraph V}
+    [DecidableRel G.Adj] {k : ℕ} (hconn : G.Connected) (hreg : G.IsRegularOfDegree k)
+    (hn : 2 ≤ Fintype.card V) :
+    (k + 1) * (k * wienerDoubleSum G) + Fintype.card V * (Fintype.card V - 1 - k) ^ 2 ≤
+      (k + 1) * (Fintype.card V * (Fintype.card V - 1) ^ 2) := by
+  classical
+  have huniv_pos : 0 &lt; (Finset.univ : Finset V).card := by rw [Finset.card_univ]; omega
+  obtain ⟨v0, _⟩ := Finset.card_pos.mp huniv_pos
+  have hk_lt_n : k &lt; Fintype.card V := by
+    rw [← hreg.degree_eq v0]; exact G.degree_lt_card_verts v0
+  have hdeg : ∀ x : V, k ≤ G.degree x := fun x =&gt; le_of_eq (hreg.degree_eq x).symm
+  have h_mult := wienerDoubleSum_mul_succ_le_geodesicTripleSum hconn hdeg
+  have h_s3 := geodesicTripleSum_le_of_regular hconn hreg hn
+  have h_c1_eq := distEqOneCount_eq_of_regular hreg
+  have h_part := dist_counts_sum_eq hconn
+  have hk_le_pred : k ≤ Fintype.card V - 1 := by omega
+  have h1 : 1 ≤ Fintype.card V := by omega
+  zify [hk_le_pred, h1] at h_mult h_s3 h_c1_eq h_part ⊢
+  have h_ident :
+      ((k : ℤ) + 1) * ((Fintype.card V : ℤ) * ((Fintype.card V : ℤ) - 1) ^ 2) -
+        (((k : ℤ) + 1) * ((k : ℤ) * (wienerDoubleSum G : ℤ)) +
+          (Fintype.card V : ℤ) * ((Fintype.card V : ℤ) - 1 - (k : ℤ)) ^ 2) =
+      (k : ℤ) * ((((distEqOneCount G : ℤ) + 2 * (distEqTwoCount G : ℤ)) * ((k : ℤ) + 1) +
+          (geodesicTripleSum G : ℤ)) -
+        ((wienerDoubleSum G : ℤ) * ((k : ℤ) + 1) + (distGeThreeCount G : ℤ) * ((k : ℤ) + 1))) +
+      (k : ℤ) * (3 * ((k : ℤ) + 1) * (distGeThreeCount G : ℤ) +
+        (Fintype.card V : ℤ) * ((Fintype.card V : ℤ) - 1 - (k : ℤ)) ^ 2 -
+        (geodesicTripleSum G : ℤ)) := by
+    linear_combination
+      -2 * (k : ℤ) * ((k : ℤ) + 1) * h_part + (k : ℤ) * ((k : ℤ) + 1) * h_c1_eq
+  have h_m_nn : 0 ≤ (k : ℤ) * ((((distEqOneCount G : ℤ) + 2 * (distEqTwoCount G : ℤ)) * ((k : ℤ) + 1) +
+      (geodesicTripleSum G : ℤ)) -
+      ((wienerDoubleSum G : ℤ) * ((k : ℤ) + 1) + (distGeThreeCount G : ℤ) * ((k : ℤ) + 1))) :=
+    mul_nonneg (by positivity) (by linarith)
+  have h_s3_nn : 0 ≤ (k : ℤ) * (3 * ((k : ℤ) + 1) * (distGeThreeCount G : ℤ) +
+      (Fintype.card V : ℤ) * ((Fintype.card V : ℤ) - 1 - (k : ℤ)) ^ 2 -
+      (geodesicTripleSum G : ℤ)) :=
+    mul_nonneg (by positivity) (by linarith)
+  linarith
+
+/-- **Unconditional Sharp Mean-Distance Bound for Regular Graphs**:
+Every connected `k`-regular graph on `n ≥ 2` vertices satisfies `meanDist G ≤ (n - 1) / k`
+(strengthening Graffiti Conjecture 62 `meanDist G ≤ n / k`). -/
+theorem meanDist_le_pred_card_div_deg {V : Type*} [Fintype V] {G : SimpleGraph V}
+    [DecidableRel G.Adj] {k : ℕ} (hconn : G.Connected) (hreg : G.IsRegularOfDegree k)
+    (hn : 2 ≤ Fintype.card V) :
+    meanDist G ≤ ((Fintype.card V : ℚ) - 1) / (k : ℚ) := by
+  have hk1 : 1 ≤ k := pos_deg_of_connected_of_two_le_card hconn hreg hn
+  have hdeg : ∀ x : V, k ≤ G.degree x := fun x =&gt; le_of_eq (hreg.degree_eq x).symm
+  exact meanDist_le_of_gtci hconn hn hk1 hdeg (gtci_of_regular hconn hreg hn)
+
+/-- **Main Theorem (Graffiti Conjecture 236)**: Every connected finite simple `k`-regular graph
+on `n ≥ 2` vertices satisfies `Graffiti236Bound G` (`∀ v, meanDist G ≤ |E(v)|`) unconditionally. -/
+theorem graffiti236 {V : Type*} [Fintype V] {G : SimpleGraph V}
+    [DecidableRel G.Adj] {k : ℕ} (hconn : G.Connected) (hreg : G.IsRegularOfDegree k)
+    (hn : 2 ≤ Fintype.card V) : Graffiti236Bound G :=
+  graffiti236_of_meanDist_le_pred_card_div_deg hconn hreg hn
+    (meanDist_le_pred_card_div_deg hconn hreg hn)
+
+/-- **Minimum-Formulation of Graffiti Conjecture 236**: `meanDist G ≤ minEvenDistCard G`
+for every connected finite simple `k`-regular graph on `n ≥ 2` vertices. -/
+theorem graffiti236_minEvenDistCard {V : Type*} [Fintype V] [Nonempty V]
+    {G : SimpleGraph V} [DecidableRel G.Adj] {k : ℕ}
+    (hconn : G.Connected) (hreg : G.IsRegularOfDegree k)
+    (hn : 2 ≤ Fintype.card V) : meanDist G ≤ (minEvenDistCard G : ℚ) :=
+  (graffiti236Bound_iff_le_minEvenDistCard G).mp (graffiti236 hconn hreg hn)
+
+/-- **Existential-Degree Regular Formulation of Graffiti Conjecture 236**:
+Every connected finite simple regular graph (`∃ k, G.IsRegularOfDegree k`) on `n ≥ 2` vertices
+satisfies `Graffiti236Bound G`. -/
+theorem graffiti236_of_exists_isRegularOfDegree {V : Type*} [Fintype V] {G : SimpleGraph V}
+    [DecidableRel G.Adj] (hconn : G.Connected) (hreg : ∃ k : ℕ, G.IsRegularOfDegree k)
+    (hn : 2 ≤ Fintype.card V) : Graffiti236Bound G := by
+  rcases hreg with ⟨k, hk⟩
+  exact graffiti236 hconn hk hn
+
+/-- **Degree-Free Regular Formulation of Graffiti Conjecture 236**:
+In any connected finite simple regular graph (`∀ u v, G.degree u = G.degree v`) on `n ≥ 2`
+vertices, `meanDist G ≤ |E(v)|` for every vertex `v`. -/
+theorem graffiti236_of_degree_eq {V : Type*} [Fintype V] {G : SimpleGraph V}
+    [DecidableRel G.Adj] (hconn : G.Connected)
+    (hreg : ∀ u v : V, G.degree u = G.degree v) (hn : 2 ≤ Fintype.card V) :
+    Graffiti236Bound G := by
+  have huniv_pos : 0 &lt; (Finset.univ : Finset V).card := by rw [Finset.card_univ]; omega
+  obtain ⟨v0, _⟩ := Finset.card_pos.mp huniv_pos
+  have hreg_k : G.IsRegularOfDegree (G.degree v0) := fun u =&gt; hreg u v0
+  exact graffiti236 hconn hreg_k hn
+
+/-- **Degree-Free Minimum-Formulation of Graffiti Conjecture 236**:
+In any connected finite simple regular graph (`∀ u v, G.degree u = G.degree v`) on `n ≥ 2`
+vertices, `meanDist G ≤ minEvenDistCard G`. -/
+theorem meanDist_le_minEvenDistCard_of_degree_eq {V : Type*} [Fintype V] [Nonempty V]
+    {G : SimpleGraph V} [DecidableRel G.Adj] (hconn : G.Connected)
+    (hreg : ∀ u v : V, G.degree u = G.degree v) (hn : 2 ≤ Fintype.card V) :
+    meanDist G ≤ (minEvenDistCard G : ℚ) :=
+  (graffiti236Bound_iff_le_minEvenDistCard G).mp (graffiti236_of_degree_eq hconn hreg hn)
+
+/-- **Strict Inequality for Non-Complete Regular Graphs**: If `k &lt; n - 1`, then
+`meanDist G &lt; (n - 1) / k ≤ |E(v)|` for every vertex `v`. -/
+theorem graffiti236_strict_of_deg_lt_pred_card {V : Type*} [Fintype V] {G : SimpleGraph V}
+    [DecidableRel G.Adj] {k : ℕ} (hconn : G.Connected) (hreg : G.IsRegularOfDegree k)
+    (hn : 2 ≤ Fintype.card V) (hlt_deg : k &lt; Fintype.card V - 1) (v : V) :
+    meanDist G &lt; ((evenDistFinset G v).card : ℚ) := by
+  have hk1 : 0 &lt; k := pos_deg_of_connected_of_two_le_card hconn hreg hn
+  have hslack := wienerDoubleSum_mul_deg_add_slack_le hconn hreg hn
+  have hsub_pos : 1 ≤ Fintype.card V - 1 - k := by omega
+  have hsq_pos : 1 ≤ (Fintype.card V - 1 - k) ^ 2 := by nlinarith
+  have hpos_slack : 1 ≤ Fintype.card V * (Fintype.card V - 1 - k) ^ 2 := by nlinarith
+  have hmul_lt : (k + 1) * (k * wienerDoubleSum G) &lt;
+      (k + 1) * (Fintype.card V * (Fintype.card V - 1) ^ 2) := by omega
+  have hW_lt : k * wienerDoubleSum G &lt; Fintype.card V * (Fintype.card V - 1) ^ 2 := by
+    by_contra hge
+    have hle := Nat.mul_le_mul_left (k + 1) (Nat.le_of_not_lt hge)
+    omega
+  have hcast : ((k * wienerDoubleSum G : ℕ) : ℚ) &lt;
+      ((Fintype.card V * (Fintype.card V - 1) ^ 2 : ℕ) : ℚ) := Nat.cast_lt.mpr hW_lt
+  rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_pow,
+    Nat.cast_sub (by omega : 1 ≤ Fintype.card V), Nat.cast_one] at hcast
+  have hnQ : (2 : ℚ) ≤ (Fintype.card V : ℚ) := by exact_mod_cast hn
+  have hkQ : (0 : ℚ) &lt; (k : ℚ) := Nat.cast_pos.mpr hk1
+  have hden_pos : (0 : ℚ) &lt; (Fintype.card V : ℚ) * ((Fintype.card V : ℚ) - 1) :=
+    mul_pos (by linarith) (by linarith)
+  have hmu_lt : meanDist G &lt; ((Fintype.card V : ℚ) - 1) / (k : ℚ) := by
+    rw [meanDist, div_lt_iff₀ hden_pos]
+    by_contra hge
+    have hge&#x27; := le_of_not_gt hge
+    have hnonpos : (((Fintype.card V : ℚ) - 1) / (k : ℚ) *
+        ((Fintype.card V : ℚ) * ((Fintype.card V : ℚ) - 1)) -
+        (wienerDoubleSum G : ℚ)) * (k : ℚ) ≤ 0 :=
+      mul_nonpos_of_nonpos_of_nonneg (by linarith) (le_of_lt hkQ)
+    have hexp : (((Fintype.card V : ℚ) - 1) / (k : ℚ) *
+        ((Fintype.card V : ℚ) * ((Fintype.card V : ℚ) - 1)) -
+        (wienerDoubleSum G : ℚ)) * (k : ℚ) =
+        (Fintype.card V : ℚ) * ((Fintype.card V : ℚ) - 1) ^ 2 -
+          (k : ℚ) * (wienerDoubleSum G : ℚ) := by
+      calc (((Fintype.card V : ℚ) - 1) / (k : ℚ) *
+            ((Fintype.card V : ℚ) * ((Fintype.card V : ℚ) - 1)) -
+            (wienerDoubleSum G : ℚ)) * (k : ℚ)
+        _ = (((Fintype.card V : ℚ) - 1) / (k : ℚ) * (k : ℚ)) *
+              ((Fintype.card V : ℚ) * ((Fintype.card V : ℚ) - 1)) -
+              (k : ℚ) * (wienerDoubleSum G : ℚ) := by ring
+        _ = ((Fintype.card V : ℚ) - 1) *
+              ((Fintype.card V : ℚ) * ((Fintype.card V : ℚ) - 1)) -
+              (k : ℚ) * (wienerDoubleSum G : ℚ) := by
+            rw [div_mul_cancel₀ _ (ne_of_gt hkQ)]
+        _ = (Fintype.card V : ℚ) * ((Fintype.card V : ℚ) - 1) ^ 2 -
+              (k : ℚ) * (wienerDoubleSum G : ℚ) := by ring
+    linarith
+  exact lt_of_lt_of_le hmu_lt (pred_card_div_deg_le_card_evenDistFinset hconn hreg hn v)
+
+/-- **Exact Equality Characterization**: In any connected finite simple `k`-regular graph on
+`n ≥ 2` vertices, `meanDist G = minEvenDistCard G` holds if and only if `G` is complete. -/
+theorem graffiti236_eq_iff_complete {V : Type*} [Fintype V] [Nonempty V]
+    {G : SimpleGraph V} [DecidableRel G.Adj] {k : ℕ}
+    (hconn : G.Connected) (hreg : G.IsRegularOfDegree k) (hn : 2 ≤ Fintype.card V) :
+    meanDist G = (minEvenDistCard G : ℚ) ↔ (∀ u w : V, u ≠ w → G.Adj u w) := by
+  classical
+  constructor
+  · intro heq u w huw
+    by_contra hnadj
+    have hsub : G.neighborFinset u ⊆ (Finset.univ.erase u).erase w := by
+      intro z hz
+      have hadj_uz : G.Adj u z := (G.mem_neighborFinset u z).mp hz
+      refine Finset.mem_erase.mpr ⟨?_, Finset.mem_erase.mpr ⟨hadj_uz.ne&#x27;, Finset.mem_univ z⟩⟩
+      intro hzw; subst hzw; exact hnadj hadj_uz
+    have hw_mem : w ∈ Finset.univ.erase u := Finset.mem_erase.mpr ⟨huw.symm, Finset.mem_univ w⟩
+    have hcard_le := Finset.card_le_card hsub
+    rw [G.card_neighborFinset_eq_degree u, hreg.degree_eq u,
+      Finset.card_erase_of_mem hw_mem, Finset.card_erase_of_mem (Finset.mem_univ u),
+      Finset.card_univ] at hcard_le
+    have hlt_deg : k &lt; Fintype.card V - 1 := by omega
+    have hmem : minEvenDistCard G ∈
+        Finset.univ.image (fun v : V =&gt; (evenDistFinset G v).card) :=
+      Finset.min&#x27;_mem _ _
+    rcases Finset.mem_image.mp hmem with ⟨v0, _, hv0⟩
+    have hstrict := graffiti236_strict_of_deg_lt_pred_card hconn hreg hn hlt_deg v0
+    rw [hv0] at hstrict
+    linarith
+  · intro hcomp
+    have hle := graffiti236_minEvenDistCard hconn hreg hn
+    have hW_eq : wienerDoubleSum G = Fintype.card V * (Fintype.card V - 1) := by
+      unfold wienerDoubleSum
+      have hrow : ∀ u : V, (∑ w : V, G.dist u w) = Fintype.card V - 1 := by
+        intro u
+        have herase := Finset.add_sum_erase (Finset.univ : Finset V)
+          (fun w =&gt; G.dist u w) (Finset.mem_univ u)
+        rw [← herase, SimpleGraph.dist_self, Nat.zero_add]
+        have h1 : ∀ w ∈ Finset.univ.erase u, G.dist u w = 1 := fun w hw =&gt;
+          SimpleGraph.dist_eq_one_iff_adj.mpr (hcomp u w (Finset.ne_of_mem_erase hw).symm)
+        rw [Finset.sum_congr rfl h1, Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ u),
+          Finset.card_univ, smul_eq_mul, Nat.mul_one]
+      simp_rw [hrow, Finset.sum_const, Finset.card_univ, smul_eq_mul]
+    have hnQ : (2 : ℚ) ≤ (Fintype.card V : ℚ) := by exact_mod_cast hn
+    have hden_ne : (Fintype.card V : ℚ) * ((Fintype.card V : ℚ) - 1) ≠ 0 :=
+      ne_of_gt (mul_pos (by linarith) (by linarith))
+    have hmu1 : meanDist G = 1 := by
+      unfold meanDist
+      rw [hW_eq, Nat.cast_mul, Nat.cast_sub (by omega : 1 ≤ Fintype.card V), Nat.cast_one,
+        div_self hden_ne]
+    rcases ‹Nonempty V› with ⟨v0⟩
+    have hEv0 : evenDistFinset G v0 = {v0} := by
+      ext u
+      simp only [mem_evenDistFinset, Finset.mem_singleton]
+      constructor
+      · intro hev
+        by_contra huv
+        have hd1 : G.dist v0 u = 1 :=
+          SimpleGraph.dist_eq_one_iff_adj.mpr (hcomp v0 u (Ne.symm huv))
+        rw [hd1] at hev
+        rcases hev with ⟨m, hm⟩
+        omega
+      · rintro rfl
+        rw [SimpleGraph.dist_self]
+        exact ⟨0, rfl⟩
+    have hmin_le : minEvenDistCard G ≤ 1 := by
+      have hle0 : minEvenDistCard G ≤ (evenDistFinset G v0).card :=
+        Finset.min&#x27;_le _ _ (Finset.mem_image_of_mem _ (Finset.mem_univ v0))
+      rw [hEv0, Finset.card_singleton] at hle0
+      exact hle0
+    have hmin_cast : (minEvenDistCard G : ℚ) ≤ 1 := by exact_mod_cast hmin_le
+    linarith
+
+end GeodesicTripleCounting
+
+/-! ## 8. Counterexample to Unrestricted Minimum-Degree GTCI (`P₁₇ ⊠ K₂₅`) -/
+
+section StrongProductCounterexample
+
+/-- Vertex type `Fin 17 × Fin 25` (`425` vertices) for the strong product `P₁₇ ⊠ K₂₅`. -/
+abbrev SPCVert := Fin 17 × Fin 25
+
+/-- Adjacency relation of the strong product `P₁₇ ⊠ K₂₅`: distinct vertices in identical
+or adjacent `P₁₇`-layers. -/
+def spcAdj (p q : SPCVert) : Prop :=
+  p ≠ q ∧ p.1.val ≤ q.1.val + 1 ∧ q.1.val ≤ p.1.val + 1
+
+instance (p q : SPCVert) : Decidable (spcAdj p q) := by
+  unfold spcAdj; infer_instance
+
+/-- The strong product graph `P₁₇ ⊠ K₂₅` on `425` vertices (minimum degree `49` at endpoint
+cliques and degree `74` at interior cliques). -/
+def strongPathClique : SimpleGraph SPCVert where
+  Adj := spcAdj
+  symm.symm _ _ h := ⟨h.1.symm, h.2.2, h.2.1⟩
+  loopless.irrefl _ h := h.1 rfl
+
+instance : DecidableRel strongPathClique.Adj := fun p q =&gt; inferInstanceAs (Decidable (spcAdj p q))
+
+/-- Absolute layer distance `|i - j|` on `Fin 17`. -/
+def finLayerDist (i j : Fin 17) : ℕ :=
+  max (i.val - j.val) (j.val - i.val)
+
+/-- Exact shortest-path distance formula on `P₁₇ ⊠ K₂₅`. -/
+def spcDistFormula (p q : SPCVert) : ℕ :=
+  if p = q then 0 else max 1 (finLayerDist p.1 q.1)
+
+/-- `P₁₇ ⊠ K₂₅` has `425` vertices. -/
+theorem strongPathClique_card : Fintype.card SPCVert = 425 := by
+  rw [Fintype.card_prod, Fintype.card_fin, Fintype.card_fin]
+
+private theorem walk_layerDist_le : ∀ {p q : SPCVert} (w : strongPathClique.Walk p q),
+    finLayerDist p.1 q.1 ≤ w.length
+  | _, _, .nil =&gt; by simp [finLayerDist]
+  | p, _, @Walk.cons _ _ _ mid _ hadj r =&gt; by
+      have ih := walk_layerDist_le r
+      have h1 : p.1.val ≤ mid.1.val + 1 := hadj.2.1
+      have h2 : mid.1.val ≤ p.1.val + 1 := hadj.2.2
+      rw [Walk.length_cons]
+      unfold finLayerDist at ih ⊢
+      omega
+
+private theorem exists_walk_of_lt :
+    ∀ (d : ℕ) (p q : SPCVert), q.1.val = p.1.val + (d + 1) →
+      ∃ w : strongPathClique.Walk p q, w.length = d + 1
+  | 0, p, q, h =&gt; by
+      have hadj : strongPathClique.Adj p q := by
+        refine ⟨?_, by omega, by omega⟩
+        intro heq; rw [heq] at h; omega
+      exact ⟨Walk.cons hadj Walk.nil, rfl⟩
+  | d + 1, p, q, h =&gt; by
+      have hp_lt : p.1.val + 1 &lt; 17 := by have := q.1.isLt; omega
+      let mid : SPCVert := (⟨p.1.val + 1, hp_lt⟩, q.2)
+      have hadj : strongPathClique.Adj p mid := by
+        refine ⟨?_, by dsimp [mid]; omega, by dsimp [mid]; omega⟩
+        intro heq
+        have h1 : p.1.val = mid.1.val := congrArg (fun x : SPCVert =&gt; x.1.val) heq
+        dsimp [mid] at h1; omega
+      obtain ⟨w, hw⟩ := exists_walk_of_lt d mid q (by dsimp [mid]; omega)
+      exact ⟨Walk.cons hadj w, by simp [hw]⟩
+
+/-- `strongPathClique` (`P₁₇ ⊠ K₂₅`) is connected. -/
+theorem strongPathClique_connected : strongPathClique.Connected := by
+  refine Connected.mk fun p q =&gt; ?_
+  by_cases hpq : p = q
+  · subst hpq; exact Reachable.refl _
+  · by_cases hfst : p.1 = q.1
+    · have h1 : p.1.val = q.1.val := congrArg Fin.val hfst
+      have hadj : strongPathClique.Adj p q := ⟨hpq, by omega, by omega⟩
+      exact hadj.reachable
+    · rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hfst) with hlt | hgt
+      · obtain ⟨w, _⟩ := exists_walk_of_lt (q.1.val - p.1.val - 1) p q (by omega)
+        exact w.reachable
+      · obtain ⟨w, _⟩ := exists_walk_of_lt (p.1.val - q.1.val - 1) q p (by omega)
+        exact w.reachable.symm
+
+/-- Exact closed form for shortest-path distances in `strongPathClique`. -/
+theorem strongPathClique_dist_eq (p q : SPCVert) :
+    strongPathClique.dist p q = spcDistFormula p q := by
+  by_cases hpq : p = q
+  · subst hpq; simp [spcDistFormula]
+  · simp only [spcDistFormula, hpq, ite_false]
+    apply le_antisymm
+    · by_cases hfst : p.1 = q.1
+      · have h1 : p.1.val = q.1.val := congrArg Fin.val hfst
+        have hadj : strongPathClique.Adj p q := ⟨hpq, by omega, by omega⟩
+        have hd1 : strongPathClique.dist p q = 1 := SimpleGraph.dist_eq_one_iff_adj.mpr hadj
+        simp [hd1, hfst, finLayerDist]
+      · rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hfst) with hlt | hgt
+        · obtain ⟨w, hw⟩ := exists_walk_of_lt (q.1.val - p.1.val - 1) p q (by omega)
+          have hle := SimpleGraph.dist_le w
+          simp only [finLayerDist]; omega
+        · obtain ⟨w, hw⟩ := exists_walk_of_lt (p.1.val - q.1.val - 1) q p (by omega)
+          have hle := SimpleGraph.dist_le w.reverse
+          rw [Walk.length_reverse] at hle
+          simp only [finLayerDist]; omega
+    · obtain ⟨w, hw⟩ := strongPathClique_connected.exists_walk_length_eq_dist p q
+      have hpos : 0 &lt; strongPathClique.dist p q := strongPathClique_connected.pos_dist_of_ne hpq
+      have hld := walk_layerDist_le w
+      omega
+
+/-- Every vertex of `strongPathClique` (`P₁₇ ⊠ K₂₅`) has degree at least `49`. -/
+theorem strongPathClique_minDegree (p : SPCVert) : 49 ≤ strongPathClique.degree p := by
+  rw [← strongPathClique.card_neighborFinset_eq_degree p,
+    strongPathClique.neighborFinset_eq_filter, Finset.card_eq_sum_ones, Finset.sum_filter]
+  change 49 ≤ ∑ q : SPCVert, if spcAdj p q then 1 else 0
+  rw [Fintype.sum_prod_type]
+  rcases p with ⟨i, a⟩
+  have hinner : ∀ j : Fin 17,
+      (∑ b : Fin 25, if spcAdj (i, a) (j, b) then 1 else 0) =
+        if j = i then 24 else if i.val ≤ j.val + 1 ∧ j.val ≤ i.val + 1 then 25 else 0 := by
+    intro j
+    by_cases hji : j = i
+    · subst hji
+      simp only [ite_true]
+      have hsum : (∑ b : Fin 25, if spcAdj (j, a) (j, b) then 1 else 0) =
+          ((Finset.univ : Finset (Fin 25)).erase a).card := by
+        rw [Finset.card_eq_sum_ones]
+        have h := Finset.add_sum_erase (Finset.univ : Finset (Fin 25))
+          (fun b =&gt; if spcAdj (j, a) (j, b) then 1 else 0) (Finset.mem_univ a)
+        rw [← h]
+        have ha0 : (if spcAdj (j, a) (j, a) then 1 else 0) = 0 := by simp [spcAdj]
+        rw [ha0, Nat.zero_add]
+        refine Finset.sum_congr rfl fun b hb =&gt; ?_
+        have hba : a ≠ b := (Finset.ne_of_mem_erase hb).symm
+        have hadj : spcAdj (j, a) (j, b) := ⟨fun h =&gt; hba (Prod.mk.inj h).2, by simp, by simp⟩
+        simp [hadj]
+      rw [hsum, Finset.card_erase_of_mem (Finset.mem_univ a), Finset.card_univ, Fintype.card_fin]
+    · simp only [hji, ite_false]
+      by_cases hadj_ij : i.val ≤ j.val + 1 ∧ j.val ≤ i.val + 1
+      · simp only [hadj_ij, and_self, ite_true]
+        have hall : ∀ b : Fin 25, spcAdj (i, a) (j, b) := fun _ =&gt;
+          ⟨fun h =&gt; hji (Prod.mk.inj h).1.symm, hadj_ij.1, hadj_ij.2⟩
+        simp [hall, Finset.sum_const]
+      · simp only [hadj_ij, ite_false]
+        have hnone : ∀ b : Fin 25, ¬ spcAdj (i, a) (j, b) := fun _ h =&gt; hadj_ij h.2
+        simp [hnone]
+  simp_rw [hinner]
+  rw [Fin.sum_univ_def]
+  clear hinner a
+  revert i
+  decide
+
+private theorem spc_c1 : distEqOneCount strongPathClique = 30200 := by
+  rw [distEqOneCount, Finset.card_eq_sum_ones, Finset.sum_filter, Finset.sum_product]
+  simp_rw [strongPathClique_dist_eq]
+  rw [Fintype.sum_prod_type]
+  have hrow : ∀ i : Fin 17, ∀ a : Fin 25,
+      (∑ p : SPCVert, if spcDistFormula (i, a) p = 1 then 1 else 0) =
+        ∑ j : Fin 17, if j = i then 24 else if finLayerDist i j = 1 then 25 else 0 := by
+    intro i a
+    rw [Fintype.sum_prod_type]
+    refine Finset.sum_congr rfl fun j _ =&gt; ?_
+    by_cases hji : j = i
+    · subst hji
+      simp only [ite_true]
+      have h := Finset.add_sum_erase (Finset.univ : Finset (Fin 25))
+        (fun b =&gt; if spcDistFormula (j, a) (j, b) = 1 then 1 else 0) (Finset.mem_univ a)
+      rw [← h]
+      have h0 : (if spcDistFormula (j, a) (j, a) = 1 then 1 else 0) = 0 := by simp [spcDistFormula]
+      rw [h0, Nat.zero_add]
+      have h1 : ∀ b ∈ (Finset.univ : Finset (Fin 25)).erase a,
+          (if spcDistFormula (j, a) (j, b) = 1 then 1 else 0) = 1 := by
+        intro b hb
+        have hba : (j, a) ≠ (j, b) := fun heq =&gt; (Finset.ne_of_mem_erase hb) (Prod.mk.inj heq).2.symm
+        simp [spcDistFormula, hba, finLayerDist]
+      rw [Finset.sum_congr rfl h1, Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ a),
+        Finset.card_univ, Fintype.card_fin]
+      rfl
+    · simp only [hji, ite_false]
+      have hne : ∀ b : Fin 25, (i, a) ≠ (j, b) := fun _ heq =&gt; hji (Prod.mk.inj heq).1.symm
+      have hpos : 1 ≤ finLayerDist i j := by
+        have hne_val := Fin.val_ne_of_ne (Ne.symm hji)
+        unfold finLayerDist; omega
+      have hmax : max 1 (finLayerDist i j) = finLayerDist i j := Nat.max_eq_right hpos
+      by_cases hd1 : finLayerDist i j = 1
+      · simp [spcDistFormula, hne, hd1, Finset.sum_const]
+      · simp [spcDistFormula, hne, hmax, hd1]
+  change (∑ i : Fin 17, ∑ a : Fin 25, ∑ p : SPCVert, _) = 30200
+  simp_rw [hrow, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, Fin.sum_univ_def]
+  decide
+
+private theorem spc_c2 : distEqTwoCount strongPathClique = 18750 := by
+  rw [distEqTwoCount, Finset.card_eq_sum_ones, Finset.sum_filter, Finset.sum_product]
+  simp_rw [strongPathClique_dist_eq]
+  rw [Fintype.sum_prod_type]
+  have hrow : ∀ i : Fin 17, ∀ a : Fin 25,
+      (∑ p : SPCVert, if spcDistFormula (i, a) p = 2 then 1 else 0) =
+        ∑ j : Fin 17, if finLayerDist i j = 2 then 25 else 0 := by
+    intro i a
+    rw [Fintype.sum_prod_type]
+    refine Finset.sum_congr rfl fun j _ =&gt; ?_
+    by_cases hji : j = i
+    · subst hji
+      have h0 : finLayerDist j j ≠ 2 := by simp [finLayerDist]
+      simp only [h0, ite_false]
+      refine Finset.sum_eq_zero fun b _ =&gt; ?_
+      by_cases hab : a = b &lt;;&gt; simp [spcDistFormula, hab, finLayerDist]
+    · have hne : ∀ b : Fin 25, (i, a) ≠ (j, b) := fun _ heq =&gt; hji (Prod.mk.inj heq).1.symm
+      have hpos : 1 ≤ finLayerDist i j := by
+        have hne_val := Fin.val_ne_of_ne (Ne.symm hji); unfold finLayerDist; omega
+      have hmax : max 1 (finLayerDist i j) = finLayerDist i j := Nat.max_eq_right hpos
+      by_cases hd2 : finLayerDist i j = 2
+      · simp [spcDistFormula, hne, hd2, Finset.sum_const]
+      · simp [spcDistFormula, hne, hmax, hd2]
+  change (∑ i : Fin 17, ∑ a : Fin 25, ∑ p : SPCVert, _) = 18750
+  simp_rw [hrow, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, Fin.sum_univ_def]
+  decide
+
+private theorem spc_c3 : distGeThreeCount strongPathClique = 131250 := by
+  rw [distGeThreeCount, distGeThreePairs, Finset.card_eq_sum_ones, Finset.sum_filter, Finset.sum_product]
+  simp_rw [strongPathClique_dist_eq]
+  rw [Fintype.sum_prod_type]
+  have hrow : ∀ i : Fin 17, ∀ a : Fin 25,
+      (∑ p : SPCVert, if 3 ≤ spcDistFormula (i, a) p then 1 else 0) =
+        ∑ j : Fin 17, if 3 ≤ finLayerDist i j then 25 else 0 := by
+    intro i a
+    rw [Fintype.sum_prod_type]
+    refine Finset.sum_congr rfl fun j _ =&gt; ?_
+    by_cases hji : j = i
+    · subst hji
+      have h0 : ¬ 3 ≤ finLayerDist j j := by simp [finLayerDist]
+      simp only [h0, ite_false]
+      refine Finset.sum_eq_zero fun b _ =&gt; ?_
+      by_cases hab : a = b &lt;;&gt; simp [spcDistFormula, hab, finLayerDist]
+    · have hne : ∀ b : Fin 25, (i, a) ≠ (j, b) := fun _ heq =&gt; hji (Prod.mk.inj heq).1.symm
+      have hpos : 1 ≤ finLayerDist i j := by
+        have hne_val := Fin.val_ne_of_ne (Ne.symm hji); unfold finLayerDist; omega
+      have hmax : max 1 (finLayerDist i j) = finLayerDist i j := Nat.max_eq_right hpos
+      by_cases hd3 : 3 ≤ finLayerDist i j
+      · simp [spcDistFormula, hne, hmax, hd3, Finset.sum_const]
+      · simp [spcDistFormula, hne, hmax, hd3]
+  change (∑ i : Fin 17, ∑ a : Fin 25, ∑ p : SPCVert, _) = 131250
+  simp_rw [hrow, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, Fin.sum_univ_def]
+  decide
+
+/-- Closed-form value of `geodesicPairWeight` for pairs in layers `i, j` with `|i - j| ≥ 3`. -/
+def spcInnerClosed (i j : Fin 17) : ℕ :=
+  100 + 25 * (3 * (finLayerDist i j - 1) +
+    (if 0 &lt; min i.val j.val then 1 else 0) +
+    (if max i.val j.val &lt; 16 then 1 else 0))
+
+private theorem spc_inner_eq : ∀ i j : Fin 17, 3 ≤ finLayerDist i j →
+    4 + (∑ t : Fin 17,
+      if t = i then 48 else if t = j then 48 else
+        25 * (3 - (finLayerDist i t + finLayerDist t j - finLayerDist i j))) =
+    spcInnerClosed i j := by
+  intro i j
+  rw [Fin.sum_univ_def]
+  revert i j
+  decide
+
+private theorem spc_s3 : geodesicTripleSum strongPathClique = 81156250 := by
+  rw [geodesicTripleSum, distGeThreePairs, Finset.sum_filter, Finset.sum_product]
+  have hpair_val : ∀ u v : SPCVert, 3 ≤ strongPathClique.dist u v →
+      geodesicPairWeight strongPathClique u v = spcInnerClosed u.1 v.1 := by
+    intro ⟨i, a⟩ ⟨j, b⟩ hd3
+    rw [strongPathClique_dist_eq] at hd3
+    have hij : i ≠ j := by
+      intro heq; subst heq
+      by_cases hab : a = b &lt;;&gt; simp [spcDistFormula, hab, finLayerDist] at hd3
+    have hpos_ij : 1 ≤ finLayerDist i j := by
+      have := Fin.val_ne_of_ne hij; unfold finLayerDist; omega
+    have hd_ij : spcDistFormula (i, a) (j, b) = finLayerDist i j := by
+      have hpq : (i, a) ≠ (j, b) := fun h =&gt; hij (Prod.mk.inj h).1
+      simp [spcDistFormula, hpq, Nat.max_eq_right hpos_ij]
+    have hd3_ij : 3 ≤ finLayerDist i j := by rw [hd_ij] at hd3; exact hd3
+    refine Eq.trans ?_ (spc_inner_eq i j hd3_ij)
+    rw [geodesicPairWeight, Fintype.sum_prod_type]
+    apply congrArg (4 + ·)
+    refine Finset.sum_congr rfl fun t _ =&gt; ?_
+    refine Eq.trans (b := ∑ c : Fin 25,
+        if ((t, c) : SPCVert) ≠ (i, a) ∧ ((t, c) : SPCVert) ≠ (j, b) then
+          geodesicSlackWeight strongPathClique (i, a) (j, b) (t, c) else 0)
+      (Finset.sum_congr rfl fun c _ =&gt; by split_ifs &lt;;&gt; rfl) ?_
+    by_cases hti : t = i
+    · subst hti
+      simp only [ite_true]
+      have h := Finset.add_sum_erase (Finset.univ : Finset (Fin 25))
+        (fun c =&gt; if ((t, c) : SPCVert) ≠ (t, a) ∧ ((t, c) : SPCVert) ≠ (j, b) then
+          geodesicSlackWeight strongPathClique (t, a) (j, b) (t, c) else 0) (Finset.mem_univ a)
+      rw [← h]
+      simp only [ne_eq, not_true_eq_false, false_and, ite_false, Nat.zero_add]
+      have hc2 : ∀ c ∈ (Finset.univ : Finset (Fin 25)).erase a,
+          (if ((t, c) : SPCVert) ≠ (t, a) ∧ ((t, c) : SPCVert) ≠ (j, b) then
+            geodesicSlackWeight strongPathClique (t, a) (j, b) (t, c) else 0) = 2 := by
+        intro c hc
+        have hca : c ≠ a := Finset.ne_of_mem_erase hc
+        have h1 : ((t, c) : SPCVert) ≠ (t, a) := fun heq =&gt; hca (Prod.mk.inj heq).2
+        have h2 : ((t, c) : SPCVert) ≠ (j, b) := fun heq =&gt; hij (Prod.mk.inj heq).1
+        split_ifs with hcond
+        · simp only [geodesicSlackWeight, strongPathClique_dist_eq, hd_ij]
+          have duz : spcDistFormula (t, a) (t, c) = 1 := by simp [spcDistFormula, h1.symm, finLayerDist]
+          have dzv : spcDistFormula (t, c) (j, b) = finLayerDist t j := by
+            simp [spcDistFormula, h2, Nat.max_eq_right hpos_ij]
+          rw [duz, dzv]
+          omega
+        · exact False.elim (hcond ⟨h1, h2⟩)
+      rw [Finset.sum_congr rfl hc2, Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ a),
+        Finset.card_univ, Fintype.card_fin]
+      rfl
+    · simp only [hti, ite_false]
+      by_cases htj : t = j
+      · subst htj
+        simp only [ite_true]
+        have h := Finset.add_sum_erase (Finset.univ : Finset (Fin 25))
+          (fun c =&gt; if ((t, c) : SPCVert) ≠ (i, a) ∧ ((t, c) : SPCVert) ≠ (t, b) then
+            geodesicSlackWeight strongPathClique (i, a) (t, b) (t, c) else 0) (Finset.mem_univ b)
+        rw [← h]
+        simp only [ne_eq, not_true_eq_false, and_false, ite_false, Nat.zero_add]
+        have hc2 : ∀ c ∈ (Finset.univ : Finset (Fin 25)).erase b,
+            (if ((t, c) : SPCVert) ≠ (i, a) ∧ ((t, c) : SPCVert) ≠ (t, b) then
+              geodesicSlackWeight strongPathClique (i, a) (t, b) (t, c) else 0) = 2 := by
+          intro c hc
+          have hcb : c ≠ b := Finset.ne_of_mem_erase hc
+          have h1 : ((t, c) : SPCVert) ≠ (i, a) := fun heq =&gt; hij.symm (Prod.mk.inj heq).1
+          have h2 : ((t, c) : SPCVert) ≠ (t, b) := fun heq =&gt; hcb (Prod.mk.inj heq).2
+          split_ifs with hcond
+          · simp only [geodesicSlackWeight, strongPathClique_dist_eq, hd_ij]
+            have duz : spcDistFormula (i, a) (t, c) = finLayerDist i t := by
+              simp [spcDistFormula, h1.symm, Nat.max_eq_right hpos_ij]
+            have dzv : spcDistFormula (t, c) (t, b) = 1 := by simp [spcDistFormula, h2, finLayerDist]
+            rw [duz, dzv]
+            omega
+          · exact False.elim (hcond ⟨h1, h2⟩)
+        rw [Finset.sum_congr rfl hc2, Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ b),
+          Finset.card_univ, Fintype.card_fin]
+        rfl
+      · simp only [htj, ite_false]
+        have hpos_it : 1 ≤ finLayerDist i t := by
+          have := Fin.val_ne_of_ne (Ne.symm hti); unfold finLayerDist; omega
+        have hpos_tj : 1 ≤ finLayerDist t j := by
+          have := Fin.val_ne_of_ne htj; unfold finLayerDist; omega
+        have hconst : ∀ c : Fin 25,
+            (if ((t, c) : SPCVert) ≠ (i, a) ∧ ((t, c) : SPCVert) ≠ (j, b) then
+              geodesicSlackWeight strongPathClique (i, a) (j, b) (t, c) else 0) =
+            3 - (finLayerDist i t + finLayerDist t j - finLayerDist i j) := by
+          intro c
+          have h1 : ((t, c) : SPCVert) ≠ (i, a) := fun heq =&gt; hti (Prod.mk.inj heq).1
+          have h2 : ((t, c) : SPCVert) ≠ (j, b) := fun heq =&gt; htj (Prod.mk.inj heq).1
+          split_ifs with hcond
+          · simp only [geodesicSlackWeight, strongPathClique_dist_eq, hd_ij]
+            have duz : spcDistFormula (i, a) (t, c) = finLayerDist i t := by
+              simp [spcDistFormula, h1.symm, Nat.max_eq_right hpos_it]
+            have dzv : spcDistFormula (t, c) (j, b) = finLayerDist t j := by
+              simp [spcDistFormula, h2, Nat.max_eq_right hpos_tj]
+            rw [duz, dzv]
+          · exact False.elim (hcond ⟨h1, h2⟩)
+        simp_rw [hconst, Finset.sum_const, Finset.card_univ]
+        simp [smul_eq_mul]
+  refine Eq.trans (b := ∑ u : SPCVert, ∑ v : SPCVert,
+      if 3 ≤ finLayerDist u.1 v.1 then spcInnerClosed u.1 v.1 else 0)
+    (Finset.sum_congr rfl fun u _ =&gt; Finset.sum_congr rfl fun v _ =&gt; by
+      dsimp only
+      have hd_iff : 3 ≤ strongPathClique.dist u v ↔ 3 ≤ finLayerDist u.1 v.1 := by
+        rw [strongPathClique_dist_eq, spcDistFormula]
+        by_cases hpq : u = v
+        · subst hpq; simp [finLayerDist]
+        · simp only [hpq, ite_false]; omega
+      by_cases h2 : 3 ≤ finLayerDist u.1 v.1
+      · have h1 : 3 ≤ strongPathClique.dist u v := hd_iff.mpr h2
+        simp only [h1, h2, ite_true]
+        exact hpair_val u v h1
+      · have h1 : ¬ 3 ≤ strongPathClique.dist u v := fun h =&gt; h2 (hd_iff.mp h)
+        simp only [h1, h2, ite_false]) ?_
+  rw [Fintype.sum_prod_type]
+  refine Eq.trans (b := ∑ i : Fin 17,
+      25 * ∑ j : Fin 17, 25 * (if 3 ≤ finLayerDist i j then spcInnerClosed i j else 0))
+    (Finset.sum_congr rfl fun i _ =&gt; ?_) ?_
+  · refine Eq.trans (b := ∑ _a : Fin 25,
+        ∑ j : Fin 17, 25 * (if 3 ≤ finLayerDist i j then spcInnerClosed i j else 0))
+      (Finset.sum_congr rfl fun a _ =&gt; ?_) (by simp [Finset.sum_const])
+    rw [Fintype.sum_prod_type]
+    refine Finset.sum_congr rfl fun j _ =&gt; ?_
+    simp [Finset.sum_const]
+  · simp_rw [Fin.sum_univ_def]
+    decide
+
+/-- **Refutation of General Minimum-Degree GTCI (`k = 49`)**:
+On `strongPathClique` (`P₁₇ ⊠ K₂₅`, `n = 425`, `δ = 49`), `c₁ = 30200`, `c₂ = 18750`,
+`c₃ = 131250`, and `S₃ = 81156250`, giving `4142276250 &gt; 4141497000` and `¬ GTCI G 49`.
+(Note: `P₁₇ ⊠ K₂₅` is non-regular and refutes only the auxiliary minimum-degree GTCI lemma,
+not Graffiti Conjecture 236.) -/
+theorem not_gtci_strongPathClique : ¬ GTCI strongPathClique 49 := by
+  unfold GTCI
+  rw [strongPathClique_card, spc_c1, spc_c2, spc_c3, spc_s3]
+  decide
+
+/-- Packaged witness of a connected `425`-vertex graph with minimum degree `≥ 49`
+that violates the auxiliary minimum-degree `GTCI` inequality at `k = 49`. -/
+theorem exists_connected_minDegree_not_gtci :
+    strongPathClique.Connected ∧ Fintype.card SPCVert = 425 ∧
+      (∀ p : SPCVert, 49 ≤ strongPathClique.degree p) ∧ ¬ GTCI strongPathClique 49 :=
+  ⟨strongPathClique_connected, strongPathClique_card,
+    strongPathClique_minDegree, not_gtci_strongPathClique⟩
+
+end StrongProductCounterexample
+
+end Graffiti236
+
+/-! ## 9. Axiom Verification Commands -/
+
+#print axioms Graffiti236.graffiti236
+#print axioms Graffiti236.graffiti236_minEvenDistCard
+#print axioms Graffiti236.graffiti236_of_exists_isRegularOfDegree
+#print axioms Graffiti236.graffiti236_of_degree_eq
+#print axioms Graffiti236.meanDist_le_minEvenDistCard_of_degree_eq
+#print axioms Graffiti236.graffiti236_strict_of_deg_lt_pred_card
+#print axioms Graffiti236.graffiti236_eq_iff_complete
+#print axioms Graffiti236.meanDist_le_pred_card_div_deg
+#print axioms Graffiti236.wienerDoubleSum_mul_deg_add_slack_le
+#print axioms Graffiti236.gtci_of_regular
+#print axioms Graffiti236.geodesicTripleSum_le_of_regular
+#print axioms Graffiti236.graffiti236Bound_iff_le_minEvenDistCard
+#print axioms Graffiti236.card_verts_sub_one_le_mul_card_evenDistFinset
+#print axioms Graffiti236.pred_card_div_deg_le_card_evenDistFinset
+#print axioms Graffiti236.two_mul_card_evenDistFinset_eq_card_verts_of_two_coloring
+#print axioms Graffiti236.wienerDoubleSum_add_two_mul_chords_le
+#print axioms Graffiti236.graffiti236_of_complete
+#print axioms Graffiti236.graffiti236_of_deg_eq_one
+#print axioms Graffiti236.graffiti236_of_card_le_two_mul_deg_add_one
+#print axioms Graffiti236.graffiti236_of_dist_le_three
+#print axioms Graffiti236.graffiti236_of_meanDist_le_pred_card_div_deg
+#print axioms Graffiti236.wienerDoubleSum_mul_succ_le_geodesicTripleSum
+#print axioms Graffiti236.geodesicTripleSum_add_two_sum_sq_le
+#print axioms Graffiti236.gtci_of_deg_le_eight
+#print axioms Graffiti236.meanDist_le_pred_card_div_of_min_deg_le_eight
+#print axioms Graffiti236.graffiti236_of_deg_le_eight
+#print axioms Graffiti236.strongPathClique_connected
+#print axioms Graffiti236.strongPathClique_dist_eq
+#print axioms Graffiti236.strongPathClique_minDegree
+#print axioms Graffiti236.not_gtci_strongPathClique
+#print axioms Graffiti236.exists_connected_minDegree_not_gtci
+</code></pre></details><details><summary>AxiomAudit.lean</summary><pre><code>module
+/-
+Independent Statement &amp; Kernel Axiom Audit for Graffiti Conjecture 236
+Marker: PAPER-DRAFT-DEC13 PIN-236-0056
+Pinned Toolchain: leanprover/lean4:v4.36.0
+Pinned Mathlib4: fc4f59e577feb1a4956671bc04ac18aaaf8cd842 (v4.36.0)
+
+This standalone audit module:
+1. Re-states Graffiti Conjecture 236 (both per-vertex and `min&#x27;` forms, self-inclusion `v ∈ E(v)`,
+   and the complete-graph equality characterization) purely in terms of Mathlib `SimpleGraph`,
+   `Finset`, and `Fintype` primitives—without referencing custom definitions from `Solution.lean`
+   in the theorem signatures—and checks definitional/logical entailment in the Lean kernel.
+2. Walks the compiled kernel `Environment` via `Lean.collectAxioms` to verify programmatically
+   that no audited declaration is `unsafe` and that every transitive axiom belongs strictly to
+   `[propext, Classical.choice, Quot.sound]` (rejecting `sorryAx`, `Lean.ofReduceBool`,
+   `Lean.trustCompiler`, and any custom axioms).
+-/
+public import Solution
+public meta import Lean.Elab.Command
+public meta import Lean.Util.CollectAxioms
+
+@[expose] public section
+
+namespace AxiomAudit
+
+open SimpleGraph
+
+open Classical in
+/-- Confirms directly in Mathlib primitives that `v` itself is included in the set of vertices
+at even shortest-path distance from `v` (`G.dist v v = 0` is even). -/
+theorem audit_self_included_in_even_dist {V : Type*} [Fintype V]
+    (G : SimpleGraph V) (v : V) :
+    v ∈ (Finset.univ.filter fun u : V =&gt; Even (G.dist v u)) :=
+  Graffiti236.mem_evenDistFinset_self G v
+
+open Classical in
+/-- Independent Mathlib-primitive statement of Graffiti Conjecture 236 (`k`-regular per-vertex form):
+In every connected finite simple `k`-regular graph `G` on `n ≥ 2` vertices, the mean shortest-path
+distance between distinct vertices is at most the number of vertices at even distance from `v`. -/
+theorem audit_graffiti236_per_vertex {V : Type*} [Fintype V]
+    {G : SimpleGraph V} [DecidableRel G.Adj] {k : ℕ}
+    (hconn : G.Connected) (hreg : G.IsRegularOfDegree k)
+    (hn : 2 ≤ Fintype.card V) (v : V) :
+    (((∑ u : V, ∑ w : V, G.dist u w : ℕ) : ℚ) /
+        ((Fintype.card V : ℚ) * ((Fintype.card V : ℚ) - 1))) ≤
+      ((Finset.univ.filter fun u : V =&gt; Even (G.dist v u)).card : ℚ) :=
+  Graffiti236.graffiti236 hconn hreg hn v
+
+open Classical in
+/-- Independent Mathlib-primitive statement of Graffiti Conjecture 236 (degree-free `min&#x27;` form):
+In every connected finite simple regular graph (`∀ u v, G.degree u = G.degree v`) on `n ≥ 2`
+vertices, the mean shortest-path distance between distinct vertices is at most the minimum, over
+vertices `v`, of the number of vertices at even distance from `v` (including `v`). -/
+theorem audit_graffiti236_min_regular {V : Type*} [Fintype V] [Nonempty V]
+    {G : SimpleGraph V} [DecidableRel G.Adj]
+    (hconn : G.Connected) (hreg : ∀ u v : V, G.degree u = G.degree v)
+    (hn : 2 ≤ Fintype.card V) :
+    (((∑ u : V, ∑ w : V, G.dist u w : ℕ) : ℚ) /
+        ((Fintype.card V : ℚ) * ((Fintype.card V : ℚ) - 1))) ≤
+      (((Finset.univ.image fun v : V =&gt;
+        (Finset.univ.filter fun u : V =&gt; Even (G.dist v u)).card).min&#x27;
+        (Finset.univ_nonempty.image _)) : ℚ) :=
+  Graffiti236.meanDist_le_minEvenDistCard_of_degree_eq hconn hreg hn
+
+open Classical in
+/-- Independent Mathlib-primitive equality characterization: equality holds in Graffiti #236
+if and only if `G` is complete (`∀ u w, u ≠ w → G.Adj u w`). -/
+theorem audit_graffiti236_eq_iff_complete {V : Type*} [Fintype V] [Nonempty V]
+    {G : SimpleGraph V} [DecidableRel G.Adj] {k : ℕ}
+    (hconn : G.Connected) (hreg : G.IsRegularOfDegree k)
+    (hn : 2 ≤ Fintype.card V) :
+    (((∑ u : V, ∑ w : V, G.dist u w : ℕ) : ℚ) /
+        ((Fintype.card V : ℚ) * ((Fintype.card V : ℚ) - 1))) =
+      (((Finset.univ.image fun v : V =&gt;
+        (Finset.univ.filter fun u : V =&gt; Even (G.dist v u)).card).min&#x27;
+        (Finset.univ_nonempty.image _)) : ℚ) ↔
+      (∀ u w : V, u ≠ w → G.Adj u w) :=
+  Graffiti236.graffiti236_eq_iff_complete hconn hreg hn
+
+end AxiomAudit
+
+public meta section
+
+open Lean Elab Command
+
+/-- Strictly permitted standard Lean kernel axioms. -/
+def allowedKernelAxioms : List Name :=
+  [``propext, ``Classical.choice, ``Quot.sound]
+
+/-- Complete list of 35 declarations verified by the programmatic kernel audit
+(all 4 independent Mathlib-primitive audit theorems + all 31 audited `Graffiti236` theorems). -/
+def auditedDeclarations : List Name :=
+  [ ``AxiomAudit.audit_self_included_in_even_dist
+  , ``AxiomAudit.audit_graffiti236_per_vertex
+  , ``AxiomAudit.audit_graffiti236_min_regular
+  , ``AxiomAudit.audit_graffiti236_eq_iff_complete
+  , ``Graffiti236.graffiti236
+  , ``Graffiti236.graffiti236_minEvenDistCard
+  , ``Graffiti236.graffiti236_of_exists_isRegularOfDegree
+  , ``Graffiti236.graffiti236_of_degree_eq
+  , ``Graffiti236.meanDist_le_minEvenDistCard_of_degree_eq
+  , ``Graffiti236.graffiti236_strict_of_deg_lt_pred_card
+  , ``Graffiti236.graffiti236_eq_iff_complete
+  , ``Graffiti236.meanDist_le_pred_card_div_deg
+  , ``Graffiti236.wienerDoubleSum_mul_deg_add_slack_le
+  , ``Graffiti236.gtci_of_regular
+  , ``Graffiti236.geodesicTripleSum_le_of_regular
+  , ``Graffiti236.graffiti236Bound_iff_le_minEvenDistCard
+  , ``Graffiti236.card_verts_sub_one_le_mul_card_evenDistFinset
+  , ``Graffiti236.pred_card_div_deg_le_card_evenDistFinset
+  , ``Graffiti236.two_mul_card_evenDistFinset_eq_card_verts_of_two_coloring
+  , ``Graffiti236.wienerDoubleSum_add_two_mul_chords_le
+  , ``Graffiti236.graffiti236_of_complete
+  , ``Graffiti236.graffiti236_of_deg_eq_one
+  , ``Graffiti236.graffiti236_of_card_le_two_mul_deg_add_one
+  , ``Graffiti236.graffiti236_of_dist_le_three
+  , ``Graffiti236.graffiti236_of_meanDist_le_pred_card_div_deg
+  , ``Graffiti236.wienerDoubleSum_mul_succ_le_geodesicTripleSum
+  , ``Graffiti236.geodesicTripleSum_add_two_sum_sq_le
+  , ``Graffiti236.gtci_of_deg_le_eight
+  , ``Graffiti236.meanDist_le_pred_card_div_of_min_deg_le_eight
+  , ``Graffiti236.graffiti236_of_deg_le_eight
+  , ``Graffiti236.strongPathClique_connected
+  , ``Graffiti236.strongPathClique_dist_eq
+  , ``Graffiti236.strongPathClique_minDegree
+  , ``Graffiti236.not_gtci_strongPathClique
+  , ``Graffiti236.exists_connected_minDegree_not_gtci
+  ]
+
+elab &quot;#verify_standard_axioms&quot; : command =&gt; do
+  let env ← getEnv
+  for decl in auditedDeclarations do
+    let some info := env.find? decl
+      | throwError &quot;Missing declaration in kernel environment: {decl}&quot;
+    if info.isUnsafe then
+      throwError &quot;Unsafe declaration detected: {decl}&quot;
+    let axioms ← collectAxioms decl
+    for ax in axioms do
+      unless allowedKernelAxioms.contains ax do
+        throwError &quot;Disallowed axiom &#x27;{ax}&#x27; in transitive dependencies of &#x27;{decl}&#x27;&quot;
+  logInfo m!&quot;INDEPENDENT_AXIOM_AUDIT_OK: {auditedDeclarations.length} declarations verified; all axioms in [propext, Classical.choice, Quot.sound].&quot;
+
+#verify_standard_axioms
+
+end
+
+#print axioms AxiomAudit.audit_self_included_in_even_dist
+#print axioms AxiomAudit.audit_graffiti236_per_vertex
+#print axioms AxiomAudit.audit_graffiti236_min_regular
+#print axioms AxiomAudit.audit_graffiti236_eq_iff_complete
+#print axioms Graffiti236.graffiti236
+#print axioms Graffiti236.graffiti236_minEvenDistCard
+#print axioms Graffiti236.meanDist_le_minEvenDistCard_of_degree_eq
+#print axioms Graffiti236.graffiti236_eq_iff_complete
+#print axioms Graffiti236.not_gtci_strongPathClique
+</code></pre></details></section><footer>Mathematical Proofs</footer></main></html>

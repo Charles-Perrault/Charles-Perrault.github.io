@@ -1,0 +1,1950 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lean proof: Four-Element Iterated Sumsets</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title">🤓 Lean proof: Four-Element Iterated Sumsets</h1><nav class="bar" aria-label="File actions"><a href="../">← File list</a><a href="./">Read paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><details open><summary>FourElementSumsets.lean</summary><pre><code>import FourElementSumsets.Defs
+import FourElementSumsets.Lev
+import FourElementSumsets.TheoremA
+import FourElementSumsets.TheoremB
+</code></pre></details><details><summary>FourElementSumsets/Lev.lean</summary><pre><code>import FourElementSumsets.Defs
+
+/-!
+# Self-Contained Proof of Lev&#x27;s Increment Bound for Four-Element Sets
+
+We prove Lev&#x27;s increment inequality (`Lev 1996`, specialized to `k = 4`) directly from
+elementary arithmetic in `ZMod d` and residue-class maxima:
+for every primitive normalized four-element set `B = {0, a, b, d}` (`0 &lt; a &lt; b &lt; d`,
+`gcd(a, b, d) = 1`) and every `i ≥ 2`,
+`min d (2 * i + 1) ≤ |iB| - |(i - 1)B|`.
+We also establish the resulting closed-form summed lower bound across higher affine diameters.
+-/
+
+namespace FourElementSumsets
+
+open scoped Pointwise
+
+private theorem closed_add_nsmul {d : ℕ} {T : Finset (ZMod d)} {x : ZMod d}
+    (hx : ∀ t ∈ T, t + x ∈ T) : ∀ (m : ℕ) {t : ZMod d}, t ∈ T → t + m • x ∈ T
+  | 0, _, ht =&gt; by simpa using ht
+  | m + 1, t, ht =&gt; by
+    rw [succ_nsmul, ← add_assoc]
+    exact hx _ (closed_add_nsmul hx m ht)
+
+private theorem closed_sub_of_closed_add {G : Type*} [AddCommGroup G] [DecidableEq G]
+    {T : Finset G} {x : G} (hx : ∀ t ∈ T, t + x ∈ T) : ∀ t ∈ T, t - x ∈ T := by
+  have hsub : T.image (· + x) ⊆ T := by
+    intro w hw
+    rcases Finset.mem_image.mp hw with ⟨b, hb, rfl⟩
+    exact hx b hb
+  have heq : T.image (· + x) = T :=
+    Finset.eq_of_subset_of_card_le hsub
+      (by rw [Finset.card_image_of_injective T (add_left_injective x)])
+  intro t ht
+  rw [← heq, Finset.mem_image] at ht
+  rcases ht with ⟨s, hs, rfl⟩
+  simpa using hs
+
+private theorem closed_add_intCast_mul {d : ℕ} {T : Finset (ZMod d)} {x : ZMod d}
+    (hx : ∀ t ∈ T, t + x ∈ T) (u : ℤ) {t : ZMod d} (ht : t ∈ T) :
+    t + (u : ZMod d) * x ∈ T := by
+  by_cases hu : 0 ≤ u
+  · set m := u.toNat
+    have hm_u : (m : ℤ) = u := Int.toNat_of_nonneg hu
+    have hm := closed_add_nsmul hx m ht
+    have hcast : (u : ZMod d) * x = m • x := by
+      rw [← hm_u, nsmul_eq_mul]
+      push_cast
+      rfl
+    rwa [hcast]
+  · set m := (-u).toNat
+    have hm_u : (m : ℤ) = -u := Int.toNat_of_nonneg (by omega)
+    have hu_eq : u = -(m : ℤ) := by omega
+    have hneg : ∀ t&#x27; ∈ T, t&#x27; + (-x) ∈ T := by
+      intro t&#x27; ht&#x27;
+      simpa [sub_eq_add_neg] using closed_sub_of_closed_add hx t&#x27; ht&#x27;
+    have hm := closed_add_nsmul hneg m ht
+    have hcast : (u : ZMod d) * x = m • (-x) := by
+      rw [hu_eq, nsmul_eq_mul]
+      push_cast
+      ring
+    rwa [hcast]
+
+/-- If a nonempty subset `T ⊆ ZMod d` is invariant under `+ a` and `+ b` with
+`gcd(a, b, d) = 1`, then every element of `ZMod d` belongs to `T`. -/
+theorem zmod_mem_of_closed {a b d : ℕ} (hp : IsPrimFour a b d) {T : Finset (ZMod d)}
+    (hne : T.Nonempty) (haT : ∀ t ∈ T, t + (a : ZMod d) ∈ T)
+    (hbT : ∀ t ∈ T, t + (b : ZMod d) ∈ T) : ∀ z : ZMod d, z ∈ T := by
+  have hd_pos : 0 &lt; d := by have := hp.diam_ge_three; omega
+  have : NeZero d := ⟨by omega⟩
+  set g := Nat.gcd a b
+  have hbez1 : (g : ℤ) = (a : ℤ) * Nat.gcdA a b + (b : ℤ) * Nat.gcdB a b :=
+    Nat.gcd_eq_gcd_ab a b
+  have hbez2 : ((Nat.gcd g d : ℕ) : ℤ) = (g : ℤ) * Nat.gcdA g d + (d : ℤ) * Nat.gcdB g d :=
+    Nat.gcd_eq_gcd_ab g d
+  rw [hp.hcop] at hbez2
+  set u : ℤ := Nat.gcdA a b * Nat.gcdA g d
+  set v : ℤ := Nat.gcdB a b * Nat.gcdA g d
+  set w : ℤ := Nat.gcdB g d
+  have h1 : (1 : ℤ) = u * (a : ℤ) + v * (b : ℤ) + w * (d : ℤ) := by
+    push_cast at hbez2 ⊢
+    linarith [congrArg (· * Nat.gcdA g d) hbez1]
+  have hone_zmod : (1 : ZMod d) = (u : ZMod d) * (a : ZMod d) + (v : ZMod d) * (b : ZMod d) := by
+    have hc := congrArg (Int.cast : ℤ → ZMod d) h1
+    push_cast at hc
+    rw [ZMod.natCast_self, mul_zero, add_zero] at hc
+    exact hc
+  have hstep1 : ∀ t ∈ T, t + 1 ∈ T := by
+    intro t ht
+    rw [hone_zmod, ← add_assoc]
+    exact closed_add_intCast_mul hbT v (closed_add_intCast_mul haT u ht)
+  have hstep_nat : ∀ (k : ℕ) {t : ZMod d}, t ∈ T → t + (k : ZMod d) ∈ T := by
+    intro k
+    induction k with
+    | zero =&gt;
+      intro t ht
+      simpa using ht
+    | succ k ih =&gt;
+      intro t ht
+      have hk := ih ht
+      have hk1 := hstep1 _ hk
+      push_cast
+      simpa [add_assoc] using hk1
+  obtain ⟨t₀, ht₀⟩ := hne
+  intro z
+  have hz := hstep_nat (z - t₀).val ht₀
+  rw [ZMod.natCast_zmod_val] at hz
+  simpa using hz
+
+private theorem single_outlier_mem_shift {G : Type*} [AddCommGroup G] [DecidableEq G]
+    {A S : Finset G} {x y z : G}
+    (hxy : x ≠ y) (hy0 : y ≠ 0)
+    (hS_eq : ∀ s, s ∈ S ↔ s ∈ A ∨ s = z)
+    (hz_notA : z ∉ A)
+    (hAx : ∀ a ∈ A, a + x ∈ S)
+    (hAy : ∀ a ∈ A, a + y ∈ S)
+    (hz_decomp : ∃ a ∈ A, z = a + x ∨ z = a + y) :
+    z + x ∈ S := by
+  by_cases hzy : ∃ a ∈ A, a + y = z
+  · rcases hzy with ⟨a, ha, hay⟩
+    have haxS : a + x ∈ S := hAx a ha
+    rcases (hS_eq (a + x)).mp haxS with haxA | haxz
+    · have hmem : (a + x) + y ∈ S := hAy (a + x) haxA
+      have heq : (a + x) + y = z + x := by rw [← hay]; abel
+      rwa [heq] at hmem
+    · exfalso
+      apply hxy
+      have : a + x = a + y := haxz.trans hay.symm
+      exact add_left_cancel this
+  · exfalso
+    have hzy_ne : ∀ b ∈ A, b + y ≠ z := fun b hb heq =&gt; hzy ⟨b, hb, heq⟩
+    have hAy_in_A : ∀ b ∈ A, b + y ∈ A := by
+      intro b hb
+      rcases (hS_eq (b + y)).mp (hAy b hb) with hbA | hbz
+      · exact hbA
+      · exact False.elim (hzy_ne b hb hbz)
+    have himg_sub : A.image (· + y) ⊆ A := by
+      intro w hw
+      rcases Finset.mem_image.mp hw with ⟨b, hb, rfl⟩
+      exact hAy_in_A b hb
+    have himg_card : (A.image (· + y)).card = A.card :=
+      Finset.card_image_of_injective A (add_left_injective y)
+    have himg_eq : A.image (· + y) = A :=
+      Finset.eq_of_subset_of_card_le himg_sub (by omega)
+    rcases hz_decomp with ⟨a, ha, hzx | hzy&#x27;⟩
+    · have hayA : a + y ∈ A := hAy_in_A a ha
+      have hzyS : z + y ∈ S := by
+        have hmem := hAx (a + y) hayA
+        have heq : (a + y) + x = z + y := by rw [hzx]; abel
+        rwa [heq] at hmem
+      have hzy_nez : z + y ≠ z := by
+        intro heq
+        apply hy0
+        exact add_left_cancel (heq.trans (add_zero z).symm)
+      have hzyA : z + y ∈ A := by
+        rcases (hS_eq (z + y)).mp hzyS with hA&#x27; | hz&#x27;
+        · exact hA&#x27;
+        · exact False.elim (hzy_nez hz&#x27;)
+      rw [← himg_eq, Finset.mem_image] at hzyA
+      rcases hzyA with ⟨b, hb, hby⟩
+      have hbz : b = z := add_right_cancel hby
+      exact hz_notA (hbz ▸ hb)
+    · exact hzy_ne a ha hzy&#x27;.symm
+
+/-- Two-generator step theorem in `ZMod d`: adding `{0, a, b}` to any nonempty subset `A`
+increases `|A|` by at least `2`, up to the ambient ceiling `d`. -/
+theorem card_add_three_zmod {a b d : ℕ} (hp : IsPrimFour a b d) {A : Finset (ZMod d)}
+    (hA : A.Nonempty) :
+    min d (A.card + 2) ≤ (A + ({0, (a : ZMod d), (b : ZMod d)} : Finset (ZMod d))).card := by
+  have hd_pos : 0 &lt; d := by have := hp.diam_ge_three; omega
+  have : NeZero d := ⟨by omega⟩
+  set x : ZMod d := (a : ZMod d)
+  set y : ZMod d := (b : ZMod d)
+  set X : Finset (ZMod d) := {0, x, y}
+  set S : Finset (ZMod d) := A + X
+  have hx_val : x.val = a := ZMod.val_natCast_of_lt (by have := hp.hab; have := hp.hbd; omega)
+  have hy_val : y.val = b := ZMod.val_natCast_of_lt hp.hbd
+  have hx0 : x ≠ 0 := by
+    intro h0
+    have : x.val = 0 := by rw [h0, ZMod.val_zero]
+    have := hp.ha; omega
+  have hy0 : y ≠ 0 := by
+    intro h0
+    have : y.val = 0 := by rw [h0, ZMod.val_zero]
+    have := hp.ha; have := hp.hab; omega
+  have hxy : x ≠ y := by
+    intro heq
+    have : x.val = y.val := congrArg ZMod.val heq
+    have := hp.hab; omega
+  have hA_sub : A ⊆ S := by
+    intro u hu
+    exact Finset.mem_add.mpr ⟨u, hu, 0, by simp [X], add_zero u⟩
+  have hAx : ∀ u ∈ A, u + x ∈ S := by
+    intro u hu
+    exact Finset.mem_add.mpr ⟨u, hu, x, by simp [X], rfl⟩
+  have hAy : ∀ u ∈ A, u + y ∈ S := by
+    intro u hu
+    exact Finset.mem_add.mpr ⟨u, hu, y, by simp [X], rfl⟩
+  have hcard_le_S : A.card ≤ S.card := Finset.card_le_card hA_sub
+  have hS_le_d : S.card ≤ d := by
+    simpa [ZMod.card] using (Finset.card_le_univ S)
+  by_contra hlt
+  have hSd : S.card &lt; d := by omega
+  have hSA2 : S.card &lt; A.card + 2 := by omega
+  have hcases : S.card = A.card ∨ S.card = A.card + 1 := by omega
+  rcases hcases with heq0 | heq1
+  · have hSA : S = A := (Finset.eq_of_subset_of_card_le hA_sub (by omega)).symm
+    have hA_univ : A = Finset.univ :=
+      Finset.eq_univ_iff_forall.mpr
+        (zmod_mem_of_closed hp hA (fun u hu =&gt; hSA ▸ hAx u hu) (fun u hu =&gt; hSA ▸ hAy u hu))
+    have : S.card = d := by rw [hSA, hA_univ, Finset.card_univ, ZMod.card]
+    omega
+  · have hunion : A ∪ (S \ A) = S := by
+      ext w
+      by_cases hw : w ∈ A
+      · simp [hw, hA_sub hw]
+      · simp [hw]
+    have hdisj : Disjoint A (S \ A) :=
+      Finset.disjoint_left.mpr (fun _ hwA hwS =&gt; (Finset.mem_sdiff.mp hwS).2 hwA)
+    have hcard_union : A.card + (S \ A).card = S.card := by
+      rw [← Finset.card_union_of_disjoint hdisj, hunion]
+    have hsdiff1 : (S \ A).card = 1 := by omega
+    obtain ⟨z, hz_eq⟩ := Finset.card_eq_one.mp hsdiff1
+    have hz_mem_sdiff : z ∈ S \ A := by simp [hz_eq]
+    have hz_in_S : z ∈ S := (Finset.mem_sdiff.mp hz_mem_sdiff).1
+    have hz_notA : z ∉ A := (Finset.mem_sdiff.mp hz_mem_sdiff).2
+    have hS_iff : ∀ s, s ∈ S ↔ s ∈ A ∨ s = z := by
+      intro s
+      rw [← hunion, hz_eq, Finset.mem_union, Finset.mem_singleton]
+    have hz_decomp : ∃ u ∈ A, z = u + x ∨ z = u + y := by
+      rcases Finset.mem_add.mp hz_in_S with ⟨u, hu, v, hv, huv⟩
+      simp only [X, Finset.mem_insert, Finset.mem_singleton] at hv
+      rcases hv with hv | hv | hv &lt;;&gt; subst v
+      · exfalso; rw [add_zero] at huv; exact hz_notA (huv ▸ hu)
+      · exact ⟨u, hu, Or.inl huv.symm⟩
+      · exact ⟨u, hu, Or.inr huv.symm⟩
+    have hzx_in_S : z + x ∈ S :=
+      single_outlier_mem_shift hxy hy0 hS_iff hz_notA hAx hAy hz_decomp
+    have hzy_in_S : z + y ∈ S :=
+      single_outlier_mem_shift hxy.symm hx0 hS_iff hz_notA hAy hAx
+        (by rcases hz_decomp with ⟨u, hu, h1 | h2⟩;
+            · exact ⟨u, hu, Or.inr h1⟩
+            · exact ⟨u, hu, Or.inl h2⟩)
+    have hSx : ∀ s ∈ S, s + x ∈ S := by
+      intro s hs
+      rcases (hS_iff s).mp hs with hsA | rfl
+      · exact hAx s hsA
+      · exact hzx_in_S
+    have hSy : ∀ s ∈ S, s + y ∈ S := by
+      intro s hs
+      rcases (hS_iff s).mp hs with hsA | rfl
+      · exact hAy s hsA
+      · exact hzy_in_S
+    have hS_univ : S = Finset.univ :=
+      Finset.eq_univ_iff_forall.mpr (zmod_mem_of_closed hp (hA.mono hA_sub) hSx hSy)
+    have : S.card = d := by rw [hS_univ, Finset.card_univ, ZMod.card]
+    omega
+
+theorem card_mod_image_hsum_ge {a b d : ℕ} (hp : IsPrimFour a b d) :
+    ∀ {i : ℕ}, 1 ≤ i →
+      min d (2 * i + 1) ≤ ((hsum i (fourSet a b d)).image (Nat.cast : ℕ → ZMod d)).card
+  | 0, hi =&gt; by omega
+  | 1, _ =&gt; by
+    have hd3 : 3 ≤ d := hp.diam_ge_three
+    have : NeZero d := ⟨by omega⟩
+    have himg : (fourSet a b d).image (Nat.cast : ℕ → ZMod d) =
+        ({0, (a : ZMod d), (b : ZMod d)} : Finset (ZMod d)) := by
+      ext r
+      simp only [fourSet, Finset.mem_image, Finset.mem_insert, Finset.mem_singleton]
+      constructor
+      · rintro ⟨u, hu, rfl⟩
+        rcases hu with hu | hu | hu | hu &lt;;&gt; subst u
+        · left; simp
+        · right; left; rfl
+        · right; right; rfl
+        · left; exact ZMod.natCast_self d
+      · rintro (hr | hr | hr) &lt;;&gt; subst r
+        · exact ⟨0, Or.inl rfl, Nat.cast_zero⟩
+        · exact ⟨a, Or.inr (Or.inl rfl), rfl⟩
+        · exact ⟨b, Or.inr (Or.inr (Or.inl rfl)), rfl⟩
+    have ha_val : ((a : ZMod d)).val = a :=
+      ZMod.val_natCast_of_lt (by have := hp.hab; have := hp.hbd; omega)
+    have hb_val : ((b : ZMod d)).val = b := ZMod.val_natCast_of_lt hp.hbd
+    have h0a : (0 : ZMod d) ≠ (a : ZMod d) := by
+      intro h0
+      have : (0 : ZMod d).val = ((a : ZMod d)).val := congrArg ZMod.val h0
+      rw [ZMod.val_zero, ha_val] at this
+      have := hp.ha; omega
+    have h0b : (0 : ZMod d) ≠ (b : ZMod d) := by
+      intro h0
+      have : (0 : ZMod d).val = ((b : ZMod d)).val := congrArg ZMod.val h0
+      rw [ZMod.val_zero, hb_val] at this
+      have := hp.ha; have := hp.hab; omega
+    have hab&#x27; : (a : ZMod d) ≠ (b : ZMod d) := by
+      intro heq
+      have : ((a : ZMod d)).val = ((b : ZMod d)).val := congrArg ZMod.val heq
+      rw [ha_val, hb_val] at this
+      have := hp.hab; omega
+    rw [hsum_one, himg]
+    have hcard3 : ({0, (a : ZMod d), (b : ZMod d)} : Finset (ZMod d)).card = 3 := by
+      simp [h0a, h0b, hab&#x27;]
+    rw [hcard3]
+    omega
+  | j + 2, _ =&gt; by
+    have ih := card_mod_image_hsum_ge hp (i := j + 1) (by omega)
+    set π : ℕ →+ ZMod d := Nat.castAddMonoidHom (ZMod d)
+    have himgB : (fourSet a b d).image π =
+        ({0, (a : ZMod d), (b : ZMod d)} : Finset (ZMod d)) := by
+      ext r
+      simp only [π, Nat.coe_castAddMonoidHom, fourSet, Finset.mem_image, Finset.mem_insert,
+        Finset.mem_singleton]
+      constructor
+      · rintro ⟨u, hu, rfl⟩
+        rcases hu with hu | hu | hu | hu &lt;;&gt; subst u
+        · left; simp
+        · right; left; rfl
+        · right; right; rfl
+        · left; exact ZMod.natCast_self d
+      · rintro (hr | hr | hr) &lt;;&gt; subst r
+        · exact ⟨0, Or.inl rfl, Nat.cast_zero⟩
+        · exact ⟨a, Or.inr (Or.inl rfl), rfl⟩
+        · exact ⟨b, Or.inr (Or.inr (Or.inl rfl)), rfl⟩
+    have hhom : (hsum (j + 2) (fourSet a b d)).image (Nat.cast : ℕ → ZMod d) =
+        (hsum (j + 1) (fourSet a b d)).image (Nat.cast : ℕ → ZMod d) +
+          ({0, (a : ZMod d), (b : ZMod d)} : Finset (ZMod d)) := by
+      calc
+        (hsum (j + 2) (fourSet a b d)).image (Nat.cast : ℕ → ZMod d)
+            = hsum (j + 2) ((fourSet a b d).image π) :=
+          hsum_image_addMonoidHom π (j + 2) (fourSet a b d)
+        _ = hsum (j + 1) ((fourSet a b d).image π) + (fourSet a b d).image π :=
+          hsum_succ (j + 1) _
+        _ = (hsum (j + 1) (fourSet a b d)).image (Nat.cast : ℕ → ZMod d) +
+              ({0, (a : ZMod d), (b : ZMod d)} : Finset (ZMod d)) := by
+          rw [← hsum_image_addMonoidHom π (j + 1) (fourSet a b d), himgB]
+          rfl
+    have hne : ((hsum (j + 1) (fourSet a b d)).image (Nat.cast : ℕ → ZMod d)).Nonempty :=
+      (hsum_nonempty ⟨0, by simp [fourSet]⟩ (j + 1)).image _
+    have hstep := card_add_three_zmod hp hne
+    rw [hhom]
+    omega
+
+/-- Residue-class fiber lemma: every occupied residue class modulo `d` in `(j + 1)B` contributes
+at least one new integer in `(j + 1)B \ jB`. -/
+theorem card_mod_image_le_sdiff {B : Finset ℕ} {d : ℕ} (hd : 0 &lt; d) (h0 : 0 ∈ B) (hdB : d ∈ B)
+    (j : ℕ) :
+    ((hsum (j + 1) B).image (Nat.cast : ℕ → ZMod d)).card ≤
+      (hsum (j + 1) B).card - (hsum j B).card := by
+  set S := hsum j B
+  set T := hsum (j + 1) B
+  set π : ℕ → ZMod d := Nat.cast
+  have hST : S ⊆ T := hsum_subset_succ h0 j
+  have hunion : S ∪ (T \ S) = T := by
+    ext x
+    by_cases hx : x ∈ S
+    · simp [hx, hST hx]
+    · simp [hx]
+  have hdisj : Disjoint S (T \ S) :=
+    Finset.disjoint_left.mpr (fun _ hxS hxTS =&gt; (Finset.mem_sdiff.mp hxTS).2 hxS)
+  have hcard_eq : T.card - S.card = (T \ S).card := by
+    have hadd : S.card + (T \ S).card = T.card := by
+      rw [← Finset.card_union_of_disjoint hdisj, hunion]
+    omega
+  have himg_sub : T.image π ⊆ (T \ S).image π := by
+    intro r hr
+    set F := S.filter (fun x =&gt; π x = r)
+    by_cases hF : F.Nonempty
+    · set m := F.max&#x27; hF
+      have hmF : m ∈ F := Finset.max&#x27;_mem F hF
+      have hmS : m ∈ S := (Finset.mem_filter.mp hmF).1
+      have hm_mod : π m = r := (Finset.mem_filter.mp hmF).2
+      have hmd_T : m + d ∈ T := Finset.mem_add.mpr ⟨m, hmS, d, hdB, rfl⟩
+      have hmd_mod : π (m + d) = r := by
+        simp only [π, Nat.cast_add, ZMod.natCast_self, add_zero, hm_mod]
+      have hmd_notS : m + d ∉ S := by
+        intro hmdS
+        have hmdF : m + d ∈ F := Finset.mem_filter.mpr ⟨hmdS, hmd_mod⟩
+        have hle : m + d ≤ m := Finset.le_max&#x27; F (m + d) hmdF
+        omega
+      exact Finset.mem_image.mpr ⟨m + d, Finset.mem_sdiff.mpr ⟨hmd_T, hmd_notS⟩, hmd_mod⟩
+    · rw [Finset.not_nonempty_iff_eq_empty] at hF
+      rcases Finset.mem_image.mp hr with ⟨y, hyT, hy_mod⟩
+      have hy_notS : y ∉ S := by
+        intro hyS
+        have hyF : y ∈ F := Finset.mem_filter.mpr ⟨hyS, hy_mod⟩
+        rw [hF] at hyF
+        exact Finset.notMem_empty y hyF
+      exact Finset.mem_image.mpr ⟨y, Finset.mem_sdiff.mpr ⟨hyT, hy_notS⟩, hy_mod⟩
+  rw [hcard_eq]
+  exact (Finset.card_le_card himg_sub).trans Finset.card_image_le
+
+/-- **Lev&#x27;s Increment Bound for `k = 4`** (self-contained proof): for any primitive normalized
+four-element set `B = {0, a, b, d}` and any `i ≥ 2`,
+`min d (2 * i + 1) ≤ |iB| - |(i - 1)B|`. -/
+theorem lev_increment_four {a b d : ℕ} (hp : IsPrimFour a b d) {i : ℕ} (hi : 2 ≤ i) :
+    min d (2 * i + 1) ≤
+      (hsum i (fourSet a b d)).card - (hsum (i - 1) (fourSet a b d)).card := by
+  obtain ⟨j, rfl⟩ : ∃ j, i = j + 1 := ⟨i - 1, by omega⟩
+  have hd_pos : 0 &lt; d := by have := hp.diam_ge_three; omega
+  have h0 : 0 ∈ fourSet a b d := by simp [fourSet]
+  have hdB : d ∈ fourSet a b d := by simp [fourSet]
+  calc
+    min d (2 * (j + 1) + 1)
+        ≤ ((hsum (j + 1) (fourSet a b d)).image (Nat.cast : ℕ → ZMod d)).card :=
+      card_mod_image_hsum_ge hp (by omega)
+    _ ≤ (hsum (j + 1) (fourSet a b d)).card - (hsum j (fourSet a b d)).card :=
+      card_mod_image_le_sdiff hd_pos h0 hdB j
+
+theorem card_hsum_succ_ge {a b d : ℕ} (hp : IsPrimFour a b d) {j : ℕ} (hj : 1 ≤ j) :
+    (hsum j (fourSet a b d)).card + min d (2 * (j + 1) + 1) ≤
+      (hsum (j + 1) (fourSet a b d)).card := by
+  have hsub : hsum j (fourSet a b d) ⊆ hsum (j + 1) (fourSet a b d) :=
+    hsum_subset_succ (by simp [fourSet]) j
+  have hle : (hsum j (fourSet a b d)).card ≤ (hsum (j + 1) (fourSet a b d)).card :=
+    Finset.card_le_card hsub
+  have hlev := lev_increment_four hp (i := j + 1) (by omega)
+  simp only [Nat.add_sub_cancel] at hlev
+  omega
+
+theorem card_hsum_ge_sq {a b d : ℕ} (hp : IsPrimFour a b d) :
+    ∀ {h : ℕ}, 1 ≤ h → 2 * h + 1 ≤ d → (h + 1) ^ 2 ≤ (hsum h (fourSet a b d)).card
+  | 0, hh, _ =&gt; by omega
+  | 1, _, _ =&gt; by
+    rw [hsum_one, card_fourSet hp.ha hp.hab hp.hbd]
+    omega
+  | j + 2, _, hjd =&gt; by
+    have ih := card_hsum_ge_sq hp (h := j + 1) (by omega) (by omega)
+    have hstep := card_hsum_succ_ge hp (j := j + 1) (by omega)
+    have hmin : min d (2 * (j + 2) + 1) = 2 * j + 5 := by omega
+    rw [hmin] at hstep
+    nlinarith
+
+/-- Unified summed lower bound from Lev&#x27;s increment inequality: if `B&#x27;` is primitive of affine
+diameter `d&#x27; ≥ d + 1` (with `d ≥ 4`) and `h ≥ d / 2`, then
+`|hB&#x27;| ≥ d * h + h + 1 - (d - 1)^2 / 4`. -/
+theorem card_hsum_ge_of_diam_gt {a&#x27; b&#x27; d&#x27; : ℕ} (hp : IsPrimFour a&#x27; b&#x27; d&#x27;) (d h : ℕ)
+    (hd4 : 4 ≤ d) (hdd&#x27; : d + 1 ≤ d&#x27;) (hh : d / 2 ≤ h) :
+    d * h + h + 1 - (d - 1) ^ 2 / 4 ≤ (hsum h (fourSet a&#x27; b&#x27; d&#x27;)).card := by
+  set k := d / 2
+  have hk_ge1 : 1 ≤ k := by omega
+  have hk_bound : 2 * k + 1 ≤ d&#x27; := by omega
+  have hbase : (k + 1) ^ 2 ≤ (hsum k (fourSet a&#x27; b&#x27; d&#x27;)).card :=
+    card_hsum_ge_sq hp hk_ge1 hk_bound
+  have h_after : ∀ t : ℕ, (k + 1) ^ 2 + t * (d + 1) ≤ (hsum (k + t) (fourSet a&#x27; b&#x27; d&#x27;)).card := by
+    intro t
+    induction t with
+    | zero =&gt; simpa using hbase
+    | succ t iht =&gt;
+      have hstep := card_hsum_succ_ge hp (j := k + t) (by omega)
+      have hmin : d + 1 ≤ min d&#x27; (2 * (k + t + 1) + 1) := by omega
+      calc
+        (k + 1) ^ 2 + (t + 1) * (d + 1)
+            = ((k + 1) ^ 2 + t * (d + 1)) + (d + 1) := by ring
+        _ ≤ (hsum (k + t) (fourSet a&#x27; b&#x27; d&#x27;)).card + min d&#x27; (2 * (k + t + 1) + 1) :=
+          Nat.add_le_add iht hmin
+        _ ≤ (hsum (k + (t + 1)) (fourSet a&#x27; b&#x27; d&#x27;)).card := by
+          simpa [Nat.add_assoc] using hstep
+  have hh_eq : k + (h - k) = h := by omega
+  have hmain := h_after (h - k)
+  rw [hh_eq] at hmain
+  have halg : d * h + h + 1 - (d - 1) ^ 2 / 4 ≤ (k + 1) ^ 2 + (h - k) * (d + 1) := by
+    rcases Nat.mod_two_eq_zero_or_one d with hd0 | hd1
+    · obtain ⟨m, hkm⟩ : ∃ m, k = m + 1 := ⟨k - 1, by omega⟩
+      obtain ⟨r, hhr⟩ : ∃ r, h = m + 1 + r := ⟨h - (m + 1), by omega⟩
+      have hd_eq : d = 2 * m + 2 := by omega
+      have hd1_eq : d - 1 = 2 * m + 1 := by omega
+      have hsq : (d - 1) ^ 2 / 4 = m ^ 2 + m := by
+        rw [hd1_eq]
+        have hnum : (2 * m + 1) ^ 2 = 4 * (m ^ 2 + m) + 1 := by ring
+        omega
+      have hhk_eq : h - k = r := by omega
+      rw [hsq, hd_eq, hhk_eq, hkm, hhr]
+      have hid : (2 * m + 2) * (m + 1 + r) + (m + 1 + r) + 1 =
+          (m ^ 2 + m) + ((m + 1 + 1) ^ 2 + r * (2 * m + 2 + 1)) := by ring
+      omega
+    · obtain ⟨r, hhr⟩ : ∃ r, h = k + r := ⟨h - k, by omega⟩
+      have hd_eq : d = 2 * k + 1 := by omega
+      have hd1_eq : d - 1 = 2 * k := by omega
+      have hsq : (d - 1) ^ 2 / 4 = k ^ 2 := by
+        rw [hd1_eq]
+        have hnum : (2 * k) ^ 2 = 4 * k ^ 2 := by ring
+        omega
+      have hhk_eq : h - k = r := by omega
+      rw [hsq, hd_eq, hhk_eq, hhr]
+      have hid : (2 * k + 1) * (k + r) + (k + r) + 1 =
+          k ^ 2 + ((k + 1) ^ 2 + r * (2 * k + 1 + 1)) := by ring
+      omega
+  exact halg.trans hmain
+
+end FourElementSumsets
+</code></pre></details><details><summary>FourElementSumsets/Defs.lean</summary><pre><code>import Mathlib.Algebra.Group.Pointwise.Finset.Basic
+import Mathlib.Data.Finset.Sort
+import Mathlib.Data.ZMod.Basic
+import Mathlib.Tactic
+
+/-!
+# Four-Element Multiple Sumsets: Definitions and Affine Reduction
+
+Core definitions for Nathanson&#x27;s `h`-fold sumset-size spectrum `ℛ(h, k)`,
+affine and reflection invariance, and reduction of `ℛ(h, 4)` to primitive
+normalized four-element sets `{0, a, b, d} ⊆ ℕ`.
+-/
+
+namespace FourElementSumsets
+
+open scoped Pointwise
+
+/-- The `h`-fold iterated sumset `hA = {a₁ + ⋯ + aₕ : aᵢ ∈ A}` of a finite set `A`,
+with `0A = {0}` and `(h + 1)A = hA + A`. -/
+def hsum {α : Type*} [AddZeroClass α] [DecidableEq α] : ℕ → Finset α → Finset α
+  | 0, _ =&gt; {0}
+  | h + 1, A =&gt; hsum h A + A
+
+@[simp]
+theorem hsum_zero {α : Type*} [AddZeroClass α] [DecidableEq α] (A : Finset α) :
+    hsum 0 A = {0} := rfl
+
+@[simp]
+theorem hsum_succ {α : Type*} [AddZeroClass α] [DecidableEq α] (h : ℕ) (A : Finset α) :
+    hsum (h + 1) A = hsum h A + A := rfl
+
+@[simp]
+theorem hsum_one {α : Type*} [AddZeroClass α] [DecidableEq α] (A : Finset α) :
+    hsum 1 A = A := by
+  simp [hsum, Finset.singleton_zero]
+
+/-- Membership in `hsum h A` is equivalent to being a sum of `h` elements of `A`. -/
+theorem mem_hsum_iff {α : Type*} [AddCommMonoid α] [DecidableEq α]
+    {h : ℕ} {A : Finset α} {x : α} :
+    x ∈ hsum h A ↔ ∃ f : Fin h → α, (∀ i, f i ∈ A) ∧ (∑ i, f i) = x := by
+  induction h generalizing x with
+  | zero =&gt;
+    simp [eq_comm]
+  | succ h ih =&gt;
+    rw [hsum_succ, Finset.mem_add]
+    constructor
+    · rintro ⟨y, hy, z, hz, rfl⟩
+      obtain ⟨g, hgA, rfl⟩ := ih.mp hy
+      refine ⟨Fin.snoc g z, ?_, ?_⟩
+      · intro i
+        refine Fin.lastCases ?_ ?_ i
+        · simpa using hz
+        · intro j
+          simpa using hgA j
+      · simp [Fin.sum_univ_castSucc]
+    · rintro ⟨f, hfA, rfl⟩
+      refine ⟨∑ i : Fin h, f i.castSucc, ?_, f (Fin.last h), hfA (Fin.last h), ?_⟩
+      · exact ih.mpr ⟨fun i =&gt; f i.castSucc, fun i =&gt; hfA i.castSucc, rfl⟩
+      · exact (Fin.sum_univ_castSucc f).symm
+
+/-- Nathanson&#x27;s sumset-size spectrum `ℛ(h, k) = {|hA| : A ⊆ ℤ, |A| = k}`. -/
+def sumsetSpectrum (h k : ℕ) : Set ℕ :=
+  {m : ℕ | ∃ A : Finset ℤ, A.card = k ∧ (hsum h A).card = m}
+
+theorem hsum_subset_succ {α : Type*} [AddZeroClass α] [DecidableEq α]
+    {A : Finset α} (h0 : 0 ∈ A) (h : ℕ) : hsum h A ⊆ hsum (h + 1) A := by
+  intro x hx
+  rw [hsum_succ, Finset.mem_add]
+  exact ⟨x, hx, 0, h0, add_zero x⟩
+
+theorem hsum_nonempty {α : Type*} [AddZeroClass α] [DecidableEq α]
+    {A : Finset α} (hA : A.Nonempty) : ∀ h : ℕ, (hsum h A).Nonempty
+  | 0 =&gt; ⟨0, by simp⟩
+  | h + 1 =&gt; by
+    obtain ⟨x, hx⟩ := hsum_nonempty hA h
+    obtain ⟨a, ha⟩ := hA
+    exact ⟨x + a, Finset.mem_add.mpr ⟨x, hx, a, ha, rfl⟩⟩
+
+theorem hsum_mono {α : Type*} [AddZeroClass α] [DecidableEq α]
+    {A B : Finset α} (hAB : A ⊆ B) : ∀ h : ℕ, hsum h A ⊆ hsum h B
+  | 0 =&gt; Finset.Subset.rfl
+  | h + 1 =&gt; by
+    intro z hz
+    rw [hsum_succ, Finset.mem_add] at hz ⊢
+    rcases hz with ⟨x, hx, y, hy, rfl⟩
+    exact ⟨x, hsum_mono hAB h hx, y, hAB hy, rfl⟩
+
+theorem hsum_image_addMonoidHom {α β : Type*} [AddCommMonoid α] [AddCommMonoid β]
+    [DecidableEq α] [DecidableEq β] (f : α →+ β) (h : ℕ) (A : Finset α) :
+    (hsum h A).image f = hsum h (A.image f) := by
+  induction h with
+  | zero =&gt; simp
+  | succ h ih =&gt;
+    ext y
+    simp only [hsum_succ, Finset.mem_image, Finset.mem_add]
+    constructor
+    · rintro ⟨w, ⟨u, hu, v, hv, rfl⟩, rfl⟩
+      refine ⟨f u, ?_, f v, ⟨v, hv, rfl⟩, (map_add f u v).symm⟩
+      rw [← ih]
+      exact Finset.mem_image_of_mem f hu
+    · rintro ⟨u&#x27;, hu&#x27;, v&#x27;, ⟨v, hv, rfl⟩, rfl⟩
+      rw [← ih, Finset.mem_image] at hu&#x27;
+      rcases hu&#x27; with ⟨u, hu, rfl⟩
+      exact ⟨u + v, ⟨u, hu, v, hv, rfl⟩, map_add f u v⟩
+
+theorem card_hsum_natCast (h : ℕ) (B : Finset ℕ) :
+    (hsum h (B.image (Nat.cast : ℕ → ℤ))).card = (hsum h B).card := by
+  have himg := hsum_image_addMonoidHom (Nat.castAddMonoidHom ℤ) h B
+  change (hsum h B).image (Nat.cast : ℕ → ℤ) = hsum h (B.image (Nat.cast : ℕ → ℤ)) at himg
+  rw [← himg, Finset.card_image_of_injective _ Nat.cast_injective]
+
+theorem hsum_affine_int (c g : ℤ) (h : ℕ) (A : Finset ℤ) :
+    hsum h (A.image (fun x =&gt; c + g * x)) = (hsum h A).image (fun y =&gt; (h : ℤ) * c + g * y) := by
+  induction h with
+  | zero =&gt; simp
+  | succ h ih =&gt;
+    ext z
+    simp only [hsum_succ, Finset.mem_add, Finset.mem_image]
+    constructor
+    · rintro ⟨u&#x27;, hu&#x27;, v&#x27;, ⟨x, hx, rfl⟩, rfl⟩
+      rw [ih, Finset.mem_image] at hu&#x27;
+      rcases hu&#x27; with ⟨y, hy, rfl⟩
+      refine ⟨y + x, ⟨y, hy, x, hx, rfl⟩, ?_⟩
+      push_cast
+      ring
+    · rintro ⟨w, ⟨y, hy, x, hx, rfl⟩, rfl⟩
+      refine ⟨(h : ℤ) * c + g * y, ?_, c + g * x, ⟨x, hx, rfl⟩, ?_⟩
+      · rw [ih, Finset.mem_image]
+        exact ⟨y, hy, rfl⟩
+      · push_cast
+        ring
+
+theorem card_hsum_affine_int {c g : ℤ} (hg : g ≠ 0) (h : ℕ) (A : Finset ℤ) :
+    (hsum h (A.image (fun x =&gt; c + g * x))).card = (hsum h A).card := by
+  rw [hsum_affine_int]
+  apply Finset.card_image_of_injective
+  intro y₁ y₂ heq
+  apply mul_left_cancel₀ hg
+  linarith
+
+/-- Normalized four-element subset `{0, a, b, d} ⊆ ℕ`. -/
+def fourSet (a b d : ℕ) : Finset ℕ := {0, a, b, d}
+
+/-- A primitive normalized four-element tuple `(0, a, b, d)` with `0 &lt; a &lt; b &lt; d` and
+`gcd(a, b, d) = 1`. -/
+structure IsPrimFour (a b d : ℕ) : Prop where
+  ha : 0 &lt; a
+  hab : a &lt; b
+  hbd : b &lt; d
+  hcop : Nat.gcd (Nat.gcd a b) d = 1
+
+theorem IsPrimFour.diam_ge_three {a b d : ℕ} (hp : IsPrimFour a b d) : 3 ≤ d := by
+  have := hp.ha; have := hp.hab; have := hp.hbd; omega
+
+theorem IsPrimFour.reflect {a b d : ℕ} (hp : IsPrimFour a b d) :
+    IsPrimFour (d - b) (d - a) d := by
+  have ha := hp.ha; have hab := hp.hab; have hbd := hp.hbd
+  refine ⟨by omega, by omega, by omega, ?_⟩
+  set k := Nat.gcd (Nat.gcd (d - b) (d - a)) d
+  have hk_d : k ∣ d := Nat.gcd_dvd_right _ _
+  have hk_ab : k ∣ Nat.gcd (d - b) (d - a) := Nat.gcd_dvd_left _ _
+  have hk_db : k ∣ d - b := dvd_trans hk_ab (Nat.gcd_dvd_left _ _)
+  have hk_da : k ∣ d - a := dvd_trans hk_ab (Nat.gcd_dvd_right _ _)
+  have hk_b : k ∣ b := by
+    have hsub : d - (d - b) = b := by omega
+    rw [← hsub]
+    exact Nat.dvd_sub hk_d hk_db
+  have hk_a : k ∣ a := by
+    have hsub : d - (d - a) = a := by omega
+    rw [← hsub]
+    exact Nat.dvd_sub hk_d hk_da
+  have hk_one : k ∣ 1 := by
+    rw [← hp.hcop]
+    exact Nat.dvd_gcd (Nat.dvd_gcd hk_a hk_b) hk_d
+  exact Nat.eq_one_of_dvd_one hk_one
+
+theorem card_fourSet {a b d : ℕ} (ha : 0 &lt; a) (hab : a &lt; b) (hbd : b &lt; d) :
+    (fourSet a b d).card = 4 := by
+  simp [fourSet, show (0 : ℕ) ≠ a by omega, show (0 : ℕ) ≠ b by omega,
+    show (0 : ℕ) ≠ d by omega, show a ≠ b by omega, show a ≠ d by omega,
+    show b ≠ d by omega]
+
+theorem card_hsum_fourSet_reflect {a b d : ℕ} (ha : 0 &lt; a) (hab : a &lt; b) (hbd : b &lt; d)
+    (h : ℕ) :
+    (hsum h (fourSet (d - b) (d - a) d)).card = (hsum h (fourSet a b d)).card := by
+  rw [← card_hsum_natCast h (fourSet (d - b) (d - a) d),
+    ← card_hsum_natCast h (fourSet a b d)]
+  have himg : (fourSet (d - b) (d - a) d).image (Nat.cast : ℕ → ℤ) =
+      ((fourSet a b d).image (Nat.cast : ℕ → ℤ)).image (fun x =&gt; (d : ℤ) + (-1 : ℤ) * x) := by
+    ext z
+    simp only [fourSet, Finset.mem_image, Finset.mem_insert, Finset.mem_singleton]
+    constructor
+    · rintro ⟨y, hy, rfl⟩
+      rcases hy with hy | hy | hy | hy &lt;;&gt; subst y
+      · exact ⟨d, ⟨d, Or.inr (Or.inr (Or.inr rfl)), rfl⟩, by omega⟩
+      · exact ⟨b, ⟨b, Or.inr (Or.inr (Or.inl rfl)), rfl⟩, by omega⟩
+      · exact ⟨a, ⟨a, Or.inr (Or.inl rfl), rfl⟩, by omega⟩
+      · exact ⟨0, ⟨0, Or.inl rfl, rfl⟩, by omega⟩
+    · rintro ⟨w, ⟨y, hy, rfl⟩, rfl⟩
+      rcases hy with hy | hy | hy | hy &lt;;&gt; subst y
+      · exact ⟨d, Or.inr (Or.inr (Or.inr rfl)), by omega⟩
+      · exact ⟨d - a, Or.inr (Or.inr (Or.inl rfl)), by omega⟩
+      · exact ⟨d - b, Or.inr (Or.inl rfl), by omega⟩
+      · exact ⟨0, Or.inl rfl, by omega⟩
+  rw [himg]
+  exact card_hsum_affine_int (by norm_num) h _
+
+theorem hsum_fourSet_subset_Iic (a b d : ℕ) (ha : a ≤ d) (hb : b ≤ d) :
+    ∀ h : ℕ, hsum h (fourSet a b d) ⊆ Finset.Iic (d * h)
+  | 0 =&gt; by simp
+  | h + 1 =&gt; by
+    intro z hz
+    rw [hsum_succ, Finset.mem_add] at hz
+    rcases hz with ⟨x, hx, y, hy, rfl⟩
+    have hx_le : x ≤ d * h := Finset.mem_Iic.mp (hsum_fourSet_subset_Iic a b d ha hb h hx)
+    simp only [fourSet, Finset.mem_insert, Finset.mem_singleton] at hy
+    rw [Finset.mem_Iic]
+    rcases hy with hy | hy | hy | hy &lt;;&gt; subst y &lt;;&gt; nlinarith
+
+theorem card_hsum_fourSet_le {a b d : ℕ} (ha : a ≤ d) (hb : b ≤ d) (h : ℕ) :
+    (hsum h (fourSet a b d)).card ≤ d * h + 1 := by
+  calc
+    (hsum h (fourSet a b d)).card ≤ (Finset.Iic (d * h)).card :=
+      Finset.card_le_card (hsum_fourSet_subset_Iic a b d ha hb h)
+    _ = d * h + 1 := Nat.card_Iic (d * h)
+
+theorem card_hsum_fourSet_mem_spectrum {a b d : ℕ} (ha : 0 &lt; a) (hab : a &lt; b) (hbd : b &lt; d)
+    (h : ℕ) : (hsum h (fourSet a b d)).card ∈ sumsetSpectrum h 4 := by
+  refine ⟨(fourSet a b d).image (Nat.cast : ℕ → ℤ), ?_, card_hsum_natCast h (fourSet a b d)⟩
+  rw [Finset.card_image_of_injective _ Nat.cast_injective]
+  exact card_fourSet ha hab hbd
+
+/-- Every four-element subset of `ℤ` can be written in strictly increasing order
+`{x₀, x₁, x₂, x₃}`. -/
+theorem finset_int_card_four_eq {A : Finset ℤ} (hA : A.card = 4) :
+    ∃ x₀ x₁ x₂ x₃ : ℤ, x₀ &lt; x₁ ∧ x₁ &lt; x₂ ∧ x₂ &lt; x₃ ∧ A = {x₀, x₁, x₂, x₃} := by
+  have hne₀ : A.Nonempty := Finset.card_pos.mp (by omega)
+  set x₀ := A.min&#x27; hne₀
+  have hx₀ : x₀ ∈ A := Finset.min&#x27;_mem A hne₀
+  set A₁ := A.erase x₀
+  have hcard₁ : A₁.card = 3 := by
+    change (A.erase x₀).card = 3
+    rw [Finset.card_erase_of_mem hx₀, hA]
+  have hne₁ : A₁.Nonempty := Finset.card_pos.mp (by rw [hcard₁]; omega)
+  set x₁ := A₁.min&#x27; hne₁
+  have hx₁ : x₁ ∈ A₁ := Finset.min&#x27;_mem A₁ hne₁
+  set A₂ := A₁.erase x₁
+  have hcard₂ : A₂.card = 2 := by
+    change (A₁.erase x₁).card = 2
+    rw [Finset.card_erase_of_mem hx₁, hcard₁]
+  have hne₂ : A₂.Nonempty := Finset.card_pos.mp (by rw [hcard₂]; omega)
+  set x₂ := A₂.min&#x27; hne₂
+  have hx₂ : x₂ ∈ A₂ := Finset.min&#x27;_mem A₂ hne₂
+  set A₃ := A₂.erase x₂
+  have hcard₃ : A₃.card = 1 := by
+    change (A₂.erase x₂).card = 1
+    rw [Finset.card_erase_of_mem hx₂, hcard₂]
+  obtain ⟨x₃, hx₃_eq⟩ := Finset.card_eq_one.mp hcard₃
+  have hx₃ : x₃ ∈ A₃ := by simp [hx₃_eq]
+  have hx₁_mem_A : x₁ ∈ A := Finset.mem_of_mem_erase hx₁
+  have hx₁_ne : x₁ ≠ x₀ := (Finset.mem_erase.mp hx₁).1
+  have h01 : x₀ &lt; x₁ := lt_of_le_of_ne (Finset.min&#x27;_le A x₁ hx₁_mem_A) hx₁_ne.symm
+  have hx₂_mem_A₁ : x₂ ∈ A₁ := Finset.mem_of_mem_erase hx₂
+  have hx₂_ne : x₂ ≠ x₁ := (Finset.mem_erase.mp hx₂).1
+  have h12 : x₁ &lt; x₂ := lt_of_le_of_ne (Finset.min&#x27;_le A₁ x₂ hx₂_mem_A₁) hx₂_ne.symm
+  have hx₃_mem_A₂ : x₃ ∈ A₂ := Finset.mem_of_mem_erase hx₃
+  have hx₃_ne : x₃ ≠ x₂ := (Finset.mem_erase.mp hx₃).1
+  have h23 : x₂ &lt; x₃ := lt_of_le_of_ne (Finset.min&#x27;_le A₂ x₃ hx₃_mem_A₂) hx₃_ne.symm
+  refine ⟨x₀, x₁, x₂, x₃, h01, h12, h23, ?_⟩
+  have hA₂_eq : A₂ = {x₂, x₃} := by
+    rw [← Finset.insert_erase hx₂]
+    exact congrArg (insert x₂) hx₃_eq
+  have hA₁_eq : A₁ = {x₁, x₂, x₃} := by
+    rw [← Finset.insert_erase hx₁]
+    exact congrArg (insert x₁) hA₂_eq
+  rw [← Finset.insert_erase hx₀]
+  exact congrArg (insert x₀) hA₁_eq
+
+/-- Affine reduction for `ℛ(h, 4)`: every size in `ℛ(h, 4)` is realized by a primitive
+normalized set `{0, a, b, d} ⊆ ℕ`, and conversely. -/
+theorem mem_spectrum_four_iff (h m : ℕ) :
+    m ∈ sumsetSpectrum h 4 ↔
+      ∃ a b d : ℕ, IsPrimFour a b d ∧ (hsum h (fourSet a b d)).card = m := by
+  constructor
+  · rintro ⟨A, hA_card, rfl⟩
+    obtain ⟨x₀, x₁, x₂, x₃, h01, h12, h23, hA_eq⟩ := finset_int_card_four_eq hA_card
+    set u := (x₁ - x₀).toNat
+    set v := (x₂ - x₀).toNat
+    set w := (x₃ - x₀).toNat
+    have hu_pos : 0 &lt; u := by omega
+    have huv : u &lt; v := by omega
+    have hvw : v &lt; w := by omega
+    set g := Nat.gcd (Nat.gcd u v) w
+    have hg_pos : 0 &lt; g := Nat.gcd_pos_of_pos_right _ (by omega)
+    have hg_w : g ∣ w := Nat.gcd_dvd_right _ _
+    have hg_uv : g ∣ Nat.gcd u v := Nat.gcd_dvd_left _ _
+    have hg_u : g ∣ u := dvd_trans hg_uv (Nat.gcd_dvd_left _ _)
+    have hg_v : g ∣ v := dvd_trans hg_uv (Nat.gcd_dvd_right _ _)
+    set a := u / g
+    set b := v / g
+    set d := w / g
+    have hu_eq : g * a = u := Nat.mul_div_cancel&#x27; hg_u
+    have hv_eq : g * b = v := Nat.mul_div_cancel&#x27; hg_v
+    have hw_eq : g * d = w := Nat.mul_div_cancel&#x27; hg_w
+    have ha_pos : 0 &lt; a := by nlinarith
+    have hab : a &lt; b := by nlinarith
+    have hbd : b &lt; d := by nlinarith
+    have hcop : Nat.gcd (Nat.gcd a b) d = 1 := by
+      set k := Nat.gcd (Nat.gcd a b) d
+      have hk_pos : 0 &lt; k := Nat.gcd_pos_of_pos_right _ (by omega)
+      have hk_d : k ∣ d := Nat.gcd_dvd_right _ _
+      have hk_ab : k ∣ Nat.gcd a b := Nat.gcd_dvd_left _ _
+      have hk_a : k ∣ a := dvd_trans hk_ab (Nat.gcd_dvd_left _ _)
+      have hk_b : k ∣ b := dvd_trans hk_ab (Nat.gcd_dvd_right _ _)
+      have hgk_u : g * k ∣ u := by rw [← hu_eq]; exact Nat.mul_dvd_mul_left g hk_a
+      have hgk_v : g * k ∣ v := by rw [← hv_eq]; exact Nat.mul_dvd_mul_left g hk_b
+      have hgk_w : g * k ∣ w := by rw [← hw_eq]; exact Nat.mul_dvd_mul_left g hk_d
+      have hgk_g : g * k ∣ g := Nat.dvd_gcd (Nat.dvd_gcd hgk_u hgk_v) hgk_w
+      have hle : g * k ≤ g := Nat.le_of_dvd hg_pos hgk_g
+      nlinarith
+    refine ⟨a, b, d, ⟨ha_pos, hab, hbd, hcop⟩, ?_⟩
+    have hA_aff : A =
+        ((fourSet a b d).image (Nat.cast : ℕ → ℤ)).image (fun z =&gt; x₀ + (g : ℤ) * z) := by
+      rw [hA_eq]
+      have hx₁_val : x₀ + (g : ℤ) * (a : ℤ) = x₁ := by
+        have : (g : ℤ) * (a : ℤ) = (u : ℤ) := by exact_mod_cast hu_eq
+        omega
+      have hx₂_val : x₀ + (g : ℤ) * (b : ℤ) = x₂ := by
+        have : (g : ℤ) * (b : ℤ) = (v : ℤ) := by exact_mod_cast hv_eq
+        omega
+      have hx₃_val : x₀ + (g : ℤ) * (d : ℤ) = x₃ := by
+        have : (g : ℤ) * (d : ℤ) = (w : ℤ) := by exact_mod_cast hw_eq
+        omega
+      ext z
+      simp only [fourSet, Finset.mem_image, Finset.mem_insert, Finset.mem_singleton]
+      constructor
+      · rintro (hz | hz | hz | hz) &lt;;&gt; subst z
+        · exact ⟨0, ⟨0, Or.inl rfl, rfl⟩, by ring⟩
+        · exact ⟨a, ⟨a, Or.inr (Or.inl rfl), rfl⟩, hx₁_val⟩
+        · exact ⟨b, ⟨b, Or.inr (Or.inr (Or.inl rfl)), rfl⟩, hx₂_val⟩
+        · exact ⟨d, ⟨d, Or.inr (Or.inr (Or.inr rfl)), rfl⟩, hx₃_val⟩
+      · rintro ⟨y&#x27;, ⟨y, hy, rfl⟩, rfl⟩
+        rcases hy with hy | hy | hy | hy &lt;;&gt; subst y
+        · left; ring
+        · right; left; exact hx₁_val
+        · right; right; left; exact hx₂_val
+        · right; right; right; exact hx₃_val
+    rw [hA_aff, card_hsum_affine_int (by positivity), card_hsum_natCast]
+  · rintro ⟨a, b, d, hp, rfl⟩
+    exact card_hsum_fourSet_mem_spectrum hp.ha hp.hab hp.hbd h
+
+end FourElementSumsets
+</code></pre></details><details><summary>FourElementSumsets/Audit.lean</summary><pre><code>import FourElementSumsets
+
+/-!
+# Explicit Axiom Audit for Four-Element Multiple Sumsets
+
+Verifies that every main theorem depends only on Lean&#x27;s standard foundational axioms
+(`propext`, `Classical.choice`, `Quot.sound`) and uses zero `sorry`, `admit`, or custom axioms.
+-/
+
+#print axioms FourElementSumsets.mem_hsum_iff
+#print axioms FourElementSumsets.mem_spectrum_four_iff
+#print axioms FourElementSumsets.lev_increment_four
+#print axioms FourElementSumsets.card_hsum_ge_of_diam_gt
+#print axioms FourElementSumsets.diameter_deficit_dichotomy
+#print axioms FourElementSumsets.odd_diameter_deficit_dichotomy
+#print axioms FourElementSumsets.mul_notMem_sumsetSpectrum_four
+#print axioms FourElementSumsets.pred_mul_notMem_sumsetSpectrum_four_of_odd
+#print axioms FourElementSumsets.odd_double_gap_sumsetSpectrum_four
+#print axioms FourElementSumsets.five_mul_notMem_sumsetSpectrum_four
+#print axioms FourElementSumsets.sumsetSpectrum_four_four_inter_Icc
+#print axioms FourElementSumsets.sumsetSpectrum_four_inter_twoBand
+#print axioms FourElementSumsets.sumsetSpectrum_four_inter_twoBand_of_ge_ten
+</code></pre></details><details><summary>FourElementSumsets/TheoremA.lean</summary><pre><code>import FourElementSumsets.Lev
+
+/-!
+# Theorem A: Universal Missing-Multiple Law Across All Affine Diameters `d ≥ 5`
+
+We prove:
+1. **Theorem A(a) (Diameter-`d` Deficit Dichotomy):**
+   For `d ≥ 5`, `h ≥ d - 2`, and any primitive `B = {0, a, b, d}`:
+   - If `(a, b) = (1, d - 1)`, then `hB = [0, d*h]` and `|hB| = d*h + 1`.
+   - Otherwise, `|hB| ≤ d*h - 1`; and if `d ≥ 7` is odd, `|hB| ≤ d*h - 2`.
+2. **Theorem A(b) (Universal Spectrum Gaps in `ℛ(h, 4)`):**
+   - For every `d ≥ 5` and `h ≥ ⌊(d - 1)^2 / 4⌋`, `d * h ∉ ℛ(h, 4)`.
+   - For every odd `d ≥ 7` and `h ≥ ⌊(d - 1)^2 / 4⌋`, `{d * h - 1, d * h} ∩ ℛ(h, 4) = ∅`.
+-/
+
+namespace FourElementSumsets
+
+open scoped Pointwise
+
+private theorem mem_hsum_one_pred_grid {d : ℕ} (hd : 1 ≤ d) :
+    ∀ (h j r : ℕ), j ≤ h → r ≤ h →
+      j * (d - 1) + r ∈ hsum h (fourSet 1 (d - 1) d)
+  | 0, j, r, hj, hr =&gt; by
+    have hj0 : j = 0 := by omega
+    have hr0 : r = 0 := by omega
+    simp [hj0, hr0]
+  | h + 1, j, r, hj, hr =&gt; by
+    rw [hsum_succ, Finset.mem_add]
+    by_cases hjh : j ≤ h
+    · by_cases hrh : r ≤ h
+      · exact ⟨j * (d - 1) + r, mem_hsum_one_pred_grid hd h j r hjh hrh,
+          0, by simp [fourSet], by omega⟩
+      · have hr_eq : r = h + 1 := by omega
+        exact ⟨j * (d - 1) + h, mem_hsum_one_pred_grid hd h j h hjh le_rfl,
+          1, by simp [fourSet], by omega⟩
+    · have hj_eq : j = h + 1 := by omega
+      rcases Nat.eq_zero_or_pos r with rfl | hr_pos
+      · refine ⟨h * (d - 1) + 0, mem_hsum_one_pred_grid hd h h 0 le_rfl (by omega),
+          d - 1, by simp [fourSet], ?_⟩
+        rw [hj_eq]
+        ring
+      · refine ⟨h * (d - 1) + (r - 1), mem_hsum_one_pred_grid hd h h (r - 1) le_rfl (by omega),
+          d, by simp [fourSet], ?_⟩
+        obtain ⟨d₀, rfl⟩ : ∃ d₀, d = d₀ + 1 := ⟨d - 1, by omega⟩
+        obtain ⟨r₀, rfl⟩ : ∃ r₀, r = r₀ + 1 := ⟨r - 1, by omega⟩
+        rw [hj_eq]
+        simp only [Nat.add_sub_cancel]
+        ring
+
+/-- For `d ≥ 3` and `h ≥ d - 2`, the extremal set `{0, 1, d - 1, d}` fills the entire
+interval `[0, d * h]`. -/
+theorem hsum_fourSet_one_pred_eq_Iic {d h : ℕ} (hd : 3 ≤ d) (hh : d - 2 ≤ h) :
+    hsum h (fourSet 1 (d - 1) d) = Finset.Iic (d * h) := by
+  apply Finset.Subset.antisymm
+  · exact hsum_fourSet_subset_Iic 1 (d - 1) d (by omega) (by omega) h
+  · intro x hx
+    have hx_le : x ≤ d * h := Finset.mem_Iic.mp hx
+    by_cases hq : x / (d - 1) ≤ h
+    · set j := x / (d - 1)
+      set r := x % (d - 1)
+      have hdiv : (d - 1) * j + r = x := Nat.div_add_mod x (d - 1)
+      have hr_lt : r &lt; d - 1 := Nat.mod_lt x (by omega)
+      have hmem := mem_hsum_one_pred_grid (d := d) (by omega) h j r hq (by omega)
+      have heq : j * (d - 1) + r = x := by linarith
+      rwa [heq] at hmem
+    · have hmul : (h + 1) * (d - 1) ≤ x := by
+        have hle := Nat.mul_div_le x (d - 1)
+        have : (d - 1) * (h + 1) ≤ (d - 1) * (x / (d - 1)) :=
+          Nat.mul_le_mul_left (d - 1) (by omega)
+        linarith
+      have hlow : h * (d - 1) ≤ x := by nlinarith
+      set r := x - h * (d - 1)
+      have hr_le : r ≤ h := by
+        have hd_eq : d * h = h * (d - 1) + h := by
+          obtain ⟨d₀, hdd₀⟩ : ∃ d₀, d = d₀ + 1 := ⟨d - 1, by omega⟩
+          rw [hdd₀, Nat.add_sub_cancel]
+          ring
+        omega
+      have hmem := mem_hsum_one_pred_grid (d := d) (by omega) h h r le_rfl hr_le
+      have heq : h * (d - 1) + r = x := by omega
+      rwa [heq] at hmem
+
+theorem card_hsum_fourSet_one_pred {d h : ℕ} (hd : 3 ≤ d) (hh : d - 2 ≤ h) :
+    (hsum h (fourSet 1 (d - 1) d)).card = d * h + 1 := by
+  rw [hsum_fourSet_one_pred_eq_Iic hd hh, Nat.card_Iic]
+
+/-- No positive integer strictly smaller than `a` lies in `hsum h {0, a, b, d}`. -/
+theorem notMem_hsum_of_pos_lt {a b d x : ℕ} (hx_pos : 0 &lt; x) (hxa : x &lt; a)
+    (hab : a ≤ b) (hbd : b ≤ d) : ∀ h : ℕ, x ∉ hsum h (fourSet a b d)
+  | 0 =&gt; by simp [Nat.ne_of_gt hx_pos]
+  | h + 1 =&gt; by
+    intro hmem
+    rw [hsum_succ, Finset.mem_add] at hmem
+    rcases hmem with ⟨u, hu, v, hv, huv⟩
+    simp only [fourSet, Finset.mem_insert, Finset.mem_singleton] at hv
+    rcases hv with hv | hv | hv | hv &lt;;&gt; subst v
+    · exact notMem_hsum_of_pos_lt hx_pos hxa hab hbd h (by simpa using huv ▸ hu)
+    · omega
+    · omega
+    · omega
+
+/-- No integer of the form `d * h - r` with `0 &lt; r &lt; d - b` lies in `hsum h {0, a, b, d}`. -/
+theorem ne_dh_sub_of_mem_hsum {a b d r : ℕ} (hr_pos : 0 &lt; r) (hrb : b + r &lt; d)
+    (hab : a ≤ b) : ∀ {h z : ℕ}, z ∈ hsum h (fourSet a b d) → z + r ≠ d * h
+  | 0, z, hz =&gt; by
+    simp only [hsum_zero, Finset.mem_singleton] at hz
+    omega
+  | h + 1, z, hz =&gt; by
+    rw [hsum_succ, Finset.mem_add] at hz
+    rcases hz with ⟨u, hu, v, hv, rfl⟩
+    have hu_le : u ≤ d * h :=
+      Finset.mem_Iic.mp (hsum_fourSet_subset_Iic a b d (by omega) (by omega) h hu)
+    simp only [fourSet, Finset.mem_insert, Finset.mem_singleton] at hv
+    rcases hv with hv | hv | hv | hv &lt;;&gt; subst v
+    · intro heq; nlinarith
+    · intro heq; nlinarith
+    · intro heq; nlinarith
+    · intro heq
+      apply ne_dh_sub_of_mem_hsum hr_pos hrb hab hu
+      nlinarith
+
+theorem notMem_hsum_dh_sub {a b d r h : ℕ} (hr_pos : 0 &lt; r) (hrb : b + r &lt; d)
+    (hab : a ≤ b) (hr_le : r ≤ d * h) : d * h - r ∉ hsum h (fourSet a b d) := by
+  intro hmem
+  exact ne_dh_sub_of_mem_hsum hr_pos hrb hab hmem (by omega)
+
+/-- Divisibility filter below a threshold `m`: if every element of `B` is either divisible by `k`
+or strictly greater than `m`, then every element of `hsum h B` up to `m` is divisible by `k`. -/
+theorem dvd_of_mem_hsum_le {B : Finset ℕ} {k m : ℕ}
+    (hB : ∀ v ∈ B, k ∣ v ∨ m &lt; v) :
+    ∀ {h z : ℕ}, z ∈ hsum h B → z ≤ m → k ∣ z
+  | 0, z, hz, _ =&gt; by
+    simp only [hsum_zero, Finset.mem_singleton] at hz
+    rw [hz]
+    exact dvd_zero k
+  | h + 1, z, hz, hzm =&gt; by
+    rw [hsum_succ, Finset.mem_add] at hz
+    rcases hz with ⟨u, hu, v, hv, rfl⟩
+    have hu_dvd : k ∣ u := dvd_of_mem_hsum_le hB hu (by omega)
+    rcases hB v hv with hv_dvd | hv_gt
+    · exact dvd_add hu_dvd hv_dvd
+    · omega
+
+private theorem card_le_of_two_missing {S : Finset ℕ} {N x₁ x₂ : ℕ}
+    (hS : S ⊆ Finset.Iic N) (h12 : x₁ &lt; x₂) (hx₂ : x₂ ≤ N)
+    (hm₁ : x₁ ∉ S) (hm₂ : x₂ ∉ S) : S.card ≤ N - 1 := by
+  set M : Finset ℕ := {x₁, x₂}
+  have hM_card : M.card = 2 := by simp [M, show x₁ ≠ x₂ by omega]
+  have hdisj : Disjoint S M := by
+    rw [Finset.disjoint_right]
+    intro y hy
+    simp only [M, Finset.mem_insert, Finset.mem_singleton] at hy
+    rcases hy with hy | hy &lt;;&gt; subst y
+    · exact hm₁
+    · exact hm₂
+  have hunion_sub : S ∪ M ⊆ Finset.Iic N := by
+    intro y hy
+    rcases Finset.mem_union.mp hy with hyS | hyM
+    · exact hS hyS
+    · simp only [M, Finset.mem_insert, Finset.mem_singleton] at hyM
+      rw [Finset.mem_Iic]
+      rcases hyM with hyM | hyM &lt;;&gt; subst y &lt;;&gt; omega
+  have hcard := Finset.card_le_card hunion_sub
+  rw [Finset.card_union_of_disjoint hdisj, hM_card, Nat.card_Iic] at hcard
+  omega
+
+private theorem card_le_of_three_missing {S : Finset ℕ} {N x₁ x₂ x₃ : ℕ}
+    (hS : S ⊆ Finset.Iic N) (h12 : x₁ &lt; x₂) (h23 : x₂ &lt; x₃) (hx₃ : x₃ ≤ N)
+    (hm₁ : x₁ ∉ S) (hm₂ : x₂ ∉ S) (hm₃ : x₃ ∉ S) : S.card ≤ N - 2 := by
+  set M : Finset ℕ := {x₁, x₂, x₃}
+  have hM_card : M.card = 3 := by
+    simp [M, show x₁ ≠ x₂ by omega, show x₁ ≠ x₃ by omega, show x₂ ≠ x₃ by omega]
+  have hdisj : Disjoint S M := by
+    rw [Finset.disjoint_right]
+    intro y hy
+    simp only [M, Finset.mem_insert, Finset.mem_singleton] at hy
+    rcases hy with hy | hy | hy &lt;;&gt; subst y
+    · exact hm₁
+    · exact hm₂
+    · exact hm₃
+  have hunion_sub : S ∪ M ⊆ Finset.Iic N := by
+    intro y hy
+    rcases Finset.mem_union.mp hy with hyS | hyM
+    · exact hS hyS
+    · simp only [M, Finset.mem_insert, Finset.mem_singleton] at hyM
+      rw [Finset.mem_Iic]
+      rcases hyM with hyM | hyM | hyM &lt;;&gt; subst y &lt;;&gt; omega
+  have hcard := Finset.card_le_card hunion_sub
+  rw [Finset.card_union_of_disjoint hdisj, hM_card, Nat.card_Iic] at hcard
+  omega
+
+private theorem bound_when_b_eq_pred {c d h : ℕ} (hd : 5 ≤ d) (hh : d - 2 ≤ h)
+    (hc2 : 2 ≤ c) (hcd : c &lt; d - 1) :
+    (hsum h (fourSet c (d - 1) d)).card ≤ d * h - 1 := by
+  have hh3 : 3 ≤ h := by omega
+  have hdh : 15 ≤ d * h := by nlinarith
+  have hsub := hsum_fourSet_subset_Iic c (d - 1) d (by omega) (by omega) h
+  by_cases hc3 : 3 ≤ c
+  · exact card_le_of_two_missing hsub (x₁ := 1) (x₂ := 2) (by omega) (by omega)
+      (notMem_hsum_of_pos_lt (by omega) (by omega) (by omega) (by omega) h)
+      (notMem_hsum_of_pos_lt (by omega) (by omega) (by omega) (by omega) h)
+  · have hc_eq : c = 2 := by omega
+    subst hc_eq
+    have hdvd : ∀ z ∈ hsum h (fourSet 2 (d - 1) d), z ≤ 3 → 2 ∣ z := by
+      intro z hz hle
+      refine dvd_of_mem_hsum_le (k := 2) (m := 3) ?_ hz hle
+      intro v hv
+      simp only [fourSet, Finset.mem_insert, Finset.mem_singleton] at hv
+      rcases hv with hv | hv | hv | hv &lt;;&gt; subst v
+      · left; simp
+      · left; simp
+      · right; omega
+      · right; omega
+    have hm1 : 1 ∉ hsum h (fourSet 2 (d - 1) d) := fun h1 =&gt; by
+      have := hdvd 1 h1 (by omega); omega
+    have hm3 : 3 ∉ hsum h (fourSet 2 (d - 1) d) := fun h3 =&gt; by
+      have := hdvd 3 h3 (by omega); omega
+    exact card_le_of_two_missing hsub (x₁ := 1) (x₂ := 3) (by omega) (by omega) hm1 hm3
+
+private theorem bound_when_b_eq_pred_odd {c d h : ℕ} (hd : 7 ≤ d) (hodd : d % 2 = 1)
+    (hh : d - 2 ≤ h) (hc2 : 2 ≤ c) (hcd : c &lt; d - 1) :
+    (hsum h (fourSet c (d - 1) d)).card ≤ d * h - 2 := by
+  have hh5 : 5 ≤ h := by omega
+  have hdh : 35 ≤ d * h := by nlinarith
+  have hsub := hsum_fourSet_subset_Iic c (d - 1) d (by omega) (by omega) h
+  by_cases hc4 : 4 ≤ c
+  · exact card_le_of_three_missing hsub (x₁ := 1) (x₂ := 2) (x₃ := 3)
+      (by omega) (by omega) (by omega)
+      (notMem_hsum_of_pos_lt (by omega) (by omega) (by omega) (by omega) h)
+      (notMem_hsum_of_pos_lt (by omega) (by omega) (by omega) (by omega) h)
+      (notMem_hsum_of_pos_lt (by omega) (by omega) (by omega) (by omega) h)
+  · have hc_cases : c = 2 ∨ c = 3 := by omega
+    rcases hc_cases with rfl | rfl
+    · have hdvd : ∀ z ∈ hsum h (fourSet 2 (d - 1) d), z ≤ 5 → 2 ∣ z := by
+        intro z hz hle
+        refine dvd_of_mem_hsum_le (k := 2) (m := 5) ?_ hz hle
+        intro v hv
+        simp only [fourSet, Finset.mem_insert, Finset.mem_singleton] at hv
+        rcases hv with hv | hv | hv | hv &lt;;&gt; subst v
+        · left; simp
+        · left; simp
+        · left; omega
+        · right; omega
+      exact card_le_of_three_missing hsub (x₁ := 1) (x₂ := 3) (x₃ := 5)
+        (by omega) (by omega) (by omega)
+        (fun h1 =&gt; by have := hdvd 1 h1 (by omega); omega)
+        (fun h3 =&gt; by have := hdvd 3 h3 (by omega); omega)
+        (fun h5 =&gt; by have := hdvd 5 h5 (by omega); omega)
+    · have hdvd : ∀ z ∈ hsum h (fourSet 3 (d - 1) d), z ≤ 4 → 3 ∣ z := by
+        intro z hz hle
+        refine dvd_of_mem_hsum_le (k := 3) (m := 4) ?_ hz hle
+        intro v hv
+        simp only [fourSet, Finset.mem_insert, Finset.mem_singleton] at hv
+        rcases hv with rfl | rfl | rfl | rfl
+        · left; simp
+        · left; simp
+        · right; omega
+        · right; omega
+      exact card_le_of_three_missing hsub (x₁ := 1) (x₂ := 2) (x₃ := 4)
+        (by omega) (by omega) (by omega)
+        (fun h1 =&gt; by have := hdvd 1 h1 (by omega); omega)
+        (fun h2 =&gt; by have := hdvd 2 h2 (by omega); omega)
+        (fun h4 =&gt; by have := hdvd 4 h4 (by omega); omega)
+
+/-- **Theorem A(a), Part 1 (Diameter-`d` Deficit Dichotomy for all `d ≥ 5`):**
+For `d ≥ 5`, `h ≥ d - 2`, and any primitive `B = {0, a, b, d}`, either `(a, b) = (1, d - 1)`
+(giving `hB = [0, d*h]` and `|hB| = d*h + 1`) or `|hB| ≤ d*h - 1`. -/
+theorem diameter_deficit_dichotomy {a b d h : ℕ} (hp : IsPrimFour a b d) (hd : 5 ≤ d)
+    (hh : d - 2 ≤ h) :
+    (a = 1 ∧ b = d - 1 ∧ hsum h (fourSet a b d) = Finset.Iic (d * h) ∧
+      (hsum h (fourSet a b d)).card = d * h + 1) ∨
+    (hsum h (fourSet a b d)).card ≤ d * h - 1 := by
+  have ha := hp.ha; have hab := hp.hab; have hbd := hp.hbd
+  by_cases hspec : a = 1 ∧ b = d - 1
+  · rcases hspec with ⟨rfl, rfl⟩
+    left
+    exact ⟨rfl, rfl, hsum_fourSet_one_pred_eq_Iic (by omega) hh,
+      card_hsum_fourSet_one_pred (by omega) hh⟩
+  · right
+    by_cases ha1 : a = 1
+    · subst ha1
+      have hb_le : b ≤ d - 2 := by omega
+      rw [← card_hsum_fourSet_reflect (by omega) hab hbd h]
+      have hrev : d - 1 = d - 1 := rfl
+      exact bound_when_b_eq_pred hd hh (c := d - b) (by omega) (by omega)
+    · by_cases hbd1 : b = d - 1
+      · subst hbd1
+        exact bound_when_b_eq_pred hd hh (c := a) (by omega) (by omega)
+      · have ha2 : 2 ≤ a := by omega
+        have hb_le : b ≤ d - 2 := by omega
+        have hh3 : 3 ≤ h := by omega
+        have hdh : 15 ≤ d * h := by nlinarith
+        have hsub := hsum_fourSet_subset_Iic a b d (by omega) (by omega) h
+        exact card_le_of_two_missing hsub (x₁ := 1) (x₂ := d * h - 1)
+          (by omega) (by omega)
+          (notMem_hsum_of_pos_lt (by omega) (by omega) (by omega) (by omega) h)
+          (notMem_hsum_dh_sub (r := 1) (by omega) (by omega) (by omega) (by omega))
+
+/-- **Theorem A(a), Part 2 (Odd-Diameter Strengthened Deficit for `d ≥ 7` odd):**
+When `d ≥ 7` is odd and `h ≥ d - 2`, every primitive `B = {0, a, b, d}` other than
+`{0, 1, d - 1, d}` satisfies `|hB| ≤ d*h - 2`. -/
+theorem odd_diameter_deficit_dichotomy {a b d h : ℕ} (hp : IsPrimFour a b d) (hd : 7 ≤ d)
+    (hodd : Odd d) (hh : d - 2 ≤ h) :
+    (a = 1 ∧ b = d - 1 ∧ hsum h (fourSet a b d) = Finset.Iic (d * h) ∧
+      (hsum h (fourSet a b d)).card = d * h + 1) ∨
+    (hsum h (fourSet a b d)).card ≤ d * h - 2 := by
+  have hd_mod : d % 2 = 1 := Nat.odd_iff.mp hodd
+  have ha := hp.ha; have hab := hp.hab; have hbd := hp.hbd
+  by_cases hspec : a = 1 ∧ b = d - 1
+  · rcases hspec with ⟨rfl, rfl⟩
+    left
+    exact ⟨rfl, rfl, hsum_fourSet_one_pred_eq_Iic (by omega) hh,
+      card_hsum_fourSet_one_pred (by omega) hh⟩
+  · right
+    by_cases ha1 : a = 1
+    · subst ha1
+      have hb_le : b ≤ d - 2 := by omega
+      rw [← card_hsum_fourSet_reflect (by omega) hab hbd h]
+      exact bound_when_b_eq_pred_odd hd hd_mod hh (c := d - b) (by omega) (by omega)
+    · by_cases hbd1 : b = d - 1
+      · subst hbd1
+        exact bound_when_b_eq_pred_odd hd hd_mod hh (c := a) (by omega) (by omega)
+      · have ha2 : 2 ≤ a := by omega
+        have hb_le : b ≤ d - 2 := by omega
+        have hh5 : 5 ≤ h := by omega
+        have hdh : 35 ≤ d * h := by nlinarith
+        have hsub := hsum_fourSet_subset_Iic a b d (by omega) (by omega) h
+        by_cases ha3 : 3 ≤ a
+        · exact card_le_of_three_missing hsub (x₁ := 1) (x₂ := 2) (x₃ := d * h - 1)
+            (by omega) (by omega) (by omega)
+            (notMem_hsum_of_pos_lt (by omega) (by omega) (by omega) (by omega) h)
+            (notMem_hsum_of_pos_lt (by omega) (by omega) (by omega) (by omega) h)
+            (notMem_hsum_dh_sub (r := 1) (by omega) (by omega) (by omega) (by omega))
+        · by_cases hb_le3 : b ≤ d - 3
+          · exact card_le_of_three_missing hsub (x₁ := 1) (x₂ := d * h - 2) (x₃ := d * h - 1)
+              (by omega) (by omega) (by omega)
+              (notMem_hsum_of_pos_lt (by omega) (by omega) (by omega) (by omega) h)
+              (notMem_hsum_dh_sub (r := 2) (by omega) (by omega) (by omega) (by omega))
+              (notMem_hsum_dh_sub (r := 1) (by omega) (by omega) (by omega) (by omega))
+          · have ha_eq : a = 2 := by omega
+            have hb_eq : b = d - 2 := by omega
+            subst ha_eq; subst hb_eq
+            have hdvd : ∀ z ∈ hsum h (fourSet 2 (d - 2) d), z ≤ 3 → 2 ∣ z := by
+              intro z hz hle
+              refine dvd_of_mem_hsum_le (k := 2) (m := 3) ?_ hz hle
+              intro v hv
+              simp only [fourSet, Finset.mem_insert, Finset.mem_singleton] at hv
+              rcases hv with hv | hv | hv | hv &lt;;&gt; subst v
+              · left; simp
+              · left; simp
+              · right; omega
+              · right; omega
+            exact card_le_of_three_missing hsub (x₁ := 1) (x₂ := 3) (x₃ := d * h - 1)
+              (by omega) (by omega) (by omega)
+              (fun h1 =&gt; by have := hdvd 1 h1 (by omega); omega)
+              (fun h3 =&gt; by have := hdvd 3 h3 (by omega); omega)
+              (notMem_hsum_dh_sub (r := 1) (by omega) (by omega) (by omega) (by omega))
+
+private theorem threshold_ge_sub_two {d : ℕ} (hd : 5 ≤ d) : d - 2 ≤ (d - 1) ^ 2 / 4 := by
+  obtain ⟨m, rfl⟩ : ∃ m, d = m + 5 := ⟨d - 5, by omega⟩
+  have h4 : 4 * (m + 5 - 2) ≤ (m + 5 - 1) ^ 2 := by
+    have : m + 5 - 2 = m + 3 := by omega
+    have : m + 5 - 1 = m + 4 := by omega
+    nlinarith
+  omega
+
+private theorem threshold_ge_half {d : ℕ} (hd : 5 ≤ d) : d / 2 ≤ (d - 1) ^ 2 / 4 := by
+  have hsub := threshold_ge_sub_two hd
+  omega
+
+/-- **Theorem A(b), Part 1 (Universal Missing-Multiple Law):**
+For every integer `d ≥ 5` and every `h ≥ ⌊(d - 1)^2 / 4⌋`, `d * h ∉ ℛ(h, 4)`. -/
+theorem mul_notMem_sumsetSpectrum_four {d h : ℕ} (hd : 5 ≤ d) (hh : (d - 1) ^ 2 / 4 ≤ h) :
+    d * h ∉ sumsetSpectrum h 4 := by
+  intro hmem
+  obtain ⟨a&#x27;, b&#x27;, d&#x27;, hp, hcard⟩ := (mem_spectrum_four_iff h (d * h)).mp hmem
+  have hh4 : 4 ≤ h := by
+    have : 4 ≤ (d - 1) ^ 2 / 4 := by
+      have : 16 ≤ (d - 1) ^ 2 := by
+        have : 4 ≤ d - 1 := by omega
+        nlinarith
+      omega
+    omega
+  rcases lt_trichotomy d&#x27; d with hlt | rfl | hgt
+  · have hle := card_hsum_fourSet_le (le_of_lt (hp.hab.trans hp.hbd)) (le_of_lt hp.hbd) h
+    have hd&#x27;_le : d&#x27; * h + 1 ≤ (d - 1) * h + 1 := by
+      have : d&#x27; ≤ d - 1 := by omega
+      nlinarith
+    have hgap : (d - 1) * h + 1 &lt; d * h := by
+      obtain ⟨k, rfl⟩ : ∃ k, d = k + 5 := ⟨d - 5, by omega⟩
+      have : k + 5 - 1 = k + 4 := by omega
+      nlinarith
+    omega
+  · have hdh_pos : 2 ≤ d&#x27; * h := by nlinarith
+    have hdich := diameter_deficit_dichotomy hp hd ((threshold_ge_sub_two hd).trans hh)
+    rcases hdich with ⟨_, _, _, hfull⟩ | hdef &lt;;&gt; omega
+  · have hdh_pos : 2 ≤ d * h := by nlinarith
+    have hlev := card_hsum_ge_of_diam_gt hp d h (by omega) (by omega)
+      ((threshold_ge_half hd).trans hh)
+    omega
+
+/-- **Theorem A(b), Part 2 (Odd-Diameter Double Gap):**
+For every odd integer `d ≥ 7` and every `h ≥ ⌊(d - 1)^2 / 4⌋`,
+both `d * h - 1` and `d * h` are absent from `ℛ(h, 4)`. -/
+theorem pred_mul_notMem_sumsetSpectrum_four_of_odd {d h : ℕ} (hd : 7 ≤ d) (hodd : Odd d)
+    (hh : (d - 1) ^ 2 / 4 ≤ h) :
+    d * h - 1 ∉ sumsetSpectrum h 4 := by
+  intro hmem
+  obtain ⟨a&#x27;, b&#x27;, d&#x27;, hp, hcard⟩ := (mem_spectrum_four_iff h (d * h - 1)).mp hmem
+  have hh9 : 9 ≤ h := by
+    have : 36 ≤ (d - 1) ^ 2 := by
+      have : 6 ≤ d - 1 := by omega
+      nlinarith
+    omega
+  rcases lt_trichotomy d&#x27; d with hlt | rfl | hgt
+  · have hle := card_hsum_fourSet_le (le_of_lt (hp.hab.trans hp.hbd)) (le_of_lt hp.hbd) h
+    have hd&#x27;_le : d&#x27; * h + 1 ≤ (d - 1) * h + 1 := by
+      have : d&#x27; ≤ d - 1 := by omega
+      nlinarith
+    have hgap : (d - 1) * h + 1 &lt; d * h - 1 := by
+      obtain ⟨k, rfl⟩ : ∃ k, d = k + 7 := ⟨d - 7, by omega⟩
+      rw [show k + 7 - 1 = k + 6 by omega]
+      have : (k + 6) * h + 2 &lt; (k + 7) * h := by nlinarith
+      omega
+    omega
+  · have hdh_pos : 2 ≤ d&#x27; * h := by nlinarith
+    have hdich := odd_diameter_deficit_dichotomy hp hd hodd ((threshold_ge_sub_two (by omega)).trans hh)
+    rcases hdich with ⟨_, _, _, hfull⟩ | hdef &lt;;&gt; omega
+  · have hdh_pos : 2 ≤ d * h := by nlinarith
+    have hlev := card_hsum_ge_of_diam_gt hp d h (by omega) (by omega)
+      ((threshold_ge_half (by omega)).trans hh)
+    omega
+
+/-- Combined set-disjointness formulation of the odd-diameter double gap:
+`{d * h - 1, d * h} ∩ ℛ(h, 4) = ∅` for all odd `d ≥ 7` and `h ≥ ⌊(d - 1)^2 / 4⌋`. -/
+theorem odd_double_gap_sumsetSpectrum_four {d h : ℕ} (hd : 7 ≤ d) (hodd : Odd d)
+    (hh : (d - 1) ^ 2 / 4 ≤ h) :
+    ({d * h - 1, d * h} : Set ℕ) ∩ sumsetSpectrum h 4 = ∅ := by
+  ext m
+  simp only [Set.mem_inter_iff, Set.mem_insert_iff, Set.mem_singleton_iff, Set.mem_empty_iff_false,
+    iff_false, not_and]
+  rintro (hm | hm) &lt;;&gt; subst m
+  · exact pred_mul_notMem_sumsetSpectrum_four_of_odd hd hodd hh
+  · exact mul_notMem_sumsetSpectrum_four (by omega) hh
+
+/-- Rajagopal&#x27;s gap `5h ∉ ℛ(h, 4)` for all `h ≥ 4` recovered as the `d = 5` special case. -/
+theorem five_mul_notMem_sumsetSpectrum_four {h : ℕ} (hh : 4 ≤ h) :
+    5 * h ∉ sumsetSpectrum h 4 :=
+  mul_notMem_sumsetSpectrum_four (d := 5) (by norm_num) (by norm_num; omega)
+
+end FourElementSumsets
+</code></pre></details><details><summary>FourElementSumsets/TheoremB.lean</summary><pre><code>import FourElementSumsets.TheoremA
+
+/-!
+# Theorem B: Complete Two-Band Local Classification of `ℛ(h, 4) ∩ [6h - 3, 8h - 9]`
+
+We prove a finite-horizon sumset stabilization theorem (`hsum_eq_stabilizedSet`) that reduces
+the exact `h`-fold sumset structure of any normalized four-element set `{0, a, b, d}` with
+`d ∈ {6, 7}` to decidable boundary closure conditions at `h = 4`, establish exact formulas for
+all `5 + 9 = 14` reflection classes at `d = 6` and `d = 7`, and combine them with Theorem A and
+Lev&#x27;s summed lower bound to classify `ℛ(h, 4) ∩ [6h - 3, 8h - 9]` for every `h ≥ 4`.
+-/
+
+namespace FourElementSumsets
+
+open scoped Pointwise
+
+/-- The interval `[0, N]` with a low constant set `Lmiss` and a high reflected-offset set
+`{N - r : r ∈ Rmiss}` removed. -/
+def stabilizedSet (N : ℕ) (Lmiss Rmiss : Finset ℕ) : Finset ℕ :=
+  (Finset.Iic N \ Lmiss) \ (Rmiss.image (fun r =&gt; N - r))
+
+private theorem mem_stabilizedSet_iff {N : ℕ} {Lmiss Rmiss : Finset ℕ} {z : ℕ} :
+    z ∈ stabilizedSet N Lmiss Rmiss ↔
+      z ≤ N ∧ z ∉ Lmiss ∧ ∀ r ∈ Rmiss, z ≠ N - r := by
+  simp only [stabilizedSet, Finset.mem_sdiff, Finset.mem_Iic, Finset.mem_image, not_exists,
+    not_and]
+  constructor
+  · rintro ⟨⟨h1, h2⟩, h3⟩
+    exact ⟨h1, h2, fun r hr heq =&gt; h3 r hr heq.symm⟩
+  · rintro ⟨h1, h2, h3⟩
+    exact ⟨⟨h1, h2⟩, fun r hr heq =&gt; h3 r hr heq.symm⟩
+
+private theorem card_stabilizedSet {N M K : ℕ} {Lmiss Rmiss : Finset ℕ}
+    (hMK : M + K ≤ N + 1)
+    (hL_lt : ∀ x ∈ Lmiss, x &lt; M) (hR_lt : ∀ r ∈ Rmiss, r &lt; K) :
+    (stabilizedSet N Lmiss Rmiss).card = N + 1 - Lmiss.card - Rmiss.card := by
+  set S := stabilizedSet N Lmiss Rmiss
+  set Rimg := Rmiss.image (fun r =&gt; N - r)
+  have hRimg_card : Rimg.card = Rmiss.card := by
+    apply Finset.card_image_of_injOn
+    intro r₁ hr₁ r₂ hr₂ heq
+    dsimp only at heq
+    have := hR_lt r₁ hr₁
+    have := hR_lt r₂ hr₂
+    omega
+  have hdisj1 : Disjoint S Lmiss := by
+    rw [Finset.disjoint_left]
+    intro x hxS hxL
+    exact (mem_stabilizedSet_iff.mp hxS).2.1 hxL
+  have hdisj2 : Disjoint (S ∪ Lmiss) Rimg := by
+    rw [Finset.disjoint_left]
+    intro x hxSL hxR
+    rcases Finset.mem_image.mp hxR with ⟨r, hr, rfl⟩
+    have hrK : r &lt; K := hR_lt r hr
+    rcases Finset.mem_union.mp hxSL with hxS | hxL
+    · exact (mem_stabilizedSet_iff.mp hxS).2.2 r hr rfl
+    · have := hL_lt _ hxL; omega
+  have hunion : (S ∪ Lmiss) ∪ Rimg = Finset.Iic N := by
+    ext x
+    simp only [Finset.mem_union, Finset.mem_Iic]
+    constructor
+    · rintro ((hxS | hxL) | hxR)
+      · exact (mem_stabilizedSet_iff.mp hxS).1
+      · have := hL_lt x hxL; omega
+      · rcases Finset.mem_image.mp hxR with ⟨r, _, rfl⟩; omega
+    · intro hxN
+      by_cases hxL : x ∈ Lmiss
+      · exact Or.inl (Or.inr hxL)
+      · by_cases hxR : x ∈ Rimg
+        · exact Or.inr hxR
+        · left; left
+          refine mem_stabilizedSet_iff.mpr ⟨hxN, hxL, ?_⟩
+          intro r hr heq
+          apply hxR
+          exact Finset.mem_image.mpr ⟨r, hr, heq.symm⟩
+  have hsum_card : S.card + Lmiss.card + Rimg.card = N + 1 := by
+    have h1 := congrArg Finset.card hunion
+    rw [Finset.card_union_of_disjoint hdisj2, Finset.card_union_of_disjoint hdisj1,
+      Nat.card_Iic] at h1
+    exact h1
+  omega
+
+/-- Finite-horizon sumset stabilization engine for `d ∈ {6, 7}`: once `4B` matches
+`stabilizedSet (4d) Lmiss Rmiss` and `Lmiss`, `Rmiss` satisfy finite boundary closure,
+`hB = stabilizedSet (dh) Lmiss Rmiss` holds for every `h ≥ 4`. -/
+theorem hsum_eq_stabilizedSet {a b d : ℕ} (Lmiss Rmiss : Finset ℕ)
+    (hd_lo : 6 ≤ d) (hd_hi : d ≤ 7) (ha : a ≤ d) (hb : b ≤ d)
+    (hL_lt : ∀ x ∈ Lmiss, x &lt; 6)
+    (hR_lt : ∀ r ∈ Rmiss, r &lt; 12)
+    (hL_closed : ∀ u ∈ Finset.range 6, u ∉ Lmiss → ∀ v ∈ fourSet a b d, u + v ∉ Lmiss)
+    (hR_closed : ∀ r&#x27; ∈ Finset.range 12, r&#x27; ∉ Rmiss →
+      ∀ v ∈ fourSet a b d, r&#x27; + (d - v) ∉ Rmiss)
+    (hbase : hsum 4 (fourSet a b d) = stabilizedSet (4 * d) Lmiss Rmiss) :
+    ∀ {h : ℕ}, 4 ≤ h → hsum h (fourSet a b d) = stabilizedSet (d * h) Lmiss Rmiss := by
+  intro h hh
+  obtain ⟨t, rfl⟩ : ∃ t, h = 4 + t := ⟨h - 4, by omega⟩
+  induction t with
+  | zero =&gt;
+    simpa [Nat.mul_comm] using hbase
+  | succ t ih =&gt;
+    have hh_cur : 4 ≤ 4 + t := by omega
+    have ih_cur := ih hh_cur
+    set N := d * (4 + t)
+    have hN24 : 24 ≤ N := by
+      change 24 ≤ d * (4 + t)
+      nlinarith
+    have hstep_idx : 4 + (t + 1) = (4 + t) + 1 := by omega
+    have hnext_mul : d * ((4 + t) + 1) = N + d := by
+      change d * ((4 + t) + 1) = d * (4 + t) + d
+      ring
+    rw [hstep_idx, hsum_succ, ih_cur, hnext_mul]
+    ext z
+    rw [Finset.mem_add, mem_stabilizedSet_iff]
+    constructor
+    · rintro ⟨u, huS, v, hvB, rfl⟩
+      obtain ⟨hu_le, hu_notL, hu_notR⟩ := mem_stabilizedSet_iff.mp huS
+      have hv_le : v ≤ d := by
+        simp only [fourSet, Finset.mem_insert, Finset.mem_singleton] at hvB
+        rcases hvB with hv | hv | hv | hv &lt;;&gt; subst v &lt;;&gt; omega
+      refine ⟨by omega, ?_, ?_⟩
+      · intro hzL
+        have hlt6 : u + v &lt; 6 := hL_lt _ hzL
+        have hu6 : u ∈ Finset.range 6 := Finset.mem_range.mpr (by omega)
+        exact hL_closed u hu6 hu_notL v hvB hzL
+      · intro r hr heq
+        have hr12 : r &lt; 12 := hR_lt r hr
+        set r&#x27; := N - u
+        have hr&#x27;_eq : r&#x27; + (d - v) = r := by omega
+        have hr&#x27;12 : r&#x27; ∈ Finset.range 12 := Finset.mem_range.mpr (by omega)
+        have hr&#x27;_notR : r&#x27; ∉ Rmiss := by
+          intro hr&#x27;R
+          exact hu_notR r&#x27; hr&#x27;R (by omega)
+        have hnot := hR_closed r&#x27; hr&#x27;12 hr&#x27;_notR v hvB
+        exact hnot (hr&#x27;_eq ▸ hr)
+    · rintro ⟨hz_le, hz_notL, hz_notR⟩
+      by_cases hz_low : z ≤ N - 12
+      · refine ⟨z, mem_stabilizedSet_iff.mpr ⟨by omega, hz_notL, ?_⟩,
+          0, by simp [fourSet], add_zero z⟩
+        intro r hr
+        have := hR_lt r hr
+        omega
+      · set u := z - d
+        have hu_ge6 : 6 ≤ u := by omega
+        have hu_notL : u ∉ Lmiss := by
+          intro huL
+          have := hL_lt u huL
+          omega
+        have hu_notR : ∀ r ∈ Rmiss, u ≠ N - r := by
+          intro r hr heq
+          have := hR_lt r hr
+          apply hz_notR r hr
+          omega
+        refine ⟨u, mem_stabilizedSet_iff.mpr ⟨by omega, hu_notL, hu_notR⟩,
+          d, by simp [fourSet], by omega⟩
+
+/-! ### Fast Kernel-Executable List/Bool Verifier for `h = 4` Boundary Conditions -/
+
+private def fourList (a b d : ℕ) : List ℕ := [0, a, b, d]
+
+private theorem mem_fourSet_iff_mem_fourList {a b d x : ℕ} :
+    x ∈ fourSet a b d ↔ x ∈ fourList a b d := by
+  simp [fourSet, fourList]
+
+private def ofNatList : List ℕ → Finset ℕ
+  | [] =&gt; ∅
+  | x :: xs =&gt; insert x (ofNatList xs)
+
+private theorem mem_ofNatList {z : ℕ} : ∀ {L : List ℕ}, z ∈ ofNatList L ↔ z ∈ L
+  | [] =&gt; by simp [ofNatList]
+  | _ :: _ =&gt; by simp [ofNatList, mem_ofNatList]
+
+private def pwNe : List ℕ → Bool
+  | [] =&gt; true
+  | x :: xs =&gt; xs.all (fun y =&gt; x != y) &amp;&amp; pwNe xs
+
+private theorem card_ofNatList_of_pwNe :
+    ∀ {L : List ℕ}, pwNe L = true → (ofNatList L).card = L.length
+  | [], _ =&gt; rfl
+  | x :: xs, h =&gt; by
+    simp only [pwNe, Bool.and_eq_true, List.all_eq_true, bne_iff_ne] at h
+    have hx : x ∉ ofNatList xs := by
+      rw [mem_ofNatList]
+      intro hmem
+      exact h.1 x hmem rfl
+    have ih := card_ofNatList_of_pwNe h.2
+    simp [ofNatList, hx, ih]
+
+private def inFourSum (a b d z : ℕ) : Bool :=
+  let L := fourList a b d
+  L.any fun x₁ =&gt; L.any fun x₂ =&gt; L.any fun x₃ =&gt; L.any fun x₄ =&gt;
+    x₁ + x₂ + x₃ + x₄ == z
+
+private theorem mem_hsum_four_iff_inFourSum {a b d z : ℕ} :
+    z ∈ hsum 4 (fourSet a b d) ↔ inFourSum a b d z = true := by
+  change z ∈ ((hsum 1 (fourSet a b d) + fourSet a b d) + fourSet a b d) + fourSet a b d ↔ _
+  rw [hsum_one]
+  simp only [inFourSum, List.any_eq_true, beq_iff_eq, ← mem_fourSet_iff_mem_fourList,
+    Finset.mem_add]
+  constructor
+  · rintro ⟨u₃, ⟨u₂, ⟨x₁, hx₁, x₂, hx₂, rfl⟩, x₃, hx₃, rfl⟩, x₄, hx₄, rfl⟩
+    exact ⟨x₁, hx₁, x₂, hx₂, x₃, hx₃, x₄, hx₄, rfl⟩
+  · rintro ⟨x₁, hx₁, x₂, hx₂, x₃, hx₃, x₄, hx₄, rfl⟩
+    exact ⟨x₁ + x₂ + x₃, ⟨x₁ + x₂, ⟨x₁, hx₁, x₂, hx₂, rfl⟩, x₃, hx₃, rfl⟩, x₄, hx₄, rfl⟩
+
+private def inStabilizedBool (N : ℕ) (Lmiss Rmiss : List ℕ) (z : ℕ) : Bool :=
+  Lmiss.all (fun x =&gt; x != z) &amp;&amp; Rmiss.all (fun r =&gt; z != N - r)
+
+private def checkBase4 (a b d : ℕ) (Lmiss Rmiss : List ℕ) : Bool :=
+  (List.range (4 * d + 1)).all fun z =&gt;
+    inFourSum a b d z == inStabilizedBool (4 * d) Lmiss Rmiss z
+
+private theorem hsum_four_eq_of_checkBase4 {a b d : ℕ} {Lmiss Rmiss : List ℕ}
+    (ha : a ≤ d) (hb : b ≤ d) (hc : checkBase4 a b d Lmiss Rmiss = true) :
+    hsum 4 (fourSet a b d) = stabilizedSet (4 * d) (ofNatList Lmiss) (ofNatList Rmiss) := by
+  ext z
+  by_cases hz : z ≤ 4 * d
+  · have hmem_range : z ∈ List.range (4 * d + 1) := List.mem_range.mpr (by omega)
+    have hbeq : inFourSum a b d z = inStabilizedBool (4 * d) Lmiss Rmiss z := by
+      simp only [checkBase4, List.all_eq_true, beq_iff_eq] at hc
+      exact hc z hmem_range
+    rw [mem_hsum_four_iff_inFourSum, hbeq, mem_stabilizedSet_iff]
+    simp only [inStabilizedBool, Bool.and_eq_true, List.all_eq_true, bne_iff_ne, mem_ofNatList]
+    constructor
+    · rintro ⟨hL, hR⟩
+      refine ⟨hz, ?_, hR⟩
+      intro hzL
+      exact hL z hzL rfl
+    · rintro ⟨_, hL, hR⟩
+      refine ⟨?_, hR⟩
+      intro x hx heq
+      exact hL (heq ▸ hx)
+  · constructor
+    · intro hzS
+      have hle := Finset.mem_Iic.mp (hsum_fourSet_subset_Iic a b d ha hb 4 hzS)
+      omega
+    · intro hzS
+      have hle := (mem_stabilizedSet_iff.mp hzS).1
+      omega
+
+private def checkAllStabilized (a b d : ℕ) (Lmiss Rmiss : List ℕ) : Bool :=
+  decide (6 ≤ d ∧ d ≤ 7 ∧ a ≤ d ∧ b ≤ d) &amp;&amp;
+  pwNe Lmiss &amp;&amp; pwNe Rmiss &amp;&amp;
+  Lmiss.all (fun x =&gt; decide (x &lt; 6)) &amp;&amp;
+  Rmiss.all (fun r =&gt; decide (r &lt; 12)) &amp;&amp;
+  ((List.range 6).all fun u =&gt;
+    Lmiss.any (fun x =&gt; x == u) ||
+      (fourList a b d).all fun v =&gt; Lmiss.all (fun x =&gt; x != u + v)) &amp;&amp;
+  ((List.range 12).all fun r&#x27; =&gt;
+    Rmiss.any (fun r =&gt; r == r&#x27;) ||
+      (fourList a b d).all fun v =&gt; Rmiss.all (fun r =&gt; r != r&#x27; + (d - v))) &amp;&amp;
+  checkBase4 a b d Lmiss Rmiss
+
+private theorem card_hsum_of_checkAllStabilized {a b d : ℕ} (Lmiss Rmiss : List ℕ)
+    (hok : checkAllStabilized a b d Lmiss Rmiss = true) {h : ℕ} (hh : 4 ≤ h) :
+    (hsum h (fourSet a b d)).card = d * h + 1 - Lmiss.length - Rmiss.length := by
+  simp only [checkAllStabilized, Bool.and_eq_true, decide_eq_true_eq] at hok
+  rcases hok with ⟨⟨⟨⟨⟨⟨⟨⟨hd_lo, hd_hi, ha, hb⟩, hpwL⟩, hpwR⟩, hL6⟩, hR12⟩, hLc⟩, hRc⟩, hB4⟩
+  have hL_lt : ∀ x ∈ ofNatList Lmiss, x &lt; 6 := by
+    intro x hx
+    rw [mem_ofNatList] at hx
+    simp only [List.all_eq_true, decide_eq_true_eq] at hL6
+    exact hL6 x hx
+  have hR_lt : ∀ r ∈ ofNatList Rmiss, r &lt; 12 := by
+    intro r hr
+    rw [mem_ofNatList] at hr
+    simp only [List.all_eq_true, decide_eq_true_eq] at hR12
+    exact hR12 r hr
+  have hL_closed : ∀ u ∈ Finset.range 6, u ∉ ofNatList Lmiss →
+      ∀ v ∈ fourSet a b d, u + v ∉ ofNatList Lmiss := by
+    intro u hu huL v hv hvL
+    rw [Finset.mem_range] at hu
+    rw [mem_ofNatList] at huL hvL
+    rw [mem_fourSet_iff_mem_fourList] at hv
+    simp only [List.all_eq_true, Bool.or_eq_true, List.any_eq_true, beq_iff_eq, bne_iff_ne] at hLc
+    rcases hLc u (List.mem_range.mpr hu) with ⟨x, hx, rfl⟩ | hall
+    · exact huL hx
+    · exact hall v hv (u + v) hvL rfl
+  have hR_closed : ∀ r&#x27; ∈ Finset.range 12, r&#x27; ∉ ofNatList Rmiss →
+      ∀ v ∈ fourSet a b d, r&#x27; + (d - v) ∉ ofNatList Rmiss := by
+    intro r&#x27; hr&#x27; hr&#x27;R v hv hvR
+    rw [Finset.mem_range] at hr&#x27;
+    rw [mem_ofNatList] at hr&#x27;R hvR
+    rw [mem_fourSet_iff_mem_fourList] at hv
+    simp only [List.all_eq_true, Bool.or_eq_true, List.any_eq_true, beq_iff_eq, bne_iff_ne] at hRc
+    rcases hRc r&#x27; (List.mem_range.mpr hr&#x27;) with ⟨r, hr, rfl⟩ | hall
+    · exact hr&#x27;R hr
+    · exact hall v hv (r&#x27; + (d - v)) hvR rfl
+  have hbase := hsum_four_eq_of_checkBase4 ha hb hB4
+  rw [hsum_eq_stabilizedSet (ofNatList Lmiss) (ofNatList Rmiss) hd_lo hd_hi ha hb
+    hL_lt hR_lt hL_closed hR_closed hbase hh]
+  have hN24 : 24 ≤ d * h := by nlinarith
+  rw [card_stabilizedSet (M := 6) (K := 12) (by omega) hL_lt hR_lt,
+    card_ofNatList_of_pwNe hpwL, card_ofNatList_of_pwNe hpwR]
+
+/-! ### Exact Formulas for the `5` Reflection Representatives at `d = 6` -/
+
+theorem card_hsum_126 {h : ℕ} (hh : 4 ≤ h) :
+    (hsum h (fourSet 1 2 6)).card = 6 * h - 3 := by
+  have hc := card_hsum_of_checkAllStabilized (a := 1) (b := 2) (d := 6) [] [1, 2, 3, 7] rfl hh
+  dsimp [List.length] at hc; omega
+
+theorem card_hsum_136 {h : ℕ} (hh : 4 ≤ h) :
+    (hsum h (fourSet 1 3 6)).card = 6 * h - 3 := by
+  have hc := card_hsum_of_checkAllStabilized (a := 1) (b := 3) (d := 6) [] [1, 2, 4, 7] rfl hh
+  dsimp [List.length] at hc; omega
+
+theorem card_hsum_146 {h : ℕ} (hh : 4 ≤ h) :
+    (hsum h (fourSet 1 4 6)).card = 6 * h - 1 := by
+  have hc := card_hsum_of_checkAllStabilized (a := 1) (b := 4) (d := 6) [] [1, 3] rfl hh
+  dsimp [List.length] at hc; omega
+
+theorem card_hsum_156 {h : ℕ} (hh : 4 ≤ h) :
+    (hsum h (fourSet 1 5 6)).card = 6 * h + 1 :=
+  card_hsum_fourSet_one_pred (d := 6) (by decide) (by omega)
+
+theorem card_hsum_236 {h : ℕ} (hh : 4 ≤ h) :
+    (hsum h (fourSet 2 3 6)).card = 6 * h - 3 := by
+  have hc := card_hsum_of_checkAllStabilized (a := 2) (b := 3) (d := 6) [1] [1, 2, 5] rfl hh
+  dsimp [List.length] at hc; omega
+
+/-! ### Exact Formulas for the `9` Reflection Representatives at `d = 7` -/
+
+theorem card_hsum_127 {h : ℕ} (hh : 4 ≤ h) :
+    (hsum h (fourSet 1 2 7)).card = 7 * h - 5 := by
+  have hc := card_hsum_of_checkAllStabilized (a := 1) (b := 2) (d := 7) [] [1, 2, 3, 4, 8, 9] rfl hh
+  dsimp [List.length] at hc; omega
+
+theorem card_hsum_137 {h : ℕ} (hh : 4 ≤ h) :
+    (hsum h (fourSet 1 3 7)).card = 7 * h - 4 := by
+  have hc := card_hsum_of_checkAllStabilized (a := 1) (b := 3) (d := 7) [] [1, 2, 3, 5, 9] rfl hh
+  dsimp [List.length] at hc; omega
+
+theorem card_hsum_147 {h : ℕ} (hh : 4 ≤ h) :
+    (hsum h (fourSet 1 4 7)).card = 7 * h - 5 := by
+  have hc := card_hsum_of_checkAllStabilized (a := 1) (b := 4) (d := 7) [] [1, 2, 4, 5, 8, 11] rfl hh
+  dsimp [List.length] at hc; omega
+
+theorem card_hsum_157 {h : ℕ} (hh : 4 ≤ h) :
+    (hsum h (fourSet 1 5 7)).card = 7 * h - 2 := by
+  have hc := card_hsum_of_checkAllStabilized (a := 1) (b := 5) (d := 7) [] [1, 3, 5] rfl hh
+  dsimp [List.length] at hc; omega
+
+theorem card_hsum_167_four : (hsum 4 (fourSet 1 6 7)).card = 25 := by
+  have hbase : hsum 4 (fourSet 1 6 7) =
+      stabilizedSet (4 * 7) (ofNatList []) (ofNatList [5, 11, 17, 23]) :=
+    hsum_four_eq_of_checkBase4 (by decide) (by decide) rfl
+  have hL_lt : ∀ x ∈ ofNatList [], x &lt; 0 := by simp [ofNatList]
+  have hR_lt : ∀ r ∈ ofNatList [5, 11, 17, 23], r &lt; 24 := by
+    intro r hr
+    rw [mem_ofNatList] at hr
+    simp at hr
+    rcases hr with rfl | rfl | rfl | rfl &lt;;&gt; omega
+  have hcardR : (ofNatList [5, 11, 17, 23]).card = 4 :=
+    card_ofNatList_of_pwNe (L := [5, 11, 17, 23]) rfl
+  have hcardL : (ofNatList []).card = 0 := rfl
+  rw [hbase, card_stabilizedSet (M := 0) (K := 24) (by omega) hL_lt hR_lt, hcardL, hcardR]
+
+theorem card_hsum_167 {h : ℕ} (hh : 5 ≤ h) :
+    (hsum h (fourSet 1 6 7)).card = 7 * h + 1 :=
+  card_hsum_fourSet_one_pred (d := 7) (by decide) (by omega)
+
+theorem card_hsum_237 {h : ℕ} (hh : 4 ≤ h) :
+    (hsum h (fourSet 2 3 7)).card = 7 * h - 4 := by
+  have hc := card_hsum_of_checkAllStabilized (a := 2) (b := 3) (d := 7) [1] [1, 2, 3, 6] rfl hh
+  dsimp [List.length] at hc; omega
+
+theorem card_hsum_247 {h : ℕ} (hh : 4 ≤ h) :
+    (hsum h (fourSet 2 4 7)).card = 7 * h - 5 := by
+  have hc := card_hsum_of_checkAllStabilized (a := 2) (b := 4) (d := 7) [1, 3, 5] [1, 2, 4] rfl hh
+  dsimp [List.length] at hc; omega
+
+theorem card_hsum_257 {h : ℕ} (hh : 4 ≤ h) :
+    (hsum h (fourSet 2 5 7)).card = 7 * h - 3 := by
+  have hc := card_hsum_of_checkAllStabilized (a := 2) (b := 5) (d := 7) [1, 3] [1, 3] rfl hh
+  dsimp [List.length] at hc; omega
+
+theorem card_hsum_347 {h : ℕ} (hh : 4 ≤ h) :
+    (hsum h (fourSet 3 4 7)).card = 7 * h - 5 := by
+  have hc := card_hsum_of_checkAllStabilized (a := 3) (b := 4) (d := 7) [1, 2, 5] [1, 2, 5] rfl hh
+  dsimp [List.length] at hc; omega
+
+/-! ### Exhaustive Diameter-`6` and Diameter-`7` Classifications -/
+
+theorem diam_six_spectrum_values {a b h : ℕ} (hp : IsPrimFour a b 6) (hh : 4 ≤ h) :
+    (hsum h (fourSet a b 6)).card = 6 * h - 3 ∨
+    (hsum h (fourSet a b 6)).card = 6 * h - 1 ∨
+    (hsum h (fourSet a b 6)).card = 6 * h + 1 := by
+  have ha := hp.ha; have hab := hp.hab; have hbd := hp.hbd; have hcop := hp.hcop
+  have ha_cases : a = 1 ∨ a = 2 ∨ a = 3 ∨ a = 4 := by omega
+  rcases ha_cases with rfl | rfl | rfl | rfl
+  · have hb_cases : b = 2 ∨ b = 3 ∨ b = 4 ∨ b = 5 := by omega
+    rcases hb_cases with rfl | rfl | rfl | rfl
+    · left; exact card_hsum_126 hh
+    · left; exact card_hsum_136 hh
+    · right; left; exact card_hsum_146 hh
+    · right; right; exact card_hsum_156 hh
+  · have hb_cases : b = 3 ∨ b = 4 ∨ b = 5 := by omega
+    rcases hb_cases with rfl | rfl | rfl
+    · left; exact card_hsum_236 hh
+    · exfalso; revert hcop; decide
+    · right; left
+      have href := card_hsum_fourSet_reflect (a := 2) (b := 5) (d := 6) (by decide) (by decide) (by decide) h
+      change (hsum h (fourSet 1 4 6)).card = (hsum h (fourSet 2 5 6)).card at href
+      rw [← href]; exact card_hsum_146 hh
+  · have hb_cases : b = 4 ∨ b = 5 := by omega
+    rcases hb_cases with rfl | rfl
+    · left
+      have href := card_hsum_fourSet_reflect (a := 3) (b := 4) (d := 6) (by decide) (by decide) (by decide) h
+      change (hsum h (fourSet 2 3 6)).card = (hsum h (fourSet 3 4 6)).card at href
+      rw [← href]; exact card_hsum_236 hh
+    · left
+      have href := card_hsum_fourSet_reflect (a := 3) (b := 5) (d := 6) (by decide) (by decide) (by decide) h
+      change (hsum h (fourSet 1 3 6)).card = (hsum h (fourSet 3 5 6)).card at href
+      rw [← href]; exact card_hsum_136 hh
+  · have hb_eq : b = 5 := by omega
+    subst hb_eq; left
+    have href := card_hsum_fourSet_reflect (a := 4) (b := 5) (d := 6) (by decide) (by decide) (by decide) h
+    change (hsum h (fourSet 1 2 6)).card = (hsum h (fourSet 4 5 6)).card at href
+    rw [← href]; exact card_hsum_126 hh
+
+theorem diam_seven_spectrum_values {a b h : ℕ} (hp : IsPrimFour a b 7) (hh : 5 ≤ h) :
+    (hsum h (fourSet a b 7)).card = 7 * h - 5 ∨
+    (hsum h (fourSet a b 7)).card = 7 * h - 4 ∨
+    (hsum h (fourSet a b 7)).card = 7 * h - 3 ∨
+    (hsum h (fourSet a b 7)).card = 7 * h - 2 ∨
+    (hsum h (fourSet a b 7)).card = 7 * h + 1 := by
+  have hh4 : 4 ≤ h := by omega
+  have ha := hp.ha; have hab := hp.hab; have hbd := hp.hbd
+  have ha_cases : a = 1 ∨ a = 2 ∨ a = 3 ∨ a = 4 ∨ a = 5 := by omega
+  rcases ha_cases with rfl | rfl | rfl | rfl | rfl
+  · have hb_cases : b = 2 ∨ b = 3 ∨ b = 4 ∨ b = 5 ∨ b = 6 := by omega
+    rcases hb_cases with rfl | rfl | rfl | rfl | rfl
+    · left; exact card_hsum_127 hh4
+    · right; left; exact card_hsum_137 hh4
+    · left; exact card_hsum_147 hh4
+    · right; right; right; left; exact card_hsum_157 hh4
+    · right; right; right; right; exact card_hsum_167 hh
+  · have hb_cases : b = 3 ∨ b = 4 ∨ b = 5 ∨ b = 6 := by omega
+    rcases hb_cases with rfl | rfl | rfl | rfl
+    · right; left; exact card_hsum_237 hh4
+    · left; exact card_hsum_247 hh4
+    · right; right; left; exact card_hsum_257 hh4
+    · right; right; right; left
+      have href := card_hsum_fourSet_reflect (a := 2) (b := 6) (d := 7) (by decide) (by decide) (by decide) h
+      change (hsum h (fourSet 1 5 7)).card = (hsum h (fourSet 2 6 7)).card at href
+      rw [← href]; exact card_hsum_157 hh4
+  · have hb_cases : b = 4 ∨ b = 5 ∨ b = 6 := by omega
+    rcases hb_cases with rfl | rfl | rfl
+    · left; exact card_hsum_347 hh4
+    · left
+      have href := card_hsum_fourSet_reflect (a := 3) (b := 5) (d := 7) (by decide) (by decide) (by decide) h
+      change (hsum h (fourSet 2 4 7)).card = (hsum h (fourSet 3 5 7)).card at href
+      rw [← href]; exact card_hsum_247 hh4
+    · left
+      have href := card_hsum_fourSet_reflect (a := 3) (b := 6) (d := 7) (by decide) (by decide) (by decide) h
+      change (hsum h (fourSet 1 4 7)).card = (hsum h (fourSet 3 6 7)).card at href
+      rw [← href]; exact card_hsum_147 hh4
+  · have hb_cases : b = 5 ∨ b = 6 := by omega
+    rcases hb_cases with rfl | rfl
+    · right; left
+      have href := card_hsum_fourSet_reflect (a := 4) (b := 5) (d := 7) (by decide) (by decide) (by decide) h
+      change (hsum h (fourSet 2 3 7)).card = (hsum h (fourSet 4 5 7)).card at href
+      rw [← href]; exact card_hsum_237 hh4
+    · right; left
+      have href := card_hsum_fourSet_reflect (a := 4) (b := 6) (d := 7) (by decide) (by decide) (by decide) h
+      change (hsum h (fourSet 1 3 7)).card = (hsum h (fourSet 4 6 7)).card at href
+      rw [← href]; exact card_hsum_137 hh4
+  · have hb_eq : b = 6 := by omega
+    subst hb_eq; left
+    have href := card_hsum_fourSet_reflect (a := 5) (b := 6) (d := 7) (by decide) (by decide) (by decide) h
+    change (hsum h (fourSet 1 2 7)).card = (hsum h (fourSet 5 6 7)).card at href
+    rw [← href]; exact card_hsum_127 hh4
+
+theorem diam_seven_spectrum_values_four {a b : ℕ} (hp : IsPrimFour a b 7) :
+    (hsum 4 (fourSet a b 7)).card = 23 ∨ 24 ≤ (hsum 4 (fourSet a b 7)).card := by
+  have ha := hp.ha; have hab := hp.hab; have hbd := hp.hbd
+  have ha_cases : a = 1 ∨ a = 2 ∨ a = 3 ∨ a = 4 ∨ a = 5 := by omega
+  rcases ha_cases with rfl | rfl | rfl | rfl | rfl
+  · have hb_cases : b = 2 ∨ b = 3 ∨ b = 4 ∨ b = 5 ∨ b = 6 := by omega
+    rcases hb_cases with rfl | rfl | rfl | rfl | rfl
+    · left; exact card_hsum_127 (by decide)
+    · right; have := card_hsum_137 (h := 4) (by decide); omega
+    · left; exact card_hsum_147 (by decide)
+    · right; have := card_hsum_157 (h := 4) (by decide); omega
+    · right; have := card_hsum_167_four; omega
+  · have hb_cases : b = 3 ∨ b = 4 ∨ b = 5 ∨ b = 6 := by omega
+    rcases hb_cases with rfl | rfl | rfl | rfl
+    · right; have := card_hsum_237 (h := 4) (by decide); omega
+    · left; exact card_hsum_247 (by decide)
+    · right; have := card_hsum_257 (h := 4) (by decide); omega
+    · right
+      have href := card_hsum_fourSet_reflect (a := 2) (b := 6) (d := 7) (by decide) (by decide) (by decide) 4
+      change (hsum 4 (fourSet 1 5 7)).card = (hsum 4 (fourSet 2 6 7)).card at href
+      have := card_hsum_157 (h := 4) (by decide); omega
+  · have hb_cases : b = 4 ∨ b = 5 ∨ b = 6 := by omega
+    rcases hb_cases with rfl | rfl | rfl
+    · left; exact card_hsum_347 (by decide)
+    · left
+      have href := card_hsum_fourSet_reflect (a := 3) (b := 5) (d := 7) (by decide) (by decide) (by decide) 4
+      change (hsum 4 (fourSet 2 4 7)).card = (hsum 4 (fourSet 3 5 7)).card at href
+      rw [← href]; exact card_hsum_247 (by decide)
+    · left
+      have href := card_hsum_fourSet_reflect (a := 3) (b := 6) (d := 7) (by decide) (by decide) (by decide) 4
+      change (hsum 4 (fourSet 1 4 7)).card = (hsum 4 (fourSet 3 6 7)).card at href
+      rw [← href]; exact card_hsum_147 (by decide)
+  · have hb_cases : b = 5 ∨ b = 6 := by omega
+    rcases hb_cases with rfl | rfl
+    · right
+      have href := card_hsum_fourSet_reflect (a := 4) (b := 5) (d := 7) (by decide) (by decide) (by decide) 4
+      change (hsum 4 (fourSet 2 3 7)).card = (hsum 4 (fourSet 4 5 7)).card at href
+      have := card_hsum_237 (h := 4) (by decide); omega
+    · right
+      have href := card_hsum_fourSet_reflect (a := 4) (b := 6) (d := 7) (by decide) (by decide) (by decide) 4
+      change (hsum 4 (fourSet 1 3 7)).card = (hsum 4 (fourSet 4 6 7)).card at href
+      have := card_hsum_137 (h := 4) (by decide); omega
+  · have hb_eq : b = 6 := by omega
+    subst hb_eq; left
+    have href := card_hsum_fourSet_reflect (a := 5) (b := 6) (d := 7) (by decide) (by decide) (by decide) 4
+    change (hsum 4 (fourSet 1 2 7)).card = (hsum 4 (fourSet 5 6 7)).card at href
+    rw [← href]; exact card_hsum_127 (by decide)
+
+/-! ### Main Two-Band Classification Theorems (Theorem B) -/
+
+/-- The eight stabilized sizes realized by `d ∈ {6, 7}` four-element sumsets for `h ≥ 5`. -/
+def twoBandSet (h : ℕ) : Set ℕ :=
+  {6 * h - 3, 6 * h - 1, 6 * h + 1,
+   7 * h - 5, 7 * h - 4, 7 * h - 3, 7 * h - 2, 7 * h + 1}
+
+/-- **Theorem B (Base Case `h = 4`):** `ℛ(4, 4) ∩ [21, 23] = {21, 23}`. -/
+theorem sumsetSpectrum_four_four_inter_Icc :
+    sumsetSpectrum 4 4 ∩ Set.Icc 21 23 = ({21, 23} : Set ℕ) := by
+  ext m
+  simp only [Set.mem_inter_iff, Set.mem_Icc, Set.mem_insert_iff, Set.mem_singleton_iff]
+  constructor
+  · rintro ⟨hm_spec, hm_lo, hm_hi⟩
+    obtain ⟨a, b, d, hp, rfl⟩ := (mem_spectrum_four_iff 4 m).mp hm_spec
+    by_cases hd4 : d ≤ 4
+    · have hle := card_hsum_fourSet_le (le_of_lt (hp.hab.trans hp.hbd)) (le_of_lt hp.hbd) 4
+      omega
+    · by_cases hd5 : d = 5
+      · subst hd5
+        rcases diameter_deficit_dichotomy (h := 4) hp (by decide) (by decide) with ⟨_, _, _, h21⟩ | h19
+        · left; omega
+        · omega
+      · by_cases hd6 : d = 6
+        · subst hd6
+          rcases diam_six_spectrum_values (h := 4) hp (by decide) with h21 | h23 | h25 &lt;;&gt; omega
+        · by_cases hd7 : d = 7
+          · subst hd7
+            rcases diam_seven_spectrum_values_four hp with h23 | h24 &lt;;&gt; omega
+          · have hlev := card_hsum_ge_of_diam_gt hp 7 4 (by decide) (by omega) (by decide)
+            omega
+  · rintro (rfl | rfl)
+    · refine ⟨?_, by omega, by omega⟩
+      have hcard : (hsum 4 (fourSet 1 2 6)).card = 21 := card_hsum_126 (by decide)
+      rw [← hcard]
+      exact card_hsum_fourSet_mem_spectrum (by decide) (by decide) (by decide) 4
+    · refine ⟨?_, by omega, by omega⟩
+      have hcard : (hsum 4 (fourSet 1 4 6)).card = 23 := card_hsum_146 (by decide)
+      rw [← hcard]
+      exact card_hsum_fourSet_mem_spectrum (by decide) (by decide) (by decide) 4
+
+/-- **Theorem B (General Case `h ≥ 5`):**
+`ℛ(h, 4) ∩ [6h - 3, 8h - 9] = {6h-3, 6h-1, 6h+1, 7h-5, 7h-4, 7h-3, 7h-2, 7h+1} ∩ [6h - 3, 8h - 9]`. -/
+theorem sumsetSpectrum_four_inter_twoBand {h : ℕ} (hh : 5 ≤ h) :
+    sumsetSpectrum h 4 ∩ Set.Icc (6 * h - 3) (8 * h - 9) =
+      twoBandSet h ∩ Set.Icc (6 * h - 3) (8 * h - 9) := by
+  have hh4 : 4 ≤ h := by omega
+  ext m
+  simp only [Set.mem_inter_iff, Set.mem_Icc, twoBandSet, Set.mem_insert_iff,
+    Set.mem_singleton_iff]
+  constructor
+  · rintro ⟨hm_spec, hm_lo, hm_hi⟩
+    refine ⟨?_, hm_lo, hm_hi⟩
+    obtain ⟨a, b, d, hp, rfl⟩ := (mem_spectrum_four_iff h m).mp hm_spec
+    by_cases hd5 : d ≤ 5
+    · have hle := card_hsum_fourSet_le (le_of_lt (hp.hab.trans hp.hbd)) (le_of_lt hp.hbd) h
+      have : d * h + 1 ≤ 5 * h + 1 := by nlinarith
+      omega
+    · by_cases hd6 : d = 6
+      · subst hd6
+        rcases diam_six_spectrum_values hp hh4 with h1 | h2 | h3
+        · left; exact h1
+        · right; left; exact h2
+        · right; right; left; exact h3
+      · by_cases hd7 : d = 7
+        · subst hd7
+          rcases diam_seven_spectrum_values hp hh with h1 | h2 | h3 | h4 | h5
+          · right; right; right; left; exact h1
+          · right; right; right; right; left; exact h2
+          · right; right; right; right; right; left; exact h3
+          · right; right; right; right; right; right; left; exact h4
+          · right; right; right; right; right; right; right; exact h5
+        · have hlev := card_hsum_ge_of_diam_gt hp 7 h (by decide) (by omega) (by omega)
+          omega
+  · rintro ⟨hm_set, hm_lo, hm_hi⟩
+    refine ⟨?_, hm_lo, hm_hi⟩
+    rcases hm_set with hm | hm | hm | hm | hm | hm | hm | hm &lt;;&gt; subst m
+    · rw [← card_hsum_126 hh4]
+      exact card_hsum_fourSet_mem_spectrum (by decide) (by decide) (by decide) h
+    · rw [← card_hsum_146 hh4]
+      exact card_hsum_fourSet_mem_spectrum (by decide) (by decide) (by decide) h
+    · rw [← card_hsum_156 hh4]
+      exact card_hsum_fourSet_mem_spectrum (by decide) (by decide) (by decide) h
+    · rw [← card_hsum_127 hh4]
+      exact card_hsum_fourSet_mem_spectrum (by decide) (by decide) (by decide) h
+    · rw [← card_hsum_137 hh4]
+      exact card_hsum_fourSet_mem_spectrum (by decide) (by decide) (by decide) h
+    · rw [← card_hsum_257 hh4]
+      exact card_hsum_fourSet_mem_spectrum (by decide) (by decide) (by decide) h
+    · rw [← card_hsum_157 hh4]
+      exact card_hsum_fourSet_mem_spectrum (by decide) (by decide) (by decide) h
+    · rw [← card_hsum_167 hh]
+      exact card_hsum_fourSet_mem_spectrum (by decide) (by decide) (by decide) h
+
+/-- **Theorem B (Stabilized Regime `h ≥ 10`):**
+For `h ≥ 10`, all eight values lie inside `[6h - 3, 8h - 9]`, so
+`ℛ(h, 4) ∩ [6h - 3, 8h - 9] = {6h-3, 6h-1, 6h+1, 7h-5, 7h-4, 7h-3, 7h-2, 7h+1}`. -/
+theorem sumsetSpectrum_four_inter_twoBand_of_ge_ten {h : ℕ} (hh : 10 ≤ h) :
+    sumsetSpectrum h 4 ∩ Set.Icc (6 * h - 3) (8 * h - 9) = twoBandSet h := by
+  rw [sumsetSpectrum_four_inter_twoBand (by omega)]
+  ext m
+  simp only [Set.mem_inter_iff, Set.mem_Icc, twoBandSet, Set.mem_insert_iff,
+    Set.mem_singleton_iff]
+  constructor
+  · exact fun h1 =&gt; h1.1
+  · intro hm
+    refine ⟨hm, ?_⟩
+    rcases hm with hm | hm | hm | hm | hm | hm | hm | hm &lt;;&gt; subst m &lt;;&gt; omega
+
+end FourElementSumsets
+</code></pre></details></section><footer>Mathematical Proofs</footer></main></html>

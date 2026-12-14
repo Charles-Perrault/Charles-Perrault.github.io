@@ -1,0 +1,3026 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lean proof: Exact Extremal Triameter</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title">🤓 Lean proof: Exact Extremal Triameter</h1><nav class="bar" aria-label="File actions"><a href="../">← File list</a><a href="./">Read paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><details open><summary>TriameterMinDegree.lean</summary><pre><code>import TriameterMinDegree.Defs
+import TriameterMinDegree.Projection
+import TriameterMinDegree.ModelPackings
+import TriameterMinDegree.UpperBound
+import TriameterMinDegree.Constructions
+import TriameterMinDegree.SpiderConstructions
+import TriameterMinDegree.MainTheorem
+</code></pre></details><details><summary>TriameterMinDegree/Defs.lean</summary><pre><code>import Mathlib.Combinatorics.SimpleGraph.Metric
+import Mathlib.Combinatorics.SimpleGraph.Finite
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Data.Fintype.Prod
+import Mathlib.Data.Fintype.Sum
+import Mathlib.Data.Fintype.Option
+
+/-!
+# Triameter and Extremal Function Definitions
+
+This file defines the perimeter of a vertex triple, the triameter of a finite simple graph,
+the closed-form extremal function `extremalTriameter n δ`, and basic metric lemmas on
+connected graphs (including geodesic intermediate vertices and 1-Lipschitz distance bounds).
+-/
+
+namespace TriameterMinDegree
+
+/-- The closed-form extremal triameter `f(n, δ)` for `δ ≥ 2` and `n ≥ δ + 2`.
+Writing `n = q * (δ + 1) + r` with `0 ≤ r ≤ δ`:
+- for `q = 1`: `4` when `r = 1`, and `6` when `2 ≤ r ≤ δ`;
+- for `q ≥ 2`: `6 * q - 5 + 2 * r` when `r ∈ {0, 1, 2}`, and `6 * q` when `3 ≤ r ≤ δ`. -/
+def extremalTriameter (n δ : ℕ) : ℕ :=
+  let q := n / (δ + 1)
+  let r := n % (δ + 1)
+  if q ≤ 1 then
+    if r ≤ 1 then 4 else 6
+  else
+    if r ≤ 2 then 6 * q - 5 + 2 * r else 6 * q
+
+theorem extremalTriameter_delta_two {n : ℕ} (hn : 6 ≤ n) :
+    extremalTriameter n 2 = 2 * n - 5 := by
+  unfold extremalTriameter
+  dsimp only
+  split_ifs &lt;;&gt; omega
+
+section GraphMetric
+
+variable {V : Type*} (G : SimpleGraph V)
+
+/-- The perimeter `d(u,v) + d(u,w) + d(v,w)` of a triple of vertices in `G`. -/
+noncomputable def perimeter (u v w : V) : ℕ :=
+  G.dist u v + G.dist u w + G.dist v w
+
+/-- The triameter of a finite simple graph `G`: maximum perimeter over all vertex triples. -/
+noncomputable def triameter [Fintype V] : ℕ :=
+  (Finset.univ : Finset (V × V × V)).sup fun t =&gt; perimeter G t.1 t.2.1 t.2.2
+
+theorem perimeter_le_triameter [Fintype V] (u v w : V) :
+    perimeter G u v w ≤ triameter G :=
+  Finset.le_sup (f := fun t : V × V × V =&gt; perimeter G t.1 t.2.1 t.2.2)
+    (Finset.mem_univ (u, v, w))
+
+theorem triameter_le_iff [Fintype V] {B : ℕ} :
+    triameter G ≤ B ↔ ∀ u v w : V, perimeter G u v w ≤ B := by
+  constructor
+  · intro h u v w
+    exact (perimeter_le_triameter G u v w).trans h
+  · intro h
+    exact Finset.sup_le fun t _ =&gt; h t.1 t.2.1 t.2.2
+
+/-- Given `3 ≤ |V|` and `G.Connected`, any vertex triple can be replaced by three distinct
+vertices without decreasing perimeter, so the triameter is attained by a distinct triple. -/
+theorem exists_distinct_triple_ge [Fintype V]
+    (hconn : G.Connected) (hcard : 3 ≤ Fintype.card V) (u v w : V) :
+    ∃ a₁ a₂ a₃ : V, a₁ ≠ a₂ ∧ a₁ ≠ a₃ ∧ a₂ ≠ a₃ ∧
+      perimeter G u v w ≤ perimeter G a₁ a₂ a₃ := by
+  classical
+  have exists_not_mem₂ : ∀ x y : V, ∃ z : V, z ≠ x ∧ z ≠ y := by
+    intro x y
+    have hlt : ({x, y} : Finset V).card &lt; (Finset.univ : Finset V).card := by
+      have hle : ({x, y} : Finset V).card ≤ 2 := Finset.card_le_two
+      rw [Finset.card_univ]
+      omega
+    obtain ⟨z, _, hz⟩ := Finset.exists_mem_notMem_of_card_lt_card hlt
+    simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hz
+    exact ⟨z, hz.1, hz.2⟩
+  by_cases huv : u = v
+  · subst huv
+    by_cases huw : u = w
+    · subst huw
+      obtain ⟨y, hyu, _⟩ := exists_not_mem₂ u u
+      obtain ⟨z, hzu, hzy⟩ := exists_not_mem₂ u y
+      refine ⟨u, y, z, hyu.symm, hzu.symm, hzy.symm, ?_⟩
+      simp [perimeter]
+    · obtain ⟨z, hzu, hzw⟩ := exists_not_mem₂ u w
+      refine ⟨u, w, z, huw, hzu.symm, hzw.symm, ?_⟩
+      have htri : G.dist u w ≤ G.dist u z + G.dist z w := hconn.dist_triangle
+      have hsym : G.dist z w = G.dist w z := SimpleGraph.dist_comm
+      simp only [perimeter, SimpleGraph.dist_self]
+      omega
+  · by_cases huw : u = w
+    · subst huw
+      obtain ⟨z, hzu, hzv⟩ := exists_not_mem₂ u v
+      refine ⟨u, v, z, huv, hzu.symm, hzv.symm, ?_⟩
+      have htri : G.dist u v ≤ G.dist u z + G.dist z v := hconn.dist_triangle
+      have hsym1 : G.dist v u = G.dist u v := SimpleGraph.dist_comm
+      have hsym2 : G.dist z v = G.dist v z := SimpleGraph.dist_comm
+      simp only [perimeter, SimpleGraph.dist_self]
+      omega
+    · by_cases hvw : v = w
+      · subst hvw
+        obtain ⟨z, hzu, hzv⟩ := exists_not_mem₂ u v
+        refine ⟨u, v, z, huv, hzu.symm, hzv.symm, ?_⟩
+        have htri : G.dist u v ≤ G.dist u z + G.dist z v := hconn.dist_triangle
+        have hsym : G.dist z v = G.dist v z := SimpleGraph.dist_comm
+        simp only [perimeter, SimpleGraph.dist_self]
+        omega
+      · exact ⟨u, v, w, huv, huw, hvw, le_rfl⟩
+
+/-- Along any shortest walk in a connected graph, every intermediate distance `k ≤ G.dist u v`
+is realized by a vertex `z` satisfying `G.dist u z = k` and `G.dist z v = G.dist u v - k`. -/
+theorem exists_dist_eq_of_le {G : SimpleGraph V} (hconn : G.Connected)
+    {u v : V} {k : ℕ} (hk : k ≤ G.dist u v) :
+    ∃ z : V, G.dist u z = k ∧ G.dist z v = G.dist u v - k := by
+  obtain ⟨p, hp⟩ := hconn.exists_walk_length_eq_dist u v
+  suffices ∀ {x y : V} (w : G.Walk x y), w.length = G.dist x y →
+      ∀ m ≤ w.length, ∃ z : V, G.dist x z = m ∧ G.dist z y = w.length - m by
+    rw [← hp] at hk ⊢
+    exact this p hp k hk
+  intro x y w
+  induction w with
+  | nil =&gt;
+    intro _ m hm
+    have hm0 : m = 0 := by simpa using hm
+    subst hm0
+    exact ⟨_, SimpleGraph.dist_self, SimpleGraph.dist_self⟩
+  | @cons x u&#x27; y hadj q ih =&gt;
+    intro hlen m hm
+    cases m with
+    | zero =&gt;
+      refine ⟨x, SimpleGraph.dist_self, ?_⟩
+      simpa using hlen.symm
+    | succ m&#x27; =&gt;
+      have hlen&#x27; : q.length + 1 = G.dist x y := by simpa using hlen
+      have hxu&#x27; : G.dist x u&#x27; = 1 := SimpleGraph.dist_eq_one_iff_adj.mpr hadj
+      have htri1 : G.dist x y ≤ G.dist x u&#x27; + G.dist u&#x27; y := hconn.dist_triangle
+      have hq_le : G.dist u&#x27; y ≤ q.length := SimpleGraph.dist_le q
+      have hq_eq : q.length = G.dist u&#x27; y := by omega
+      have hm&#x27; : m&#x27; ≤ q.length := by
+        have : m&#x27; + 1 ≤ q.length + 1 := by simpa using hm
+        omega
+      obtain ⟨z, huz, hzy⟩ := ih hq_eq m&#x27; hm&#x27;
+      have htri2 : G.dist x z ≤ G.dist x u&#x27; + G.dist u&#x27; z := hconn.dist_triangle
+      have htri3 : G.dist x y ≤ G.dist x z + G.dist z y := hconn.dist_triangle
+      refine ⟨z, ?_, ?_⟩ &lt;;&gt; omega
+
+/-- Any `1`-Lipschitz `ℕ`-valued labeling bounds graph distances from below. -/
+theorem dist_ge_of_lipschitz {G : SimpleGraph V} (f : V → ℕ)
+    (hlip : ∀ x y : V, G.Adj x y → f y ≤ f x + 1)
+    (hconn : G.Connected) (u v : V) : f v - f u ≤ G.dist u v := by
+  obtain ⟨p, hp⟩ := hconn.exists_walk_length_eq_dist u v
+  rw [← hp]
+  suffices ∀ {x y : V} (w : G.Walk x y), f y ≤ f x + w.length by
+    have := this p
+    omega
+  intro x y w
+  induction w with
+  | nil =&gt; simp
+  | @cons x u&#x27; y hadj q ih =&gt;
+    have hstep := hlip x u&#x27; hadj
+    simp only [SimpleGraph.Walk.length_cons]
+    omega
+
+end GraphMetric
+
+end TriameterMinDegree
+</code></pre></details><details><summary>TriameterMinDegree/Projection.lean</summary><pre><code>import TriameterMinDegree.Defs
+
+/-!
+# Canonical Metric Projections and Closed-Neighborhood Packing Bound
+
+This file formalizes:
+1. The general closed-neighborhood packing bound (`card_add_sum_ball_ge`) for any surjective
+   non-expanding map `φ : V → X` and any family `P : Finset X` with pairwise disjoint `1`-balls.
+2. The canonical spider model `SpiderPos l₁ l₂ l₃` (for even-perimeter triples) and its
+   surjective non-expanding projection `spiderProj`.
+3. The canonical unicyclic model `UnicyclicPos l₁ l₂ l₃` (for odd-perimeter triples) and its
+   surjective non-expanding projection `unicyclicProj`.
+-/
+
+namespace TriameterMinDegree
+
+/-- Absolute difference of two natural numbers. -/
+def natDist (a b : ℕ) : ℕ :=
+  if a ≤ b then b - a else a - b
+
+/-- Closed `1`-ball `{y : X | distX x y ≤ 1}` in a finite pseudometric model `(X, distX)`. -/
+def ballX {X : Type*} [Fintype X] (distX : X → X → ℕ) (x : X) : Finset X :=
+  Finset.univ.filter fun y =&gt; distX x y ≤ 1
+
+/-- Closed neighborhood `insert u (G.neighborFinset u)` in a finite simple graph. -/
+def closedNbhd {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (u : V) : Finset V :=
+  insert u (G.neighborFinset u)
+
+theorem card_closedNbhd {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (u : V) :
+    (closedNbhd G u).card = G.degree u + 1 := by
+  rw [closedNbhd, Finset.card_insert_of_notMem (G.notMem_neighborFinset_self u),
+    G.card_neighborFinset_eq_degree]
+
+theorem dist_le_one_of_mem_closedNbhd {V : Type*} [Fintype V] [DecidableEq V]
+    {G : SimpleGraph V} [DecidableRel G.Adj] {u v : V} (hv : v ∈ closedNbhd G u) :
+    G.dist u v ≤ 1 := by
+  rw [closedNbhd, Finset.mem_insert, SimpleGraph.mem_neighborFinset] at hv
+  rcases hv with rfl | hadj
+  · simp
+  · rw [SimpleGraph.dist_eq_one_iff_adj.mpr hadj]
+
+/-- **Master Packing-Ball Inequality:**
+If `φ : V → X` is surjective and non-expanding, every vertex of `G` has degree `≥ δ`,
+and `P : Finset X` has pairwise disjoint `1`-balls in `(X, distX)`, then
+`|V| + ∑ x ∈ P, |B_X(x, 1)| ≥ |P| * (δ + 1) + |X|`. -/
+theorem card_add_sum_ball_ge {V X : Type*} [Fintype V] [Fintype X]
+    (G : SimpleGraph V) [DecidableRel G.Adj]
+    {δ : ℕ} (hdeg : ∀ v : V, δ ≤ G.degree v)
+    (distX : X → X → ℕ) (φ : V → X)
+    (hsurj : Function.Surjective φ)
+    (hlip : ∀ u v : V, distX (φ u) (φ v) ≤ G.dist u v)
+    (P : Finset X)
+    (hdisj : (P : Set X).PairwiseDisjoint (ballX distX)) :
+    P.card * (δ + 1) + Fintype.card X ≤
+      Fintype.card V + ∑ x ∈ P, (ballX distX x).card := by
+  classical
+  choose pre hpre using hsurj
+  let U : Finset X := P.biUnion (ballX distX)
+  let S : Finset X := Finset.univ \ U
+  let A : Finset V := P.biUnion fun x =&gt; closedNbhd G (pre x)
+  let B : Finset V := S.image pre
+  have h_nbhd_sub : ∀ x : X, ∀ v ∈ closedNbhd G (pre x), φ v ∈ ballX distX x := by
+    intro x v hv
+    simp only [ballX, Finset.mem_filter, Finset.mem_univ, true_and]
+    calc distX x (φ v)
+      _ = distX (φ (pre x)) (φ v) := by rw [hpre x]
+      _ ≤ G.dist (pre x) v := hlip (pre x) v
+      _ ≤ 1 := dist_le_one_of_mem_closedNbhd hv
+  have hA_disj : (P : Set X).PairwiseDisjoint (fun x =&gt; closedNbhd G (pre x)) := by
+    intro x hx y hy hxy
+    change Disjoint (closedNbhd G (pre x)) (closedNbhd G (pre y))
+    rw [Finset.disjoint_left]
+    intro v hvx hvy
+    have hdxy : Disjoint (ballX distX x) (ballX distX y) := hdisj hx hy hxy
+    exact Finset.disjoint_left.mp hdxy (h_nbhd_sub x v hvx) (h_nbhd_sub y v hvy)
+  have hA_card : P.card * (δ + 1) ≤ A.card := by
+    rw [Finset.card_biUnion hA_disj]
+    calc P.card * (δ + 1)
+      _ = ∑ _x ∈ P, (δ + 1) := by simp [Finset.sum_const, smul_eq_mul]
+      _ ≤ ∑ x ∈ P, (closedNbhd G (pre x)).card := by
+        refine Finset.sum_le_sum fun x _ =&gt; ?_
+        rw [card_closedNbhd]
+        exact Nat.add_le_add_right (hdeg (pre x)) 1
+  have hpre_inj : Function.Injective pre := fun x y hxy =&gt; by
+    rw [← hpre x, ← hpre y, hxy]
+  have hB_card : B.card = S.card := Finset.card_image_of_injective S hpre_inj
+  have hAB_disj : Disjoint A B := by
+    rw [Finset.disjoint_left]
+    intro v hvA hvB
+    rcases Finset.mem_biUnion.mp hvA with ⟨x, hxP, hvx⟩
+    rcases Finset.mem_image.mp hvB with ⟨z, hzS, rfl⟩
+    have hzU : φ (pre z) ∈ U := Finset.mem_biUnion.mpr ⟨x, hxP, h_nbhd_sub x (pre z) hvx⟩
+    rw [hpre z] at hzU
+    exact (Finset.mem_sdiff.mp hzS).2 hzU
+  have hAB_le : A.card + B.card ≤ Fintype.card V := by
+    rw [← Finset.card_union_of_disjoint hAB_disj, ← Finset.card_univ]
+    exact Finset.card_le_card (Finset.subset_univ _)
+  have hU_card : U.card = ∑ x ∈ P, (ballX distX x).card := Finset.card_biUnion hdisj
+  have hSU_card : S.card + U.card = Fintype.card X := by
+    simpa [S, Finset.card_univ] using Finset.card_sdiff_add_card_eq_card (Finset.subset_univ U)
+  omega
+
+/-! ## Canonical Spider Model (Even Perimeter) -/
+
+/-- Vertices of the canonical spider `S(l₁, l₂, l₃)`: `none` is the center `R`,
+and `some (inl d)`, `some (inr (inl d))`, `some (inr (inr d))` have depth `d.val + 1`
+on legs `1, 2, 3`, respectively. -/
+abbrev SpiderPos (l₁ l₂ l₃ : ℕ) : Type :=
+  Option (Fin l₁ ⊕ Fin l₂ ⊕ Fin l₃)
+
+theorem card_spiderPos (l₁ l₂ l₃ : ℕ) :
+    Fintype.card (SpiderPos l₁ l₂ l₃) = l₁ + l₂ + l₃ + 1 := by
+  simp [SpiderPos, Nat.add_assoc]
+
+/-- Metric on `SpiderPos l₁ l₂ l₃`. -/
+def spiderDist {l₁ l₂ l₃ : ℕ} : SpiderPos l₁ l₂ l₃ → SpiderPos l₁ l₂ l₃ → ℕ
+  | none, none =&gt; 0
+  | none, some (Sum.inl d) =&gt; d.val + 1
+  | none, some (Sum.inr (Sum.inl d)) =&gt; d.val + 1
+  | none, some (Sum.inr (Sum.inr d)) =&gt; d.val + 1
+  | some (Sum.inl d), none =&gt; d.val + 1
+  | some (Sum.inr (Sum.inl d)), none =&gt; d.val + 1
+  | some (Sum.inr (Sum.inr d)), none =&gt; d.val + 1
+  | some (Sum.inl d₁), some (Sum.inl d₂) =&gt; natDist (d₁.val + 1) (d₂.val + 1)
+  | some (Sum.inr (Sum.inl d₁)), some (Sum.inr (Sum.inl d₂)) =&gt;
+      natDist (d₁.val + 1) (d₂.val + 1)
+  | some (Sum.inr (Sum.inr d₁)), some (Sum.inr (Sum.inr d₂)) =&gt;
+      natDist (d₁.val + 1) (d₂.val + 1)
+  | some (Sum.inl d₁), some (Sum.inr (Sum.inl d₂)) =&gt; (d₁.val + 1) + (d₂.val + 1)
+  | some (Sum.inl d₁), some (Sum.inr (Sum.inr d₂)) =&gt; (d₁.val + 1) + (d₂.val + 1)
+  | some (Sum.inr (Sum.inl d₁)), some (Sum.inl d₂) =&gt; (d₁.val + 1) + (d₂.val + 1)
+  | some (Sum.inr (Sum.inl d₁)), some (Sum.inr (Sum.inr d₂)) =&gt; (d₁.val + 1) + (d₂.val + 1)
+  | some (Sum.inr (Sum.inr d₁)), some (Sum.inl d₂) =&gt; (d₁.val + 1) + (d₂.val + 1)
+  | some (Sum.inr (Sum.inr d₁)), some (Sum.inr (Sum.inl d₂)) =&gt; (d₁.val + 1) + (d₂.val + 1)
+
+theorem spiderDist_symm {l₁ l₂ l₃ : ℕ} (x y : SpiderPos l₁ l₂ l₃) :
+    spiderDist x y = spiderDist y x := by
+  rcases x with _ | (d₁ | d₁ | d₁) &lt;;&gt; rcases y with _ | (d₂ | d₂ | d₂) &lt;;&gt;
+    simp only [spiderDist, natDist] &lt;;&gt; (try split_ifs) &lt;;&gt; omega
+
+theorem spiderDist_triangle {l₁ l₂ l₃ : ℕ} (x y z : SpiderPos l₁ l₂ l₃) :
+    spiderDist x z ≤ spiderDist x y + spiderDist y z := by
+  rcases x with _ | (d₁ | d₁ | d₁) &lt;;&gt; rcases y with _ | (d₂ | d₂ | d₂) &lt;;&gt;
+    rcases z with _ | (d₃ | d₃ | d₃) &lt;;&gt;
+    simp only [spiderDist, natDist] &lt;;&gt; (try split_ifs) &lt;;&gt; omega
+
+/-- Canonical Hak-Kozerenko projection onto `SpiderPos l₁ l₂ l₃`. -/
+noncomputable def spiderProj {V : Type*} (G : SimpleGraph V)
+    (a₁ a₂ a₃ : V) (l₁ l₂ l₃ : ℕ) (v : V) : SpiderPos l₁ l₂ l₃ :=
+  if h1 : G.dist a₁ v &lt; l₁ then
+    some (Sum.inl ⟨l₁ - 1 - G.dist a₁ v, by omega⟩)
+  else if h2 : G.dist a₂ v &lt; l₂ then
+    some (Sum.inr (Sum.inl ⟨l₂ - 1 - G.dist a₂ v, by omega⟩))
+  else if h3 : G.dist a₃ v &lt; l₃ then
+    some (Sum.inr (Sum.inr ⟨l₃ - 1 - G.dist a₃ v, by omega⟩))
+  else
+    none
+
+theorem spiderProj_nonexpanding {V : Type*} {G : SimpleGraph V} (hconn : G.Connected)
+    {a₁ a₂ a₃ : V} {l₁ l₂ l₃ : ℕ}
+    (h12 : G.dist a₁ a₂ = l₁ + l₂)
+    (h13 : G.dist a₁ a₃ = l₁ + l₃)
+    (h23 : G.dist a₂ a₃ = l₂ + l₃)
+    (u v : V) :
+    spiderDist (spiderProj G a₁ a₂ a₃ l₁ l₂ l₃ u)
+      (spiderProj G a₁ a₂ a₃ l₁ l₂ l₃ v) ≤ G.dist u v := by
+  have t1u : G.dist a₁ v ≤ G.dist a₁ u + G.dist u v := hconn.dist_triangle
+  have t1v : G.dist a₁ u ≤ G.dist a₁ v + G.dist v u := hconn.dist_triangle
+  have t2u : G.dist a₂ v ≤ G.dist a₂ u + G.dist u v := hconn.dist_triangle
+  have t2v : G.dist a₂ u ≤ G.dist a₂ v + G.dist v u := hconn.dist_triangle
+  have t3u : G.dist a₃ v ≤ G.dist a₃ u + G.dist u v := hconn.dist_triangle
+  have t3v : G.dist a₃ u ≤ G.dist a₃ v + G.dist v u := hconn.dist_triangle
+  have s_vu : G.dist v u = G.dist u v := SimpleGraph.dist_comm
+  have c12 : G.dist a₁ a₂ ≤ G.dist a₁ u + (G.dist u v + G.dist v a₂) :=
+    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
+  have c21 : G.dist a₂ a₁ ≤ G.dist a₂ u + (G.dist u v + G.dist v a₁) :=
+    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
+  have c13 : G.dist a₁ a₃ ≤ G.dist a₁ u + (G.dist u v + G.dist v a₃) :=
+    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
+  have c31 : G.dist a₃ a₁ ≤ G.dist a₃ u + (G.dist u v + G.dist v a₁) :=
+    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
+  have c23 : G.dist a₂ a₃ ≤ G.dist a₂ u + (G.dist u v + G.dist v a₃) :=
+    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
+  have c32 : G.dist a₃ a₂ ≤ G.dist a₃ u + (G.dist u v + G.dist v a₂) :=
+    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
+  rw [SimpleGraph.dist_comm (u := a₂) (v := a₁)] at c21
+  rw [SimpleGraph.dist_comm (u := a₃) (v := a₁)] at c31
+  rw [SimpleGraph.dist_comm (u := a₃) (v := a₂)] at c32
+  rw [SimpleGraph.dist_comm (u := v) (v := a₁)] at c21 c31
+  rw [SimpleGraph.dist_comm (u := v) (v := a₂)] at c12 c32
+  rw [SimpleGraph.dist_comm (u := v) (v := a₃)] at c13 c23
+  unfold spiderProj
+  split_ifs &lt;;&gt; simp only [spiderDist, natDist] &lt;;&gt; (try split_ifs) &lt;;&gt; omega
+
+theorem spiderProj_surjective {V : Type*} {G : SimpleGraph V} (hconn : G.Connected)
+    {a₁ a₂ a₃ : V} {l₁ l₂ l₃ : ℕ}
+    (h12 : G.dist a₁ a₂ = l₁ + l₂)
+    (h13 : G.dist a₁ a₃ = l₁ + l₃)
+    (h23 : G.dist a₂ a₃ = l₂ + l₃) :
+    Function.Surjective (spiderProj G a₁ a₂ a₃ l₁ l₂ l₃) := by
+  intro y
+  rcases y with _ | (d | d | d)
+  · obtain ⟨v, hv1, hv2⟩ := exists_dist_eq_of_le hconn (u := a₁) (v := a₂)
+      (k := l₁) (by omega)
+    rw [SimpleGraph.dist_comm, h12] at hv2
+    have htri : G.dist a₁ a₃ ≤ G.dist a₁ v + G.dist v a₃ := hconn.dist_triangle
+    rw [SimpleGraph.dist_comm (u := v) (v := a₃)] at htri
+    have hn1 : ¬ G.dist a₁ v &lt; l₁ := by omega
+    have hn2 : ¬ G.dist a₂ v &lt; l₂ := by omega
+    have hn3 : ¬ G.dist a₃ v &lt; l₃ := by omega
+    exact ⟨v, by simp [spiderProj, hn1, hn2, hn3]⟩
+  · obtain ⟨v, hv1, _⟩ := exists_dist_eq_of_le hconn (u := a₁) (v := a₂)
+      (k := l₁ - 1 - d.val) (by omega)
+    have hy1 : G.dist a₁ v &lt; l₁ := by omega
+    refine ⟨v, ?_⟩
+    simp only [spiderProj, hy1, ↓reduceDIte]
+    congr 2; ext; simp; omega
+  · have h21 : G.dist a₂ a₁ = l₂ + l₁ := by rw [SimpleGraph.dist_comm, h12]; omega
+    obtain ⟨v, hv2, _⟩ := exists_dist_eq_of_le hconn (u := a₂) (v := a₁)
+      (k := l₂ - 1 - d.val) (by omega)
+    have htri : G.dist a₁ a₂ ≤ G.dist a₁ v + G.dist v a₂ := hconn.dist_triangle
+    rw [SimpleGraph.dist_comm (u := v) (v := a₂)] at htri
+    have hn1 : ¬ G.dist a₁ v &lt; l₁ := by omega
+    have hy2 : G.dist a₂ v &lt; l₂ := by omega
+    refine ⟨v, ?_⟩
+    simp only [spiderProj, hn1, hy2, ↓reduceDIte]
+    congr 3; ext; simp; omega
+  · have h31 : G.dist a₃ a₁ = l₃ + l₁ := by rw [SimpleGraph.dist_comm, h13]; omega
+    obtain ⟨v, hv3, _⟩ := exists_dist_eq_of_le hconn (u := a₃) (v := a₁)
+      (k := l₃ - 1 - d.val) (by omega)
+    have htri1 : G.dist a₁ a₃ ≤ G.dist a₁ v + G.dist v a₃ := hconn.dist_triangle
+    have htri2 : G.dist a₂ a₃ ≤ G.dist a₂ v + G.dist v a₃ := hconn.dist_triangle
+    rw [SimpleGraph.dist_comm (u := v) (v := a₃)] at htri1 htri2
+    have hn1 : ¬ G.dist a₁ v &lt; l₁ := by omega
+    have hn2 : ¬ G.dist a₂ v &lt; l₂ := by omega
+    have hy3 : G.dist a₃ v &lt; l₃ := by omega
+    refine ⟨v, ?_⟩
+    simp only [spiderProj, hn1, hn2, hy3, ↓reduceDIte]
+    congr 3; ext; simp; omega
+
+/-! ## Canonical Unicyclic Model (Odd Perimeter) -/
+
+/-- Vertices of the canonical unicyclic graph `U(l₁, l₂, l₃)`: depth `0` on each summand
+is the triangle vertex `R_i`, and depth `d.val ∈ {1 .. l_i}` lies along leg `i`. -/
+abbrev UnicyclicPos (l₁ l₂ l₃ : ℕ) : Type :=
+  Fin (l₁ + 1) ⊕ Fin (l₂ + 1) ⊕ Fin (l₃ + 1)
+
+theorem card_unicyclicPos (l₁ l₂ l₃ : ℕ) :
+    Fintype.card (UnicyclicPos l₁ l₂ l₃) = l₁ + l₂ + l₃ + 3 := by
+  simp [UnicyclicPos]
+  omega
+
+/-- Metric on `UnicyclicPos l₁ l₂ l₃`. -/
+def uniDist {l₁ l₂ l₃ : ℕ} : UnicyclicPos l₁ l₂ l₃ → UnicyclicPos l₁ l₂ l₃ → ℕ
+  | Sum.inl d₁, Sum.inl d₂ =&gt; natDist d₁.val d₂.val
+  | Sum.inr (Sum.inl d₁), Sum.inr (Sum.inl d₂) =&gt; natDist d₁.val d₂.val
+  | Sum.inr (Sum.inr d₁), Sum.inr (Sum.inr d₂) =&gt; natDist d₁.val d₂.val
+  | Sum.inl d₁, Sum.inr (Sum.inl d₂) =&gt; d₁.val + d₂.val + 1
+  | Sum.inl d₁, Sum.inr (Sum.inr d₂) =&gt; d₁.val + d₂.val + 1
+  | Sum.inr (Sum.inl d₁), Sum.inl d₂ =&gt; d₁.val + d₂.val + 1
+  | Sum.inr (Sum.inl d₁), Sum.inr (Sum.inr d₂) =&gt; d₁.val + d₂.val + 1
+  | Sum.inr (Sum.inr d₁), Sum.inl d₂ =&gt; d₁.val + d₂.val + 1
+  | Sum.inr (Sum.inr d₁), Sum.inr (Sum.inl d₂) =&gt; d₁.val + d₂.val + 1
+
+theorem uniDist_triangle {l₁ l₂ l₃ : ℕ} (x y z : UnicyclicPos l₁ l₂ l₃) :
+    uniDist x z ≤ uniDist x y + uniDist y z := by
+  rcases x with d₁ | d₁ | d₁ &lt;;&gt; rcases y with d₂ | d₂ | d₂ &lt;;&gt;
+    rcases z with d₃ | d₃ | d₃ &lt;;&gt;
+    simp only [uniDist, natDist] &lt;;&gt; (try split_ifs) &lt;;&gt; omega
+
+/-- Canonical Hak-Kozerenko projection onto `UnicyclicPos l₁ l₂ l₃`. -/
+noncomputable def unicyclicProj {V : Type*} (G : SimpleGraph V)
+    (a₁ a₂ a₃ : V) (l₁ l₂ l₃ : ℕ) (v : V) : UnicyclicPos l₁ l₂ l₃ :=
+  if h1 : G.dist a₁ v ≤ l₁ then
+    Sum.inl ⟨l₁ - G.dist a₁ v, by omega⟩
+  else if h2 : G.dist a₂ v ≤ l₂ then
+    Sum.inr (Sum.inl ⟨l₂ - G.dist a₂ v, by omega⟩)
+  else if h3 : G.dist a₃ v ≤ l₃ then
+    Sum.inr (Sum.inr ⟨l₃ - G.dist a₃ v, by omega⟩)
+  else
+    Sum.inl ⟨0, by omega⟩
+
+theorem unicyclicProj_nonexpanding {V : Type*} {G : SimpleGraph V} (hconn : G.Connected)
+    {a₁ a₂ a₃ : V} {l₁ l₂ l₃ : ℕ}
+    (h12 : G.dist a₁ a₂ = l₁ + l₂ + 1)
+    (h13 : G.dist a₁ a₃ = l₁ + l₃ + 1)
+    (h23 : G.dist a₂ a₃ = l₂ + l₃ + 1)
+    (u v : V) :
+    uniDist (unicyclicProj G a₁ a₂ a₃ l₁ l₂ l₃ u)
+      (unicyclicProj G a₁ a₂ a₃ l₁ l₂ l₃ v) ≤ G.dist u v := by
+  have t1u : G.dist a₁ v ≤ G.dist a₁ u + G.dist u v := hconn.dist_triangle
+  have t1v : G.dist a₁ u ≤ G.dist a₁ v + G.dist v u := hconn.dist_triangle
+  have t2u : G.dist a₂ v ≤ G.dist a₂ u + G.dist u v := hconn.dist_triangle
+  have t2v : G.dist a₂ u ≤ G.dist a₂ v + G.dist v u := hconn.dist_triangle
+  have t3u : G.dist a₃ v ≤ G.dist a₃ u + G.dist u v := hconn.dist_triangle
+  have t3v : G.dist a₃ u ≤ G.dist a₃ v + G.dist v u := hconn.dist_triangle
+  have s_vu : G.dist v u = G.dist u v := SimpleGraph.dist_comm
+  have c12 : G.dist a₁ a₂ ≤ G.dist a₁ u + (G.dist u v + G.dist v a₂) :=
+    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
+  have c21 : G.dist a₂ a₁ ≤ G.dist a₂ u + (G.dist u v + G.dist v a₁) :=
+    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
+  have c13 : G.dist a₁ a₃ ≤ G.dist a₁ u + (G.dist u v + G.dist v a₃) :=
+    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
+  have c31 : G.dist a₃ a₁ ≤ G.dist a₃ u + (G.dist u v + G.dist v a₁) :=
+    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
+  have c23 : G.dist a₂ a₃ ≤ G.dist a₂ u + (G.dist u v + G.dist a₃ v) := by
+    have hstep := hconn.dist_triangle (u := u) (v := v) (w := a₃)
+    have h := hconn.dist_triangle.trans (Nat.add_le_add_left hstep (G.dist a₂ u))
+    rwa [SimpleGraph.dist_comm (u := v) (v := a₃)] at h
+  have c32 : G.dist a₃ a₂ ≤ G.dist a₃ u + (G.dist u v + G.dist v a₂) :=
+    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
+  rw [SimpleGraph.dist_comm (u := a₂) (v := a₁)] at c21
+  rw [SimpleGraph.dist_comm (u := a₃) (v := a₁)] at c31
+  rw [SimpleGraph.dist_comm (u := a₃) (v := a₂)] at c32
+  rw [SimpleGraph.dist_comm (u := v) (v := a₁)] at c21 c31
+  rw [SimpleGraph.dist_comm (u := v) (v := a₂)] at c12 c32
+  rw [SimpleGraph.dist_comm (u := v) (v := a₃)] at c13
+  unfold unicyclicProj
+  split_ifs &lt;;&gt; simp only [uniDist, natDist] &lt;;&gt; (try split_ifs) &lt;;&gt; omega
+
+theorem unicyclicProj_surjective {V : Type*} {G : SimpleGraph V} (hconn : G.Connected)
+    {a₁ a₂ a₃ : V} {l₁ l₂ l₃ : ℕ}
+    (h12 : G.dist a₁ a₂ = l₁ + l₂ + 1)
+    (h13 : G.dist a₁ a₃ = l₁ + l₃ + 1)
+    (h23 : G.dist a₂ a₃ = l₂ + l₃ + 1) :
+    Function.Surjective (unicyclicProj G a₁ a₂ a₃ l₁ l₂ l₃) := by
+  intro y
+  rcases y with d | d | d
+  · obtain ⟨v, hv1, _⟩ := exists_dist_eq_of_le hconn (u := a₁) (v := a₂)
+      (k := l₁ - d.val) (by omega)
+    have hy1 : G.dist a₁ v ≤ l₁ := by omega
+    refine ⟨v, ?_⟩
+    simp only [unicyclicProj, hy1, ↓reduceDIte]
+    congr 1; ext; simp; omega
+  · have h21 : G.dist a₂ a₁ = l₂ + l₁ + 1 := by rw [SimpleGraph.dist_comm, h12]; omega
+    obtain ⟨v, hv2, _⟩ := exists_dist_eq_of_le hconn (u := a₂) (v := a₁)
+      (k := l₂ - d.val) (by omega)
+    have htri : G.dist a₁ a₂ ≤ G.dist a₁ v + G.dist v a₂ := hconn.dist_triangle
+    rw [SimpleGraph.dist_comm (u := v) (v := a₂)] at htri
+    have hn1 : ¬ G.dist a₁ v ≤ l₁ := by omega
+    have hy2 : G.dist a₂ v ≤ l₂ := by omega
+    refine ⟨v, ?_⟩
+    simp only [unicyclicProj, hn1, hy2, ↓reduceDIte]
+    congr 2; ext; simp; omega
+  · have h31 : G.dist a₃ a₁ = l₃ + l₁ + 1 := by rw [SimpleGraph.dist_comm, h13]; omega
+    obtain ⟨v, hv3, _⟩ := exists_dist_eq_of_le hconn (u := a₃) (v := a₁)
+      (k := l₃ - d.val) (by omega)
+    have htri1 : G.dist a₁ a₃ ≤ G.dist a₁ v + G.dist v a₃ := hconn.dist_triangle
+    have htri2 : G.dist a₂ a₃ ≤ G.dist a₂ v + G.dist v a₃ := hconn.dist_triangle
+    rw [SimpleGraph.dist_comm (u := v) (v := a₃)] at htri1 htri2
+    have hn1 : ¬ G.dist a₁ v ≤ l₁ := by omega
+    have hn2 : ¬ G.dist a₂ v ≤ l₂ := by omega
+    have hy3 : G.dist a₃ v ≤ l₃ := by omega
+    refine ⟨v, ?_⟩
+    simp only [unicyclicProj, hn1, hn2, hy3, ↓reduceDIte]
+    congr 2; ext; simp; omega
+
+end TriameterMinDegree
+</code></pre></details><details><summary>TriameterMinDegree/UpperBound.lean</summary><pre><code>import TriameterMinDegree.ModelPackings
+
+/-!
+# Sharp General Upper Bound on Triameter under Minimum Degree
+
+This file combines the explicit `2`-packing inequalities from `ModelPackings.lean` into
+universal single-parameter order lower bounds for paths, three-legged spiders, and
+unicyclic models, and deduces `triameter G ≤ extremalTriameter n δ` for every connected
+simple graph `G` of order `n ≥ δ + 2` with `δ(G) ≥ δ ≥ 2`.
+-/
+
+namespace TriameterMinDegree
+
+/-! ## Linear Arithmetic Reduction Helpers -/
+
+theorem mul_delta_succ_eq (K δ : ℕ) (hδ : 2 ≤ δ) :
+    K * (δ + 1) = K * (δ - 2) + 3 * K := by
+  have h : δ + 1 = (δ - 2) + 3 := by omega
+  rw [h, Nat.mul_add]
+  omega
+
+theorem pack_ineq_to_excess {K δ C N B : ℕ} (hδ : 2 ≤ δ)
+    (h : K * (δ + 1) + C ≤ N + B + 3 * K) (hBC : B ≤ C) :
+    K * (δ - 2) + (C - B) ≤ N := by
+  have hm := mul_delta_succ_eq K δ hδ
+  omega
+
+theorem extremalTriameter_ge_four {n δ : ℕ} (hδ : 2 ≤ δ) (hn : δ + 2 ≤ n) :
+    4 ≤ extremalTriameter n δ := by
+  unfold extremalTriameter
+  dsimp only
+  have hq : 1 ≤ n / (δ + 1) := (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
+  split_ifs &lt;;&gt; omega
+
+/-! ## Universal `S`-Only Order Bounds for Spider and Unicyclic Models -/
+
+theorem spider_simultaneous_choices (l₁ l₂ l₃ : ℕ) (h1 : 1 ≤ l₁) (h2 : 1 ≤ l₂) (h3 : 1 ≤ l₃) :
+    let S := l₁ + l₂ + l₃
+    let Kt := (S + 2) / 3
+    let Ct := S + if S = 3 then 2 else 3
+    (Kt ≤ 1 + l₁ / 3 + l₂ / 3 + l₃ / 3 ∧
+      Ct ≤ (l₁ + l₂ + l₃) + (if 3 ≤ l₁ then 1 else 0) +
+        (if 3 ≤ l₂ then 1 else 0) + (if 3 ≤ l₃ then 1 else 0)) ∨
+    (Kt ≤ (l₁ + 2) / 3 + (l₂ + 1) / 3 + (l₃ + 1) / 3 ∧
+      Ct ≤ (l₁ + l₂ + l₃ + 1) + (if 1 ≤ l₁ then 1 else 0) +
+        (if 2 ≤ l₂ then 1 else 0) + (if 2 ≤ l₃ then 1 else 0)) ∨
+    (Kt ≤ (l₂ + 2) / 3 + (l₁ + 1) / 3 + (l₃ + 1) / 3 ∧
+      Ct ≤ (l₂ + l₁ + l₃ + 1) + (if 1 ≤ l₂ then 1 else 0) +
+        (if 2 ≤ l₁ then 1 else 0) + (if 2 ≤ l₃ then 1 else 0)) ∨
+    (Kt ≤ (l₃ + 2) / 3 + (l₁ + 1) / 3 + (l₂ + 1) / 3 ∧
+      Ct ≤ (l₃ + l₁ + l₂ + 1) + (if 1 ≤ l₃ then 1 else 0) +
+        (if 2 ≤ l₁ then 1 else 0) + (if 2 ≤ l₂ then 1 else 0)) := by
+  have c1 : (¬ 2 ≤ l₁ ∧ ¬ 3 ≤ l₁) ∨ (2 ≤ l₁ ∧ ¬ 3 ≤ l₁) ∨ (2 ≤ l₁ ∧ 3 ≤ l₁) := by omega
+  have c2 : (¬ 2 ≤ l₂ ∧ ¬ 3 ≤ l₂) ∨ (2 ≤ l₂ ∧ ¬ 3 ≤ l₂) ∨ (2 ≤ l₂ ∧ 3 ≤ l₂) := by omega
+  have c3 : (¬ 2 ≤ l₃ ∧ ¬ 3 ≤ l₃) ∨ (2 ≤ l₃ ∧ ¬ 3 ≤ l₃) ∨ (2 ≤ l₃ ∧ 3 ≤ l₃) := by omega
+  dsimp only
+  simp only [h1, h2, h3, ↓reduceIte]
+  by_cases hS3 : l₁ + l₂ + l₃ = 3 &lt;;&gt; simp only [hS3, ↓reduceIte] &lt;;&gt;
+    rcases c1 with ⟨h21, h31⟩ | ⟨h21, h31⟩ | ⟨h21, h31⟩ &lt;;&gt;
+    rcases c2 with ⟨h22, h32⟩ | ⟨h22, h32⟩ | ⟨h22, h32⟩ &lt;;&gt;
+    rcases c3 with ⟨h23, h33⟩ | ⟨h23, h33⟩ | ⟨h23, h33⟩ &lt;;&gt;
+    simp only [h21, h31, h22, h32, h23, h33, ↓reduceIte] &lt;;&gt; omega
+
+/-- Universal order lower bound for any genuine three-legged spider quotient (`l₁, l₂, l₃ ≥ 1`). -/
+theorem spider_universal_bound {V : Type*} [Fintype V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (hconn : G.Connected)
+    {δ : ℕ} (hδ : 2 ≤ δ) (hdeg : ∀ v : V, δ ≤ G.degree v)
+    {a₁ a₂ a₃ : V} {l₁ l₂ l₃ : ℕ}
+    (hl₁ : 1 ≤ l₁) (hl₂ : 1 ≤ l₂) (hl₃ : 1 ≤ l₃)
+    (h12 : G.dist a₁ a₂ = l₁ + l₂)
+    (h13 : G.dist a₁ a₃ = l₁ + l₃)
+    (h23 : G.dist a₂ a₃ = l₂ + l₃) :
+    let S := l₁ + l₂ + l₃
+    ((S + 2) / 3) * (δ - 2) + S + (if S = 3 then 2 else 3) ≤ Fintype.card V := by
+  dsimp only
+  have h21 : G.dist a₂ a₁ = l₂ + l₁ := by rw [SimpleGraph.dist_comm, h12]; omega
+  have h31 : G.dist a₃ a₁ = l₃ + l₁ := by rw [SimpleGraph.dist_comm, h13]; omega
+  have h32 : G.dist a₃ a₂ = l₃ + l₂ := by rw [SimpleGraph.dist_comm, h23]; omega
+  rcases spider_simultaneous_choices l₁ l₂ l₃ hl₁ hl₂ hl₃ with
+      ⟨hK, hC⟩ | ⟨hK, hC⟩ | ⟨hK, hC⟩ | ⟨hK, hC⟩
+  · have hp := spider_packing_center G hconn hdeg h12 h13 h23
+    dsimp only at hp
+    have hm := mul_delta_succ_eq (1 + l₁ / 3 + l₂ / 3 + l₃ / 3) δ hδ
+    have hmul : ((l₁ + l₂ + l₃ + 2) / 3) * (δ - 2) ≤
+        (1 + l₁ / 3 + l₂ / 3 + l₃ / 3) * (δ - 2) :=
+      Nat.mul_le_mul_right (δ - 2) hK
+    omega
+  · have hp := spider_packing_asym G hconn hdeg h12 h13 h23
+    dsimp only at hp
+    have hm := mul_delta_succ_eq ((l₁ + 2) / 3 + (l₂ + 1) / 3 + (l₃ + 1) / 3) δ hδ
+    have hmul : ((l₁ + l₂ + l₃ + 2) / 3) * (δ - 2) ≤
+        ((l₁ + 2) / 3 + (l₂ + 1) / 3 + (l₃ + 1) / 3) * (δ - 2) :=
+      Nat.mul_le_mul_right (δ - 2) hK
+    omega
+  · have hp := spider_packing_asym G hconn hdeg h21 h23 h13
+    dsimp only at hp
+    have hm := mul_delta_succ_eq ((l₂ + 2) / 3 + (l₁ + 1) / 3 + (l₃ + 1) / 3) δ hδ
+    have hmul : ((l₁ + l₂ + l₃ + 2) / 3) * (δ - 2) ≤
+        ((l₂ + 2) / 3 + (l₁ + 1) / 3 + (l₃ + 1) / 3) * (δ - 2) :=
+      Nat.mul_le_mul_right (δ - 2) hK
+    omega
+  · have hp := spider_packing_asym G hconn hdeg h31 h32 h12
+    dsimp only at hp
+    have hm := mul_delta_succ_eq ((l₃ + 2) / 3 + (l₁ + 1) / 3 + (l₂ + 1) / 3) δ hδ
+    have hmul : ((l₁ + l₂ + l₃ + 2) / 3) * (δ - 2) ≤
+        ((l₃ + 2) / 3 + (l₁ + 1) / 3 + (l₂ + 1) / 3) * (δ - 2) :=
+      Nat.mul_le_mul_right (δ - 2) hK
+    omega
+
+theorem unicyclic_simultaneous_choices (l₁ l₂ l₃ : ℕ) (hS : 1 ≤ l₁ + l₂ + l₃) :
+    let S := l₁ + l₂ + l₃
+    let Kt := (S + 4) / 3
+    let Ct := S + 4
+    (Kt ≤ (l₁ + 2) / 3 + (l₂ + 2) / 3 + (l₃ + 2) / 3 ∧
+      Ct ≤ (l₁ + l₂ + l₃ + 3) + (if 1 ≤ l₁ then 1 else 0) +
+        (if 1 ≤ l₂ then 1 else 0) + (if 1 ≤ l₃ then 1 else 0)) ∨
+    (Kt ≤ 1 + l₁ / 3 + (l₂ + 1) / 3 + (l₃ + 1) / 3 ∧
+      Ct + (if 1 ≤ l₁ then 1 else 0) ≤
+        (l₁ + l₂ + l₃ + 3) + (if 3 ≤ l₁ then 1 else 0) +
+          (if 2 ≤ l₂ then 1 else 0) + (if 2 ≤ l₃ then 1 else 0)) ∨
+    (Kt ≤ 1 + l₂ / 3 + (l₁ + 1) / 3 + (l₃ + 1) / 3 ∧
+      Ct + (if 1 ≤ l₂ then 1 else 0) ≤
+        (l₂ + l₁ + l₃ + 3) + (if 3 ≤ l₂ then 1 else 0) +
+          (if 2 ≤ l₁ then 1 else 0) + (if 2 ≤ l₃ then 1 else 0)) ∨
+    (Kt ≤ 1 + l₃ / 3 + (l₁ + 1) / 3 + (l₂ + 1) / 3 ∧
+      Ct + (if 1 ≤ l₃ then 1 else 0) ≤
+        (l₃ + l₁ + l₂ + 3) + (if 3 ≤ l₃ then 1 else 0) +
+          (if 2 ≤ l₁ then 1 else 0) + (if 2 ≤ l₂ then 1 else 0)) := by
+  have c1 : (¬ 1 ≤ l₁ ∧ ¬ 2 ≤ l₁ ∧ ¬ 3 ≤ l₁) ∨ (1 ≤ l₁ ∧ ¬ 2 ≤ l₁ ∧ ¬ 3 ≤ l₁) ∨
+      (1 ≤ l₁ ∧ 2 ≤ l₁ ∧ ¬ 3 ≤ l₁) ∨ (1 ≤ l₁ ∧ 2 ≤ l₁ ∧ 3 ≤ l₁) := by omega
+  have c2 : (¬ 1 ≤ l₂ ∧ ¬ 2 ≤ l₂ ∧ ¬ 3 ≤ l₂) ∨ (1 ≤ l₂ ∧ ¬ 2 ≤ l₂ ∧ ¬ 3 ≤ l₂) ∨
+      (1 ≤ l₂ ∧ 2 ≤ l₂ ∧ ¬ 3 ≤ l₂) ∨ (1 ≤ l₂ ∧ 2 ≤ l₂ ∧ 3 ≤ l₂) := by omega
+  have c3 : (¬ 1 ≤ l₃ ∧ ¬ 2 ≤ l₃ ∧ ¬ 3 ≤ l₃) ∨ (1 ≤ l₃ ∧ ¬ 2 ≤ l₃ ∧ ¬ 3 ≤ l₃) ∨
+      (1 ≤ l₃ ∧ 2 ≤ l₃ ∧ ¬ 3 ≤ l₃) ∨ (1 ≤ l₃ ∧ 2 ≤ l₃ ∧ 3 ≤ l₃) := by omega
+  dsimp only
+  rcases c1 with ⟨h11, h21, h31⟩ | ⟨h11, h21, h31⟩ | ⟨h11, h21, h31⟩ | ⟨h11, h21, h31⟩ &lt;;&gt;
+    rcases c2 with ⟨h12, h22, h32⟩ | ⟨h12, h22, h32⟩ | ⟨h12, h22, h32⟩ | ⟨h12, h22, h32⟩ &lt;;&gt;
+    rcases c3 with ⟨h13, h23, h33⟩ | ⟨h13, h23, h33⟩ | ⟨h13, h23, h33⟩ | ⟨h13, h23, h33⟩ &lt;;&gt;
+    simp only [h11, h21, h31, h12, h22, h32, h13, h23, h33, ↓reduceIte] &lt;;&gt; omega
+
+/-- Universal order lower bound for any unicyclic quotient with `l₁ + l₂ + l₃ ≥ 1`. -/
+theorem unicyclic_universal_bound {V : Type*} [Fintype V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (hconn : G.Connected)
+    {δ : ℕ} (hδ : 2 ≤ δ) (hdeg : ∀ v : V, δ ≤ G.degree v)
+    {a₁ a₂ a₃ : V} {l₁ l₂ l₃ : ℕ}
+    (hS : 1 ≤ l₁ + l₂ + l₃)
+    (h12 : G.dist a₁ a₂ = l₁ + l₂ + 1)
+    (h13 : G.dist a₁ a₃ = l₁ + l₃ + 1)
+    (h23 : G.dist a₂ a₃ = l₂ + l₃ + 1) :
+    let S := l₁ + l₂ + l₃
+    ((S + 4) / 3) * (δ - 2) + S + 4 ≤ Fintype.card V := by
+  intro S
+  have h21 : G.dist a₂ a₁ = l₂ + l₁ + 1 := by rw [SimpleGraph.dist_comm, h12]; omega
+  have h31 : G.dist a₃ a₁ = l₃ + l₁ + 1 := by rw [SimpleGraph.dist_comm, h13]; omega
+  have h32 : G.dist a₃ a₂ = l₃ + l₂ + 1 := by rw [SimpleGraph.dist_comm, h23]; omega
+  rcases unicyclic_simultaneous_choices l₁ l₂ l₃ hS with
+      ⟨hK, hC⟩ | ⟨hK, hC⟩ | ⟨hK, hC⟩ | ⟨hK, hC⟩
+  · have hp := unicyclic_packing_legs G hconn hdeg h12 h13 h23
+    dsimp only at hp
+    have hm := mul_delta_succ_eq ((l₁ + 2) / 3 + (l₂ + 2) / 3 + (l₃ + 2) / 3) δ hδ
+    have hmul : ((S + 4) / 3) * (δ - 2) ≤
+        ((l₁ + 2) / 3 + (l₂ + 2) / 3 + (l₃ + 2) / 3) * (δ - 2) :=
+      Nat.mul_le_mul_right (δ - 2) hK
+    omega
+  · have hp := unicyclic_packing_root G hconn hdeg h12 h13 h23
+    dsimp only at hp
+    have hm := mul_delta_succ_eq (1 + l₁ / 3 + (l₂ + 1) / 3 + (l₃ + 1) / 3) δ hδ
+    have hmul : ((S + 4) / 3) * (δ - 2) ≤
+        (1 + l₁ / 3 + (l₂ + 1) / 3 + (l₃ + 1) / 3) * (δ - 2) :=
+      Nat.mul_le_mul_right (δ - 2) hK
+    omega
+  · have hp := unicyclic_packing_root G hconn hdeg h21 h23 h13
+    dsimp only at hp
+    have hm := mul_delta_succ_eq (1 + l₂ / 3 + (l₁ + 1) / 3 + (l₃ + 1) / 3) δ hδ
+    have hmul : ((S + 4) / 3) * (δ - 2) ≤
+        (1 + l₂ / 3 + (l₁ + 1) / 3 + (l₃ + 1) / 3) * (δ - 2) :=
+      Nat.mul_le_mul_right (δ - 2) hK
+    omega
+  · have hp := unicyclic_packing_root G hconn hdeg h31 h32 h12
+    dsimp only at hp
+    have hm := mul_delta_succ_eq (1 + l₃ / 3 + (l₁ + 1) / 3 + (l₂ + 1) / 3) δ hδ
+    have hmul : ((S + 4) / 3) * (δ - 2) ≤
+        (1 + l₃ / 3 + (l₁ + 1) / 3 + (l₂ + 1) / 3) * (δ - 2) :=
+      Nat.mul_le_mul_right (δ - 2) hK
+    omega
+
+/-! ## Closing the Arithmetic Contradiction for Each Model -/
+
+theorem path_order_implies_le {n δ D : ℕ} (hδ : 2 ≤ δ) (hn : δ + 2 ≤ n) (hD : 3 ≤ D)
+    (hbound : ((D + 3) / 3) * (δ + 1) + D + 3 ≤ n + 3 * ((D + 3) / 3)) :
+    2 * D ≤ extremalTriameter n δ := by
+  by_contra hgt
+  set q := n / (δ + 1)
+  set r := n % (δ + 1)
+  have hdiv : (δ + 1) * q + r = n := Nat.div_add_mod n (δ + 1)
+  have hr_lt : r &lt; δ + 1 := Nat.mod_lt n (by omega)
+  have hq_ge : 1 ≤ q := (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
+  have hnq : n = q * (δ - 2) + 3 * q + r := by
+    have h1 := mul_delta_succ_eq q δ hδ
+    rw [Nat.mul_comm] at hdiv
+    omega
+  have hex : ((D + 3) / 3) * (δ - 2) + (D + 3) ≤ n := by
+    have hm := mul_delta_succ_eq ((D + 3) / 3) δ hδ
+    omega
+  unfold extremalTriameter at hgt
+  change ¬ 2 * D ≤ (if q ≤ 1 then if r ≤ 1 then 4 else 6 else if r ≤ 2 then 6 * q - 5 + 2 * r else 6 * q) at hgt
+  by_cases hq1 : q ≤ 1
+  · have hq_eq : q = 1 := by omega
+    have hr_ge : 1 ≤ r := by have h1 : (δ + 1) * 1 + r = n := hq_eq ▸ hdiv; omega
+    by_cases hr1 : r ≤ 1
+    · simp only [hq1, hr1, ↓reduceIte] at hgt
+      have hK : q ≤ (D + 3) / 3 := by omega
+      have hm : q * (δ - 2) ≤ ((D + 3) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
+      omega
+    · simp only [hq1, hr1, ↓reduceIte] at hgt
+      have hK : q + 1 ≤ (D + 3) / 3 := by omega
+      have hm : (q + 1) * (δ - 2) ≤ ((D + 3) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
+      have hsucc : (q + 1) * (δ - 2) = q * (δ - 2) + (δ - 2) := Nat.succ_mul q (δ - 2)
+      omega
+  · by_cases hr2 : r ≤ 2
+    · simp only [hq1, hr2, ↓reduceIte] at hgt
+      have hK : q ≤ (D + 3) / 3 := by omega
+      have hm : q * (δ - 2) ≤ ((D + 3) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
+      omega
+    · simp only [hq1, hr2, ↓reduceIte] at hgt
+      have hK : q + 1 ≤ (D + 3) / 3 := by omega
+      have hm : (q + 1) * (δ - 2) ≤ ((D + 3) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
+      have hsucc : (q + 1) * (δ - 2) = q * (δ - 2) + (δ - 2) := Nat.succ_mul q (δ - 2)
+      omega
+
+theorem spider_order_implies_le {n δ S : ℕ} (hδ : 2 ≤ δ) (hn : δ + 2 ≤ n) (hS : 3 ≤ S)
+    (hbound : ((S + 2) / 3) * (δ - 2) + S + (if S = 3 then 2 else 3) ≤ n) :
+    2 * S ≤ extremalTriameter n δ := by
+  by_contra hgt
+  set q := n / (δ + 1)
+  set r := n % (δ + 1)
+  have hdiv : (δ + 1) * q + r = n := Nat.div_add_mod n (δ + 1)
+  have hr_lt : r &lt; δ + 1 := Nat.mod_lt n (by omega)
+  have hq_ge : 1 ≤ q := (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
+  have hnq : n = q * (δ - 2) + 3 * q + r := by
+    have h1 := mul_delta_succ_eq q δ hδ
+    rw [Nat.mul_comm] at hdiv
+    omega
+  unfold extremalTriameter at hgt
+  change ¬ 2 * S ≤ (if q ≤ 1 then if r ≤ 1 then 4 else 6 else if r ≤ 2 then 6 * q - 5 + 2 * r else 6 * q) at hgt
+  by_cases hq1 : q ≤ 1
+  · have hq_eq : q = 1 := by omega
+    have hr_ge : 1 ≤ r := by have h1 : (δ + 1) * 1 + r = n := hq_eq ▸ hdiv; omega
+    by_cases hr1 : r ≤ 1
+    · simp only [hq1, hr1, ↓reduceIte] at hgt
+      have hK : q ≤ (S + 2) / 3 := by omega
+      have hm : q * (δ - 2) ≤ ((S + 2) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
+      split_ifs at hbound &lt;;&gt; omega
+    · simp only [hq1, hr1, ↓reduceIte] at hgt
+      have hK : q + 1 ≤ (S + 2) / 3 := by omega
+      have hm : (q + 1) * (δ - 2) ≤ ((S + 2) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
+      have hsucc : (q + 1) * (δ - 2) = q * (δ - 2) + (δ - 2) := Nat.succ_mul q (δ - 2)
+      split_ifs at hbound &lt;;&gt; omega
+  · by_cases hr2 : r ≤ 2
+    · simp only [hq1, hr2, ↓reduceIte] at hgt
+      have hK : q ≤ (S + 2) / 3 := by omega
+      have hm : q * (δ - 2) ≤ ((S + 2) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
+      split_ifs at hbound &lt;;&gt; omega
+    · simp only [hq1, hr2, ↓reduceIte] at hgt
+      have hK : q + 1 ≤ (S + 2) / 3 := by omega
+      have hm : (q + 1) * (δ - 2) ≤ ((S + 2) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
+      have hsucc : (q + 1) * (δ - 2) = q * (δ - 2) + (δ - 2) := Nat.succ_mul q (δ - 2)
+      split_ifs at hbound &lt;;&gt; omega
+
+theorem unicyclic_order_implies_le {n δ S : ℕ} (hδ : 2 ≤ δ) (hn : δ + 2 ≤ n) (hS : 1 ≤ S)
+    (hbound : ((S + 4) / 3) * (δ - 2) + S + 4 ≤ n) :
+    2 * S + 3 ≤ extremalTriameter n δ := by
+  by_contra hgt
+  set q := n / (δ + 1)
+  set r := n % (δ + 1)
+  have hdiv : (δ + 1) * q + r = n := Nat.div_add_mod n (δ + 1)
+  have hr_lt : r &lt; δ + 1 := Nat.mod_lt n (by omega)
+  have hq_ge : 1 ≤ q := (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
+  have hnq : n = q * (δ - 2) + 3 * q + r := by
+    have h1 := mul_delta_succ_eq q δ hδ
+    rw [Nat.mul_comm] at hdiv
+    omega
+  unfold extremalTriameter at hgt
+  change ¬ 2 * S + 3 ≤ (if q ≤ 1 then if r ≤ 1 then 4 else 6 else if r ≤ 2 then 6 * q - 5 + 2 * r else 6 * q) at hgt
+  by_cases hq1 : q ≤ 1
+  · have hq_eq : q = 1 := by omega
+    have hr_ge : 1 ≤ r := by have h1 : (δ + 1) * 1 + r = n := hq_eq ▸ hdiv; omega
+    by_cases hr1 : r ≤ 1
+    · simp only [hq1, hr1, ↓reduceIte] at hgt
+      have hK : q ≤ (S + 4) / 3 := by omega
+      have hm : q * (δ - 2) ≤ ((S + 4) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
+      omega
+    · simp only [hq1, hr1, ↓reduceIte] at hgt
+      have hK : q + 1 ≤ (S + 4) / 3 := by omega
+      have hm : (q + 1) * (δ - 2) ≤ ((S + 4) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
+      have hsucc : (q + 1) * (δ - 2) = q * (δ - 2) + (δ - 2) := Nat.succ_mul q (δ - 2)
+      omega
+  · by_cases hr2 : r ≤ 2
+    · simp only [hq1, hr2, ↓reduceIte] at hgt
+      have hK : q ≤ (S + 4) / 3 := by omega
+      have hm : q * (δ - 2) ≤ ((S + 4) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
+      omega
+    · simp only [hq1, hr2, ↓reduceIte] at hgt
+      have hK : q + 1 ≤ (S + 4) / 3 := by omega
+      have hm : (q + 1) * (δ - 2) ≤ ((S + 4) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
+      have hsucc : (q + 1) * (δ - 2) = q * (δ - 2) + (δ - 2) := Nat.succ_mul q (δ - 2)
+      omega
+
+/-! ## Main Upper Bound Theorem -/
+
+/-- **Sharp Upper Bound Theorem:**
+For any finite connected simple graph `G` on `n ≥ δ + 2` vertices with minimum degree
+at least `δ` (`δ ≥ 2`), we have `triameter G ≤ extremalTriameter n δ`. -/
+theorem triameter_le_extremalTriameter {V : Type*} [Fintype V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (hconn : G.Connected)
+    {n δ : ℕ} (hδ : 2 ≤ δ) (hn : δ + 2 ≤ n)
+    (hcard : Fintype.card V = n) (hmin : δ ≤ G.minDegree) :
+    triameter G ≤ extremalTriameter n δ := by
+  rw [triameter_le_iff]
+  intro u v w
+  have hdeg : ∀ x : V, δ ≤ G.degree x := fun x =&gt; hmin.trans (G.minDegree_le_degree x)
+  obtain ⟨a₁, a₂, a₃, hne12, hne13, hne23, hper⟩ :=
+    exists_distinct_triple_ge G hconn (by omega) u v w
+  refine hper.trans ?_
+  unfold perimeter
+  set d₁₂ := G.dist a₁ a₂
+  set d₁₃ := G.dist a₁ a₃
+  set d₂₃ := G.dist a₂ a₃
+  have hd12 : 1 ≤ d₁₂ := hconn.pos_dist_of_ne hne12
+  have hd13 : 1 ≤ d₁₃ := hconn.pos_dist_of_ne hne13
+  have hd23 : 1 ≤ d₂₃ := hconn.pos_dist_of_ne hne23
+  have ht12 : d₁₂ ≤ d₁₃ + d₂₃ := by
+    have h := hconn.dist_triangle (u := a₁) (v := a₃) (w := a₂)
+    rwa [SimpleGraph.dist_comm (u := a₃) (v := a₂)] at h
+  have ht13 : d₁₃ ≤ d₁₂ + d₂₃ := hconn.dist_triangle
+  have ht23 : d₂₃ ≤ d₁₂ + d₁₃ := by
+    have h := hconn.dist_triangle (u := a₂) (v := a₁) (w := a₃)
+    rwa [SimpleGraph.dist_comm (u := a₂) (v := a₁)] at h
+  have hge4 := extremalTriameter_ge_four hδ hn
+  set p := d₁₂ + d₁₃ + d₂₃
+  by_cases hp_even : p % 2 = 0
+  · let l₁ := (d₁₂ + d₁₃ - d₂₃) / 2
+    let l₂ := (d₁₂ + d₂₃ - d₁₃) / 2
+    let l₃ := (d₁₃ + d₂₃ - d₁₂) / 2
+    have h12 : d₁₂ = l₁ + l₂ := by omega
+    have h13 : d₁₃ = l₁ + l₃ := by omega
+    have h23 : d₂₃ = l₂ + l₃ := by omega
+    have hp_eq : p = 2 * (l₁ + l₂ + l₃) := by omega
+    by_cases hl1 : l₁ = 0
+    · have hp_d23 : p = 2 * d₂₃ := by omega
+      by_cases hd23_3 : 3 ≤ d₂₃
+      · have hpb := path_packing_bound G hconn hdeg (a₁ := a₂) (a₂ := a₃) (D := d₂₃) rfl hd23_3
+        rw [hcard] at hpb
+        rw [hp_d23]
+        exact path_order_implies_le hδ hn hd23_3 hpb
+      · omega
+    · by_cases hl2 : l₂ = 0
+      · have hp_d13 : p = 2 * d₁₃ := by omega
+        by_cases hd13_3 : 3 ≤ d₁₃
+        · have hpb := path_packing_bound G hconn hdeg (a₁ := a₁) (a₂ := a₃) (D := d₁₃) rfl hd13_3
+          rw [hcard] at hpb
+          rw [hp_d13]
+          exact path_order_implies_le hδ hn hd13_3 hpb
+        · omega
+      · by_cases hl3 : l₃ = 0
+        · have hp_d12 : p = 2 * d₁₂ := by omega
+          by_cases hd12_3 : 3 ≤ d₁₂
+          · have hpb := path_packing_bound G hconn hdeg (a₁ := a₁) (a₂ := a₂) (D := d₁₂) rfl hd12_3
+            rw [hcard] at hpb
+            rw [hp_d12]
+            exact path_order_implies_le hδ hn hd12_3 hpb
+          · omega
+        · have hsp := spider_universal_bound G hconn hδ hdeg
+            (by omega) (by omega) (by omega) h12 h13 h23
+          dsimp only at hsp
+          rw [hcard] at hsp
+          rw [hp_eq]
+          exact spider_order_implies_le hδ hn (by omega) hsp
+  · let l₁ := (d₁₂ + d₁₃ - d₂₃ - 1) / 2
+    let l₂ := (d₁₂ + d₂₃ - d₁₃ - 1) / 2
+    let l₃ := (d₁₃ + d₂₃ - d₁₂ - 1) / 2
+    have h12 : d₁₂ = l₁ + l₂ + 1 := by omega
+    have h13 : d₁₃ = l₁ + l₃ + 1 := by omega
+    have h23 : d₂₃ = l₂ + l₃ + 1 := by omega
+    have hp_eq : p = 2 * (l₁ + l₂ + l₃) + 3 := by omega
+    by_cases hS0 : l₁ + l₂ + l₃ = 0
+    · omega
+    · have huni := unicyclic_universal_bound G hconn hδ hdeg (by omega) h12 h13 h23
+      dsimp only at huni
+      rw [hcard] at huni
+      rw [hp_eq]
+      exact unicyclic_order_implies_le hδ hn (by omega) huni
+
+end TriameterMinDegree
+</code></pre></details><details><summary>TriameterMinDegree/MainTheorem.lean</summary><pre><code>import TriameterMinDegree.SpiderConstructions
+
+/-!
+# Exact Extremal Triameter of Connected Graphs with Prescribed Order and Minimum Degree
+
+This file resolves Open Question 2 of Hak and Kozerenko (`arXiv:2611.17259v2`, Nov 2026) by
+combining the canonical-projection `2`-packing upper bound (`triameter_le_extremalTriameter`)
+with the six exact-minimum-degree clique-blowup constructions (`Constructions.lean` and
+`SpiderConstructions.lean`).
+
+## Main Results
+
+- `exists_extremal_graph`: For every `δ ≥ 2` and `n ≥ δ + 2`, any finite type `V` of
+  cardinality `n` carries a connected decidable simple graph `G` with `G.minDegree = δ` and
+  `triameter G = extremalTriameter n δ`.
+- `exact_extremal_triameter`: Unconditional upper bound and matching existence for `f(n, δ)`.
+- `isGreatest_realizedTriameters`: `extremalTriameter n δ` is the greatest element of the set
+  of triameters of connected simple graphs on `V` (`|V| = n`) with `G.minDegree = δ`.
+- `extremalTriameter_eq_piecewise`: Verification of the explicit `(q, r)` closed form
+  when `n = q * (δ + 1) + r` with `q ≥ 1` and `0 ≤ r ≤ δ`.
+- `isGreatest_realizedTriameters_delta_two`: Exact specialization `f(n, 2) = 2n - 5` for `n ≥ 6`
+  (together with `f(4, 2) = 4` and `f(5, 2) = 6`).
+-/
+
+namespace TriameterMinDegree
+
+/-- The set of triameters realized by connected simple graphs on `V` with exact minimum
+degree `δ`. -/
+def realizedTriameters (V : Type*) [Fintype V] (δ : ℕ) : Set ℕ :=
+  { t : ℕ | ∃ (G : SimpleGraph V) (_ : DecidableRel G.Adj),
+      G.Connected ∧ G.minDegree = δ ∧ triameter G = t }
+
+/-- **Matching Extremal Graph Existence Theorem:**
+For every integer `δ ≥ 2`, `n ≥ δ + 2`, and finite vertex type `V` with `|V| = n`, there exists
+a connected simple graph `G` on `V` with exact minimum degree `G.minDegree = δ` and
+`triameter G = extremalTriameter n δ`. -/
+theorem exists_extremal_graph {V : Type*} [Fintype V]
+    {n δ : ℕ} (hδ : 2 ≤ δ) (hn : δ + 2 ≤ n) (hcardV : Fintype.card V = n) :
+    ∃ (G : SimpleGraph V) (_ : DecidableRel G.Adj),
+      G.Connected ∧ G.minDegree = δ ∧ triameter G = extremalTriameter n δ := by
+  set q := n / (δ + 1)
+  set r := n % (δ + 1)
+  have hdiv : (δ + 1) * q + r = n := Nat.div_add_mod n (δ + 1)
+  have hn_eq : n = q * (δ + 1) + r := by rw [Nat.mul_comm] at hdiv; omega
+  have hr_lt : r &lt; δ + 1 := Nat.mod_lt n (by omega)
+  have hq_ge : 1 ≤ q := (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
+  by_cases hq1 : q = 1
+  · have hn1 : n = (δ + 1) + r := by rw [hq1] at hn_eq; omega
+    have hr_ge : 1 ≤ r := by omega
+    by_cases hr1 : r = 1
+    · exact exists_witness_q1_r1 hδ (by omega) hq1 hr1 hcardV
+    · exact exists_witness_q1_rge2 hδ (by omega) (by omega) hn1 hq1 rfl hcardV
+  · have hq2 : 2 ≤ q := by omega
+    by_cases hr0 : r = 0
+    · exact exists_witness_r0 hδ hq2 (by omega) rfl hr0 hcardV
+    · by_cases hr1 : r = 1
+      · exact exists_witness_r1 hδ hq2 (by omega) rfl hr1 hcardV
+      · by_cases hr2 : r = 2
+        · exact exists_witness_r2 hδ hq2 (by omega) rfl hr2 hcardV
+        · exact exists_witness_rge3 hδ hq2 (by omega) (by omega) hn_eq rfl rfl hcardV
+
+/-- **Main Theorem (Resolving Open Question 2 of Hak and Kozerenko, 2026):**
+For all integers `δ ≥ 2` and `n ≥ δ + 2`, `extremalTriameter n δ` is both a universal upper bound
+on `triameter G` over all connected simple graphs `G` of order `n` with `G.minDegree = δ` (indeed
+`δ ≤ G.minDegree`) and is attained by a connected simple graph with `G.minDegree = δ`. -/
+theorem exact_extremal_triameter {V : Type*} [Fintype V]
+    {n δ : ℕ} (hδ : 2 ≤ δ) (hn : δ + 2 ≤ n) (hcard : Fintype.card V = n) :
+    (∀ (G : SimpleGraph V) [DecidableRel G.Adj],
+      G.Connected → G.minDegree = δ → triameter G ≤ extremalTriameter n δ) ∧
+    (∃ (G : SimpleGraph V) (_ : DecidableRel G.Adj),
+      G.Connected ∧ G.minDegree = δ ∧ triameter G = extremalTriameter n δ) :=
+  ⟨fun G _ hconn hmin =&gt; triameter_le_extremalTriameter G hconn hδ hn hcard (by omega),
+   exists_extremal_graph hδ hn hcard⟩
+
+/-- Formulation via `IsGreatest`: `extremalTriameter n δ` is the exact maximum of
+`realizedTriameters V δ` whenever `Fintype.card V = n`, `δ ≥ 2`, and `n ≥ δ + 2`. -/
+theorem isGreatest_realizedTriameters {V : Type*} [Fintype V]
+    {n δ : ℕ} (hδ : 2 ≤ δ) (hn : δ + 2 ≤ n) (hcard : Fintype.card V = n) :
+    IsGreatest (realizedTriameters V δ) (extremalTriameter n δ) := by
+  obtain ⟨hup, hex⟩ := exact_extremal_triameter hδ hn hcard
+  refine ⟨hex, ?_⟩
+  rintro t ⟨G, inst, hconn, hmin, rfl⟩
+  exact @hup G inst hconn hmin
+
+/-- Explicit `(q, r)` closed-form evaluation of `extremalTriameter n δ` when
+`n = q * (δ + 1) + r` with `1 ≤ q` and `r ≤ δ`. -/
+theorem extremalTriameter_eq_piecewise {n δ q r : ℕ}
+    (hq : 1 ≤ q) (hr : r ≤ δ) (hn : n = q * (δ + 1) + r) :
+    extremalTriameter n δ =
+      if q = 1 then
+        if r ≤ 1 then 4 else 6
+      else
+        if r ≤ 2 then 6 * q - 5 + 2 * r else 6 * q := by
+  set q&#x27; := n / (δ + 1)
+  set r&#x27; := n % (δ + 1)
+  have hdiv : (δ + 1) * q&#x27; + r&#x27; = n := Nat.div_add_mod n (δ + 1)
+  have hdiv&#x27; : q&#x27; * (δ + 1) + r&#x27; = n := by rw [Nat.mul_comm] at hdiv; exact hdiv
+  have hr&#x27;_lt : r&#x27; &lt; δ + 1 := Nat.mod_lt n (by omega)
+  have hq_eq : q&#x27; = q := by
+    by_contra hne
+    rcases Nat.lt_or_gt_of_ne hne with hlt | hgt
+    · have h1 : (q&#x27; + 1) * (δ + 1) ≤ q * (δ + 1) := Nat.mul_le_mul_right (δ + 1) hlt
+      have h2 : (q&#x27; + 1) * (δ + 1) = q&#x27; * (δ + 1) + (δ + 1) := Nat.succ_mul q&#x27; (δ + 1)
+      omega
+    · have h1 : (q + 1) * (δ + 1) ≤ q&#x27; * (δ + 1) := Nat.mul_le_mul_right (δ + 1) hgt
+      have h2 : (q + 1) * (δ + 1) = q * (δ + 1) + (δ + 1) := Nat.succ_mul q (δ + 1)
+      omega
+  have hr_eq : r&#x27; = r := by rw [hq_eq] at hdiv&#x27;; omega
+  unfold extremalTriameter
+  change (if q&#x27; ≤ 1 then if r&#x27; ≤ 1 then 4 else 6
+          else if r&#x27; ≤ 2 then 6 * q&#x27; - 5 + 2 * r&#x27; else 6 * q&#x27;) = _
+  rw [hq_eq, hr_eq]
+  split_ifs &lt;;&gt; omega
+
+/-- Exact specialization for `δ = 2` and `n ≥ 6`: `f(n, 2) = 2n - 5`. -/
+theorem isGreatest_realizedTriameters_delta_two {V : Type*} [Fintype V]
+    {n : ℕ} (hn : 6 ≤ n) (hcard : Fintype.card V = n) :
+    IsGreatest (realizedTriameters V 2) (2 * n - 5) := by
+  rw [← extremalTriameter_delta_two hn]
+  exact isGreatest_realizedTriameters (by omega) (by omega) hcard
+
+/-- Small-order evaluations for `δ = 2`: `f(4, 2) = 4` and `f(5, 2) = 6`. -/
+theorem isGreatest_realizedTriameters_four_two :
+    IsGreatest (realizedTriameters (Fin 4) 2) 4 :=
+  isGreatest_realizedTriameters (n := 4) (by omega) (by omega) (Fintype.card_fin 4)
+
+theorem isGreatest_realizedTriameters_five_two :
+    IsGreatest (realizedTriameters (Fin 5) 2) 6 :=
+  isGreatest_realizedTriameters (n := 5) (by omega) (by omega) (Fintype.card_fin 5)
+
+end TriameterMinDegree
+</code></pre></details><details><summary>TriameterMinDegree/Constructions.lean</summary><pre><code>import TriameterMinDegree.UpperBound
+
+/-!
+# Extremal Graph Transport, Degree Helpers, and Path Clique-Blowups
+
+This file establishes:
+1. Equivalence pullback (`pullbackGraph`) transporting connected extremal witnesses with
+   exact minimum degree `δ` across any bijection `V ≃ W`.
+2. Closed-neighborhood injection/covering helpers (`degree_ge_of_inj_nbhd`,
+   `degree_le_of_surj_nbhd`, `minDegree_eq_of_bounds`) establishing `G.minDegree = δ`.
+3. General path clique-blowups (`generalPathBlowup`) and division-free extremal witnesses
+   for the four path-blowup regimes:
+   - `q = 1, r = 1` (`n = δ + 2`, triameter `4`);
+   - `q ≥ 2, r = 0` (`n = q(δ + 1)`, triameter `6q - 5`);
+   - `q ≥ 2, r = 1` (`n = q(δ + 1) + 1`, triameter `6q - 3`);
+   - `q ≥ 2, r = 2` (`n = q(δ + 1) + 2`, triameter `6q - 1`).
+-/
+
+namespace TriameterMinDegree
+
+theorem natDist_le_one_iff {a b : ℕ} : natDist a b ≤ 1 ↔ a ≤ b + 1 ∧ b ≤ a + 1 := by
+  unfold natDist; split_ifs &lt;;&gt; omega
+
+/-! ## Equivalence Transport of Extremal Witnesses -/
+
+/-- Pull back a `SimpleGraph W` along an equivalence `e : V ≃ W`. -/
+def pullbackGraph {V W : Type*} (e : V ≃ W) (GW : SimpleGraph W) : SimpleGraph V where
+  Adj u v := GW.Adj (e u) (e v)
+  symm := ⟨fun _ _ h =&gt; h.symm⟩
+  loopless := ⟨fun _ h =&gt; GW.ne_of_adj h rfl⟩
+
+instance instDecidableRelPullbackGraph {V W : Type*} (e : V ≃ W)
+    (GW : SimpleGraph W) [DecidableRel GW.Adj] :
+    DecidableRel (pullbackGraph e GW).Adj :=
+  fun u v =&gt; inferInstanceAs (Decidable (GW.Adj (e u) (e v)))
+
+/-- Push a walk in `pullbackGraph e GW` forward to `GW`. -/
+def pushWalk {V W : Type*} {e : V ≃ W} {GW : SimpleGraph W} {u v : V} :
+    (pullbackGraph e GW).Walk u v → GW.Walk (e u) (e v)
+  | .nil =&gt; .nil
+  | .cons hadj p =&gt; .cons hadj (pushWalk p)
+
+theorem length_pushWalk {V W : Type*} {e : V ≃ W} {GW : SimpleGraph W} {u v : V}
+    (p : (pullbackGraph e GW).Walk u v) : (pushWalk p).length = p.length := by
+  induction p with
+  | nil =&gt; rfl
+  | cons _ q ih =&gt;
+    change (pushWalk q).length + 1 = q.length + 1
+    rw [ih]
+
+/-- Pull a walk in `GW` back to `pullbackGraph e GW` via `e.symm`. -/
+def pullWalk {V W : Type*} (e : V ≃ W) {GW : SimpleGraph W} {x y : W} :
+    GW.Walk x y → (pullbackGraph e GW).Walk (e.symm x) (e.symm y)
+  | .nil =&gt; .nil
+  | .cons hadj p =&gt; .cons (by simp [pullbackGraph, hadj]) (pullWalk e p)
+
+theorem length_pullWalk {V W : Type*} (e : V ≃ W) {GW : SimpleGraph W} {x y : W}
+    (p : GW.Walk x y) : (pullWalk e p).length = p.length := by
+  induction p with
+  | nil =&gt; rfl
+  | cons _ q ih =&gt;
+    change (pullWalk e q).length + 1 = q.length + 1
+    rw [ih]
+
+theorem pullbackGraph_connected {V W : Type*} (e : V ≃ W) {GW : SimpleGraph W}
+    (hconn : GW.Connected) : (pullbackGraph e GW).Connected := by
+  obtain ⟨w₀⟩ := hconn.nonempty
+  refine { preconnected := fun u v =&gt; ?_, nonempty := ⟨e.symm w₀⟩ }
+  obtain ⟨p⟩ := hconn (e u) (e v)
+  have hr : (pullbackGraph e GW).Reachable (e.symm (e u)) (e.symm (e v)) := ⟨pullWalk e p⟩
+  simpa only [Equiv.symm_apply_apply] using hr
+
+theorem pullbackGraph_dist {V W : Type*} (e : V ≃ W) {GW : SimpleGraph W}
+    (hconn : GW.Connected) (u v : V) :
+    (pullbackGraph e GW).dist u v = GW.dist (e u) (e v) := by
+  have hconnV := pullbackGraph_connected e hconn
+  have hle1 : GW.dist (e u) (e v) ≤ (pullbackGraph e GW).dist u v := by
+    obtain ⟨p, hp⟩ := hconnV.exists_walk_length_eq_dist u v
+    calc GW.dist (e u) (e v)
+      _ ≤ (pushWalk p).length := SimpleGraph.dist_le _
+      _ = p.length := length_pushWalk p
+      _ = (pullbackGraph e GW).dist u v := hp
+  have hle2 : ∀ x y : W, (pullbackGraph e GW).dist (e.symm x) (e.symm y) ≤ GW.dist x y := by
+    intro x y
+    obtain ⟨p, hp⟩ := hconn.exists_walk_length_eq_dist x y
+    calc (pullbackGraph e GW).dist (e.symm x) (e.symm y)
+      _ ≤ (pullWalk e p).length := SimpleGraph.dist_le _
+      _ = p.length := length_pullWalk e p
+      _ = GW.dist x y := hp
+  have hle2&#x27; := hle2 (e u) (e v)
+  simp only [Equiv.symm_apply_apply] at hle2&#x27;
+  exact le_antisymm hle2&#x27; hle1
+
+theorem pullbackGraph_degree {V W : Type*} [Fintype V] [Fintype W]
+    (e : V ≃ W) (GW : SimpleGraph W) [DecidableRel GW.Adj] (u : V) :
+    (pullbackGraph e GW).degree u = GW.degree (e u) := by
+  classical
+  rw [← SimpleGraph.card_neighborFinset_eq_degree,
+      ← SimpleGraph.card_neighborFinset_eq_degree]
+  have himg : ((pullbackGraph e GW).neighborFinset u).image e = GW.neighborFinset (e u) := by
+    ext w
+    simp only [Finset.mem_image, SimpleGraph.mem_neighborFinset]
+    constructor
+    · rintro ⟨v, hv, rfl⟩; exact hv
+    · intro hw
+      refine ⟨e.symm w, ?_, e.apply_symm_apply w⟩
+      change GW.Adj (e u) (e (e.symm w))
+      rwa [e.apply_symm_apply]
+  rw [← himg, Finset.card_image_of_injective _ e.injective]
+
+/-! ## Closed-Neighborhood Degree Bound Helpers -/
+
+theorem degree_ge_of_inj_nbhd {W : Type*} [Fintype W]
+    (G : SimpleGraph W) [DecidableRel G.Adj] {δ : ℕ} {v : W}
+    (f : Fin (δ + 1) → W) (hinj : Function.Injective f)
+    (hnbhd : ∀ i : Fin (δ + 1), f i = v ∨ G.Adj v (f i)) :
+    δ ≤ G.degree v := by
+  classical
+  have hsub : Finset.univ.image f ⊆ closedNbhd G v := by
+    intro y hy
+    rcases Finset.mem_image.mp hy with ⟨i, _, rfl⟩
+    rw [closedNbhd, Finset.mem_insert, SimpleGraph.mem_neighborFinset]
+    exact hnbhd i
+  have hcard : (Finset.univ.image f).card ≤ (closedNbhd G v).card := Finset.card_le_card hsub
+  rw [Finset.card_image_of_injective _ hinj, Finset.card_fin, card_closedNbhd] at hcard
+  omega
+
+theorem degree_le_of_surj_nbhd {W : Type*} [Fintype W]
+    (G : SimpleGraph W) [DecidableRel G.Adj] {δ : ℕ} {v₀ : W}
+    (f₀ : Fin (δ + 1) → W)
+    (hcov : ∀ y : W, (y = v₀ ∨ G.Adj v₀ y) → ∃ i : Fin (δ + 1), f₀ i = y) :
+    G.degree v₀ ≤ δ := by
+  classical
+  have hsub : closedNbhd G v₀ ⊆ Finset.univ.image f₀ := by
+    intro y hy
+    rw [closedNbhd, Finset.mem_insert, SimpleGraph.mem_neighborFinset] at hy
+    obtain ⟨i, hi⟩ := hcov y hy
+    exact Finset.mem_image.mpr ⟨i, Finset.mem_univ i, hi⟩
+  have hcard : (closedNbhd G v₀).card ≤ (Finset.univ.image f₀).card := Finset.card_le_card hsub
+  have himg : (Finset.univ.image f₀).card ≤ (Finset.univ : Finset (Fin (δ + 1))).card :=
+    Finset.card_image_le
+  rw [card_closedNbhd] at hcard
+  rw [Finset.card_fin] at himg
+  omega
+
+theorem minDegree_eq_of_bounds {W : Type*} [Fintype W] [Nonempty W]
+    (G : SimpleGraph W) [DecidableRel G.Adj] {δ : ℕ}
+    (hlow : ∀ v : W, δ ≤ G.degree v)
+    (hhigh : ∃ v₀ : W, G.degree v₀ ≤ δ) :
+    G.minDegree = δ := by
+  rcases hhigh with ⟨v₀, hv₀⟩
+  exact le_antisymm ((G.minDegree_le_degree v₀).trans hv₀)
+    (G.le_minDegree_of_forall_le_degree δ hlow)
+
+theorem delta_add_two_le_of_q_ge_two {n δ q r : ℕ} (hq2 : 2 ≤ q)
+    (hn : n = q * (δ + 1) + r) : δ + 2 ≤ n := by
+  have hmul : 2 * (δ + 1) ≤ q * (δ + 1) := Nat.mul_le_mul_right (δ + 1) hq2
+  omega
+
+/-- Transport a structured witness `GW` on `W` to any finite type `V` of cardinality `n`,
+deducing `triameter G = extremalTriameter n δ` via `triameter_le_extremalTriameter`. -/
+theorem transport_extremal_witness {V W : Type*} [Fintype V] [Fintype W]
+    {n δ : ℕ} (hδ : 2 ≤ δ) (hn : δ + 2 ≤ n)
+    (hcardV : Fintype.card V = n) (hcardW : Fintype.card W = n)
+    (GW : SimpleGraph W) [DecidableRel GW.Adj]
+    (hconnW : GW.Connected) (hminW : GW.minDegree = δ)
+    (htrW : ∃ a₁ a₂ a₃ : W, extremalTriameter n δ ≤ perimeter GW a₁ a₂ a₃) :
+    ∃ (G : SimpleGraph V) (_ : DecidableRel G.Adj),
+      G.Connected ∧ G.minDegree = δ ∧ triameter G = extremalTriameter n δ := by
+  let e : V ≃ W := Fintype.equivOfCardEq (hcardV.trans hcardW.symm)
+  let G : SimpleGraph V := pullbackGraph e GW
+  have hconnG : G.Connected := pullbackGraph_connected e hconnW
+  have : Nonempty W := hconnW.nonempty
+  have : Nonempty V := hconnG.nonempty
+  obtain ⟨w₀, hw₀⟩ := GW.exists_minimal_degree_vertex
+  have hminG : G.minDegree = δ := by
+    refine minDegree_eq_of_bounds G (fun u =&gt; ?_) ⟨e.symm w₀, ?_⟩
+    · rw [pullbackGraph_degree, ← hminW]
+      exact GW.minDegree_le_degree (e u)
+    · rw [pullbackGraph_degree, e.apply_symm_apply, ← hw₀, hminW]
+  have hup : triameter G ≤ extremalTriameter n δ :=
+    triameter_le_extremalTriameter G hconnG hδ hn hcardV (by omega)
+  rcases htrW with ⟨a₁, a₂, a₃, hper⟩
+  have hper_eq : perimeter GW a₁ a₂ a₃ =
+      perimeter G (e.symm a₁) (e.symm a₂) (e.symm a₃) := by
+    simp [perimeter, G, pullbackGraph_dist e hconnW]
+  have hlow : extremalTriameter n δ ≤ triameter G := by
+    rw [hper_eq] at hper
+    exact hper.trans (perimeter_le_triameter G _ _ _)
+  exact ⟨G, inferInstance, hconnG, hminG, le_antisymm hup hlow⟩
+
+/-! ## General Path Clique-Blowup -/
+
+/-- A path clique-blowup on an arbitrary vertex type `W` determined by `L : W → ℕ`. -/
+def generalPathBlowup {W : Type*} (L : W → ℕ) : SimpleGraph W where
+  Adj u v := u ≠ v ∧ natDist (L u) (L v) ≤ 1
+  symm := ⟨fun _ _ h =&gt; ⟨h.1.symm, by rw [natDist_le_one_iff] at h ⊢; omega⟩⟩
+  loopless := ⟨fun _ h =&gt; h.1 rfl⟩
+
+instance instDecidableRelGeneralPathBlowup {W : Type*} [DecidableEq W] (L : W → ℕ) :
+    DecidableRel (generalPathBlowup L).Adj :=
+  fun u v =&gt; inferInstanceAs (Decidable (u ≠ v ∧ natDist (L u) (L v) ≤ 1))
+
+theorem generalPathBlowup_or_adj {W : Type*} {L : W → ℕ} {u v : W}
+    (h : natDist (L u) (L v) ≤ 1) : v = u ∨ (generalPathBlowup L).Adj u v := by
+  by_cases huv : v = u
+  · exact Or.inl huv
+  · exact Or.inr ⟨Ne.symm huv, h⟩
+
+theorem generalPathBlowup_lipschitz {W : Type*} {L : W → ℕ} (u v : W)
+    (hadj : (generalPathBlowup L).Adj u v) : L v ≤ L u + 1 := by
+  rcases hadj with ⟨_, hd⟩
+  rw [natDist_le_one_iff] at hd; omega
+
+theorem generalPathBlowup_connected_and_dist {W : Type*} (w₀ : W) {D : ℕ} (L : W → ℕ)
+    (hL_le : ∀ u : W, L u ≤ D)
+    (hsurj : ∀ k ≤ D, ∃ u : W, L u = k) :
+    (generalPathBlowup L).Connected ∧
+      ∀ u v : W, L v - L u ≤ (generalPathBlowup L).dist u v := by
+  classical
+  have hex : ∀ k : ℕ, ∃ u : W, k ≤ D → L u = k := fun k =&gt;
+    if hk : k ≤ D then
+      let ⟨u, hu⟩ := hsurj k hk
+      ⟨u, fun _ =&gt; hu⟩
+    else
+      ⟨w₀, fun h =&gt; False.elim (hk h)⟩
+  choose rep hrep_eq using hex
+  have hreach_step : ∀ k &lt; D, (generalPathBlowup L).Reachable (rep k) (rep (k + 1)) := by
+    intro k hk
+    have hk0 : L (rep k) = k := hrep_eq k (by omega)
+    have hk1 : L (rep (k + 1)) = k + 1 := hrep_eq (k + 1) (by omega)
+    refine SimpleGraph.Adj.reachable ⟨fun h =&gt; by rw [h] at hk0; omega, ?_⟩
+    rw [natDist_le_one_iff]; omega
+  have hreach_rep : ∀ k ≤ D, (generalPathBlowup L).Reachable (rep 0) (rep k) := by
+    intro k hk
+    induction k with
+    | zero =&gt; exact SimpleGraph.Reachable.refl _
+    | succ k ih =&gt; exact (ih (by omega)).trans (hreach_step k (by omega))
+  have hreach_vert : ∀ u : W, (generalPathBlowup L).Reachable (rep 0) u := by
+    intro u
+    have huD : L u ≤ D := hL_le u
+    have hr := hreach_rep (L u) huD
+    by_cases heq : rep (L u) = u
+    · rwa [heq] at hr
+    · refine hr.trans (SimpleGraph.Adj.reachable ⟨heq, ?_⟩)
+      have hru := hrep_eq (L u) huD
+      rw [natDist_le_one_iff]; omega
+  have hconn : (generalPathBlowup L).Connected :=
+    { preconnected := fun u w =&gt; (hreach_vert u).symm.trans (hreach_vert w)
+      nonempty := ⟨w₀⟩ }
+  exact ⟨hconn, fun u v =&gt; dist_ge_of_lipschitz L generalPathBlowup_lipschitz hconn u v⟩
+
+/-! ## Regime 1: `q = 1, r = 1` (`n = δ + 2`, triameter `4`) -/
+
+theorem exists_witness_q1_r1 {V : Type*} [Fintype V]
+    {n δ : ℕ} (hδ : 2 ≤ δ) (hn : n = δ + 2)
+    (hq : n / (δ + 1) = 1) (hr : n % (δ + 1) = 1)
+    (hcardV : Fintype.card V = n) :
+    ∃ (G : SimpleGraph V) (_ : DecidableRel G.Adj),
+      G.Connected ∧ G.minDegree = δ ∧ triameter G = extremalTriameter n δ := by
+  let L : Fin n → ℕ := fun x =&gt; if x.val = 0 then 0 else if x.val ≤ δ then 1 else 2
+  let GW := generalPathBlowup L
+  let w0 : Fin n := ⟨0, by omega⟩
+  have hsurj : ∀ k ≤ 2, ∃ u : Fin n, L u = k := by
+    intro k hk
+    if hk0 : k = 0 then
+      refine ⟨⟨0, by omega⟩, ?_⟩; dsimp [L]; omega
+    else if hk1 : k = 1 then
+      refine ⟨⟨1, by omega⟩, ?_⟩; dsimp [L]; (try split_ifs) &lt;;&gt; omega
+    else
+      refine ⟨⟨δ + 1, by omega⟩, ?_⟩; dsimp [L]; (try split_ifs) &lt;;&gt; omega
+  obtain ⟨hconn, hdist⟩ := generalPathBlowup_connected_and_dist w0 L
+    (fun u =&gt; by dsimp [L]; (try split_ifs) &lt;;&gt; omega) hsurj
+  have : Nonempty (Fin n) := ⟨w0⟩
+  have hlow : ∀ v : Fin n, δ ≤ GW.degree v := by
+    intro v
+    by_cases hv : v.val ≤ δ
+    · let f : Fin (δ + 1) → Fin n := fun i =&gt; ⟨i.val, by omega⟩
+      have hinj : Function.Injective f := fun i j h =&gt;
+        Fin.ext (by simpa [f] using congrArg Fin.val h)
+      refine degree_ge_of_inj_nbhd GW f hinj fun i =&gt; ?_
+      refine generalPathBlowup_or_adj ?_
+      have hi : i.val &lt; δ + 1 := i.isLt
+      rw [natDist_le_one_iff]; dsimp [L, f]; (try split_ifs) &lt;;&gt; omega
+    · let f : Fin (δ + 1) → Fin n := fun i =&gt; ⟨i.val + 1, by omega⟩
+      have hinj : Function.Injective f := fun i j h =&gt;
+        Fin.ext (by have hc := congrArg Fin.val h; dsimp [f] at hc; omega)
+      refine degree_ge_of_inj_nbhd GW f hinj fun i =&gt; ?_
+      refine generalPathBlowup_or_adj ?_
+      have hi : i.val &lt; δ + 1 := i.isLt
+      have hv_lt : v.val &lt; n := v.isLt
+      rw [natDist_le_one_iff]; dsimp [L, f]; (try split_ifs) &lt;;&gt; omega
+  have hhigh : GW.degree w0 ≤ δ := by
+    let f₀ : Fin (δ + 1) → Fin n := fun i =&gt; ⟨i.val, by omega⟩
+    refine degree_le_of_surj_nbhd GW f₀ fun y hy =&gt; ?_
+    have hy_le : y.val ≤ δ := by
+      rcases hy with rfl | ⟨_, hd⟩
+      · dsimp [w0]; omega
+      · rw [natDist_le_one_iff] at hd
+        dsimp [L, w0] at hd; (try split_ifs at hd) &lt;;&gt; omega
+    exact ⟨⟨y.val, by omega⟩, by ext; rfl⟩
+  have hmin : GW.minDegree = δ := minDegree_eq_of_bounds GW hlow ⟨w0, hhigh⟩
+  have htarget : extremalTriameter n δ = 4 := by
+    unfold extremalTriameter; rw [hq, hr]; dsimp
+  refine transport_extremal_witness hδ (by omega) hcardV (Fintype.card_fin n) GW hconn hmin ?_
+  let a₁ : Fin n := ⟨0, by omega⟩
+  let a₂ : Fin n := ⟨δ + 1, by omega⟩
+  let a₃ : Fin n := ⟨1, by omega⟩
+  refine ⟨a₁, a₂, a₃, ?_⟩
+  have hLa1 : L a₁ = 0 := by dsimp [L, a₁]
+  have hLa2 : L a₂ = 2 := by dsimp [L, a₂]; (try split_ifs) &lt;;&gt; omega
+  have hLa3 : L a₃ = 1 := by dsimp [L, a₃]; (try split_ifs) &lt;;&gt; omega
+  have d12 : L a₂ - L a₁ ≤ GW.dist a₁ a₂ := hdist a₁ a₂
+  have d13 : L a₃ - L a₁ ≤ GW.dist a₁ a₃ := hdist a₁ a₃
+  have d32 : L a₂ - L a₃ ≤ GW.dist a₃ a₂ := hdist a₃ a₂
+  rw [SimpleGraph.dist_comm] at d32
+  rw [htarget]; unfold perimeter; omega
+
+/-! ## Regime 2: `q ≥ 2, r = 0` (`n = q(δ + 1)`, triameter `6q - 5`) -/
+
+/-- Base layer map on `Fin q × Fin (δ + 1)` for `q ≥ 2`, also reused on `inl` in Regime 5b. -/
+def baseLayerR0 (q δ : ℕ) (b : Fin q) (rem : Fin (δ + 1)) : ℕ :=
+  if b.val = 0 then
+    if rem.val &lt; δ then 0 else 1
+  else if b.val + 1 &lt; q then
+    if rem.val = 0 then 3 * b.val - 1
+    else if rem.val &lt; δ then 3 * b.val
+    else 3 * b.val + 1
+  else
+    if rem.val = 0 then 3 * q - 4 else 3 * q - 3
+
+/-- Closed-neighborhood injection of size `δ + 1` for `baseLayerR0`, also reused in Regime 5b. -/
+def nbhdInjR0 {q δ : ℕ} (_hq : 2 ≤ q) (u : Fin q × Fin (δ + 1))
+    (i : Fin (δ + 1)) : Fin q × Fin (δ + 1) :=
+  if _hb0 : u.1.val = 0 then
+    (u.1, i)
+  else if hblast : u.1.val + 1 &lt; q then
+    if u.2.val = 0 then
+      if i.val &lt; δ then (u.1, i)
+      else (⟨u.1.val - 1, by omega⟩, ⟨δ, by omega⟩)
+    else if u.2.val &lt; δ then
+      (u.1, i)
+    else
+      if i.val = 0 then (⟨u.1.val + 1, by omega⟩, ⟨0, by omega⟩)
+      else (u.1, i)
+  else
+    (u.1, i)
+
+theorem nbhdInjR0_injective {q δ : ℕ} (hq : 2 ≤ q) (u : Fin q × Fin (δ + 1)) :
+    Function.Injective (nbhdInjR0 hq u) := by
+  intro i j hij
+  have hi : i.val &lt; δ + 1 := i.isLt
+  have hj : j.val &lt; δ + 1 := j.isLt
+  unfold nbhdInjR0 at hij
+  split_ifs at hij
+  all_goals
+    first
+    | exact (Prod.ext_iff.mp hij).2
+    | (ext; omega)
+    | (exfalso; have hc := congrArg (fun p =&gt; p.1.val) hij; dsimp at hc; omega)
+
+theorem nbhdInjR0_layer_close {q δ : ℕ} (hδ : 2 ≤ δ) (hq : 2 ≤ q)
+    (u : Fin q × Fin (δ + 1)) (i : Fin (δ + 1)) :
+    natDist (baseLayerR0 q δ u.1 u.2)
+      (baseLayerR0 q δ (nbhdInjR0 hq u i).1 (nbhdInjR0 hq u i).2) ≤ 1 := by
+  have hb : u.1.val &lt; q := u.1.isLt
+  have hrem : u.2.val &lt; δ + 1 := u.2.isLt
+  have hi : i.val &lt; δ + 1 := i.isLt
+  rw [natDist_le_one_iff]
+  dsimp [nbhdInjR0]
+  split_ifs &lt;;&gt; dsimp [baseLayerR0] &lt;;&gt; (try split_ifs) &lt;;&gt; omega
+
+theorem baseLayerR0_le {q δ : ℕ} (hq : 2 ≤ q) (u : Fin q × Fin (δ + 1)) :
+    baseLayerR0 q δ u.1 u.2 ≤ 3 * q - 3 := by
+  have hb : u.1.val &lt; q := u.1.isLt
+  dsimp [baseLayerR0]; (try split_ifs) &lt;;&gt; omega
+
+theorem baseLayerR0_surj {q δ : ℕ} (hδ : 2 ≤ δ) (hq : 2 ≤ q) :
+    ∀ k ≤ 3 * q - 3, ∃ u : Fin q × Fin (δ + 1), baseLayerR0 q δ u.1 u.2 = k := by
+  intro k hk
+  if hk0 : k = 0 then
+    have hδ_pos : 0 &lt; δ := by omega
+    refine ⟨(⟨0, by omega⟩, ⟨0, by omega⟩), ?_⟩
+    dsimp [baseLayerR0]; simp only [hδ_pos, ↓reduceIte]; omega
+  else if hk1 : k = 1 then
+    refine ⟨(⟨0, by omega⟩, ⟨δ, by omega⟩), ?_⟩
+    dsimp [baseLayerR0]; (try split_ifs) &lt;;&gt; omega
+  else if hklast : k = 3 * q - 3 then
+    refine ⟨(⟨q - 1, by omega⟩, ⟨1, by omega⟩), ?_⟩
+    dsimp [baseLayerR0]; (try split_ifs) &lt;;&gt; omega
+  else
+    let b := (k + 1) / 3
+    if hm0 : (k + 1) % 3 = 0 then
+      refine ⟨(⟨b, by omega⟩, ⟨0, by omega⟩), ?_⟩
+      dsimp [b, baseLayerR0]; (try split_ifs) &lt;;&gt; omega
+    else if hm1 : (k + 1) % 3 = 1 then
+      refine ⟨(⟨b, by omega⟩, ⟨1, by omega⟩), ?_⟩
+      dsimp [b, baseLayerR0]; (try split_ifs) &lt;;&gt; omega
+    else
+      refine ⟨(⟨b, by omega⟩, ⟨δ, by omega⟩), ?_⟩
+      dsimp [b, baseLayerR0]; (try split_ifs) &lt;;&gt; omega
+
+theorem exists_witness_r0 {V : Type*} [Fintype V]
+    {n δ q : ℕ} (hδ : 2 ≤ δ) (hq2 : 2 ≤ q) (hn : n = q * (δ + 1))
+    (hq : n / (δ + 1) = q) (hr : n % (δ + 1) = 0)
+    (hcardV : Fintype.card V = n) :
+    ∃ (G : SimpleGraph V) (_ : DecidableRel G.Adj),
+      G.Connected ∧ G.minDegree = δ ∧ triameter G = extremalTriameter n δ := by
+  let W := Fin q × Fin (δ + 1)
+  let L : W → ℕ := fun u =&gt; baseLayerR0 q δ u.1 u.2
+  let GW := generalPathBlowup L
+  let w0 : W := (⟨0, by omega⟩, ⟨0, by omega⟩)
+  obtain ⟨hconn, hdist⟩ := generalPathBlowup_connected_and_dist w0 L
+    (baseLayerR0_le hq2) (baseLayerR0_surj hδ hq2)
+  have : Nonempty W := ⟨w0⟩
+  have hlow : ∀ u : W, δ ≤ GW.degree u := fun u =&gt;
+    degree_ge_of_inj_nbhd GW (nbhdInjR0 hq2 u) (nbhdInjR0_injective hq2 u) fun i =&gt;
+      generalPathBlowup_or_adj (nbhdInjR0_layer_close hδ hq2 u i)
+  have hhigh : GW.degree w0 ≤ δ := by
+    refine degree_le_of_surj_nbhd GW (fun i =&gt; (⟨0, by omega⟩, i)) fun y hy =&gt; ?_
+    have hb0 : y.1.val = 0 := by
+      rcases hy with rfl | ⟨_, hd⟩
+      · rfl
+      · by_contra hb_ne
+        have hδ_pos : 0 &lt; δ := by omega
+        have hyb : y.1.val &lt; q := y.1.isLt
+        rw [natDist_le_one_iff] at hd
+        dsimp [L, w0, baseLayerR0] at hd
+        simp only [hδ_pos, hb_ne, ↓reduceIte] at hd
+        (try split_ifs at hd) &lt;;&gt; omega
+    exact ⟨y.2, Prod.ext (Fin.ext hb0.symm) rfl⟩
+  have hmin : GW.minDegree = δ := minDegree_eq_of_bounds GW hlow ⟨w0, hhigh⟩
+  have hcardW : Fintype.card W = n := by simp [W, hn]
+  have htarget : extremalTriameter n δ = 6 * q - 5 := by
+    unfold extremalTriameter; rw [hq, hr]; dsimp; (try split_ifs) &lt;;&gt; omega
+  have hn_ge := delta_add_two_le_of_q_ge_two hq2 (r := 0) (by omega)
+  refine transport_extremal_witness hδ hn_ge hcardV hcardW GW hconn hmin ?_
+  let a₁ : W := w0
+  let a₂ : W := (⟨0, by omega⟩, ⟨1, by omega⟩)
+  let a₃ : W := (⟨q - 1, by omega⟩, ⟨δ, by omega⟩)
+  refine ⟨a₁, a₂, a₃, ?_⟩
+  have d12 : 1 ≤ GW.dist a₁ a₂ := hconn.pos_dist_of_ne (fun h =&gt; by
+    have hc := congrArg (fun p =&gt; p.2.val) h; dsimp [a₁, w0, a₂] at hc; omega)
+  have hδ_pos : 0 &lt; δ := by omega
+  have hLa1 : L a₁ = 0 := by dsimp [L, a₁, w0, baseLayerR0]; simp only [hδ_pos, ↓reduceIte]
+  have hLa2 : L a₂ = 0 := by dsimp [L, a₂, baseLayerR0]; (try split_ifs) &lt;;&gt; omega
+  have hLa3 : L a₃ = 3 * q - 3 := by
+    dsimp [L, a₃, baseLayerR0]; (try split_ifs) &lt;;&gt; omega
+  have d13 : L a₃ - L a₁ ≤ GW.dist a₁ a₃ := hdist a₁ a₃
+  have d23 : L a₃ - L a₂ ≤ GW.dist a₂ a₃ := hdist a₂ a₃
+  rw [htarget]; unfold perimeter; omega
+
+/-! ## Regime 3: `q ≥ 2, r = 1` (`n = q(δ + 1) + 1`, triameter `6q - 3`) -/
+
+def layerR1 (q δ : ℕ) : (Fin q × Fin (δ + 1)) ⊕ Fin 1 → ℕ
+  | Sum.inl (b, rem) =&gt;
+      if b.val = 0 then
+        if rem.val &lt; δ then 0 else 1
+      else
+        if rem.val = 0 then 3 * b.val - 1
+        else if rem.val &lt; δ then 3 * b.val
+        else 3 * b.val + 1
+  | Sum.inr _ =&gt; 3 * q - 2
+
+def nbhdInjR1 {q δ : ℕ} (_hq : 2 ≤ q) (u : (Fin q × Fin (δ + 1)) ⊕ Fin 1)
+    (i : Fin (δ + 1)) : (Fin q × Fin (δ + 1)) ⊕ Fin 1 :=
+  match u with
+  | Sum.inl (b, rem) =&gt;
+      if _hb0 : b.val = 0 then
+        Sum.inl (b, i)
+      else if rem.val = 0 then
+        if i.val &lt; δ then Sum.inl (b, i)
+        else Sum.inl (⟨b.val - 1, by omega⟩, ⟨δ, by omega⟩)
+      else if rem.val &lt; δ then
+        Sum.inl (b, i)
+      else if _hblast : b.val + 1 &lt; q then
+        if i.val = 0 then Sum.inl (⟨b.val + 1, by omega⟩, ⟨0, by omega⟩)
+        else Sum.inl (b, i)
+      else
+        if i.val = 0 then Sum.inr ⟨0, by omega⟩
+        else Sum.inl (b, i)
+  | Sum.inr _ =&gt;
+      if i.val = 0 then Sum.inr ⟨0, by omega⟩
+      else Sum.inl (⟨q - 1, by omega⟩, i)
+
+theorem nbhdInjR1_injective {q δ : ℕ} (hq : 2 ≤ q) (u : (Fin q × Fin (δ + 1)) ⊕ Fin 1) :
+    Function.Injective (nbhdInjR1 hq u) := by
+  intro i j hij
+  have hi : i.val &lt; δ + 1 := i.isLt
+  have hj : j.val &lt; δ + 1 := j.isLt
+  rcases u with ⟨b, rem⟩ | r
+  · dsimp [nbhdInjR1] at hij
+    split_ifs at hij
+    all_goals
+      first
+      | exact (Prod.ext_iff.mp (Sum.inl.inj hij)).2
+      | (ext; omega)
+      | cases hij
+      | (exfalso; have hc := congrArg (fun p =&gt; p.1.val) (Sum.inl.inj hij);
+          dsimp at hc; omega)
+  · dsimp [nbhdInjR1] at hij
+    split_ifs at hij
+    all_goals
+      first
+      | exact (Prod.ext_iff.mp (Sum.inl.inj hij)).2
+      | (ext; omega)
+
+theorem nbhdInjR1_layer_close {q δ : ℕ} (hδ : 2 ≤ δ) (hq : 2 ≤ q)
+    (u : (Fin q × Fin (δ + 1)) ⊕ Fin 1) (i : Fin (δ + 1)) :
+    natDist (layerR1 q δ u) (layerR1 q δ (nbhdInjR1 hq u i)) ≤ 1 := by
+  have hi : i.val &lt; δ + 1 := i.isLt
+  rw [natDist_le_one_iff]
+  rcases u with ⟨b, rem⟩ | r
+  · have hb : b.val &lt; q := b.isLt
+    have hrem : rem.val &lt; δ + 1 := rem.isLt
+    dsimp [nbhdInjR1]
+    split_ifs &lt;;&gt; dsimp [layerR1] &lt;;&gt; (try split_ifs) &lt;;&gt; omega
+  · dsimp [nbhdInjR1]
+    split_ifs &lt;;&gt; dsimp [layerR1] &lt;;&gt; (try split_ifs) &lt;;&gt; omega
+
+theorem exists_witness_r1 {V : Type*} [Fintype V]
+    {n δ q : ℕ} (hδ : 2 ≤ δ) (hq2 : 2 ≤ q) (hn : n = q * (δ + 1) + 1)
+    (hq : n / (δ + 1) = q) (hr : n % (δ + 1) = 1)
+    (hcardV : Fintype.card V = n) :
+    ∃ (G : SimpleGraph V) (_ : DecidableRel G.Adj),
+      G.Connected ∧ G.minDegree = δ ∧ triameter G = extremalTriameter n δ := by
+  let W := (Fin q × Fin (δ + 1)) ⊕ Fin 1
+  let L : W → ℕ := layerR1 q δ
+  let GW := generalPathBlowup L
+  let w0 : W := Sum.inl (⟨0, by omega⟩, ⟨0, by omega⟩)
+  have hL_le : ∀ u : W, L u ≤ 3 * q - 2 := by
+    rintro (⟨b, rem⟩ | _)
+    · have := b.isLt; dsimp [L, layerR1]; (try split_ifs) &lt;;&gt; omega
+    · dsimp [L, layerR1]; omega
+  have hδ_pos : 0 &lt; δ := by omega
+  have hsurj : ∀ k ≤ 3 * q - 2, ∃ u : W, L u = k := by
+    intro k hk
+    if hk0 : k = 0 then
+      refine ⟨Sum.inl (⟨0, by omega⟩, ⟨0, by omega⟩), ?_⟩
+      dsimp [L, layerR1]; simp only [hδ_pos, ↓reduceIte]; omega
+    else if hk1 : k = 1 then
+      refine ⟨Sum.inl (⟨0, by omega⟩, ⟨δ, by omega⟩), ?_⟩
+      dsimp [L, layerR1]; (try split_ifs) &lt;;&gt; omega
+    else
+      let b := (k + 1) / 3
+      if hm0 : (k + 1) % 3 = 0 then
+        refine ⟨Sum.inl (⟨b, by omega⟩, ⟨0, by omega⟩), ?_⟩
+        dsimp [L, b, layerR1]; (try split_ifs) &lt;;&gt; omega
+      else if hm1 : (k + 1) % 3 = 1 then
+        refine ⟨Sum.inl (⟨b, by omega⟩, ⟨1, by omega⟩), ?_⟩
+        dsimp [L, b, layerR1]; (try split_ifs) &lt;;&gt; omega
+      else
+        refine ⟨Sum.inl (⟨b, by omega⟩, ⟨δ, by omega⟩), ?_⟩
+        dsimp [L, b, layerR1]; (try split_ifs) &lt;;&gt; omega
+  obtain ⟨hconn, hdist⟩ := generalPathBlowup_connected_and_dist w0 L hL_le hsurj
+  have : Nonempty W := ⟨w0⟩
+  have hlow : ∀ u : W, δ ≤ GW.degree u := fun u =&gt;
+    degree_ge_of_inj_nbhd GW (nbhdInjR1 hq2 u) (nbhdInjR1_injective hq2 u) fun i =&gt;
+      generalPathBlowup_or_adj (nbhdInjR1_layer_close hδ hq2 u i)
+  have hhigh : GW.degree w0 ≤ δ := by
+    refine degree_le_of_surj_nbhd GW (fun i =&gt; Sum.inl (⟨0, by omega⟩, i)) fun y hy =&gt; ?_
+    rcases y with ⟨b, rem⟩ | r
+    · have hb0 : b.val = 0 := by
+        rcases hy with hy_eq | ⟨_, hd⟩
+        · exact congrArg (fun p =&gt; p.1.val) (Sum.inl.inj hy_eq)
+        · by_contra hb_ne
+          rw [natDist_le_one_iff] at hd
+          dsimp [L, w0, layerR1] at hd
+          simp only [hδ_pos, hb_ne, ↓reduceIte] at hd
+          (try split_ifs at hd) &lt;;&gt; omega
+      exact ⟨rem, congrArg Sum.inl (Prod.ext (Fin.ext hb0.symm) rfl)⟩
+    · exfalso
+      rcases hy with hy_eq | ⟨_, hd⟩
+      · dsimp [w0] at hy_eq; cases hy_eq
+      · rw [natDist_le_one_iff] at hd
+        dsimp [L, w0, layerR1] at hd
+        simp only [hδ_pos, ↓reduceIte] at hd
+        omega
+  have hmin : GW.minDegree = δ := minDegree_eq_of_bounds GW hlow ⟨w0, hhigh⟩
+  have hcardW : Fintype.card W = n := by simp [W, hn]
+  have htarget : extremalTriameter n δ = 6 * q - 3 := by
+    unfold extremalTriameter; rw [hq, hr]; dsimp; (try split_ifs) &lt;;&gt; omega
+  refine transport_extremal_witness hδ (delta_add_two_le_of_q_ge_two hq2 hn)
+    hcardV hcardW GW hconn hmin ?_
+  let a₁ : W := w0
+  let a₂ : W := Sum.inl (⟨0, by omega⟩, ⟨1, by omega⟩)
+  let a₃ : W := Sum.inr ⟨0, by omega⟩
+  refine ⟨a₁, a₂, a₃, ?_⟩
+  have d12 : 1 ≤ GW.dist a₁ a₂ := hconn.pos_dist_of_ne (fun h =&gt; by
+    have hc := congrArg (fun p =&gt; p.2.val) (Sum.inl.inj h); dsimp [a₁, w0, a₂] at hc; omega)
+  have hLa1 : L a₁ = 0 := by dsimp [L, a₁, w0, layerR1]; simp only [hδ_pos, ↓reduceIte]
+  have hLa2 : L a₂ = 0 := by dsimp [L, a₂, layerR1]; (try split_ifs) &lt;;&gt; omega
+  have hLa3 : L a₃ = 3 * q - 2 := rfl
+  have d13 : L a₃ - L a₁ ≤ GW.dist a₁ a₃ := hdist a₁ a₃
+  have d23 : L a₃ - L a₂ ≤ GW.dist a₂ a₃ := hdist a₂ a₃
+  rw [htarget]; unfold perimeter; omega
+
+/-! ## Regime 4: `q ≥ 2, r = 2` (`n = q(δ + 1) + 2`, triameter `6q - 1`) -/
+
+def layerR2 (q δ : ℕ) : (Fin q × Fin (δ + 1)) ⊕ Fin 2 → ℕ
+  | Sum.inl (b, rem) =&gt;
+      if rem.val = 0 then 3 * b.val
+      else if rem.val &lt; δ then 3 * b.val + 1
+      else 3 * b.val + 2
+  | Sum.inr j =&gt; if j.val = 0 then 0 else 3 * q - 1
+
+def nbhdInjR2 {q δ : ℕ} (_hq : 2 ≤ q) (u : (Fin q × Fin (δ + 1)) ⊕ Fin 2)
+    (i : Fin (δ + 1)) : (Fin q × Fin (δ + 1)) ⊕ Fin 2 :=
+  match u with
+  | Sum.inl (b, rem) =&gt;
+      if rem.val = 0 then
+        if _hb0 : b.val = 0 then
+          if i.val = δ then Sum.inr ⟨0, by omega⟩ else Sum.inl (b, i)
+        else
+          if i.val = δ then Sum.inl (⟨b.val - 1, by omega⟩, ⟨δ, by omega⟩) else Sum.inl (b, i)
+      else if rem.val &lt; δ then
+        Sum.inl (b, i)
+      else if _hblast : b.val + 1 &lt; q then
+        if i.val = 0 then Sum.inl (⟨b.val + 1, by omega⟩, ⟨0, by omega⟩) else Sum.inl (b, i)
+      else
+        if i.val = 0 then Sum.inr ⟨1, by omega⟩ else Sum.inl (b, i)
+  | Sum.inr j =&gt;
+      if j.val = 0 then
+        if i.val = δ then Sum.inr ⟨0, by omega⟩ else Sum.inl (⟨0, by omega⟩, i)
+      else
+        if i.val = 0 then Sum.inr ⟨1, by omega⟩ else Sum.inl (⟨q - 1, by omega⟩, i)
+
+theorem nbhdInjR2_injective {q δ : ℕ} (hq : 2 ≤ q) (u : (Fin q × Fin (δ + 1)) ⊕ Fin 2) :
+    Function.Injective (nbhdInjR2 hq u) := by
+  intro i j hij
+  have hi : i.val &lt; δ + 1 := i.isLt
+  have hj : j.val &lt; δ + 1 := j.isLt
+  rcases u with ⟨b, rem⟩ | r
+  · dsimp [nbhdInjR2] at hij
+    split_ifs at hij
+    all_goals
+      first
+      | exact (Prod.ext_iff.mp (Sum.inl.inj hij)).2
+      | (ext; omega)
+      | cases hij
+      | (exfalso; have hc := congrArg (fun p =&gt; p.1.val) (Sum.inl.inj hij);
+          dsimp at hc; omega)
+  · dsimp [nbhdInjR2] at hij
+    split_ifs at hij
+    all_goals
+      first
+      | exact (Prod.ext_iff.mp (Sum.inl.inj hij)).2
+      | (ext; omega)
+
+theorem nbhdInjR2_layer_close {q δ : ℕ} (hδ : 2 ≤ δ) (hq : 2 ≤ q)
+    (u : (Fin q × Fin (δ + 1)) ⊕ Fin 2) (i : Fin (δ + 1)) :
+    natDist (layerR2 q δ u) (layerR2 q δ (nbhdInjR2 hq u i)) ≤ 1 := by
+  have hi : i.val &lt; δ + 1 := i.isLt
+  rw [natDist_le_one_iff]
+  rcases u with ⟨b, rem⟩ | r
+  · have hb : b.val &lt; q := b.isLt
+    have hrem : rem.val &lt; δ + 1 := rem.isLt
+    dsimp [nbhdInjR2]
+    split_ifs &lt;;&gt; dsimp [layerR2] &lt;;&gt; (try split_ifs) &lt;;&gt; omega
+  · have hr_lt : r.val &lt; 2 := r.isLt
+    dsimp [nbhdInjR2]
+    split_ifs &lt;;&gt; dsimp [layerR2] &lt;;&gt; (try split_ifs) &lt;;&gt; omega
+
+theorem exists_witness_r2 {V : Type*} [Fintype V]
+    {n δ q : ℕ} (hδ : 2 ≤ δ) (hq2 : 2 ≤ q) (hn : n = q * (δ + 1) + 2)
+    (hq : n / (δ + 1) = q) (hr : n % (δ + 1) = 2)
+    (hcardV : Fintype.card V = n) :
+    ∃ (G : SimpleGraph V) (_ : DecidableRel G.Adj),
+      G.Connected ∧ G.minDegree = δ ∧ triameter G = extremalTriameter n δ := by
+  let W := (Fin q × Fin (δ + 1)) ⊕ Fin 2
+  let L : W → ℕ := layerR2 q δ
+  let GW := generalPathBlowup L
+  let w0 : W := Sum.inr ⟨0, by omega⟩
+  have hL_le : ∀ u : W, L u ≤ 3 * q - 1 := by
+    rintro (⟨b, rem⟩ | j)
+    · have := b.isLt; dsimp [L, layerR2]; (try split_ifs) &lt;;&gt; omega
+    · dsimp [L, layerR2]; (try split_ifs) &lt;;&gt; omega
+  have hsurj : ∀ k ≤ 3 * q - 1, ∃ u : W, L u = k := by
+    intro k hk
+    let b := k / 3
+    if hm0 : k % 3 = 0 then
+      refine ⟨Sum.inl (⟨b, by omega⟩, ⟨0, by omega⟩), ?_⟩
+      dsimp [L, b, layerR2]; (try split_ifs) &lt;;&gt; omega
+    else if hm1 : k % 3 = 1 then
+      refine ⟨Sum.inl (⟨b, by omega⟩, ⟨1, by omega⟩), ?_⟩
+      dsimp [L, b, layerR2]; (try split_ifs) &lt;;&gt; omega
+    else
+      refine ⟨Sum.inl (⟨b, by omega⟩, ⟨δ, by omega⟩), ?_⟩
+      dsimp [L, b, layerR2]; (try split_ifs) &lt;;&gt; omega
+  obtain ⟨hconn, hdist⟩ := generalPathBlowup_connected_and_dist w0 L hL_le hsurj
+  have : Nonempty W := ⟨w0⟩
+  have hlow : ∀ u : W, δ ≤ GW.degree u := fun u =&gt;
+    degree_ge_of_inj_nbhd GW (nbhdInjR2 hq2 u) (nbhdInjR2_injective hq2 u) fun i =&gt;
+      generalPathBlowup_or_adj (nbhdInjR2_layer_close hδ hq2 u i)
+  have hhigh : GW.degree w0 ≤ δ := by
+    let f₀ : Fin (δ + 1) → W := fun i =&gt;
+      if i.val = δ then w0 else Sum.inl (⟨0, by omega⟩, i)
+    refine degree_le_of_surj_nbhd GW f₀ fun y hy =&gt; ?_
+    have hLy : L y ≤ 1 := by
+      rcases hy with rfl | ⟨_, hd⟩
+      · dsimp [L, w0, layerR2]; omega
+      · rw [natDist_le_one_iff] at hd
+        have hLw0 : L w0 = 0 := rfl
+        omega
+    rcases y with ⟨b, rem⟩ | j
+    · dsimp [L, layerR2] at hLy
+      have hb0 : b.val = 0 := by split_ifs at hLy &lt;;&gt; omega
+      have hrem_lt : rem.val &lt; δ := by split_ifs at hLy &lt;;&gt; omega
+      refine ⟨rem, ?_⟩
+      have hne : rem.val ≠ δ := by omega
+      simp only [f₀, hne, ↓reduceIte]
+      exact congrArg Sum.inl (Prod.ext (Fin.ext hb0.symm) rfl)
+    · dsimp [L, layerR2] at hLy
+      have hj0 : j.val = 0 := by split_ifs at hLy &lt;;&gt; omega
+      refine ⟨⟨δ, by omega⟩, ?_⟩
+      simp only [f₀, ↓reduceIte, w0]
+      exact congrArg Sum.inr (Fin.ext hj0.symm)
+  have hmin : GW.minDegree = δ := minDegree_eq_of_bounds GW hlow ⟨w0, hhigh⟩
+  have hcardW : Fintype.card W = n := by simp [W, hn]
+  have htarget : extremalTriameter n δ = 6 * q - 1 := by
+    unfold extremalTriameter; rw [hq, hr]; dsimp; (try split_ifs) &lt;;&gt; omega
+  refine transport_extremal_witness hδ (delta_add_two_le_of_q_ge_two hq2 hn)
+    hcardV hcardW GW hconn hmin ?_
+  let a₁ : W := w0
+  let a₂ : W := Sum.inl (⟨0, by omega⟩, ⟨0, by omega⟩)
+  let a₃ : W := Sum.inr ⟨1, by omega⟩
+  refine ⟨a₁, a₂, a₃, ?_⟩
+  have d12 : 1 ≤ GW.dist a₁ a₂ := hconn.pos_dist_of_ne (fun h =&gt; by
+    dsimp [a₁, w0, a₂] at h; cases h)
+  have hLa1 : L a₁ = 0 := rfl
+  have hLa2 : L a₂ = 0 := by dsimp [L, a₂, layerR2]
+  have hLa3 : L a₃ = 3 * q - 1 := by dsimp [L, a₃, layerR2]
+  have d13 : L a₃ - L a₁ ≤ GW.dist a₁ a₃ := hdist a₁ a₃
+  have d23 : L a₃ - L a₂ ≤ GW.dist a₂ a₃ := hdist a₂ a₃
+  rw [htarget]; unfold perimeter; omega
+
+end TriameterMinDegree
+</code></pre></details><details><summary>TriameterMinDegree/ModelPackings.lean</summary><pre><code>import TriameterMinDegree.Projection
+
+/-!
+# Explicit `2`-Packings and Closed-Neighborhood Bounds on Canonical Models
+
+This file constructs the explicit `2`-packings on path quotients, `SpiderPos l₁ l₂ l₃`,
+and `UnicyclicPos l₁ l₂ l₃`, bounds the `1`-ball cardinalities of each packing vertex,
+and derives the closed-form lower bounds on `Fintype.card V` via `card_add_sum_ball_ge`.
+-/
+
+namespace TriameterMinDegree
+
+/-! ## Generic `2`-Packing and Small-Finset Helpers -/
+
+theorem card_le_two_of_subset {α : Type*} (s : Finset α) (a b : α)
+    (h : ∀ y ∈ s, y = a ∨ y = b) : s.card ≤ 2 := by
+  classical
+  have hsub : s ⊆ ({a, b} : Finset α) := by
+    intro y hy
+    rcases h y hy with rfl | rfl &lt;;&gt; simp
+  exact (Finset.card_le_card hsub).trans Finset.card_le_two
+
+theorem card_le_three_of_subset {α : Type*} (s : Finset α) (a b c : α)
+    (h : ∀ y ∈ s, y = a ∨ y = b ∨ y = c) : s.card ≤ 3 := by
+  classical
+  have hsub : s ⊆ ({a, b, c} : Finset α) := by
+    intro y hy
+    rcases h y hy with rfl | rfl | rfl &lt;;&gt; simp
+  refine (Finset.card_le_card hsub).trans ?_
+  exact (Finset.card_insert_le a {b, c}).trans (Nat.add_le_add_right Finset.card_le_two 1)
+
+theorem card_le_four_of_subset {α : Type*} (s : Finset α) (a b c d : α)
+    (h : ∀ y ∈ s, y = a ∨ y = b ∨ y = c ∨ y = d) : s.card ≤ 4 := by
+  classical
+  have hsub : s ⊆ ({a, b, c, d} : Finset α) := by
+    intro y hy
+    rcases h y hy with rfl | rfl | rfl | rfl &lt;;&gt; simp
+  refine (Finset.card_le_card hsub).trans ?_
+  have h3 : ({b, c, d} : Finset α).card ≤ 3 :=
+    (Finset.card_insert_le b {c, d}).trans (Nat.add_le_add_right Finset.card_le_two 1)
+  exact (Finset.card_insert_le a {b, c, d}).trans (Nat.add_le_add_right h3 1)
+
+/-- An indexed `2`-packing `emb : ι → X` in a symmetric pseudometric space `(X, distX)`
+yields the cardinality inequality directly from `card_add_sum_ball_ge`. -/
+theorem card_bound_of_indexed_packing {V X ι : Type*} [Fintype V] [Fintype X] [Fintype ι]
+    (G : SimpleGraph V) [DecidableRel G.Adj]
+    {δ : ℕ} (hdeg : ∀ v : V, δ ≤ G.degree v)
+    (distX : X → X → ℕ)
+    (hself : ∀ x : X, distX x x = 0)
+    (hsymm : ∀ x y : X, distX x y = distX y x)
+    (htri : ∀ x y z : X, distX x z ≤ distX x y + distX y z)
+    (φ : V → X) (hsurj : Function.Surjective φ)
+    (hlip : ∀ u v : V, distX (φ u) (φ v) ≤ G.dist u v)
+    (emb : ι → X)
+    (hpack : ∀ i j : ι, i ≠ j → 3 ≤ distX (emb i) (emb j)) :
+    Fintype.card ι * (δ + 1) + Fintype.card X ≤
+      Fintype.card V + ∑ i : ι, (ballX distX (emb i)).card := by
+  classical
+  have hinj : Function.Injective emb := by
+    intro i j hij
+    by_contra hne
+    have h3 := hpack i j hne
+    rw [hij, hself] at h3
+    omega
+  let P : Finset X := Finset.univ.image emb
+  have hdisj : (P : Set X).PairwiseDisjoint (ballX distX) := by
+    intro x hx y hy hxy
+    change Disjoint (ballX distX x) (ballX distX y)
+    rcases Finset.mem_image.mp hx with ⟨i, _, rfl⟩
+    rcases Finset.mem_image.mp hy with ⟨j, _, rfl⟩
+    have hij : i ≠ j := fun h =&gt; hxy (congrArg emb h)
+    rw [Finset.disjoint_left]
+    intro z hzx hzy
+    simp only [ballX, Finset.mem_filter, Finset.mem_univ, true_and] at hzx hzy
+    have hle : distX (emb i) (emb j) ≤ distX (emb i) z + distX z (emb j) := htri _ _ _
+    rw [hsymm z (emb j)] at hle
+    have h3 := hpack i j hij
+    omega
+  have hmain := card_add_sum_ball_ge G hdeg distX φ hsurj hlip P hdisj
+  have hPcard : P.card = Fintype.card ι := by
+    simpa [P] using Finset.card_image_of_injective Finset.univ hinj
+  have hPsum : ∑ x ∈ P, (ballX distX x).card = ∑ i : ι, (ballX distX (emb i)).card := by
+    simpa [P] using Finset.sum_image (f := fun x =&gt; (ballX distX x).card)
+      (s := Finset.univ) (fun i _ j _ hij =&gt; hinj hij)
+  rw [hPcard, hPsum] at hmain
+  exact hmain
+
+/-- Sum bound for a leg packing of size `c = ((L + 3) - thr) / 3` where index `0` (when `thr ≤ L`)
+is the foot with `1`-ball of size `≤ 2` and all other indices have `1`-ball of size `≤ 3`. -/
+theorem leg_sum_le {L thr c : ℕ} (hc_def : c = ((L + 3) - thr) / 3) (_hthr : thr ≤ 3)
+    (f : Fin c → ℕ)
+    (h0 : ∀ h : 0 &lt; c, f ⟨0, h⟩ ≤ 2)
+    (hall : ∀ t : Fin c, f t ≤ 3) :
+    (∑ t : Fin c, f t) + (if thr ≤ L then 1 else 0) ≤ 3 * c := by
+  by_cases hL : thr ≤ L
+  · have hc : 0 &lt; c := by omega
+    let t0 : Fin c := ⟨0, hc⟩
+    have hsplit : ∑ t : Fin c, f t = f t0 + ∑ t ∈ Finset.univ.erase t0, f t :=
+      (Finset.add_sum_erase Finset.univ f (Finset.mem_univ t0)).symm
+    have herase : ∑ t ∈ Finset.univ.erase t0, f t ≤ (c - 1) * 3 := by
+      calc ∑ t ∈ Finset.univ.erase t0, f t
+        _ ≤ ∑ _t ∈ Finset.univ.erase t0, 3 := Finset.sum_le_sum fun t _ =&gt; hall t
+        _ = (Finset.univ.erase t0).card * 3 := by simp [Finset.sum_const, smul_eq_mul]
+        _ = (c - 1) * 3 := by simp [Finset.card_erase_of_mem]
+    have hf0 : f t0 ≤ 2 := h0 hc
+    simp only [hL, ↓reduceIte]
+    omega
+  · have hc0 : c = 0 := by omega
+    have hempty : ∑ t : Fin c, f t = 0 := by
+      refine Finset.sum_eq_zero fun t _ =&gt; ?_
+      exact False.elim (by have := t.isLt; omega)
+    rw [hempty]
+    simp [hL, hc0]
+
+/-! ## Path Projection Bounds (Degenerate Spider `l₃ = 0`) -/
+
+def pathDist {D : ℕ} (i j : Fin (D + 1)) : ℕ :=
+  natDist i.val j.val
+
+noncomputable def pathProj {V : Type*} (G : SimpleGraph V) (a₁ : V) (D : ℕ) (v : V) :
+    Fin (D + 1) :=
+  ⟨min D (G.dist a₁ v), Nat.lt_succ_of_le (Nat.min_le_left _ _)⟩
+
+theorem pathProj_surjective {V : Type*} {G : SimpleGraph V} (hconn : G.Connected)
+    {a₁ a₂ : V} {D : ℕ} (hD : G.dist a₁ a₂ = D) :
+    Function.Surjective (pathProj G a₁ D) := by
+  intro k
+  obtain ⟨v, hv, _⟩ := exists_dist_eq_of_le hconn (u := a₁) (v := a₂) (k := k.val) (by omega)
+  refine ⟨v, ?_⟩
+  ext
+  simp [pathProj, hv]
+  omega
+
+theorem pathProj_nonexpanding {V : Type*} {G : SimpleGraph V} (hconn : G.Connected)
+    (a₁ : V) (D : ℕ) (u v : V) :
+    pathDist (pathProj G a₁ D u) (pathProj G a₁ D v) ≤ G.dist u v := by
+  have tu : G.dist a₁ v ≤ G.dist a₁ u + G.dist u v := hconn.dist_triangle
+  have tv : G.dist a₁ u ≤ G.dist a₁ v + G.dist v u := hconn.dist_triangle
+  have svu : G.dist v u = G.dist u v := SimpleGraph.dist_comm
+  simp only [pathDist, pathProj, natDist, min_def]
+  split_ifs &lt;;&gt; omega
+
+theorem ball_pathDist_zero_le {D : ℕ} :
+    (ballX (@pathDist D) ⟨0, Nat.zero_lt_succ D⟩).card ≤ 2 := by
+  refine card_le_two_of_subset _ ⟨0, Nat.zero_lt_succ D⟩ ⟨min D 1, by omega⟩ ?_
+  intro y hy
+  have hy&#x27; : natDist 0 y.val ≤ 1 := by
+    have hmem := (Finset.mem_filter.mp hy).2
+    simpa [pathDist] using hmem
+  by_cases hy0 : y.val = 0
+  · left; ext; exact hy0
+  · right; ext; change y.val = min D 1
+    have hy_lt : y.val &lt; D + 1 := y.isLt
+    unfold natDist at hy&#x27;
+    (try split_ifs at hy&#x27;) &lt;;&gt; simp only [min_def] &lt;;&gt; (try split_ifs) &lt;;&gt; omega
+
+theorem ball_pathDist_last_le {D : ℕ} :
+    (ballX (@pathDist D) ⟨D, Nat.lt_succ_self D⟩).card ≤ 2 := by
+  refine card_le_two_of_subset _ ⟨D, Nat.lt_succ_self D⟩ ⟨D - 1, by omega⟩ ?_
+  intro y hy
+  have hy&#x27; : natDist D y.val ≤ 1 := by
+    have hmem := (Finset.mem_filter.mp hy).2
+    simpa [pathDist] using hmem
+  by_cases hyD : y.val = D
+  · left; ext; exact hyD
+  · right; ext; change y.val = D - 1
+    have hy_lt : y.val &lt; D + 1 := y.isLt
+    unfold natDist at hy&#x27;
+    (try split_ifs at hy&#x27;) &lt;;&gt; omega
+
+theorem ball_pathDist_le_three {D : ℕ} (x : Fin (D + 1)) :
+    (ballX (@pathDist D) x).card ≤ 3 := by
+  refine card_le_three_of_subset _ x ⟨x.val - 1, by omega⟩ ⟨min D (x.val + 1), by omega⟩ ?_
+  intro y hy
+  have hy&#x27; : natDist x.val y.val ≤ 1 := by
+    have hmem := (Finset.mem_filter.mp hy).2
+    simpa [pathDist] using hmem
+  have hy_lt : y.val &lt; D + 1 := y.isLt
+  unfold natDist at hy&#x27;
+  by_cases h1 : y.val = x.val
+  · left; ext; exact h1
+  · by_cases h2 : y.val &lt; x.val
+    · right; left; ext; change y.val = x.val - 1
+      (try split_ifs at hy&#x27;) &lt;;&gt; omega
+    · right; right; ext; change y.val = min D (x.val + 1)
+      (try split_ifs at hy&#x27;) &lt;;&gt; simp only [min_def] &lt;;&gt; (try split_ifs) &lt;;&gt; omega
+
+/-- Path packing bound for `G.dist a₁ a₂ = D ≥ 3`. -/
+theorem path_packing_bound {V : Type*} [Fintype V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (hconn : G.Connected)
+    {δ : ℕ} (hdeg : ∀ v : V, δ ≤ G.degree v)
+    {a₁ a₂ : V} {D : ℕ} (hD : G.dist a₁ a₂ = D) (hD3 : 3 ≤ D) :
+    ((D + 3) / 3) * (δ + 1) + D + 3 ≤ Fintype.card V + 3 * ((D + 3) / 3) := by
+  let m := (D - 3) / 3 + 1
+  let ι := Unit ⊕ Fin m
+  let emb : ι → Fin (D + 1)
+    | Sum.inl () =&gt; ⟨D, Nat.lt_succ_self D⟩
+    | Sum.inr t =&gt; ⟨3 * t.val, by omega⟩
+  have hself : ∀ x : Fin (D + 1), pathDist x x = 0 := fun x =&gt; by simp [pathDist, natDist]
+  have hsymm : ∀ x y : Fin (D + 1), pathDist x y = pathDist y x := fun x y =&gt; by
+    simp only [pathDist, natDist]; (try split_ifs) &lt;;&gt; omega
+  have htri : ∀ x y z : Fin (D + 1), pathDist x z ≤ pathDist x y + pathDist y z := fun x y z =&gt; by
+    simp only [pathDist, natDist]; (try split_ifs) &lt;;&gt; omega
+  have hpack : ∀ i j : ι, i ≠ j → 3 ≤ pathDist (emb i) (emb j) := by
+    intro i j hij
+    rcases i with ⟨⟩ | t₁ &lt;;&gt; rcases j with ⟨⟩ | t₂
+    · exact False.elim (hij rfl)
+    · simp only [emb, pathDist, natDist]; (try split_ifs) &lt;;&gt; omega
+    · simp only [emb, pathDist, natDist]; (try split_ifs) &lt;;&gt; omega
+    · have hne : t₁.val ≠ t₂.val := fun h =&gt; hij (congrArg Sum.inr (Fin.ext h))
+      simp only [emb, pathDist, natDist]; (try split_ifs) &lt;;&gt; omega
+  have hmain := card_bound_of_indexed_packing G hdeg (@pathDist D) hself hsymm htri
+    (pathProj G a₁ D) (pathProj_surjective hconn hD) (pathProj_nonexpanding hconn a₁ D) emb hpack
+  have hcard_ι : Fintype.card ι = (D + 3) / 3 := by
+    simp only [ι, m, Fintype.card_sum, Fintype.card_unit, Fintype.card_fin]
+    omega
+  have hcard_X : Fintype.card (Fin (D + 1)) = D + 1 := Fintype.card_fin (D + 1)
+  let t0 : Fin m := ⟨0, by omega⟩
+  have hsum_inr : ∑ t : Fin m, (ballX (@pathDist D) (emb (Sum.inr t))).card ≤ 2 + (m - 1) * 3 := by
+    rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ t0)]
+    have hb0 : (ballX (@pathDist D) (emb (Sum.inr t0))).card ≤ 2 := by
+      simpa [emb, t0] using (ball_pathDist_zero_le (D := D))
+    have hrest : ∑ t ∈ Finset.univ.erase t0, (ballX (@pathDist D) (emb (Sum.inr t))).card ≤
+        (m - 1) * 3 := by
+      calc ∑ t ∈ Finset.univ.erase t0, (ballX (@pathDist D) (emb (Sum.inr t))).card
+        _ ≤ ∑ _t ∈ Finset.univ.erase t0, 3 :=
+            Finset.sum_le_sum fun t _ =&gt; ball_pathDist_le_three (emb (Sum.inr t))
+        _ = (m - 1) * 3 := by simp [Finset.sum_const, smul_eq_mul, Finset.card_erase_of_mem]
+    omega
+  have hbD : (ballX (@pathDist D) (emb (Sum.inl ()))).card ≤ 2 := by
+    simpa [emb] using (ball_pathDist_last_le (D := D))
+  have hsum_all : ∑ i : ι, (ballX (@pathDist D) (emb i)).card ≤ 4 + (m - 1) * 3 := by
+    rw [Fintype.sum_sum_type, Fintype.sum_unique]
+    have hunit : (default : Unit) = () := rfl
+    rw [hunit]
+    omega
+  rw [hcard_ι, hcard_X] at hmain
+  omega
+
+/-! ## Ball Cardinality Bounds in `SpiderPos` and `UnicyclicPos` -/
+
+theorem spiderDist_self {l₁ l₂ l₃ : ℕ} (x : SpiderPos l₁ l₂ l₃) : spiderDist x x = 0 := by
+  rcases x with _ | (d | d | d) &lt;;&gt; simp [spiderDist, natDist]
+
+theorem ball_spider_center_le {l₁ l₂ l₃ : ℕ} :
+    (ballX (@spiderDist l₁ l₂ l₃) none).card ≤ 4 := by
+  let x1 : SpiderPos l₁ l₂ l₃ := if h : 0 &lt; l₁ then some (Sum.inl ⟨0, h⟩) else none
+  let x2 : SpiderPos l₁ l₂ l₃ := if h : 0 &lt; l₂ then some (Sum.inr (Sum.inl ⟨0, h⟩)) else none
+  let x3 : SpiderPos l₁ l₂ l₃ := if h : 0 &lt; l₃ then some (Sum.inr (Sum.inr ⟨0, h⟩)) else none
+  refine card_le_four_of_subset _ none x1 x2 x3 ?_
+  intro y hy
+  simp only [ballX, Finset.mem_filter, Finset.mem_univ, true_and] at hy
+  rcases y with _ | (d | d | d)
+  · left; rfl
+  · right; left
+    simp only [spiderDist] at hy
+    have hd0 : d.val = 0 := by omega
+    have hl : 0 &lt; l₁ := d.pos
+    simp only [x1, hl, ↓reduceDIte]
+    congr 2; ext; simpa using hd0
+  · right; right; left
+    simp only [spiderDist] at hy
+    have hd0 : d.val = 0 := by omega
+    have hl : 0 &lt; l₂ := d.pos
+    simp only [x2, hl, ↓reduceDIte]
+    congr 3; ext; simpa using hd0
+  · right; right; right
+    simp only [spiderDist] at hy
+    have hd0 : d.val = 0 := by omega
+    have hl : 0 &lt; l₃ := d.pos
+    simp only [x3, hl, ↓reduceDIte]
+    congr 3; ext; simpa using hd0
+
+theorem ball_spider_leg1_le_three {l₁ l₂ l₃ : ℕ} (d : Fin l₁) :
+    (ballX (@spiderDist l₁ l₂ l₃) (some (Sum.inl d))).card ≤ 3 := by
+  let prev : SpiderPos l₁ l₂ l₃ :=
+    if h : 0 &lt; d.val then some (Sum.inl ⟨d.val - 1, by omega⟩) else none
+  let next : SpiderPos l₁ l₂ l₃ :=
+    if h : d.val + 1 &lt; l₁ then some (Sum.inl ⟨d.val + 1, h⟩) else some (Sum.inl d)
+  refine card_le_three_of_subset _ (some (Sum.inl d)) prev next ?_
+  intro y hy
+  simp only [ballX, Finset.mem_filter, Finset.mem_univ, true_and] at hy
+  rcases y with _ | (d&#x27; | d&#x27; | d&#x27;)
+  · simp only [spiderDist] at hy
+    have hd0 : ¬ 0 &lt; d.val := by omega
+    right; left; simp [prev, hd0]
+  · simp only [spiderDist, natDist] at hy
+    by_cases heq : d&#x27;.val = d.val
+    · left; congr 2; ext; exact heq
+    · by_cases hlt : d&#x27;.val &lt; d.val
+      · have hpos : 0 &lt; d.val := by omega
+        right; left; simp only [prev, hpos, ↓reduceDIte]
+        congr 2; ext; simp only [Fin.val_mk]; (try split_ifs at hy) &lt;;&gt; omega
+      · have hnlt : d.val + 1 &lt; l₁ := by (try split_ifs at hy) &lt;;&gt; omega
+        right; right; simp only [next, hnlt, ↓reduceDIte]
+        congr 2; ext; simp only [Fin.val_mk]; (try split_ifs at hy) &lt;;&gt; omega
+  · simp only [spiderDist] at hy; omega
+  · simp only [spiderDist] at hy; omega
+
+theorem ball_spider_leg1_foot_le_two {l₁ l₂ l₃ : ℕ} (d : Fin l₁) (hfoot : d.val + 1 = l₁) :
+    (ballX (@spiderDist l₁ l₂ l₃) (some (Sum.inl d))).card ≤ 2 := by
+  let prev : SpiderPos l₁ l₂ l₃ :=
+    if h : 0 &lt; d.val then some (Sum.inl ⟨d.val - 1, by omega⟩) else none
+  refine card_le_two_of_subset _ (some (Sum.inl d)) prev ?_
+  intro y hy
+  simp only [ballX, Finset.mem_filter, Finset.mem_univ, true_and] at hy
+  rcases y with _ | (d&#x27; | d&#x27; | d&#x27;)
+  · simp only [spiderDist] at hy
+    have hd0 : ¬ 0 &lt; d.val := by omega
+    right; simp [prev, hd0]
+  · simp only [spiderDist, natDist] at hy
+    by_cases heq : d&#x27;.val = d.val
+    · left; congr 2; ext; exact heq
+    · have hpos : 0 &lt; d.val := by omega
+      right; simp only [prev, hpos, ↓reduceDIte]
+      congr 2; ext; simp only [Fin.val_mk]; (try split_ifs at hy) &lt;;&gt; omega
+  · simp only [spiderDist] at hy; omega
+  · simp only [spiderDist] at hy; omega
+
+theorem ball_spider_leg2_le_three {l₁ l₂ l₃ : ℕ} (d : Fin l₂) :
+    (ballX (@spiderDist l₁ l₂ l₃) (some (Sum.inr (Sum.inl d)))).card ≤ 3 := by
+  let prev : SpiderPos l₁ l₂ l₃ :=
+    if h : 0 &lt; d.val then some (Sum.inr (Sum.inl ⟨d.val - 1, by omega⟩)) else none
+  let next : SpiderPos l₁ l₂ l₃ :=
+    if h : d.val + 1 &lt; l₂ then some (Sum.inr (Sum.inl ⟨d.val + 1, h⟩))
+    else some (Sum.inr (Sum.inl d))
+  refine card_le_three_of_subset _ (some (Sum.inr (Sum.inl d))) prev next ?_
+  intro y hy
+  simp only [ballX, Finset.mem_filter, Finset.mem_univ, true_and] at hy
+  rcases y with _ | (d&#x27; | d&#x27; | d&#x27;)
+  · simp only [spiderDist] at hy
+    have hd0 : ¬ 0 &lt; d.val := by omega
+    right; left; simp [prev, hd0]
+  · simp only [spiderDist] at hy; omega
+  · simp only [spiderDist, natDist] at hy
+    by_cases heq : d&#x27;.val = d.val
+    · left; congr 3; ext; exact heq
+    · by_cases hlt : d&#x27;.val &lt; d.val
+      · have hpos : 0 &lt; d.val := by omega
+        right; left; simp only [prev, hpos, ↓reduceDIte]
+        congr 3; ext; simp only [Fin.val_mk]; (try split_ifs at hy) &lt;;&gt; omega
+      · have hnlt : d.val + 1 &lt; l₂ := by (try split_ifs at hy) &lt;;&gt; omega
+        right; right; simp only [next, hnlt, ↓reduceDIte]
+        congr 3; ext; simp only [Fin.val_mk]; (try split_ifs at hy) &lt;;&gt; omega
+  · simp only [spiderDist] at hy; omega
+
+theorem ball_spider_leg2_foot_le_two {l₁ l₂ l₃ : ℕ} (d : Fin l₂) (hfoot : d.val + 1 = l₂) :
+    (ballX (@spiderDist l₁ l₂ l₃) (some (Sum.inr (Sum.inl d)))).card ≤ 2 := by
+  let prev : SpiderPos l₁ l₂ l₃ :=
+    if h : 0 &lt; d.val then some (Sum.inr (Sum.inl ⟨d.val - 1, by omega⟩)) else none
+  refine card_le_two_of_subset _ (some (Sum.inr (Sum.inl d))) prev ?_
+  intro y hy
+  simp only [ballX, Finset.mem_filter, Finset.mem_univ, true_and] at hy
+  rcases y with _ | (d&#x27; | d&#x27; | d&#x27;)
+  · simp only [spiderDist] at hy
+    have hd0 : ¬ 0 &lt; d.val := by omega
+    right; simp [prev, hd0]
+  · simp only [spiderDist] at hy; omega
+  · simp only [spiderDist, natDist] at hy
+    by_cases heq : d&#x27;.val = d.val
+    · left; congr 3; ext; exact heq
+    · have hpos : 0 &lt; d.val := by omega
+      right; simp only [prev, hpos, ↓reduceDIte]
+      congr 3; ext; simp only [Fin.val_mk]; (try split_ifs at hy) &lt;;&gt; omega
+  · simp only [spiderDist] at hy; omega
+
+theorem ball_spider_leg3_le_three {l₁ l₂ l₃ : ℕ} (d : Fin l₃) :
+    (ballX (@spiderDist l₁ l₂ l₃) (some (Sum.inr (Sum.inr d)))).card ≤ 3 := by
+  let prev : SpiderPos l₁ l₂ l₃ :=
+    if h : 0 &lt; d.val then some (Sum.inr (Sum.inr ⟨d.val - 1, by omega⟩)) else none
+  let next : SpiderPos l₁ l₂ l₃ :=
+    if h : d.val + 1 &lt; l₃ then some (Sum.inr (Sum.inr ⟨d.val + 1, h⟩))
+    else some (Sum.inr (Sum.inr d))
+  refine card_le_three_of_subset _ (some (Sum.inr (Sum.inr d))) prev next ?_
+  intro y hy
+  simp only [ballX, Finset.mem_filter, Finset.mem_univ, true_and] at hy
+  rcases y with _ | (d&#x27; | d&#x27; | d&#x27;)
+  · simp only [spiderDist] at hy
+    have hd0 : ¬ 0 &lt; d.val := by omega
+    right; left; simp [prev, hd0]
+  · simp only [spiderDist] at hy; omega
+  · simp only [spiderDist] at hy; omega
+  · simp only [spiderDist, natDist] at hy
+    by_cases heq : d&#x27;.val = d.val
+    · left; congr 3; ext; exact heq
+    · by_cases hlt : d&#x27;.val &lt; d.val
+      · have hpos : 0 &lt; d.val := by omega
+        right; left; simp only [prev, hpos, ↓reduceDIte]
+        congr 3; ext; simp only [Fin.val_mk]; (try split_ifs at hy) &lt;;&gt; omega
+      · have hnlt : d.val + 1 &lt; l₃ := by (try split_ifs at hy) &lt;;&gt; omega
+        right; right; simp only [next, hnlt, ↓reduceDIte]
+        congr 3; ext; simp only [Fin.val_mk]; (try split_ifs at hy) &lt;;&gt; omega
+
+theorem ball_spider_leg3_foot_le_two {l₁ l₂ l₃ : ℕ} (d : Fin l₃) (hfoot : d.val + 1 = l₃) :
+    (ballX (@spiderDist l₁ l₂ l₃) (some (Sum.inr (Sum.inr d)))).card ≤ 2 := by
+  let prev : SpiderPos l₁ l₂ l₃ :=
+    if h : 0 &lt; d.val then some (Sum.inr (Sum.inr ⟨d.val - 1, by omega⟩)) else none
+  refine card_le_two_of_subset _ (some (Sum.inr (Sum.inr d))) prev ?_
+  intro y hy
+  simp only [ballX, Finset.mem_filter, Finset.mem_univ, true_and] at hy
+  rcases y with _ | (d&#x27; | d&#x27; | d&#x27;)
+  · simp only [spiderDist] at hy
+    have hd0 : ¬ 0 &lt; d.val := by omega
+    right; simp [prev, hd0]
+  · simp only [spiderDist] at hy; omega
+  · simp only [spiderDist] at hy; omega
+  · simp only [spiderDist, natDist] at hy
+    by_cases heq : d&#x27;.val = d.val
+    · left; congr 3; ext; exact heq
+    · have hpos : 0 &lt; d.val := by omega
+      right; simp only [prev, hpos, ↓reduceDIte]
+      congr 3; ext; simp only [Fin.val_mk]; (try split_ifs at hy) &lt;;&gt; omega
+
+/-- Spider packing bound with thresholds `(1, 2, 2)` on legs `(1, 2, 3)`. -/
+theorem spider_packing_asym {V : Type*} [Fintype V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (hconn : G.Connected)
+    {δ : ℕ} (hdeg : ∀ v : V, δ ≤ G.degree v)
+    {a₁ a₂ a₃ : V} {l₁ l₂ l₃ : ℕ}
+    (h12 : G.dist a₁ a₂ = l₁ + l₂)
+    (h13 : G.dist a₁ a₃ = l₁ + l₃)
+    (h23 : G.dist a₂ a₃ = l₂ + l₃) :
+    let c₁ := (l₁ + 2) / 3
+    let c₂ := (l₂ + 1) / 3
+    let c₃ := (l₃ + 1) / 3
+    (c₁ + c₂ + c₃) * (δ + 1) + (l₁ + l₂ + l₃ + 1) +
+      (if 1 ≤ l₁ then 1 else 0) + (if 2 ≤ l₂ then 1 else 0) + (if 2 ≤ l₃ then 1 else 0) ≤
+      Fintype.card V + 3 * (c₁ + c₂ + c₃) := by
+  intro c₁ c₂ c₃
+  let ι := Fin c₁ ⊕ Fin c₂ ⊕ Fin c₃
+  let emb : ι → SpiderPos l₁ l₂ l₃
+    | Sum.inl t =&gt; some (Sum.inl ⟨l₁ - 1 - 3 * t.val, by omega⟩)
+    | Sum.inr (Sum.inl t) =&gt; some (Sum.inr (Sum.inl ⟨l₂ - 1 - 3 * t.val, by omega⟩))
+    | Sum.inr (Sum.inr t) =&gt; some (Sum.inr (Sum.inr ⟨l₃ - 1 - 3 * t.val, by omega⟩))
+  have hpack : ∀ i j : ι, i ≠ j → 3 ≤ spiderDist (emb i) (emb j) := by
+    intro i j hij
+    rcases i with t₁ | t₁ | t₁ &lt;;&gt; rcases j with t₂ | t₂ | t₂
+    · have hne : t₁.val ≠ t₂.val := fun h =&gt; hij (congrArg Sum.inl (Fin.ext h))
+      simp only [emb, spiderDist, natDist]; (try split_ifs) &lt;;&gt; omega
+    · simp only [emb, spiderDist]; omega
+    · simp only [emb, spiderDist]; omega
+    · simp only [emb, spiderDist]; omega
+    · have hne : t₁.val ≠ t₂.val := fun h =&gt; hij (congrArg (Sum.inr ∘ Sum.inl) (Fin.ext h))
+      simp only [emb, spiderDist, natDist]; (try split_ifs) &lt;;&gt; omega
+    · simp only [emb, spiderDist]; omega
+    · simp only [emb, spiderDist]; omega
+    · simp only [emb, spiderDist]; omega
+    · have hne : t₁.val ≠ t₂.val := fun h =&gt; hij (congrArg (Sum.inr ∘ Sum.inr) (Fin.ext h))
+      simp only [emb, spiderDist, natDist]; (try split_ifs) &lt;;&gt; omega
+  have hmain := card_bound_of_indexed_packing G hdeg (@spiderDist l₁ l₂ l₃)
+    spiderDist_self spiderDist_symm spiderDist_triangle
+    (spiderProj G a₁ a₂ a₃ l₁ l₂ l₃)
+    (spiderProj_surjective hconn h12 h13 h23)
+    (spiderProj_nonexpanding hconn h12 h13 h23) emb hpack
+  have hc_ι : Fintype.card ι = c₁ + c₂ + c₃ := by
+    simp [ι, Nat.add_assoc]
+  have hc_X : Fintype.card (SpiderPos l₁ l₂ l₃) = l₁ + l₂ + l₃ + 1 := card_spiderPos l₁ l₂ l₃
+  have hs1 : (∑ t : Fin c₁, (ballX (@spiderDist l₁ l₂ l₃) (emb (Sum.inl t))).card) +
+      (if 1 ≤ l₁ then 1 else 0) ≤ 3 * c₁ :=
+    leg_sum_le (L := l₁) (thr := 1) (by omega) (by omega) _
+      (fun hc =&gt; ball_spider_leg1_foot_le_two _ (by simp; omega))
+      (fun t =&gt; ball_spider_leg1_le_three _)
+  have hs2 : (∑ t : Fin c₂, (ballX (@spiderDist l₁ l₂ l₃) (emb (Sum.inr (Sum.inl t)))).card) +
+      (if 2 ≤ l₂ then 1 else 0) ≤ 3 * c₂ :=
+    leg_sum_le (L := l₂) (thr := 2) (by omega) (by omega) _
+      (fun hc =&gt; ball_spider_leg2_foot_le_two _ (by simp; omega))
+      (fun t =&gt; ball_spider_leg2_le_three _)
+  have hs3 : (∑ t : Fin c₃, (ballX (@spiderDist l₁ l₂ l₃) (emb (Sum.inr (Sum.inr t)))).card) +
+      (if 2 ≤ l₃ then 1 else 0) ≤ 3 * c₃ :=
+    leg_sum_le (L := l₃) (thr := 2) (by omega) (by omega) _
+      (fun hc =&gt; ball_spider_leg3_foot_le_two _ (by simp; omega))
+      (fun t =&gt; ball_spider_leg3_le_three _)
+  have hsum : ∑ i : ι, (ballX (@spiderDist l₁ l₂ l₃) (emb i)).card =
+      (∑ t : Fin c₁, (ballX (@spiderDist l₁ l₂ l₃) (emb (Sum.inl t))).card) +
+      ((∑ t : Fin c₂, (ballX (@spiderDist l₁ l₂ l₃) (emb (Sum.inr (Sum.inl t)))).card) +
+       (∑ t : Fin c₃, (ballX (@spiderDist l₁ l₂ l₃) (emb (Sum.inr (Sum.inr t)))).card)) := by
+    simp [ι, Fintype.sum_sum_type]
+  rw [hc_ι, hc_X, hsum] at hmain
+  omega
+
+/-- Spider packing bound including center `none` and threshold `3` on all three legs. -/
+theorem spider_packing_center {V : Type*} [Fintype V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (hconn : G.Connected)
+    {δ : ℕ} (hdeg : ∀ v : V, δ ≤ G.degree v)
+    {a₁ a₂ a₃ : V} {l₁ l₂ l₃ : ℕ}
+    (h12 : G.dist a₁ a₂ = l₁ + l₂)
+    (h13 : G.dist a₁ a₃ = l₁ + l₃)
+    (h23 : G.dist a₂ a₃ = l₂ + l₃) :
+    let c₁ := l₁ / 3
+    let c₂ := l₂ / 3
+    let c₃ := l₃ / 3
+    (1 + c₁ + c₂ + c₃) * (δ + 1) + (l₁ + l₂ + l₃ + 1) +
+      (if 3 ≤ l₁ then 1 else 0) + (if 3 ≤ l₂ then 1 else 0) + (if 3 ≤ l₃ then 1 else 0) ≤
+      Fintype.card V + 4 + 3 * (c₁ + c₂ + c₃) := by
+  intro c₁ c₂ c₃
+  let ι := Unit ⊕ Fin c₁ ⊕ Fin c₂ ⊕ Fin c₃
+  let emb : ι → SpiderPos l₁ l₂ l₃
+    | Sum.inl () =&gt; none
+    | Sum.inr (Sum.inl t) =&gt; some (Sum.inl ⟨l₁ - 1 - 3 * t.val, by omega⟩)
+    | Sum.inr (Sum.inr (Sum.inl t)) =&gt; some (Sum.inr (Sum.inl ⟨l₂ - 1 - 3 * t.val, by omega⟩))
+    | Sum.inr (Sum.inr (Sum.inr t)) =&gt; some (Sum.inr (Sum.inr ⟨l₃ - 1 - 3 * t.val, by omega⟩))
+  have hpack : ∀ i j : ι, i ≠ j → 3 ≤ spiderDist (emb i) (emb j) := by
+    intro i j hij
+    rcases i with ⟨⟩ | t₁ | t₁ | t₁ &lt;;&gt; rcases j with ⟨⟩ | t₂ | t₂ | t₂
+    · exact False.elim (hij rfl)
+    · simp only [emb, spiderDist]; omega
+    · simp only [emb, spiderDist]; omega
+    · simp only [emb, spiderDist]; omega
+    · simp only [emb, spiderDist]; omega
+    · have hne : t₁.val ≠ t₂.val := fun h =&gt; hij (congrArg (Sum.inr ∘ Sum.inl) (Fin.ext h))
+      simp only [emb, spiderDist, natDist]; (try split_ifs) &lt;;&gt; omega
+    · simp only [emb, spiderDist]; omega
+    · simp only [emb, spiderDist]; omega
+    · simp only [emb, spiderDist]; omega
+    · simp only [emb, spiderDist]; omega
+    · have hne : t₁.val ≠ t₂.val := fun h =&gt;
+        hij (congrArg (Sum.inr ∘ Sum.inr ∘ Sum.inl) (Fin.ext h))
+      simp only [emb, spiderDist, natDist]; (try split_ifs) &lt;;&gt; omega
+    · simp only [emb, spiderDist]; omega
+    · simp only [emb, spiderDist]; omega
+    · simp only [emb, spiderDist]; omega
+    · simp only [emb, spiderDist]; omega
+    · have hne : t₁.val ≠ t₂.val := fun h =&gt;
+        hij (congrArg (Sum.inr ∘ Sum.inr ∘ Sum.inr) (Fin.ext h))
+      simp only [emb, spiderDist, natDist]; (try split_ifs) &lt;;&gt; omega
+  have hmain := card_bound_of_indexed_packing G hdeg (@spiderDist l₁ l₂ l₃)
+    spiderDist_self spiderDist_symm spiderDist_triangle
+    (spiderProj G a₁ a₂ a₃ l₁ l₂ l₃)
+    (spiderProj_surjective hconn h12 h13 h23)
+    (spiderProj_nonexpanding hconn h12 h13 h23) emb hpack
+  have hc_ι : Fintype.card ι = 1 + c₁ + c₂ + c₃ := by
+    simp [ι, Nat.add_assoc]
+  have hc_X : Fintype.card (SpiderPos l₁ l₂ l₃) = l₁ + l₂ + l₃ + 1 := card_spiderPos l₁ l₂ l₃
+  have hc0 : (ballX (@spiderDist l₁ l₂ l₃) none).card ≤ 4 := ball_spider_center_le
+  have hs1 : (∑ t : Fin c₁, (ballX (@spiderDist l₁ l₂ l₃) (emb (Sum.inr (Sum.inl t)))).card) +
+      (if 3 ≤ l₁ then 1 else 0) ≤ 3 * c₁ :=
+    leg_sum_le (L := l₁) (thr := 3) (by omega) (by omega) _
+      (fun hc =&gt; ball_spider_leg1_foot_le_two _ (by simp; omega))
+      (fun t =&gt; ball_spider_leg1_le_three _)
+  have hs2 : (∑ t : Fin c₂,
+      (ballX (@spiderDist l₁ l₂ l₃) (emb (Sum.inr (Sum.inr (Sum.inl t))))).card) +
+      (if 3 ≤ l₂ then 1 else 0) ≤ 3 * c₂ :=
+    leg_sum_le (L := l₂) (thr := 3) (by omega) (by omega) _
+      (fun hc =&gt; ball_spider_leg2_foot_le_two _ (by simp; omega))
+      (fun t =&gt; ball_spider_leg2_le_three _)
+  have hs3 : (∑ t : Fin c₃,
+      (ballX (@spiderDist l₁ l₂ l₃) (emb (Sum.inr (Sum.inr (Sum.inr t))))).card) +
+      (if 3 ≤ l₃ then 1 else 0) ≤ 3 * c₃ :=
+    leg_sum_le (L := l₃) (thr := 3) (by omega) (by omega) _
+      (fun hc =&gt; ball_spider_leg3_foot_le_two _ (by simp; omega))
+      (fun t =&gt; ball_spider_leg3_le_three _)
+  have hsum : ∑ i : ι, (ballX (@spiderDist l₁ l₂ l₃) (emb i)).card =
+      (ballX (@spiderDist l₁ l₂ l₃) none).card +
+      ((∑ t : Fin c₁, (ballX (@spiderDist l₁ l₂ l₃) (emb (Sum.inr (Sum.inl t)))).card) +
+       ((∑ t : Fin c₂,
+         (ballX (@spiderDist l₁ l₂ l₃) (emb (Sum.inr (Sum.inr (Sum.inl t))))).card) +
+        (∑ t : Fin c₃,
+         (ballX (@spiderDist l₁ l₂ l₃) (emb (Sum.inr (Sum.inr (Sum.inr t))))).card))) := by
+    simp [ι, emb, Fintype.sum_sum_type]
+  rw [hc_ι, hc_X, hsum] at hmain
+  omega
+
+/-! ## Unicyclic Packing Bounds -/
+
+theorem uniDist_self {l₁ l₂ l₃ : ℕ} (x : UnicyclicPos l₁ l₂ l₃) : uniDist x x = 0 := by
+  rcases x with d | d | d &lt;;&gt; simp [uniDist, natDist]
+
+theorem uniDist_symm {l₁ l₂ l₃ : ℕ} (x y : UnicyclicPos l₁ l₂ l₃) :
+    uniDist x y = uniDist y x := by
+  rcases x with d₁ | d₁ | d₁ &lt;;&gt; rcases y with d₂ | d₂ | d₂ &lt;;&gt;
+    simp only [uniDist, natDist] &lt;;&gt; (try split_ifs) &lt;;&gt; omega
+
+theorem ball_uni_root1_le {l₁ l₂ l₃ : ℕ} :
+    (ballX (@uniDist l₁ l₂ l₃) (Sum.inl ⟨0, Nat.zero_lt_succ l₁⟩)).card ≤
+      3 + (if 1 ≤ l₁ then 1 else 0) := by
+  let r1 : UnicyclicPos l₁ l₂ l₃ := Sum.inl ⟨0, Nat.zero_lt_succ l₁⟩
+  let r2 : UnicyclicPos l₁ l₂ l₃ := Sum.inr (Sum.inl ⟨0, Nat.zero_lt_succ l₂⟩)
+  let r3 : UnicyclicPos l₁ l₂ l₃ := Sum.inr (Sum.inr ⟨0, Nat.zero_lt_succ l₃⟩)
+  by_cases hl : 1 ≤ l₁
+  · simp only [hl, ↓reduceIte]
+    let x1 : UnicyclicPos l₁ l₂ l₃ := Sum.inl ⟨1, by omega⟩
+    refine card_le_four_of_subset _ r1 r2 r3 x1 ?_
+    intro y hy
+    have hy&#x27; : uniDist (Sum.inl ⟨0, Nat.zero_lt_succ l₁⟩) y ≤ 1 := (Finset.mem_filter.mp hy).2
+    rcases y with d | d | d
+    · change natDist 0 d.val ≤ 1 at hy&#x27;
+      unfold natDist at hy&#x27;
+      by_cases hd0 : d.val = 0
+      · refine Or.inl ?_; dsimp only [r1]; congr 1; ext; exact hd0
+      · refine Or.inr (Or.inr (Or.inr ?_)); dsimp only [x1]; congr 1; ext; change d.val = 1
+        (try split_ifs at hy&#x27;) &lt;;&gt; omega
+    · change 0 + d.val + 1 ≤ 1 at hy&#x27;
+      refine Or.inr (Or.inl ?_); dsimp only [r2]; congr 2; ext; change d.val = 0; omega
+    · change 0 + d.val + 1 ≤ 1 at hy&#x27;
+      refine Or.inr (Or.inr (Or.inl ?_)); dsimp only [r3]; congr 2; ext; change d.val = 0; omega
+  · simp only [hl, ↓reduceIte]
+    refine card_le_three_of_subset _ r1 r2 r3 ?_
+    intro y hy
+    have hy&#x27; : uniDist (Sum.inl ⟨0, Nat.zero_lt_succ l₁⟩) y ≤ 1 := (Finset.mem_filter.mp hy).2
+    rcases y with d | d | d
+    · have hd_lt : d.val &lt; l₁ + 1 := d.isLt
+      refine Or.inl ?_; dsimp only [r1]; congr 1; ext; change d.val = 0; omega
+    · change 0 + d.val + 1 ≤ 1 at hy&#x27;
+      refine Or.inr (Or.inl ?_); dsimp only [r2]; congr 2; ext; change d.val = 0; omega
+    · change 0 + d.val + 1 ≤ 1 at hy&#x27;
+      refine Or.inr (Or.inr ?_); dsimp only [r3]; congr 2; ext; change d.val = 0; omega
+
+theorem ball_uni_leg1_le_three {l₁ l₂ l₃ : ℕ} (d : Fin (l₁ + 1)) (hd : 1 ≤ d.val) :
+    (ballX (@uniDist l₁ l₂ l₃) (Sum.inl d)).card ≤ 3 := by
+  let prev : UnicyclicPos l₁ l₂ l₃ := Sum.inl ⟨d.val - 1, by omega⟩
+  let next : UnicyclicPos l₁ l₂ l₃ := Sum.inl ⟨min l₁ (d.val + 1), by omega⟩
+  refine card_le_three_of_subset _ (Sum.inl d) prev next ?_
+  intro y hy
+  simp only [ballX, Finset.mem_filter, Finset.mem_univ, true_and] at hy
+  rcases y with d&#x27; | d&#x27; | d&#x27;
+  · simp only [uniDist, natDist] at hy
+    by_cases heq : d&#x27;.val = d.val
+    · left; congr 1; ext; exact heq
+    · by_cases hlt : d&#x27;.val &lt; d.val
+      · right; left; simp only [prev]; congr 1; ext; simp only [Fin.val_mk]
+        (try split_ifs at hy) &lt;;&gt; omega
+      · right; right; simp only [next, min_def]; congr 1; ext; simp only [Fin.val_mk]
+        (try split_ifs at hy) &lt;;&gt; (try split_ifs) &lt;;&gt; omega
+  · simp only [uniDist] at hy; omega
+  · simp only [uniDist] at hy; omega
+
+theorem ball_uni_leg1_foot_le_two {l₁ l₂ l₃ : ℕ} (d : Fin (l₁ + 1)) (hd : 1 ≤ d.val)
+    (hfoot : d.val = l₁) :
+    (ballX (@uniDist l₁ l₂ l₃) (Sum.inl d)).card ≤ 2 := by
+  let prev : UnicyclicPos l₁ l₂ l₃ := Sum.inl ⟨d.val - 1, by omega⟩
+  refine card_le_two_of_subset _ (Sum.inl d) prev ?_
+  intro y hy
+  simp only [ballX, Finset.mem_filter, Finset.mem_univ, true_and] at hy
+  rcases y with d&#x27; | d&#x27; | d&#x27;
+  · simp only [uniDist, natDist] at hy
+    by_cases heq : d&#x27;.val = d.val
+    · left; congr 1; ext; exact heq
+    · right; simp only [prev]; congr 1; ext; simp only [Fin.val_mk]
+      (try split_ifs at hy) &lt;;&gt; omega
+  · simp only [uniDist] at hy; omega
+  · simp only [uniDist] at hy; omega
+
+theorem ball_uni_leg2_le_three {l₁ l₂ l₃ : ℕ} (d : Fin (l₂ + 1)) (hd : 1 ≤ d.val) :
+    (ballX (@uniDist l₁ l₂ l₃) (Sum.inr (Sum.inl d))).card ≤ 3 := by
+  let prev : UnicyclicPos l₁ l₂ l₃ := Sum.inr (Sum.inl ⟨d.val - 1, by omega⟩)
+  let next : UnicyclicPos l₁ l₂ l₃ := Sum.inr (Sum.inl ⟨min l₂ (d.val + 1), by omega⟩)
+  refine card_le_three_of_subset _ (Sum.inr (Sum.inl d)) prev next ?_
+  intro y hy
+  simp only [ballX, Finset.mem_filter, Finset.mem_univ, true_and] at hy
+  rcases y with d&#x27; | d&#x27; | d&#x27;
+  · simp only [uniDist] at hy; omega
+  · simp only [uniDist, natDist] at hy
+    by_cases heq : d&#x27;.val = d.val
+    · left; congr 2; ext; exact heq
+    · by_cases hlt : d&#x27;.val &lt; d.val
+      · right; left; simp only [prev]; congr 2; ext; simp only [Fin.val_mk]
+        (try split_ifs at hy) &lt;;&gt; omega
+      · right; right; simp only [next, min_def]; congr 2; ext; simp only [Fin.val_mk]
+        (try split_ifs at hy) &lt;;&gt; (try split_ifs) &lt;;&gt; omega
+  · simp only [uniDist] at hy; omega
+
+theorem ball_uni_leg2_foot_le_two {l₁ l₂ l₃ : ℕ} (d : Fin (l₂ + 1)) (hd : 1 ≤ d.val)
+    (hfoot : d.val = l₂) :
+    (ballX (@uniDist l₁ l₂ l₃) (Sum.inr (Sum.inl d))).card ≤ 2 := by
+  let prev : UnicyclicPos l₁ l₂ l₃ := Sum.inr (Sum.inl ⟨d.val - 1, by omega⟩)
+  refine card_le_two_of_subset _ (Sum.inr (Sum.inl d)) prev ?_
+  intro y hy
+  simp only [ballX, Finset.mem_filter, Finset.mem_univ, true_and] at hy
+  rcases y with d&#x27; | d&#x27; | d&#x27;
+  · simp only [uniDist] at hy; omega
+  · simp only [uniDist, natDist] at hy
+    by_cases heq : d&#x27;.val = d.val
+    · left; congr 2; ext; exact heq
+    · right; simp only [prev]; congr 2; ext; simp only [Fin.val_mk]
+      (try split_ifs at hy) &lt;;&gt; omega
+  · simp only [uniDist] at hy; omega
+
+theorem ball_uni_leg3_le_three {l₁ l₂ l₃ : ℕ} (d : Fin (l₃ + 1)) (hd : 1 ≤ d.val) :
+    (ballX (@uniDist l₁ l₂ l₃) (Sum.inr (Sum.inr d))).card ≤ 3 := by
+  let prev : UnicyclicPos l₁ l₂ l₃ := Sum.inr (Sum.inr ⟨d.val - 1, by omega⟩)
+  let next : UnicyclicPos l₁ l₂ l₃ := Sum.inr (Sum.inr ⟨min l₃ (d.val + 1), by omega⟩)
+  refine card_le_three_of_subset _ (Sum.inr (Sum.inr d)) prev next ?_
+  intro y hy
+  simp only [ballX, Finset.mem_filter, Finset.mem_univ, true_and] at hy
+  rcases y with d&#x27; | d&#x27; | d&#x27;
+  · simp only [uniDist] at hy; omega
+  · simp only [uniDist] at hy; omega
+  · simp only [uniDist, natDist] at hy
+    by_cases heq : d&#x27;.val = d.val
+    · left; congr 2; ext; exact heq
+    · by_cases hlt : d&#x27;.val &lt; d.val
+      · right; left; simp only [prev]; congr 2; ext; simp only [Fin.val_mk]
+        (try split_ifs at hy) &lt;;&gt; omega
+      · right; right; simp only [next, min_def]; congr 2; ext; simp only [Fin.val_mk]
+        (try split_ifs at hy) &lt;;&gt; (try split_ifs) &lt;;&gt; omega
+
+theorem ball_uni_leg3_foot_le_two {l₁ l₂ l₃ : ℕ} (d : Fin (l₃ + 1)) (hd : 1 ≤ d.val)
+    (hfoot : d.val = l₃) :
+    (ballX (@uniDist l₁ l₂ l₃) (Sum.inr (Sum.inr d))).card ≤ 2 := by
+  let prev : UnicyclicPos l₁ l₂ l₃ := Sum.inr (Sum.inr ⟨d.val - 1, by omega⟩)
+  refine card_le_two_of_subset _ (Sum.inr (Sum.inr d)) prev ?_
+  intro y hy
+  simp only [ballX, Finset.mem_filter, Finset.mem_univ, true_and] at hy
+  rcases y with d&#x27; | d&#x27; | d&#x27;
+  · simp only [uniDist] at hy; omega
+  · simp only [uniDist] at hy; omega
+  · simp only [uniDist, natDist] at hy
+    by_cases heq : d&#x27;.val = d.val
+    · left; congr 2; ext; exact heq
+    · right; simp only [prev]; congr 2; ext; simp only [Fin.val_mk]
+      (try split_ifs at hy) &lt;;&gt; omega
+
+/-- Unicyclic packing bound with threshold `1` on all three legs. -/
+theorem unicyclic_packing_legs {V : Type*} [Fintype V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (hconn : G.Connected)
+    {δ : ℕ} (hdeg : ∀ v : V, δ ≤ G.degree v)
+    {a₁ a₂ a₃ : V} {l₁ l₂ l₃ : ℕ}
+    (h12 : G.dist a₁ a₂ = l₁ + l₂ + 1)
+    (h13 : G.dist a₁ a₃ = l₁ + l₃ + 1)
+    (h23 : G.dist a₂ a₃ = l₂ + l₃ + 1) :
+    let c₁ := (l₁ + 2) / 3
+    let c₂ := (l₂ + 2) / 3
+    let c₃ := (l₃ + 2) / 3
+    (c₁ + c₂ + c₃) * (δ + 1) + (l₁ + l₂ + l₃ + 3) +
+      (if 1 ≤ l₁ then 1 else 0) + (if 1 ≤ l₂ then 1 else 0) + (if 1 ≤ l₃ then 1 else 0) ≤
+      Fintype.card V + 3 * (c₁ + c₂ + c₃) := by
+  intro c₁ c₂ c₃
+  let ι := Fin c₁ ⊕ Fin c₂ ⊕ Fin c₃
+  let emb : ι → UnicyclicPos l₁ l₂ l₃
+    | Sum.inl t =&gt; Sum.inl ⟨l₁ - 3 * t.val, by omega⟩
+    | Sum.inr (Sum.inl t) =&gt; Sum.inr (Sum.inl ⟨l₂ - 3 * t.val, by omega⟩)
+    | Sum.inr (Sum.inr t) =&gt; Sum.inr (Sum.inr ⟨l₃ - 3 * t.val, by omega⟩)
+  have hpack : ∀ i j : ι, i ≠ j → 3 ≤ uniDist (emb i) (emb j) := by
+    intro i j hij
+    rcases i with t₁ | t₁ | t₁ &lt;;&gt; rcases j with t₂ | t₂ | t₂
+    · have hne : t₁.val ≠ t₂.val := fun h =&gt; hij (congrArg Sum.inl (Fin.ext h))
+      simp only [emb, uniDist, natDist]; (try split_ifs) &lt;;&gt; omega
+    · simp only [emb, uniDist]; omega
+    · simp only [emb, uniDist]; omega
+    · simp only [emb, uniDist]; omega
+    · have hne : t₁.val ≠ t₂.val := fun h =&gt; hij (congrArg (Sum.inr ∘ Sum.inl) (Fin.ext h))
+      simp only [emb, uniDist, natDist]; (try split_ifs) &lt;;&gt; omega
+    · simp only [emb, uniDist]; omega
+    · simp only [emb, uniDist]; omega
+    · simp only [emb, uniDist]; omega
+    · have hne : t₁.val ≠ t₂.val := fun h =&gt; hij (congrArg (Sum.inr ∘ Sum.inr) (Fin.ext h))
+      simp only [emb, uniDist, natDist]; (try split_ifs) &lt;;&gt; omega
+  have hmain := card_bound_of_indexed_packing G hdeg (@uniDist l₁ l₂ l₃)
+    uniDist_self uniDist_symm uniDist_triangle
+    (unicyclicProj G a₁ a₂ a₃ l₁ l₂ l₃)
+    (unicyclicProj_surjective hconn h12 h13 h23)
+    (unicyclicProj_nonexpanding hconn h12 h13 h23) emb hpack
+  have hc_ι : Fintype.card ι = c₁ + c₂ + c₃ := by simp [ι, Nat.add_assoc]
+  have hc_X : Fintype.card (UnicyclicPos l₁ l₂ l₃) = l₁ + l₂ + l₃ + 3 :=
+    card_unicyclicPos l₁ l₂ l₃
+  have hs1 : (∑ t : Fin c₁, (ballX (@uniDist l₁ l₂ l₃) (emb (Sum.inl t))).card) +
+      (if 1 ≤ l₁ then 1 else 0) ≤ 3 * c₁ :=
+    leg_sum_le (L := l₁) (thr := 1) (by omega) (by omega) _
+      (fun hc =&gt; ball_uni_leg1_foot_le_two _ (by simp; omega) (by simp))
+      (fun t =&gt; ball_uni_leg1_le_three _ (by simp; omega))
+  have hs2 : (∑ t : Fin c₂, (ballX (@uniDist l₁ l₂ l₃) (emb (Sum.inr (Sum.inl t)))).card) +
+      (if 1 ≤ l₂ then 1 else 0) ≤ 3 * c₂ :=
+    leg_sum_le (L := l₂) (thr := 1) (by omega) (by omega) _
+      (fun hc =&gt; ball_uni_leg2_foot_le_two _ (by simp; omega) (by simp))
+      (fun t =&gt; ball_uni_leg2_le_three _ (by simp; omega))
+  have hs3 : (∑ t : Fin c₃, (ballX (@uniDist l₁ l₂ l₃) (emb (Sum.inr (Sum.inr t)))).card) +
+      (if 1 ≤ l₃ then 1 else 0) ≤ 3 * c₃ :=
+    leg_sum_le (L := l₃) (thr := 1) (by omega) (by omega) _
+      (fun hc =&gt; ball_uni_leg3_foot_le_two _ (by simp; omega) (by simp))
+      (fun t =&gt; ball_uni_leg3_le_three _ (by simp; omega))
+  have hsum : ∑ i : ι, (ballX (@uniDist l₁ l₂ l₃) (emb i)).card =
+      (∑ t : Fin c₁, (ballX (@uniDist l₁ l₂ l₃) (emb (Sum.inl t))).card) +
+      ((∑ t : Fin c₂, (ballX (@uniDist l₁ l₂ l₃) (emb (Sum.inr (Sum.inl t)))).card) +
+       (∑ t : Fin c₃, (ballX (@uniDist l₁ l₂ l₃) (emb (Sum.inr (Sum.inr t)))).card)) := by
+    simp [ι, Fintype.sum_sum_type]
+  rw [hc_ι, hc_X, hsum] at hmain
+  omega
+
+/-- Unicyclic packing bound including triangle root `R₁`, threshold `3` on leg 1,
+and threshold `2` on legs 2 and 3. -/
+theorem unicyclic_packing_root {V : Type*} [Fintype V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (hconn : G.Connected)
+    {δ : ℕ} (hdeg : ∀ v : V, δ ≤ G.degree v)
+    {a₁ a₂ a₃ : V} {l₁ l₂ l₃ : ℕ}
+    (h12 : G.dist a₁ a₂ = l₁ + l₂ + 1)
+    (h13 : G.dist a₁ a₃ = l₁ + l₃ + 1)
+    (h23 : G.dist a₂ a₃ = l₂ + l₃ + 1) :
+    let c₁ := l₁ / 3
+    let c₂ := (l₂ + 1) / 3
+    let c₃ := (l₃ + 1) / 3
+    (1 + c₁ + c₂ + c₃) * (δ + 1) + (l₁ + l₂ + l₃ + 3) +
+      (if 3 ≤ l₁ then 1 else 0) + (if 2 ≤ l₂ then 1 else 0) + (if 2 ≤ l₃ then 1 else 0) ≤
+      Fintype.card V + (3 + if 1 ≤ l₁ then 1 else 0) + 3 * (c₁ + c₂ + c₃) := by
+  intro c₁ c₂ c₃
+  let ι := Unit ⊕ Fin c₁ ⊕ Fin c₂ ⊕ Fin c₃
+  let emb : ι → UnicyclicPos l₁ l₂ l₃
+    | Sum.inl () =&gt; Sum.inl ⟨0, Nat.zero_lt_succ l₁⟩
+    | Sum.inr (Sum.inl t) =&gt; Sum.inl ⟨l₁ - 3 * t.val, by omega⟩
+    | Sum.inr (Sum.inr (Sum.inl t)) =&gt; Sum.inr (Sum.inl ⟨l₂ - 3 * t.val, by omega⟩)
+    | Sum.inr (Sum.inr (Sum.inr t)) =&gt; Sum.inr (Sum.inr ⟨l₃ - 3 * t.val, by omega⟩)
+  have hpack : ∀ i j : ι, i ≠ j → 3 ≤ uniDist (emb i) (emb j) := by
+    intro i j hij
+    rcases i with ⟨⟩ | t₁ | t₁ | t₁ &lt;;&gt; rcases j with ⟨⟩ | t₂ | t₂ | t₂
+    · exact False.elim (hij rfl)
+    · simp only [emb, uniDist, natDist]; (try split_ifs) &lt;;&gt; omega
+    · simp only [emb, uniDist]; omega
+    · simp only [emb, uniDist]; omega
+    · simp only [emb, uniDist, natDist]; (try split_ifs) &lt;;&gt; omega
+    · have hne : t₁.val ≠ t₂.val := fun h =&gt; hij (congrArg (Sum.inr ∘ Sum.inl) (Fin.ext h))
+      simp only [emb, uniDist, natDist]; (try split_ifs) &lt;;&gt; omega
+    · simp only [emb, uniDist]; omega
+    · simp only [emb, uniDist]; omega
+    · simp only [emb, uniDist]; omega
+    · simp only [emb, uniDist]; omega
+    · have hne : t₁.val ≠ t₂.val := fun h =&gt;
+        hij (congrArg (Sum.inr ∘ Sum.inr ∘ Sum.inl) (Fin.ext h))
+      simp only [emb, uniDist, natDist]; (try split_ifs) &lt;;&gt; omega
+    · simp only [emb, uniDist]; omega
+    · simp only [emb, uniDist]; omega
+    · simp only [emb, uniDist]; omega
+    · simp only [emb, uniDist]; omega
+    · have hne : t₁.val ≠ t₂.val := fun h =&gt;
+        hij (congrArg (Sum.inr ∘ Sum.inr ∘ Sum.inr) (Fin.ext h))
+      simp only [emb, uniDist, natDist]; (try split_ifs) &lt;;&gt; omega
+  have hmain := card_bound_of_indexed_packing G hdeg (@uniDist l₁ l₂ l₃)
+    uniDist_self uniDist_symm uniDist_triangle
+    (unicyclicProj G a₁ a₂ a₃ l₁ l₂ l₃)
+    (unicyclicProj_surjective hconn h12 h13 h23)
+    (unicyclicProj_nonexpanding hconn h12 h13 h23) emb hpack
+  have hc_ι : Fintype.card ι = 1 + c₁ + c₂ + c₃ := by simp [ι, Nat.add_assoc]
+  have hc_X : Fintype.card (UnicyclicPos l₁ l₂ l₃) = l₁ + l₂ + l₃ + 3 :=
+    card_unicyclicPos l₁ l₂ l₃
+  have hr1 : (ballX (@uniDist l₁ l₂ l₃) (Sum.inl ⟨0, Nat.zero_lt_succ l₁⟩)).card ≤
+      3 + (if 1 ≤ l₁ then 1 else 0) := ball_uni_root1_le
+  have hs1 : (∑ t : Fin c₁, (ballX (@uniDist l₁ l₂ l₃) (emb (Sum.inr (Sum.inl t)))).card) +
+      (if 3 ≤ l₁ then 1 else 0) ≤ 3 * c₁ :=
+    leg_sum_le (L := l₁) (thr := 3) (by omega) (by omega) _
+      (fun hc =&gt; ball_uni_leg1_foot_le_two _ (by simp; omega) (by simp))
+      (fun t =&gt; ball_uni_leg1_le_three _ (by simp; omega))
+  have hs2 : (∑ t : Fin c₂,
+      (ballX (@uniDist l₁ l₂ l₃) (emb (Sum.inr (Sum.inr (Sum.inl t))))).card) +
+      (if 2 ≤ l₂ then 1 else 0) ≤ 3 * c₂ :=
+    leg_sum_le (L := l₂) (thr := 2) (by omega) (by omega) _
+      (fun hc =&gt; ball_uni_leg2_foot_le_two _ (by simp; omega) (by simp))
+      (fun t =&gt; ball_uni_leg2_le_three _ (by simp; omega))
+  have hs3 : (∑ t : Fin c₃,
+      (ballX (@uniDist l₁ l₂ l₃) (emb (Sum.inr (Sum.inr (Sum.inr t))))).card) +
+      (if 2 ≤ l₃ then 1 else 0) ≤ 3 * c₃ :=
+    leg_sum_le (L := l₃) (thr := 2) (by omega) (by omega) _
+      (fun hc =&gt; ball_uni_leg3_foot_le_two _ (by simp; omega) (by simp))
+      (fun t =&gt; ball_uni_leg3_le_three _ (by simp; omega))
+  have hsum : ∑ i : ι, (ballX (@uniDist l₁ l₂ l₃) (emb i)).card =
+      (ballX (@uniDist l₁ l₂ l₃) (Sum.inl ⟨0, Nat.zero_lt_succ l₁⟩)).card +
+      ((∑ t : Fin c₁, (ballX (@uniDist l₁ l₂ l₃) (emb (Sum.inr (Sum.inl t)))).card) +
+       ((∑ t : Fin c₂,
+         (ballX (@uniDist l₁ l₂ l₃) (emb (Sum.inr (Sum.inr (Sum.inl t))))).card) +
+        (∑ t : Fin c₃,
+         (ballX (@uniDist l₁ l₂ l₃) (emb (Sum.inr (Sum.inr (Sum.inr t))))).card))) := by
+    simp [ι, emb, Fintype.sum_sum_type]
+  rw [hc_ι, hc_X, hsum] at hmain
+  omega
+
+end TriameterMinDegree
+</code></pre></details><details><summary>TriameterMinDegree/SpiderConstructions.lean</summary><pre><code>import TriameterMinDegree.Constructions
+
+/-!
+# Three-Legged Spider Clique-Blowup Constructions
+
+This file constructs connected simple graphs with exact minimum degree `δ` attaining
+`extremalTriameter n δ` in the plateau regimes:
+1. `q = 1, 2 ≤ r ≤ δ` (`n = (δ + 1) + r`, triameter `6`), via a clique blow-up of `S(1, 1, 1)`.
+2. `q ≥ 2, 3 ≤ r ≤ δ` (`n = q(δ + 1) + r`, triameter `6q`), via a clique blow-up of
+   `S(3q - 2, 1, 1)` reusing `baseLayerR0` and `nbhdInjR0` on the `Fin q × Fin (δ + 1)` trunk.
+-/
+
+namespace TriameterMinDegree
+
+/-! ## Regime 5a: `q = 1, 2 ≤ r ≤ δ` (`S(1, 1, 1)` Clique-Blowup, Triameter `6`) -/
+
+/-- Clique blow-up of `K_{1,3} = S(1, 1, 1)` where tag `0` is the center bag and tags `1, 2, 3`
+are the three leaf bags. -/
+def starBlowup {W : Type*} (tag : W → ℕ) : SimpleGraph W where
+  Adj u v := u ≠ v ∧ (tag u = tag v ∨ tag u = 0 ∨ tag v = 0)
+  symm := ⟨fun _ _ h =&gt; ⟨h.1.symm, by
+    rcases h.2 with heq | h0 | h0
+    · exact Or.inl heq.symm
+    · exact Or.inr (Or.inr h0)
+    · exact Or.inr (Or.inl h0)⟩⟩
+  loopless := ⟨fun _ h =&gt; h.1 rfl⟩
+
+instance instDecidableRelStarBlowup {W : Type*} [DecidableEq W] (tag : W → ℕ) :
+    DecidableRel (starBlowup tag).Adj :=
+  fun u v =&gt; inferInstanceAs
+    (Decidable (u ≠ v ∧ (tag u = tag v ∨ tag u = 0 ∨ tag v = 0)))
+
+theorem exists_witness_q1_rge2 {V : Type*} [Fintype V]
+    {n δ r : ℕ} (hδ : 2 ≤ δ) (hr2 : 2 ≤ r) (_hr_le : r ≤ δ)
+    (hn : n = (δ + 1) + r) (hq : n / (δ + 1) = 1) (hr : n % (δ + 1) = r)
+    (hcardV : Fintype.card V = n) :
+    ∃ (G : SimpleGraph V) (_ : DecidableRel G.Adj),
+      G.Connected ∧ G.minDegree = δ ∧ triameter G = extremalTriameter n δ := by
+  let W := Fin (δ + 1) ⊕ Fin r
+  let tag : W → ℕ
+    | Sum.inl i =&gt; if i.val = 0 then 2 else 0
+    | Sum.inr j =&gt; if j.val = 0 then 3 else 1
+  let GW := starBlowup tag
+  let c0 : W := Sum.inl ⟨1, by omega⟩
+  have htag_c0 : tag c0 = 0 := by simp [tag, c0]
+  have hreach_c0 : ∀ u : W, GW.Reachable c0 u := by
+    intro u
+    by_cases heq : c0 = u
+    · rw [heq]
+    · exact SimpleGraph.Adj.reachable (And.intro heq (Or.inr (Or.inl htag_c0)))
+  have hconn : GW.Connected :=
+    { preconnected := fun u v =&gt; (hreach_c0 u).symm.trans (hreach_c0 v)
+      nonempty := ⟨c0⟩ }
+  have : Nonempty W := ⟨c0⟩
+  have hlow : ∀ u : W, δ ≤ GW.degree u := by
+    rintro (k | j)
+    · refine degree_ge_of_inj_nbhd GW (fun i =&gt; Sum.inl i) Sum.inl_injective fun i =&gt; ?_
+      by_cases heq : (Sum.inl i : W) = Sum.inl k
+      · exact Or.inl heq
+      · refine Or.inr (And.intro (Ne.symm heq) ?_)
+        by_cases hk0 : k.val = 0
+        · have hi0 : i.val ≠ 0 := fun h =&gt; heq (congrArg Sum.inl (Fin.ext (h.trans hk0.symm)))
+          exact Or.inr (Or.inr (by dsimp only [tag]; simp only [hi0, ↓reduceIte]))
+        · exact Or.inr (Or.inl (by dsimp only [tag]; simp only [hk0, ↓reduceIte]))
+    · let f : Fin (δ + 1) → W := fun i =&gt; if i.val = 0 then Sum.inr j else Sum.inl i
+      have hinj : Function.Injective f := by
+        intro i₁ i₂ h
+        by_cases h1 : i₁.val = 0 &lt;;&gt; by_cases h2 : i₂.val = 0 &lt;;&gt;
+          simp only [f, h1, h2, ↓reduceIte] at h
+        · ext; omega
+        · cases h
+        · cases h
+        · exact Sum.inl.inj h
+      refine degree_ge_of_inj_nbhd GW f hinj fun i =&gt; ?_
+      dsimp only [f]
+      split_ifs with hi0
+      · exact Or.inl rfl
+      · refine Or.inr (And.intro (fun h =&gt; by cases h) ?_)
+        exact Or.inr (Or.inr (by dsimp only [tag]; simp only [hi0, ↓reduceIte]))
+  let w0 : W := Sum.inl ⟨0, by omega⟩
+  have hw0_tag : tag w0 = 2 := by simp [tag, w0]
+  have hhigh : GW.degree w0 ≤ δ := by
+    refine degree_le_of_surj_nbhd GW (fun i =&gt; Sum.inl i) fun y hy =&gt; ?_
+    rcases y with i | j
+    · exact ⟨i, rfl⟩
+    · exfalso
+      have hjt : tag (Sum.inr j) = 3 ∨ tag (Sum.inr j) = 1 := by
+        by_cases hj0 : j.val = 0 &lt;;&gt; simp [tag, hj0]
+      rcases hy with heq | ⟨_, htag⟩
+      · dsimp only [w0] at heq; cases heq
+      · rcases hjt with hjt | hjt &lt;;&gt; rw [hw0_tag, hjt] at htag &lt;;&gt; omega
+  have hmin : GW.minDegree = δ := minDegree_eq_of_bounds GW hlow ⟨w0, hhigh⟩
+  have hcardW : Fintype.card W = n := by simp [W, hn]
+  have htarget : extremalTriameter n δ = 6 := by
+    unfold extremalTriameter; rw [hq, hr]
+    have hnot1 : ¬ r ≤ 1 := by omega
+    simp [hnot1]
+  refine transport_extremal_witness hδ (by omega) hcardV hcardW GW hconn hmin ?_
+  let a₁ : W := Sum.inr ⟨1, by omega⟩
+  let a₂ : W := w0
+  let a₃ : W := Sum.inr ⟨0, by omega⟩
+  have hta1 : tag a₁ = 1 := by simp [tag, a₁]
+  have hta2 : tag a₂ = 2 := hw0_tag
+  have hta3 : tag a₃ = 3 := by simp [tag, a₃]
+  refine ⟨a₁, a₂, a₃, ?_⟩
+  have d12 : 1 &lt; GW.dist a₁ a₂ := hconn.one_lt_dist_of_ne_of_not_adj
+    (fun h =&gt; by dsimp only [a₁, a₂, w0] at h; cases h)
+    (fun hadj =&gt; by rcases hadj with ⟨_, htag⟩; rw [hta1, hta2] at htag; omega)
+  have d13 : 1 &lt; GW.dist a₁ a₃ := hconn.one_lt_dist_of_ne_of_not_adj
+    (fun h =&gt; by have hc := congrArg Fin.val (Sum.inr.inj h); dsimp [a₁, a₃] at hc; omega)
+    (fun hadj =&gt; by rcases hadj with ⟨_, htag⟩; rw [hta1, hta3] at htag; omega)
+  have d23 : 1 &lt; GW.dist a₂ a₃ := hconn.one_lt_dist_of_ne_of_not_adj
+    (fun h =&gt; by dsimp only [a₂, a₃, w0] at h; cases h)
+    (fun hadj =&gt; by rcases hadj with ⟨_, htag⟩; rw [hta2, hta3] at htag; omega)
+  rw [htarget]; unfold perimeter; omega
+
+/-! ## Regime 5b: `q ≥ 2, 3 ≤ r ≤ δ` (`S(3q - 2, 1, 1)` Clique-Blowup, Triameter `6q`) -/
+
+/-- Bag positions of `S(3q - 2, 1, 1)`: `leaf2` and `leaf3` are the two short feet,
+`leg1 0` is the center bag `C`, and `leg1 d` (`1 ≤ d ≤ 3q - 2`) is depth `d` on leg 1. -/
+inductive SpiderTag : Type
+  | leaf2 : SpiderTag
+  | leaf3 : SpiderTag
+  | leg1 : ℕ → SpiderTag
+  deriving DecidableEq
+
+/-- Boolean adjacency between bags of `S(3q - 2, 1, 1)`. -/
+def spiderTagAdjB : SpiderTag → SpiderTag → Bool
+  | .leaf2, .leaf2 =&gt; true
+  | .leaf3, .leaf3 =&gt; true
+  | .leaf2, .leg1 d =&gt; decide (d = 0)
+  | .leg1 d, .leaf2 =&gt; decide (d = 0)
+  | .leaf3, .leg1 d =&gt; decide (d = 0)
+  | .leg1 d, .leaf3 =&gt; decide (d = 0)
+  | .leg1 d₁, .leg1 d₂ =&gt; decide (natDist d₁ d₂ ≤ 1)
+  | .leaf2, .leaf3 =&gt; false
+  | .leaf3, .leaf2 =&gt; false
+
+theorem spiderTagAdjB_symm (t₁ t₂ : SpiderTag) :
+    spiderTagAdjB t₁ t₂ = spiderTagAdjB t₂ t₁ := by
+  cases t₁ &lt;;&gt; cases t₂ &lt;;&gt; simp only [spiderTagAdjB]
+  simp only [decide_eq_decide, natDist_le_one_iff]; omega
+
+/-- Clique blow-up of `S(3q - 2, 1, 1)` induced by `tag : W → SpiderTag`. -/
+def spiderBlowup {W : Type*} (tag : W → SpiderTag) : SimpleGraph W where
+  Adj u v := u ≠ v ∧ spiderTagAdjB (tag u) (tag v) = true
+  symm := ⟨fun _ _ h =&gt; ⟨h.1.symm, by rw [spiderTagAdjB_symm]; exact h.2⟩⟩
+  loopless := ⟨fun _ h =&gt; h.1 rfl⟩
+
+instance instDecidableRelSpiderBlowup {W : Type*} [DecidableEq W] (tag : W → SpiderTag) :
+    DecidableRel (spiderBlowup tag).Adj :=
+  fun u v =&gt; inferInstanceAs (Decidable (u ≠ v ∧ spiderTagAdjB (tag u) (tag v) = true))
+
+/-- Tag assignment for Regime 5b (`q ≥ 2, 3 ≤ r ≤ δ`) on `(Fin q × Fin (δ + 1)) ⊕ Fin r`. -/
+def spiderTagRge3 (q δ r : ℕ) : (Fin q × Fin (δ + 1)) ⊕ Fin r → SpiderTag
+  | Sum.inl (b, rem) =&gt; SpiderTag.leg1 (baseLayerR0 q δ b rem)
+  | Sum.inr j =&gt;
+      if j.val = 0 then SpiderTag.leaf2
+      else if j.val = 1 then SpiderTag.leaf3
+      else if j.val = 2 then SpiderTag.leg1 (3 * q - 2)
+      else SpiderTag.leg1 (3 * q - 3)
+
+/-- Lift a walk in `generalPathBlowup baseLayerR0` to `spiderBlowup (spiderTagRge3 q δ r)`
+along `Sum.inl`. -/
+def liftSpiderInlWalk {q δ r : ℕ} {u v : Fin q × Fin (δ + 1)} :
+    (generalPathBlowup (fun x : Fin q × Fin (δ + 1) =&gt; baseLayerR0 q δ x.1 x.2)).Walk u v →
+      (spiderBlowup (spiderTagRge3 q δ r)).Walk (Sum.inl u) (Sum.inl v)
+  | .nil =&gt; .nil
+  | .cons hadj p =&gt; .cons
+      ⟨fun h =&gt; hadj.1 (Sum.inl.inj h), by
+        simp [spiderTagRge3, spiderTagAdjB, hadj.2]⟩
+      (liftSpiderInlWalk p)
+
+/-- `1`-Lipschitz distance-from-short-feet labeling on `SpiderTag`. -/
+def spiderLongLabel : SpiderTag → ℕ
+  | .leaf2 =&gt; 0
+  | .leaf3 =&gt; 0
+  | .leg1 d =&gt; d + 1
+
+theorem spiderLongLabel_lipschitz {W : Type*} {tag : W → SpiderTag} (u v : W)
+    (hadj : (spiderBlowup tag).Adj u v) :
+    spiderLongLabel (tag v) ≤ spiderLongLabel (tag u) + 1 := by
+  rcases hadj with ⟨_, hb⟩
+  cases hu : tag u &lt;;&gt; cases hv : tag v &lt;;&gt;
+    simp only [hu, hv, spiderTagAdjB, spiderLongLabel, decide_eq_true_eq,
+      Bool.false_eq_true, natDist_le_one_iff] at hb ⊢ &lt;;&gt;
+    omega
+
+theorem exists_witness_rge3 {V : Type*} [Fintype V]
+    {n δ q r : ℕ} (hδ : 2 ≤ δ) (hq2 : 2 ≤ q) (hr3 : 3 ≤ r) (_hr_le : r ≤ δ)
+    (hn : n = q * (δ + 1) + r) (hq : n / (δ + 1) = q) (hr : n % (δ + 1) = r)
+    (hcardV : Fintype.card V = n) :
+    ∃ (G : SimpleGraph V) (_ : DecidableRel G.Adj),
+      G.Connected ∧ G.minDegree = δ ∧ triameter G = extremalTriameter n δ := by
+  let W := (Fin q × Fin (δ + 1)) ⊕ Fin r
+  let tag : W → SpiderTag := spiderTagRge3 q δ r
+  let GW := spiderBlowup tag
+  let u0_base : Fin q × Fin (δ + 1) := (⟨0, by omega⟩, ⟨0, by omega⟩)
+  let uend_base : Fin q × Fin (δ + 1) := (⟨q - 1, by omega⟩, ⟨1, by omega⟩)
+  obtain ⟨hconn_base, _⟩ := generalPathBlowup_connected_and_dist u0_base
+    (fun x : Fin q × Fin (δ + 1) =&gt; baseLayerR0 q δ x.1 x.2)
+    (baseLayerR0_le hq2) (baseLayerR0_surj hδ hq2)
+  have hreach_inl : ∀ x : Fin q × Fin (δ + 1), GW.Reachable (Sum.inl u0_base) (Sum.inl x) := by
+    intro x
+    obtain ⟨p⟩ := hconn_base u0_base x
+    exact ⟨liftSpiderInlWalk p⟩
+  have hreach_all : ∀ w : W, GW.Reachable (Sum.inl u0_base) w := by
+    rintro (x | j)
+    · exact hreach_inl x
+    · by_cases hj1 : j.val ≤ 1
+      · refine SimpleGraph.Adj.reachable (And.intro (fun h =&gt; by cases h) ?_)
+        have hδ_pos : 0 &lt; δ := by omega
+        have hd0 : baseLayerR0 q δ u0_base.1 u0_base.2 = 0 := by
+          dsimp [u0_base, baseLayerR0]; simp only [hδ_pos, ↓reduceIte]
+        change spiderTagAdjB (spiderTagRge3 q δ r (Sum.inl u0_base))
+          (spiderTagRge3 q δ r (Sum.inr j)) = true
+        dsimp only [spiderTagRge3]
+        rw [hd0]
+        split_ifs with h0 h1 h2
+        · rfl
+        · rfl
+        · omega
+        · omega
+      · refine (hreach_inl uend_base).trans
+          (SimpleGraph.Adj.reachable (And.intro (fun h =&gt; by cases h) ?_))
+        have hq_ne : q - 1 ≠ 0 := by omega
+        have hq_nlt : ¬ (q - 1 + 1 &lt; q) := by omega
+        have hdend : baseLayerR0 q δ uend_base.1 uend_base.2 = 3 * q - 3 := by
+          dsimp [uend_base, baseLayerR0]
+          simp only [hq_ne, hq_nlt, ↓reduceIte]
+        change spiderTagAdjB (spiderTagRge3 q δ r (Sum.inl uend_base))
+          (spiderTagRge3 q δ r (Sum.inr j)) = true
+        dsimp only [spiderTagRge3]
+        rw [hdend]
+        split_ifs with h0 h1 h2
+        · omega
+        · omega
+        · simp only [spiderTagAdjB, decide_eq_true_eq, natDist_le_one_iff]; omega
+        · simp only [spiderTagAdjB, decide_eq_true_eq, natDist_le_one_iff]; omega
+  have hconn : GW.Connected :=
+    { preconnected := fun u v =&gt; (hreach_all u).symm.trans (hreach_all v)
+      nonempty := ⟨Sum.inl u0_base⟩ }
+  have : Nonempty W := ⟨Sum.inl u0_base⟩
+  have hlow : ∀ w : W, δ ≤ GW.degree w := by
+    rintro (u | j)
+    · let f : Fin (δ + 1) → W := fun i =&gt; Sum.inl (nbhdInjR0 hq2 u i)
+      refine degree_ge_of_inj_nbhd GW f
+        (Sum.inl_injective.comp (nbhdInjR0_injective hq2 u)) fun i =&gt; ?_
+      by_cases heq : f i = Sum.inl u
+      · exact Or.inl heq
+      · refine Or.inr (And.intro (Ne.symm heq) ?_)
+        have hclose := nbhdInjR0_layer_close hδ hq2 u i
+        simpa [f, tag, spiderTagRge3, spiderTagAdjB] using hclose
+    · by_cases hj1 : j.val ≤ 1
+      · let f : Fin (δ + 1) → W := fun i =&gt;
+          if i.val = δ then Sum.inr j else Sum.inl (⟨0, by omega⟩, i)
+        have hinj : Function.Injective f := by
+          intro i₁ i₂ h
+          by_cases h1 : i₁.val = δ &lt;;&gt; by_cases h2 : i₂.val = δ &lt;;&gt;
+            simp only [f, h1, h2, ↓reduceIte] at h
+          · ext; omega
+          · cases h
+          · cases h
+          · exact (Prod.ext_iff.mp (Sum.inl.inj h)).2
+        refine degree_ge_of_inj_nbhd GW f hinj fun i =&gt; ?_
+        have hi_lt : i.val &lt; δ + 1 := i.isLt
+        dsimp only [f]
+        split_ifs with hiδ
+        · exact Or.inl rfl
+        · refine Or.inr (And.intro (fun h =&gt; by cases h) ?_)
+          have hi_lt&#x27; : i.val &lt; δ := by omega
+          have hd0 : baseLayerR0 q δ ⟨0, by omega⟩ i = 0 := by
+            dsimp [baseLayerR0]; simp only [hi_lt&#x27;, ↓reduceIte]
+          change spiderTagAdjB (spiderTagRge3 q δ r (Sum.inr j))
+            (spiderTagRge3 q δ r (Sum.inl (⟨0, by omega⟩, i))) = true
+          dsimp only [spiderTagRge3]
+          rw [hd0]
+          split_ifs with h0 h1 h2
+          · rfl
+          · rfl
+          · omega
+          · omega
+      · let f : Fin (δ + 1) → W := fun i =&gt;
+          if i.val = 0 then Sum.inr j else Sum.inl (⟨q - 1, by omega⟩, i)
+        have hinj : Function.Injective f := by
+          intro i₁ i₂ h
+          by_cases h1 : i₁.val = 0 &lt;;&gt; by_cases h2 : i₂.val = 0 &lt;;&gt;
+            simp only [f, h1, h2, ↓reduceIte] at h
+          · ext; omega
+          · cases h
+          · cases h
+          · exact (Prod.ext_iff.mp (Sum.inl.inj h)).2
+        refine degree_ge_of_inj_nbhd GW f hinj fun i =&gt; ?_
+        dsimp only [f]
+        split_ifs with hi0
+        · exact Or.inl rfl
+        · refine Or.inr (And.intro (fun h =&gt; by cases h) ?_)
+          have hq_ne : q - 1 ≠ 0 := by omega
+          have hq_nlt : ¬ (q - 1 + 1 &lt; q) := by omega
+          have hdq : baseLayerR0 q δ ⟨q - 1, by omega⟩ i = 3 * q - 3 := by
+            dsimp [baseLayerR0]; simp only [hq_ne, hq_nlt, hi0, ↓reduceIte]
+          change spiderTagAdjB (spiderTagRge3 q δ r (Sum.inr j))
+            (spiderTagRge3 q δ r (Sum.inl (⟨q - 1, by omega⟩, i))) = true
+          dsimp only [spiderTagRge3]
+          rw [hdq]
+          split_ifs with h0 h1 h2
+          · omega
+          · omega
+          · simp only [spiderTagAdjB, decide_eq_true_eq, natDist_le_one_iff]; omega
+          · simp only [spiderTagAdjB, decide_eq_true_eq, natDist_le_one_iff]; omega
+  let w0 : W := Sum.inr ⟨0, by omega⟩
+  have hhigh : GW.degree w0 ≤ δ := by
+    let f₀ : Fin (δ + 1) → W := fun i =&gt;
+      if i.val = δ then w0 else Sum.inl (⟨0, by omega⟩, i)
+    refine degree_le_of_surj_nbhd GW f₀ fun y hy =&gt; ?_
+    rcases hy with rfl | ⟨hne, hadj⟩
+    · exact ⟨⟨δ, by omega⟩, by simp [f₀]⟩
+    · rcases y with ⟨b, rem⟩ | j
+      · have hd0 : baseLayerR0 q δ b rem = 0 := by
+          simpa [tag, w0, spiderTagRge3, spiderTagAdjB] using hadj
+        have hb : b.val &lt; q := b.isLt
+        dsimp [baseLayerR0] at hd0
+        have hb0 : b.val = 0 := by split_ifs at hd0; all_goals omega
+        have hrem_lt : rem.val &lt; δ := by split_ifs at hd0; all_goals omega
+        have hrem_ne : rem.val ≠ δ := by omega
+        refine ⟨rem, ?_⟩
+        simp only [f₀, hrem_ne, ↓reduceIte]
+        exact congrArg Sum.inl (Prod.ext (Fin.ext hb0.symm) rfl)
+      · exfalso
+        dsimp [tag, w0, spiderTagRge3] at hadj
+        split_ifs at hadj with hj0 hj1 hj2
+        · exact hne (congrArg Sum.inr (Fin.ext hj0.symm))
+        · simp [spiderTagAdjB] at hadj
+        · simp only [spiderTagAdjB, decide_eq_true_eq] at hadj; omega
+        · simp only [spiderTagAdjB, decide_eq_true_eq] at hadj; omega
+  have hmin : GW.minDegree = δ := minDegree_eq_of_bounds GW hlow ⟨w0, hhigh⟩
+  have hcardW : Fintype.card W = n := by simp [W, hn]
+  have htarget : extremalTriameter n δ = 6 * q := by
+    unfold extremalTriameter; rw [hq, hr]
+    have hnot1 : ¬ q ≤ 1 := by omega
+    have hnot2 : ¬ r ≤ 2 := by omega
+    simp [hnot1, hnot2]
+  refine transport_extremal_witness hδ (delta_add_two_le_of_q_ge_two hq2 hn)
+    hcardV hcardW GW hconn hmin ?_
+  let a₁ : W := Sum.inr ⟨2, by omega⟩
+  let a₂ : W := w0
+  let a₃ : W := Sum.inr ⟨1, by omega⟩
+  have hta1 : tag a₁ = SpiderTag.leg1 (3 * q - 2) := by simp [tag, a₁, spiderTagRge3]
+  have hta2 : tag a₂ = SpiderTag.leaf2 := by simp [tag, a₂, w0, spiderTagRge3]
+  have hta3 : tag a₃ = SpiderTag.leaf3 := by simp [tag, a₃, spiderTagRge3]
+  refine ⟨a₁, a₂, a₃, ?_⟩
+  have d23 : 1 &lt; GW.dist a₂ a₃ := hconn.one_lt_dist_of_ne_of_not_adj
+    (fun h =&gt; by have hc := congrArg Fin.val (Sum.inr.inj h); dsimp [a₂, w0, a₃] at hc; omega)
+    (fun hadj =&gt; by rcases hadj with ⟨_, hb⟩; rw [hta2, hta3] at hb; cases hb)
+  have d21 : (3 * q - 2 + 1) - 0 ≤ GW.dist a₂ a₁ := by
+    have h := dist_ge_of_lipschitz (fun x =&gt; spiderLongLabel (tag x))
+      spiderLongLabel_lipschitz hconn a₂ a₁
+    rw [hta1, hta2] at h
+    simpa [spiderLongLabel] using h
+  have d31 : (3 * q - 2 + 1) - 0 ≤ GW.dist a₃ a₁ := by
+    have h := dist_ge_of_lipschitz (fun x =&gt; spiderLongLabel (tag x))
+      spiderLongLabel_lipschitz hconn a₃ a₁
+    rw [hta1, hta3] at h
+    simpa [spiderLongLabel] using h
+  rw [SimpleGraph.dist_comm] at d21 d31
+  rw [htarget]; unfold perimeter; omega
+
+end TriameterMinDegree
+</code></pre></details></section><footer>Mathematical Proofs</footer></main></html>

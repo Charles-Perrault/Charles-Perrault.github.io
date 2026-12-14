@@ -1,0 +1,557 @@
+% Marker: PAPER-DRAFT-DEC13
+% Standalone LaTeX manuscript for Lean Research Lab Project 2.1 (HypergridSaturation)
+\documentclass[11pt]{amsart}
+\usepackage[T1]{fontenc}
+\usepackage[margin=1.1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black
+}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{claim}[theorem]{Claim}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\sat}{\mathrm{sat}}
+\newcommand{\isat}{\mathrm{sat}^{\star}}
+\newcommand{\rk}{\mathrm{rk}}
+\newcommand{\F}{\mathcal{F}}
+\newcommand{\V}{\mathcal{V}_2}
+\newcommand{\bfone}{\mathbf{1}}
+\newcommand{\bft}{\mathbf{t}}
+
+\title[Exact Induced Saturation of $3$-Antichains and Forks in Hypergrids]{Exact Induced Saturation and Rigidity of $3$-Antichains and Forks in the Hypergrid}
+
+\author{Lean Research Lab}
+\date{December 13, 2026}
+\subjclass[2020]{06A07, 05D05, 68V20}
+\keywords{Induced poset saturation, hypergrid poset, antichain saturation, fork poset, monosaturation, Lean 4, Mathlib}
+
+\setlength{\emergencystretch}{3em}
+\begin{document}
+
+\begin{abstract}
+Let $[t]^n = \{1,\dots,t\}^n$ denote the $n$-dimensional hypergrid of side length $t \ge 2$ equipped with the coordinatewise product partial order. For a finite poset $P$, the induced poset saturation number $\isat([t]^n, P)$ is the minimum cardinality of an induced-$P$-free subset $\F \subseteq [t]^n$ such that adding any element of $[t]^n \setminus \F$ creates an induced copy of $P$. Recently, \c{C}i\c{c}eksiz, Falgas-Ravry, Lato, and Sharifzadeh (arXiv:2604.12641v1, 2026) initiated the study of $\isat([t]^n, P)$ for fixed $t \ge 2$ and growing $n$, establishing an $O(1)$ versus $\Omega(\sqrt{n})$ dichotomy, proving $\isat([t]^n, P) = \Omega(\sqrt{n})$ for posets with the unique cover twin property (UCTP), and deriving the two-sided bound $(t-1)n + 1 \le \isat([t]^n, A_3) \le 2(t-1)n$ for the $3$-element antichain $A_3$.
+
+We determine the exact induced saturation numbers in $[t]^n$ for both the $3$-element antichain $A_3$ and the $3$-element fork (cherry) poset $\V$ across all integers $t \ge 2$ and $n \ge 2$, and establish complete structural rigidity for $A_3$. First, we prove that $\F \subseteq [t]^n$ ($t \ge 2, n \ge 2$) is induced-$A_3$-saturated if and only if $\F = C^1 \cup C^2$ for two maximal chains $C^1, C^2 \subseteq [t]^n$ satisfying $C^1 \cap C^2 = \{\bfone, \bft\}$. In particular, no interior vertex can be shared between the two chains, every induced-$A_3$-saturated family in $[t]^n$ has exact cardinality $2(t-1)n$ (monosaturation), and $\isat([t]^n, A_3) = 2(t-1)n$. Second, generalizing an injective witness construction of Ferrara et al.\ (2017) from $[2]^n$ to $[t]^n$ via a co-axial coordinate-meet reduction, we prove that $\isat([t]^n, \V) = (t-1)n + 1$ for all $t \ge 2$ and $n \ge 2$. These theorems resolve the $P = A_3$ and $P = \V$ instances of the Linear Dichotomy Conjecture and the Bivariate Monotonicity Conjecture of \c{C}i\c{c}eksiz et al.\ with exact constants $c(t, A_3) = 2(t-1)$ and $c(t, \V) = t - 1$, while both conjectures remain open for general finite posets $P$. All definitions, intermediate lemmas, and main theorems are formally verified in Lean~4 with Mathlib with zero custom axioms.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+
+For integers $t \ge 1$ and $n \ge 0$, let $[t] := \{1, 2, \dots, t\}$ and let $[t]^n$ denote the set of $n$-tuples $x = (x_1, \dots, x_n) \in [t]^n$, ordered coordinatewise by $x \le y$ if and only if $x_i \le y_i$ for all $i \in \{1, \dots, n\}$. When $t \ge 1$, write $\bfone := (1, \dots, 1)$ and $\bft := (t, \dots, t)$ for the unique minimum and maximum elements of $[t]^n$. Two elements $x, y$ in a poset are \emph{incomparable}, written $x \parallel y$, if $x \not\le y$ and $y \not\le x$.
+
+Given a host poset $(Q, \le)$ and a finite target poset $(P, \le_P)$, a finite subset $\F \subseteq Q$ \emph{contains an induced copy} of $P$ if there exists an injective map $\iota : P \to Q$ with $\iota(P) \subseteq \F$ such that
+\[
+  p \le_P q \iff \iota(p) \le \iota(q) \qquad \text{for all } p, q \in P.
+\]
+A family $\F \subseteq Q$ is \emph{induced-$P$-free} if it contains no induced copy of $P$, and \emph{induced-$P$-saturated} in $Q$ if $\F$ is induced-$P$-free and for every $g \in Q \setminus \F$, the enlarged family $\F \cup \{g\}$ contains an induced copy of $P$. For a finite host poset $Q$, the \emph{induced poset saturation number} is
+\[
+  \isat(Q, P) := \min \bigl\{ |\F| : \F \subseteq Q \text{ is induced-$P$-saturated in } Q \bigr\}.
+\]
+Note that if $Q$ is finite, starting from $\emptyset$ (when $P \ne \emptyset$) and greedily inserting elements of $Q$ that preserve induced-$P$-freeness always terminates at an induced-$P$-saturated family $\F \subseteq Q$; if $P$ does not embed as an induced subposet of $Q$, the unique induced-$P$-saturated family is vacuously $\F = Q$ with $\isat(Q, P) = |Q|$, whereas non-trivial saturation occurs whenever $Q$ contains an induced copy of $P$~\cite{FKKMRSS17,CFLS26}.
+
+\subsection{Related work and distinction between known results and present contributions}
+
+Saturation problems for posets in the Boolean lattice $[2]^n$ were introduced in the weak (non-induced) setting by Gerbner, Keszegh, Lemons, Palmer, P\'alv\"olgyi, and Patk\'os~\cite{GKLPPP13}, who showed alongside Keszegh, Lemons, Martin, P\'alv\"olgyi, and Patk\'os~\cite{KLMPP21} that weak saturation satisfies $\sat([2]^n, P) = O_P(1)$ for every finite poset $P$.
+
+Induced poset saturation in $[2]^n$ was initiated by Ferrara, Kay, Kramer, Martin, Reiniger, Smith, and Sullivan~\cite{FKKMRSS17} and displays markedly richer behavior:
+\begin{itemize}
+  \item \textbf{Dichotomies and general bounds in $[2]^n$:} Ferrara et al.~\cite{FKKMRSS17} introduced the \emph{unique cover twin property} (UCTP)---requiring that whenever $y$ is the unique cover of $x$ in $P$, $y$ also covers some $x' \ne x$---and proved $\isat([2]^n, P) \ge \lceil \log_2 n \rceil$ for every UCTP poset on at least $2$ elements. Keszegh et al.~\cite{KLMPP21} established an $O(1)$ versus $\Omega(\log_2 n)$ dichotomy for all finite posets in $[2]^n$, which Freschi, Piga, Sharifzadeh, and Treglown~\cite{FPST23} strengthened to $O(1)$ versus $\Omega(\sqrt{n})$ via transitively-oriented-cycle-free separation digraphs. For upper bounds in $[2]^n$, Bastide, Groenland, Ivan, and Johnston~\cite{BGIJ25} proved $\isat([2]^n, P) = n^{O_{|P|}(1)}$ via VC-dimension.
+  \item \textbf{Exact values in the Boolean hypercube $[2]^n$ ($t = 2$):} Ferrara et al.~\cite{FKKMRSS17} proved $\isat([2]^n, \V) = \isat([2]^n, \Lambda_2) = n + 1$ for $n \ge 2$ (where $\V$ is the $3$-element fork with one bottom below two incomparable tops, and $\Lambda_2$ is its order dual) as well as $\isat([2]^n, A_3) = 2n$ for $n \ge 2$. Subsequent works on $[2]^n$ determined exact values of $\isat([2]^n, A_k)$ for $k \in \{5, 6\}$ ({\DJ}ankovi\'c and Ivan~\cite{DI23}) and asymptotically / exactly for infinitely many $k$ via generalizations of the Lehman--Ron disjoint-chain routing theorem~\cite{LR01} (Bastide, Groenland, Jacob, and Johnston~\cite{BGJJ24}; see also Martin, Smith, and Walker~\cite{MSW20}), a linear lower bound for $\mathcal{V}_3$ (Brownlie and Jaffe~\cite{BJ25}), and the exact diamond value $\isat([2]^n, \mathcal{D}_2) = n + 1$ (Ivan and Jaffe~\cite{IJ26}).
+  \item \textbf{Planar grids $[t]^2$ ($n = 2, t \to \infty$):} Gerbner, Nagy, Patk\'os, and Vizer~\cite{GNPV22} studied induced saturation in the $2$-dimensional grid $[t]^2$ as $t \to \infty$, establishing an $O(1)$ versus $\Omega(t)$ dichotomy in that fixed-dimension regime.
+  \item \textbf{General hypergrids $[t]^n$ ($t \ge 2$ fixed, $n \to \infty$):} In April 2026, \c{C}i\c{c}eksiz, Falgas-Ravry, Lato, and Sharifzadeh~\cite{CFLS26} initiated the systematic study of $\isat([t]^n, P)$ for general side length $t \ge 2$. Passing from $[2]^n$ to $[t]^n$ ($t \ge 3$) invalidates key Boolean tools: consecutive rank layers are no longer biregular, non-separation along a coordinate does not automatically restrict values to $\{1, t\}$, the Boolean Sauer--Shelah lemma fails (even Natarajan-dimension substitutes lose projection control on constant slices~\cite[Section~3]{CFLS26}), and the Lehman--Ron theorem~\cite{LR01} does not extend directly to $[t]^n$. In~\cite{CFLS26}, the authors proved:
+  \begin{enumerate}
+    \item \emph{Strong dichotomy and eventual constancy} (Theorems~1.3 and~1.4 of~\cite{CFLS26}): for every poset $P$ and $t \ge 2$, either $\isat([t]^n, P) = O(1)$ (and $n \mapsto \isat([t]^n, P)$ is eventually constant) or $\isat([t]^n, P) = \Omega(\sqrt{n})$;
+    \item \emph{UCTP lower bound} (Theorem~1.5 of~\cite{CFLS26}): $\isat([t]^n, P) = \Omega(\sqrt{n})$ for every UCTP poset $P$ on at least $2$ elements (which applies to $\Lambda_2$, and hence by order duality on $[t]^n$ to $\V$);
+    \item \emph{Elementary chain and antichain bounds} (Proposition~1.6 and proof in Section~2.5 of~\cite{CFLS26}): $\isat([t]^n, C_k) \le 2^{k-2}$ and, for $k$-antichains $A_k$,
+    \begin{equation}\label{eq:prop16}
+      (t - 1)n + 1 \le \isat([t]^n, A_k) \le (k - 1)(t - 1)n - k + 3,
+    \end{equation}
+    which for $k = 3$ leaves the factor-of-two gap $(t - 1)n + 1 \le \isat([t]^n, A_3) \le 2(t - 1)n$.
+  \end{enumerate}
+\end{itemize}
+
+In~\cite[Section~1.1]{CFLS26}, \c{C}i\c{c}eksiz et al.\ posed two general conjectures:
+\begin{itemize}
+  \item \textbf{Conjecture~1.8 of~\cite{CFLS26} (Linear Dichotomy):} For any poset $P$ and fixed $t \ge 2$, $\isat([t]^n, P)$ is either $O(1)$ or of the form $c(t, P)n + o(n)$ for some constant $c(t, P) > 0$.
+  \item \textbf{Conjecture~1.9 of~\cite{CFLS26} (Bivariate Monotonicity):} For every poset $P$, the function $(n, t) \mapsto \isat([t]^n, P)$ is monotone non-decreasing in both $n$ and $t$ across the parameter range where $P$ embeds into $[t]^n$.
+\end{itemize}
+
+Table~\ref{tab:comparison} summarizes the exact distinction between prior literature and the theorems proved and formally certified in this paper.
+
+\begin{table}[ht]
+\centering
+\small
+\caption{Comparison of prior bounds with the results of the present paper ($t \ge 2, n \ge 2$).}\label{tab:comparison}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{4.7cm}>{\raggedright\arraybackslash}p{6.6cm}@{}}
+\toprule
+Target Poset & Prior Known Results & Present Contribution (Certified in Lean~4) \\
+\midrule
+$3$-antichain $A_3$ & $\isat([2]^n, A_3) = 2n$ ($t = 2$, \cite{FKKMRSS17}); $(t-1)n + 1 \le \isat([t]^n, A_3) \le 2(t-1)n$ ($t \ge 2$, \cite[Prop.~1.6]{CFLS26}). & Complete structural characterization: $\F$ is induced-$A_3$-saturated $\iff \F = C^1 \cup C^2$ with $C^1 \cap C^2 = \{\bfone, \bft\}$; monosaturation $|\F| = 2(t-1)n$; $\isat([t]^n, A_3) = 2(t-1)n$ (Theorem~\ref{thm:A3-rigidity}, Corollary~\ref{cor:A3-sat}). \\
+\addlinespace[4pt]
+Fork $\V$ & $\isat([2]^n, \V) = n + 1$ ($t = 2$, \cite{FKKMRSS17}); $\isat([t]^n, \V) = \Omega(\sqrt{n})$ ($t \ge 2$, via UCTP/duality~\cite[Thm.~1.5]{CFLS26}). & Exact formula $\isat([t]^n, \V) = (t-1)n + 1$ for all $t \ge 2, n \ge 2$, attained by every maximal chain (Theorem~\ref{thm:V2-sat}). \\
+\addlinespace[4pt]
+Conjectures 1.8 \& 1.9 of~\cite{CFLS26} & Open in general for $t \ge 3$ (even in $[2]^n$ for arbitrary $P$). & Confirmed specifically for $P \in \{A_3, \V\}$ with $c(t, A_3) = 2(t-1)$ and $c(t, \V) = t - 1$; open for general posets $P$ (Corollary~\ref{cor:conjectures}). \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Precise theorem statements}
+
+Let $A_3$ denote the $3$-element antichain, and let $\V$ denote the $3$-element fork (cherry) poset on $\{b, u_1, u_2\}$ with $b <_{\V} u_1$, $b <_{\V} u_2$, and $u_1 \parallel_{\V} u_2$. Recall that a subset $C \subseteq [t]^n$ is a \emph{chain} if any two elements of $C$ are comparable, and a \emph{maximal chain} if $C$ is a chain and no $g \in [t]^n \setminus C$ can be added to $C$ while preserving the chain property.
+
+\begin{theorem}[Complete rigidity and monosaturation for $A_3$]\label{thm:A3-rigidity}
+Let $t \ge 2$ and $n \ge 2$ be integers. A family $\F \subseteq [t]^n$ is induced-$A_3$-saturated in $[t]^n$ if and only if there exist two maximal chains $C^1, C^2 \subseteq [t]^n$ such that
+\[
+  \F = C^1 \cup C^2 \qquad \text{and} \qquad C^1 \cap C^2 = \{\bfone, \bft\}.
+\]
+Consequently, every induced-$A_3$-saturated family $\F \subseteq [t]^n$ satisfies $|\F| = 2(t - 1)n$.
+\end{theorem}
+
+\begin{corollary}[Exact $3$-antichain saturation number]\label{cor:A3-sat}
+For all integers $t \ge 2$ and $n \ge 2$, the set $\{|\F| : \F \subseteq [t]^n \text{ is induced-$A_3$-saturated}\}$ is nonempty with least element $2(t - 1)n$; in particular,
+\[
+  \isat([t]^n, A_3) = 2(t - 1)n.
+\]
+\end{corollary}
+
+Theorem~\ref{thm:A3-rigidity} establishes a \emph{monosaturation} phenomenon for $A_3$ in all hypergrids $[t]^n$ ($t \ge 2, n \ge 2$): not only is the minimum size of an induced-$A_3$-saturated family $2(t-1)n$, \emph{every} induced-$A_3$-saturated family (equivalently, every maximal $A_3$-free family, since weak and induced copies coincide for antichains) has the exact same cardinality $2(t-1)n$. Crucially, for $t \ge 3$, two maximal chains in $[t]^n$ can easily share interior diagonal vertices such as $(2, 2, \dots, 2)$ to form an $A_3$-free union of strictly smaller size $2(t-1)n - (t - 2) < 2(t-1)n$; Theorem~\ref{thm:A3-rigidity} proves that \emph{no interior intersection can ever be saturated}, because any shared interior vertex admits an explicit rank-preserving bypass witness $h \notin C^1 \cup C^2$ whose insertion re-splices $C^1$ and $C^2$ into two chains covering $C^1 \cup C^2 \cup \{h\}$.
+
+\begin{theorem}[Exact fork saturation number]\label{thm:V2-sat}
+For all integers $t \ge 2$ and $n \ge 1$, every maximal chain $C \subseteq [t]^n$ is induced-$\V$-saturated of cardinality $(t - 1)n + 1$, and every induced-$\V$-saturated family $\F \subseteq [t]^n$ satisfies $|\F| \ge (t - 1)n + 1$. In particular, for all integers $t \ge 2$ and $n \ge 2$ (the parameter range where $\V$ embeds into $[t]^n$),
+\[
+  \isat([t]^n, \V) = (t - 1)n + 1.
+\]
+\end{theorem}
+
+Unlike $A_3$, the fork $\V$ exhibits neither monosaturation nor chain rigidity: for $n \ge 3$, induced-$\V$-saturated families of strictly larger sizes exist, and even at the minimum cardinality $(t-1)n + 1$, non-chain extremal families omitting $\bfone$ (and even omitting every co-atom when $t \ge 3$) arise; see Remark~\ref{rem:V2-non-rigid}.
+
+\begin{corollary}[Confirmation of Conjectures~1.8 and~1.9 of~\cite{CFLS26} for $A_3$ and $\V$]\label{cor:conjectures}
+For all integers $2 \le t_1 \le t_2$ and $2 \le n_1 \le n_2$,
+\[
+  \isat([t_1]^{n_1}, A_3) \le \isat([t_2]^{n_2}, A_3) \qquad \text{and} \qquad \isat([t_1]^{n_1}, \V) \le \isat([t_2]^{n_2}, \V),
+\]
+with strict inequality whenever $t_1 < t_2$ or $n_1 < n_2$. Together with Corollary~\ref{cor:A3-sat} and Theorem~\ref{thm:V2-sat}, this confirms the $P = A_3$ and $P = \V$ instances of Conjectures~1.8 and~1.9 of~\cite{CFLS26} with exact linear constants $c(t, A_3) = 2(t - 1)$ and $c(t, \V) = t - 1$.
+\end{corollary}
+
+\section{Preliminaries and Hypergrid Maximal Chains}\label{sec:prelim}
+
+To match our Lean~4 formalization directly, we shift coordinate values by $-1$ via the order isomorphism $[t] \xrightarrow{\sim} \{0, 1, \dots, t - 1\}$, $s \mapsto s - 1$, and index coordinates by $\{0, 1, \dots, n - 1\}$. Thus $[t]^n$ is identified with $\mathrm{Hypergrid}(t, n) := \{0, 1, \dots, t - 1\}^n$ under the product partial order $x \le y \iff \forall i \in \{0, \dots, n-1\},\; x_i \le y_i$, with minimum $\mathbf{0} := (0, \dots, 0)$ (representing $\bfone$) and maximum $\bft' := (t-1, \dots, t-1)$ (representing $\bft$). Note that when $t \ge 2$ and $n \ge 1$, $\mathbf{0} \ne \bft'$ since $\mathbf{0}_0 = 0 < t - 1 = \bft'_0$.
+
+Define the \emph{coordinate rank} of $x \in \{0, \dots, t-1\}^n$ by
+\[
+  \rk(x) := \sum_{i=0}^{n-1} x_i \in \{0, 1, \dots, (t - 1)n\}.
+\]
+Clearly $\rk(\mathbf{0}) = 0$ and $\rk(\bft') = (t - 1)n$. If $x \le y$, then $\rk(x) \le \rk(y)$; if $x < y$, then $x_i < y_i$ for at least one coordinate $i$, so $\rk(x) < \rk(y)$. Consequently:
+\begin{itemize}
+  \item if $x \le y$ and $\rk(y) \le \rk(x)$, then $x = y$;
+  \item $\mathbf{0}$ is the unique element of rank $0$, and $\bft'$ is the unique element of rank $(t - 1)n$; and
+  \item if $x \ne y$ and $\rk(x) = \rk(y)$, then $x \parallel y$.
+\end{itemize}
+
+For $x \in \{0, \dots, t-1\}^n$ and a coordinate $i$ satisfying $x_i + 1 < t$, write $x + e_i \in \{0, \dots, t-1\}^n$ for the tuple equal to $x_i + 1$ at index $i$ and $x_j$ for all $j \ne i$. Clearly $x < x + e_i$ and $\rk(x + e_i) = \rk(x) + 1$. Moreover, whenever $x \le y$ and $x_i < y_i$, we have $x + e_i \le y$. This immediately gives two elementary stepping properties:
+\begin{enumerate}
+  \item \emph{Unit-step characterization:} if $x \le y$ and $\rk(y) = \rk(x) + 1$, then $x < y$ yields an index $i$ with $x_i < y_i$, and $x + e_i \le y$ with $\rk(x + e_i) = \rk(x) + 1 = \rk(y)$ forces $y = x + e_i$.
+  \item \emph{Intermediate rank interpolation:} if $x < y$ and $\rk(x) + 1 < \rk(y)$, choosing $i$ with $x_i < y_i$ produces $z := x + e_i$ satisfying $x < z < y$ and $\rk(z) = \rk(x) + 1$.
+\end{enumerate}
+
+\begin{lemma}[Structure and extension of hypergrid chains]\label{lem:max-chain}
+Let $t \ge 1$ and $n \ge 0$ be integers, and set $M := (t - 1)n$.
+\begin{enumerate}
+  \item[(a)] Every chain $C \subseteq \{0, \dots, t-1\}^n$ satisfies $|C| \le M + 1$.
+  \item[(b)] If $C \subseteq \{0, \dots, t-1\}^n$ is a maximal chain, then $\mathbf{0} \in C$, $\bft' \in C$, and for every $r \in \{0, \dots, M\}$ there exists a unique element $c_C(r) \in C$ with $\rk(c_C(r)) = r$. Furthermore, $r_1 \le r_2 \implies c_C(r_1) \le c_C(r_2)$, and $|C| = M + 1$. In fact, a subset $C \subseteq \{0, \dots, t-1\}^n$ is a maximal chain if and only if $C$ is a chain and $|C| = M + 1$.
+  \item[(c)] Every chain $D \subseteq \{0, \dots, t-1\}^n$ is contained in at least one maximal chain $C \supseteq D$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+(a) Since any two distinct elements of a chain $C$ are strictly comparable, strict monotonicity of $\rk$ implies that $\rk|_C : C \to \{0, \dots, M\}$ is injective, giving $|C| \le M + 1$.
+
+(b) Because $\mathbf{0} \le x \le \bft'$ for every $x \in \{0, \dots, t-1\}^n$, inserting $\mathbf{0}$ or $\bft'$ into any chain preserves the chain property; maximality of $C$ therefore forces $\mathbf{0} \in C$ and $\bft' \in C$. We prove by induction on $r \in \{0, \dots, M\}$ that $C$ contains an element of rank $r$ (uniqueness is immediate from injectivity of $\rk|_C$). The base case $r = 0$ is witnessed by $\mathbf{0} \in C$. For the inductive step, suppose $x \in C$ has $\rk(x) = r < M$. Since $\rk(\bft') = M > r$, we have $x < \bft' \in C$, so $U := \{w \in C : x < w\}$ is nonempty. Choose $y \in U$ minimizing $\rk(y)$, so $\rk(y) \ge r + 1$. Suppose for contradiction that $\rk(y) > r + 1$. By intermediate rank interpolation, there exists $z \in \{0, \dots, t-1\}^n$ with $x < z < y$ and $\rk(z) = r + 1$. By minimality of $\rk(y)$ on $U$, $z \notin C$. Yet for every $w \in C$, comparability with $x$ gives either $w \le x < z$, or $x < w$, in which case $w \in U$ implies $\rk(y) \le \rk(w)$; comparability of $y$ and $w$ in $C$ then forces $y \le w$ (as $w < y$ would give $\rk(w) < \rk(y)$), so $z < y \le w$. Hence $C \cup \{z\}$ is a chain, contradicting maximality of $C$. Thus $\rk(y) = r + 1$, completing the induction.
+
+Consequently $\rk(C) = \{0, \dots, M\}$ and $|C| = M + 1$. Conversely, any chain $C$ of size $M + 1$ cannot be extended without violating (a), so it is maximal. Finally, if $r_1 \le r_2$, comparability of $c_C(r_1), c_C(r_2) \in C$ and strict monotonicity of $\rk$ yield $c_C(r_1) \le c_C(r_2)$.
+
+(c) Induct on the slack $k := M + 1 - |D| \ge 0$. If $D$ is already maximal (which holds automatically when $k = 0$ by (a)--(b)), take $C = D$; otherwise there exists $g \notin D$ such that $D \cup \{g\}$ is a chain with smaller slack $M + 1 - |D \cup \{g\}| = k - 1$, to which the induction hypothesis applies.
+\end{proof}
+
+\begin{lemma}[Canonical endpoint-disjoint maximal chains]\label{lem:fwd-rev}
+For integers $t \ge 1$ and $n \ge 0$, define the forward and reverse coordinate-sweep sets
+\begin{align*}
+  C^{\mathrm{fwd}} &:= \bigl\{ x \in \{0, \dots, t-1\}^n : \forall i < j,\; x_j > 0 \implies x_i = t - 1 \bigr\},\\
+  C^{\mathrm{rev}} &:= \bigl\{ x \in \{0, \dots, t-1\}^n : \forall i < j,\; x_i > 0 \implies x_j = t - 1 \bigr\}.
+\end{align*}
+Then $C^{\mathrm{fwd}}$ and $C^{\mathrm{rev}}$ are maximal chains in $\{0, \dots, t-1\}^n$. Moreover, if $t \ge 2$ and $n \ge 2$, then
+\[
+  C^{\mathrm{fwd}} \cap C^{\mathrm{rev}} = \{\mathbf{0}, \bft'\}.
+\]
+\end{lemma}
+
+\begin{proof}
+To verify that $C^{\mathrm{fwd}}$ is a chain, let $x, y \in C^{\mathrm{fwd}}$ with $x \not\le y$, so $y_i < x_i$ for some coordinate $i$. Since $x_i > 0$, membership $x \in C^{\mathrm{fwd}}$ gives $x_k = t - 1 \ge y_k$ for every $k < i$. Since $y_i < x_i \le t - 1$, membership $y \in C^{\mathrm{fwd}}$ contrapositively forces $y_k = 0 \le x_k$ for every $k > i$. Together with $y_i < x_i$, we have $y \le x$. To see maximality, let $g \notin C^{\mathrm{fwd}}$, so there exist $i < j$ with $g_j > 0$ and $g_i < t - 1$. Define $c \in C^{\mathrm{fwd}}$ by $c_k = t - 1$ for $k \le i$ and $c_k = 0$ for $k > i$. Then $c_i = t - 1 > g_i$ and $c_j = 0 < g_j$, so $c \parallel g$ and $C^{\mathrm{fwd}} \cup \{g\}$ is not a chain. Thus $C^{\mathrm{fwd}}$ is a maximal chain, and reversing coordinate order proves that $C^{\mathrm{rev}}$ is a maximal chain.
+
+Now assume $t \ge 2$ and $n \ge 2$. By Lemma~\ref{lem:max-chain}(b), $\{\mathbf{0}, \bft'\} \subseteq C^{\mathrm{fwd}} \cap C^{\mathrm{rev}}$. Conversely, let $x \in C^{\mathrm{fwd}} \cap C^{\mathrm{rev}}$. Since $n \ge 2$, coordinates $0 < 1$ both exist. If $x_0 = 0$, then for every $k > 0$, $x_0 = 0 \ne t - 1$ (since $t \ge 2$) and $x \in C^{\mathrm{fwd}}$ force $x_k = 0$, giving $x = \mathbf{0}$. If $x_0 > 0$, then $x \in C^{\mathrm{rev}}$ forces $x_k = t - 1$ for every $k > 0$; in particular $x_1 = t - 1 > 0$, and then $x \in C^{\mathrm{fwd}}$ applied to $0 < 1$ forces $x_0 = t - 1$ as well, giving $x = \bft'$.
+\end{proof}
+
+Finally, although width-$2$ chain decomposition is the $k = 2$ case of Dilworth's theorem~\cite{Dilworth50}, we include Tverberg's short extremal-chain proof~\cite{Tverberg67} so that both the paper and our Lean~4 formalization remain completely self-contained.
+
+\begin{lemma}[Width-$2$ chain decomposition]\label{lem:width2}
+Every finite induced-$A_3$-free poset $(S, \le)$ can be written as $S = D_1 \cup D_2$ for two chains $D_1, D_2 \subseteq S$.
+\end{lemma}
+
+\begin{proof}
+We proceed by strong induction on $|S|$. If $S = \emptyset$, take $D_1 = D_2 = \emptyset$. Suppose $S \ne \emptyset$, and let $C \subseteq S$ be a chain in $S$ of maximum cardinality. Since $C$ is a nonempty finite chain, $C$ has a least element $c_{\min} \in C$ and a greatest element $c_{\max} \in C$. By cardinality maximality of $C$, any $x \in S$ satisfying $x \le c_{\min}$ or $c_{\max} \le x$ must already belong to $C$ (otherwise $C \cup \{x\}$ would be a strictly larger chain in $S$).
+
+If $S \setminus C$ is a chain, then $S = C \cup (S \setminus C)$ gives the desired decomposition. Otherwise, there exist $a, b \in S \setminus C$ with $a \parallel b$. Define
+\[
+  S^+ := \{x \in S : a \le x \text{ or } b \le x\}, \qquad S^- := \{x \in S : x \le a \text{ or } x \le b\}.
+\]
+Because $S$ contains no $3$-antichain and $a \parallel b$, no $x \in S$ can be incomparable to both $a$ and $b$; thus $S = S^- \cup S^+$. Moreover, since $a, b \notin C$, we cannot have $a \le c_{\min}$ or $b \le c_{\min}$, so $c_{\min} \notin S^+$ and $|S^+| < |S|$; symmetrically $c_{\max} \notin S^-$ and $|S^-| < |S|$.
+
+Applying the induction hypothesis to $S^+$ and $S^-$ yields chain decompositions $S^+ = U_1 \cup U_2$ and $S^- = L_1 \cup L_2$. Since $a, b \in S^+ \cap S^-$ and $a \parallel b$, $a$ and $b$ must lie in distinct chains of each pair; relabeling if necessary, write $S^+ = U_a \cup U_b$ with $a \in U_a, b \in U_b$, and $S^- = L_a \cup L_b$ with $a \in L_a, b \in L_b$. For any $y \in U_a$, comparability in the chain $U_a$ gives $a \le y$ or $y \le a$; if $y \le a$, then $y \in S^+$ forces $a \le y$ (since $b \le y \le a$ would contradict $a \parallel b$). Thus $a \le y$ for all $y \in U_a$, and symmetrically $b \le y$ for all $y \in U_b$, $x \le a$ for all $x \in L_a$, and $x \le b$ for all $x \in L_b$. By transitivity, $D_1 := L_a \cup U_a$ and $D_2 := L_b \cup U_b$ are chains whose union is $S^- \cup S^+ = S$.
+\end{proof}
+
+\section{Exact Induced Saturation and Rigidity for \texorpdfstring{$A_3$}{A3}}\label{sec:A3}
+
+Any subset of a union of two chains $C^1 \cup C^2$ is induced-$A_3$-free: among any three elements, the pigeonhole principle places at least two in the same chain, making them comparable. To prove Theorem~\ref{thm:A3-rigidity}, the decisive step is to show that if two maximal chains $C^1, C^2$ share any interior point, their union admits an outside element $h$ such that $C^1 \cup C^2 \cup \{h\}$ still decomposes into two chains.
+
+\begin{lemma}[Cross-step chain re-splicing]\label{lem:resplice}
+Let $t \ge 1, n \ge 0$, and let $C^1, C^2 \subseteq \{0, \dots, t-1\}^n$ be maximal chains. Suppose $(A, A')$ and $(B, B')$ are ordered pairs satisfying $A \cup A' = B \cup B' = C^1 \cup C^2$ with $A, A', B, B'$ maximal chains, and suppose $0 < r < (t - 1)n$ is an interior rank at which all of $C^1, C^2, A, A', B, B'$ pass through the same rank-$r$ vertex $w := c_A(r)$. Write the unit step of $A$ entering $w$ and the unit step of $B$ leaving $w$ as
+\[
+  w = u + e_a \quad (u := c_A(r - 1)), \qquad v = w + e_b \quad (v := c_B(r + 1)).
+\]
+If $a \ne b$, then $h := u + e_b$ satisfies $h \notin C^1 \cup C^2$ and $(C^1 \cup C^2) \cup \{h\}$ is induced-$A_3$-free; in particular, $C^1 \cup C^2$ is not induced-$A_3$-saturated.
+\end{lemma}
+
+\begin{proof}
+Since $u \le w$ and $w_b + 1 = v_b < t$, we have $u_b + 1 \le w_b + 1 < t$, so $h := u + e_b \in \{0, \dots, t-1\}^n$ is well-defined with $\rk(h) = \rk(u) + 1 = r$. At coordinate $a \ne b$, we have $h_a = u_a < u_a + 1 = w_a$, whence $h \ne w$. By Lemma~\ref{lem:max-chain}(b), $w$ is the unique element of rank $r$ in both $C^1$ and $C^2$; because $\rk(h) = r$ and $h \ne w$, it follows that $h \notin C^1 \cup C^2$.
+
+Clearly $u \le h$. We claim that $h \le v$ as well: at coordinate $b$, $b \ne a$ implies $w_b = (u + e_a)_b = u_b$, so $h_b = u_b + 1 = w_b + 1 = v_b$; at every coordinate $k \ne b$, $h_k = u_k \le w_k = (w + e_b)_k = v_k$. Now define two re-spliced families
+\begin{align*}
+  D_1 &:= \{x \in A : \rk(x) \le r - 1\} \cup \{h\} \cup \{y \in B : \rk(y) \ge r + 1\},\\
+  D_2 &:= \{x \in A' : \rk(x) \le r - 1\} \cup \{w\} \cup \{y \in B' : \rk(y) \ge r + 1\}.
+\end{align*}
+By Lemma~\ref{lem:max-chain}(b), every $x \in A$ with $\rk(x) \le r - 1$ satisfies $x \le c_A(r - 1) = u \le h$, and every $y \in B$ with $\rk(y) \ge r + 1$ satisfies $h \le v = c_B(r + 1) \le y$; since $A$ and $B$ are chains, transitivity shows that $D_1$ is a chain. Likewise, every $x \in A'$ with $\rk(x) \le r - 1$ satisfies $x \le c_{A'}(r) = w$, and every $y \in B'$ with $\rk(y) \ge r + 1$ satisfies $w = c_{B'}(r) \le y$, so $D_2$ is a chain.
+
+Finally, let $z \in (C^1 \cup C^2) \cup \{h\}$. If $z = h$, then $z \in D_1$. Otherwise $z \in C^1 \cup C^2$: if $\rk(z) \le r - 1$, then $z \in A \cup A' \subseteq D_1 \cup D_2$; if $\rk(z) = r$, uniqueness of the rank-$r$ element in $C^1$ and $C^2$ gives $z = w \in D_2$; if $\rk(z) \ge r + 1$, then $z \in B \cup B' \subseteq D_1 \cup D_2$. Hence $(C^1 \cup C^2) \cup \{h\} \subseteq D_1 \cup D_2$ is covered by two chains and is therefore induced-$A_3$-free.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:A3-rigidity} and Corollary~\ref{cor:A3-sat}]
+Let $t \ge 2$ and $n \ge 2$, and set $M := (t - 1)n$.
+
+\medskip
+\noindent\textbf{Sufficiency ($\Leftarrow$).} Suppose $C^1, C^2 \subseteq \{0, \dots, t-1\}^n$ are maximal chains satisfying $C^1 \cap C^2 = \{\mathbf{0}, \bft'\}$, and set $\F := C^1 \cup C^2$. Being a union of two chains, $\F$ is induced-$A_3$-free. Let $g \in \{0, \dots, t-1\}^n \setminus \F$. Since $\mathbf{0}, \bft' \in C^1 \subseteq \F$, we have $g \ne \mathbf{0}$ and $g \ne \bft'$, so $0 < \rk(g) < M$. By Lemma~\ref{lem:max-chain}(b), there exist $c_1 \in C^1$ and $c_2 \in C^2$ with $\rk(c_1) = \rk(c_2) = \rk(g)$. If $c_1 = c_2$, then $c_1 \in C^1 \cap C^2 = \{\mathbf{0}, \bft'\}$ would force $\rk(g) \in \{0, M\}$, a contradiction. Thus $c_1 \ne c_2$, and since $g \notin \F$ we also have $g \ne c_1$ and $g \ne c_2$. The three distinct elements $g, c_1, c_2 \in \F \cup \{g\}$ share the same coordinate rank $\rk(g)$, hence are pairwise incomparable and form an induced copy of $A_3$. Thus $\F$ is induced-$A_3$-saturated.
+
+\medskip
+\noindent\textbf{Necessity ($\Rightarrow$).} Let $\F \subseteq \{0, \dots, t-1\}^n$ be induced-$A_3$-saturated. By Lemma~\ref{lem:width2}, $\F = D_1 \cup D_2$ for two chains $D_1, D_2$. By Lemma~\ref{lem:max-chain}(c), choose maximal chains $C^1 \supseteq D_1$ and $C^2 \supseteq D_2$. Then $\F \subseteq C^1 \cup C^2$. Since $C^1 \cup C^2$ is induced-$A_3$-free, saturation of $\F$ forces $\F = C^1 \cup C^2$: if some $g \in C^1 \cup C^2$ lay outside $\F$, then $\F \cup \{g\} \subseteq C^1 \cup C^2$ would be induced-$A_3$-free, a contradiction.
+
+We next show $C^1 \ne C^2$. Because $t \ge 2$ and $n \ge 2$, the two axis corners
+\[
+  g^{(0)} := (t-1, 0, 0, \dots, 0) \qquad \text{and} \qquad g^{(1)} := (0, t-1, 0, \dots, 0)
+\]
+are incomparable, so no single chain can contain both. If $C^1 = C^2$, choosing $g \in \{g^{(0)}, g^{(1)}\} \setminus C^1$ gives $\F \cup \{g\} = C^1 \cup \{g\}$, a union of two chains (hence induced-$A_3$-free), contradicting saturation of $\F$.
+
+By Lemma~\ref{lem:max-chain}(b), $\{\mathbf{0}, \bft'\} \subseteq C^1 \cap C^2$. Suppose for contradiction that there exists $x \in (C^1 \cap C^2) \setminus \{\mathbf{0}, \bft'\}$. Setting $r_0 := \rk(x)$, we have $0 < r_0 < M$ and $c_{C^1}(r_0) = x = c_{C^2}(r_0)$. On the other hand, since $C^1 \ne C^2$ while $c_{C^1}(0) = \mathbf{0} = c_{C^2}(0)$ and $c_{C^1}(M) = \bft' = c_{C^2}(M)$, there exists some rank $s \in \{1, \dots, M - 1\}$ with $c_{C^1}(s) \ne c_{C^2}(s)$.
+\begin{itemize}
+  \item If $r_0 < s$, let $r$ be the largest index in $\{r_0, \dots, s\}$ such that $c_{C^1}(r) = c_{C^2}(r)$; then $r < s < M$, so $0 < r < M$, $c_{C^1}(r) = c_{C^2}(r)$, and $c_{C^1}(r + 1) \ne c_{C^2}(r + 1)$.
+  \item If $s < r_0$, let $r$ be the smallest index in $\{s, \dots, r_0\}$ such that $c_{C^1}(r) = c_{C^2}(r)$; then $0 < s < r < M$, $c_{C^1}(r) = c_{C^2}(r)$, and $c_{C^1}(r - 1) \ne c_{C^2}(r - 1)$.
+\end{itemize}
+In either case, we obtain an interior rank $r \in \{1, \dots, M - 1\}$ at which $w := c_{C^1}(r) = c_{C^2}(r)$ is shared, while either $u_1 := c_{C^1}(r - 1) \ne c_{C^2}(r - 1) =: u_2$ or $v_1 := c_{C^1}(r + 1) \ne c_{C^2}(r + 1) =: v_2$.
+
+By the unit-step characterization, write $w = u_1 + e_{a_1} = u_2 + e_{a_2}$, $v_1 = w + e_{b_1}$, and $v_2 = w + e_{b_2}$. Consider the entry and exit coordinates $(a_1, a_2, b_1, b_2)$:
+\begin{enumerate}
+  \item If $a_1 \ne b_1$, Lemma~\ref{lem:resplice} with $(A, A') = (B, B') = (C^1, C^2)$ contradicts saturation.
+  \item If $a_2 \ne b_1$, Lemma~\ref{lem:resplice} with $(A, A') = (C^2, C^1)$ and $(B, B') = (C^1, C^2)$ contradicts saturation.
+  \item Otherwise $a_1 = b_1 = a_2$. Then $u_1 + e_{a_1} = w = u_2 + e_{a_1}$ implies $u_1 = u_2$, so the boundary condition forces $v_1 \ne v_2$, whence $b_1 \ne b_2$ and therefore $a_1 \ne b_2$. Applying Lemma~\ref{lem:resplice} with $(A, A') = (C^1, C^2)$ and $(B, B') = (C^2, C^1)$ again contradicts saturation.
+\end{enumerate}
+Thus $C^1 \cap C^2 = \{\mathbf{0}, \bft'\}$, establishing the structural characterization.
+
+\medskip
+\noindent\textbf{Cardinality and Corollary~\ref{cor:A3-sat}.} Since $\mathbf{0} \ne \bft'$ for $t \ge 2$ and $n \ge 2$, inclusion--exclusion and Lemma~\ref{lem:max-chain}(b) give, for every induced-$A_3$-saturated family $\F = C^1 \cup C^2$,
+\[
+  |\F| = |C^1| + |C^2| - |C^1 \cap C^2| = ((t - 1)n + 1) + ((t - 1)n + 1) - 2 = 2(t - 1)n.
+\]
+By Lemma~\ref{lem:fwd-rev}, $C^{\mathrm{fwd}} \cup C^{\mathrm{rev}}$ satisfies the characterization for all $t \ge 2, n \ge 2$, so the set of induced-$A_3$-saturated cardinalities is nonempty with least element $2(t - 1)n$, yielding $\isat([t]^n, A_3) = 2(t - 1)n$.
+\end{proof}
+
+\section{Exact Induced Saturation for the Fork Poset \texorpdfstring{$\V$}{V2}}\label{sec:V2}
+
+A family $\F \subseteq \{0, \dots, t-1\}^n$ contains an induced copy of $\V$ if and only if there exist $b, u_1, u_2 \in \F$ with $b < u_1$, $b < u_2$, and $u_1 \parallel u_2$. We first establish the upper bound.
+
+\begin{proposition}[Maximal chains are $\V$-saturated]\label{prop:V2-upper}
+Let $t \ge 2$ and $n \ge 0$ be integers. Every maximal chain $C \subseteq \{0, \dots, t-1\}^n$ is induced-$\V$-saturated in $\{0, \dots, t-1\}^n$ and has cardinality $(t - 1)n + 1$.
+\end{proposition}
+
+\begin{proof}
+No chain contains two incomparable elements, so $C$ is induced-$\V$-free, and $|C| = (t - 1)n + 1$ by Lemma~\ref{lem:max-chain}(b). Now let $g \in \{0, \dots, t-1\}^n \setminus C$. (Note that for $n \in \{0, 1\}$, every maximal chain equals $\{0, \dots, t-1\}^n$, so no such $g$ exists and saturation holds vacuously.) By Lemma~\ref{lem:max-chain}(b), $\mathbf{0} \in C$, so $g \ne \mathbf{0}$ and $\rk(g) > 0$. Furthermore, $C$ contains an element $c \in C$ with $\rk(c) = \rk(g) > 0$. Since $g \notin C$, we have $c \ne g$, and equal rank forces $c \parallel g$. Since $\rk(c) = \rk(g) > 0$, both $\mathbf{0} < c$ and $\mathbf{0} < g$ hold, so $\{\mathbf{0}, c, g\} \subseteq C \cup \{g\}$ is an induced copy of $\V$.
+\end{proof}
+
+To prove the matching universal lower bound $|\F| \ge (t - 1)n + 1$, we generalize the Boolean injection method of Ferrara et al.~\cite[Lemma~5 and Proposition~6]{FKKMRSS17} from $[2]^n$ to $[t]^n$. In $[2]^n$ (for the dual poset $\Lambda_2$ with $\emptyset \in \F$), Ferrara et al.\ reduced $\Lambda_2$-saturation to $\mathcal{D}_2$-saturation and constructed an injection $[n] \hookrightarrow \F \setminus \{\emptyset\}$ by testing singleton atoms $\{i\}$. In $[t]^n$ ($t \ge 3$), each coordinate $i$ has $t - 1$ non-top levels $s \in \{0, \dots, t-2\}$, and an arbitrary witness pair $(b, u)$ for the co-axial probe $g^{(i, s)}$ need not differ by a single step. The key hypergrid insight is that choosing $(b, u)$ to minimize $\rk(u)$ first and maximize $\rk(b)$ second forces $b$ to equal the exact coordinate meet $u \wedge g^{(i, s)}$.
+
+\begin{proof}[Proof of Theorem~\ref{thm:V2-sat} and Corollary~\ref{cor:conjectures}]
+Let $t \ge 2$ and $n \ge 0$ be integers, and let $\F \subseteq \{0, \dots, t-1\}^n$ be any induced-$\V$-saturated family. We prove $|\F| \ge (t - 1)n + 1$ in four steps.
+
+\medskip
+\noindent\textbf{Step 1 ($\bft' \in \F$).} Suppose $\bft' \notin \F$. By saturation, $\F \cup \{\bft'\}$ contains an induced fork $\{b, u_1, u_2\}$ ($b < u_1, b < u_2, u_1 \parallel u_2$). Since $\F$ is $\V$-free, $\bft' \in \{b, u_1, u_2\}$. However, $\bft'$ is the maximum element of $\{0, \dots, t-1\}^n$: it cannot equal $b$ because $b < u_1 \le \bft'$, and it cannot equal $u_1$ (or $u_2$) because $u_2 \le \bft'$ (or $u_1 \le \bft'$) contradicts $u_1 \parallel u_2$. Thus $\bft' \in \F$.
+
+\medskip
+\noindent\textbf{Step 2 (Co-axial probes and fork witness pairs).} For each $(i, s) \in \{0, \dots, n-1\} \times \{0, \dots, t-2\}$, define the \emph{co-axial vector} $g^{(i, s)} \in \{0, \dots, t-1\}^n$ by
+\[
+  g^{(i, s)}_k := \begin{cases} s & \text{if } k = i,\\ t - 1 & \text{if } k \ne i. \end{cases}
+\]
+Because $s \le t - 2 < t - 1$, we have $g^{(i, s)} \ne \bft'$. Moreover, any two elements $u_1, u_2 > g^{(i, s)}$ satisfy $(u_1)_k = (u_2)_k = t - 1$ for all $k \ne i$, and hence are comparable depending on $(u_1)_i \le (u_2)_i$ or $(u_2)_i \le (u_1)_i$.
+
+Now suppose $g^{(i, s)} \notin \F$, so $\F \cup \{g^{(i, s)}\}$ contains an induced fork $\{b, u_1, u_2\}$ involving $g^{(i, s)}$. Because the strict upper cone above $g^{(i, s)}$ is a chain, $g^{(i, s)}$ cannot be the bottom $b$; hence $b \in \F$ and $g^{(i, s)} \in \{u_1, u_2\}$, giving an element $u \in \F$ such that $b < g^{(i, s)}$, $b < u$, and $g^{(i, s)} \parallel u$. Inspecting coordinates:
+\begin{itemize}
+  \item $b < g^{(i, s)}$ implies $b_i \le g^{(i, s)}_i = s$;
+  \item $u \not\le g^{(i, s)}$ together with $u_k \le t - 1 = g^{(i, s)}_k$ for all $k \ne i$ forces $u_i > s$; and
+  \item $g^{(i, s)} \not\le u$ together with $g^{(i, s)}_i = s < u_i$ forces the existence of $k \ne i$ with $u_k < t - 1$.
+\end{itemize}
+Thus, whenever $g^{(i, s)} \notin \F$, the finite witness set
+\[
+  W(i, s) := \bigl\{ (b, u) \in \F \times \F : b < u,\; b_i \le s < u_i,\; \text{and } \exists k \ne i,\; u_k < t - 1 \bigr\}
+\]
+is nonempty.
+
+\medskip
+\noindent\textbf{Step 3 (Meet-reduction claim).} Assume $g^{(i, s)} \notin \F$, and select $(b, u) \in W(i, s)$ first minimizing $\rk(u)$ across $W(i, s)$, and among pairs attaining that minimum $\rk(u)$, maximizing $\rk(b)$. Define $z := u \wedge g^{(i, s)} \in \{0, \dots, t-1\}^n$, i.e., $z_i = s$ and $z_k = u_k$ for all $k \ne i$. Since $b_i \le s = z_i < u_i$ and $b_k \le u_k = z_k$ for all $k \ne i$, we have $b \le z < u$. We claim that $b = z$.
+
+Suppose for contradiction that $b < z$. If $z \in \F$, then $(z, u) \in W(i, s)$ has the same second coordinate $u$ and $\rk(z) > \rk(b)$, contradicting maximality of $\rk(b)$. Therefore $z \notin \F$, so $\F \cup \{z\}$ contains an induced fork $\{b', v_1, v_2\}$ involving $z$. If $z = b'$, then $v_1, v_2 \in \F$ satisfy $b < z < v_1, v_2$ with $v_1 \parallel v_2$, so $\{b, v_1, v_2\} \subseteq \F$ induces $\V$, a contradiction. Consequently $b' \in \F$ and $z \in \{v_1, v_2\}$, giving $w' \in \F$ with $b' < z$, $b' < w'$, and $z \parallel w'$.
+
+Because $b' < z < u$, we have both $b' < u$ and $b' < w'$ inside the $\V$-free family $\F$, so $u$ and $w'$ must be comparable. If $u \le w'$, then $z < u \le w'$ contradicts $z \parallel w'$; also $w' \ne u$ since $z < u$ and $z \parallel w'$. Thus $w' < u$. We check that $(b', w') \in W(i, s)$:
+\begin{itemize}
+  \item $b' < z$ yields $b'_i \le z_i = s$;
+  \item for all $k \ne i$, $w'_k \le u_k = z_k$, so $w' \not\le z$ forces $w'_i > z_i = s$; and
+  \item choosing $k \ne i$ with $u_k < t - 1$ gives $w'_k \le u_k < t - 1$.
+\end{itemize}
+Hence $(b', w') \in W(i, s)$ satisfies $\rk(w') < \rk(u)$, contradicting the minimality of $\rk(u)$. This contradiction proves $b = z$.
+
+\medskip
+\noindent\textbf{Step 4 (Injective map into $\F \setminus \{\bft'\}$).} Define $\phi : \{0, \dots, n-1\} \times \{0, \dots, t-2\} \to \F \setminus \{\bft'\}$ by
+\[
+  \phi(i, s) := \begin{cases}
+    g^{(i, s)} & \text{if } g^{(i, s)} \in \F,\\
+    b & \text{if } g^{(i, s)} \notin \F, \text{ where } (b, u) \in W(i, s) \text{ is the chosen extremal witness.}
+  \end{cases}
+\]
+In both cases $\phi(i, s) \in \F$ and $\phi(i, s)_i = s < t - 1$, so $\phi(i, s) \ne \bft'$.
+
+To verify that $\phi$ is injective, suppose $\phi(i, s) = \phi(j, s') =: w$. If $i = j$, then $s = w_i = s'$. Suppose for contradiction that $i \ne j$. If $g^{(i, s)} \in \F$, then $t - 1 = g^{(i, s)}_j = w_j = s' \le t - 2$, impossible; symmetrically $g^{(j, s')} \notin \F$. Thus $w$ arises from extremal witness pairs $(w, u) \in W(i, s)$ and $(w, u') \in W(j, s')$ satisfying $w = u \wedge g^{(i, s)}$ and $w = u' \wedge g^{(j, s')}$ by Step~3. Because $i \ne j$, evaluating at coordinates $i$ and $j$ yields
+\[
+  u'_i = w_i = s < u_i \qquad \text{and} \qquad u_j = w_j = s' < u'_j.
+\]
+Hence $u \parallel u'$, while $w < u$ and $w < u'$ with $w, u, u' \in \F$, contradicting $\V$-freeness of $\F$.
+
+Therefore $\phi$ is injective. Since $\bft' \in \F$ and $|\{0, \dots, n-1\} \times \{0, \dots, t-2\}| = (t - 1)n$, we conclude $|\F| = |\F \setminus \{\bft'\}| + 1 \ge (t - 1)n + 1$. Combined with Proposition~\ref{prop:V2-upper} and Lemma~\ref{lem:fwd-rev} ($C^{\mathrm{fwd}}$), the set of induced-$\V$-saturated sizes has least element $(t - 1)n + 1$, so $\isat([t]^n, \V) = (t - 1)n + 1$. Monotonicity in Corollary~\ref{cor:conjectures} follows immediately from the explicit formulas $2(t-1)n$ and $(t-1)n + 1$.
+\end{proof}
+
+\begin{remark}[Absence of rigidity and monosaturation for $\V$]\label{rem:V2-non-rigid}
+Exhaustive enumeration on small hypergrids highlights the sharp structural contrast between Theorem~\ref{thm:A3-rigidity} ($A_3$) and Theorem~\ref{thm:V2-sat} ($\V$):
+\begin{enumerate}
+  \item In $[2]^3$ ($0$-indexed $\{0,1\}^3$), there are $13$ induced-$\V$-saturated families: $7$ of minimum size $4 = (2-1)\cdot 3 + 1$---namely, the $6$ maximal chains together with the co-atom family $\{(0,1,1), \allowbreak (1,0,1), \allowbreak (1,1,0), \allowbreak (1,1,1)\}$, which omits $\mathbf{0}$---and $6$ families of size $5$, such as $\{(1,0,0), \allowbreak (0,1,0), \allowbreak (1,0,1), \allowbreak (0,1,1), \allowbreak (1,1,1)\}$. Thus $\V$ is neither chain-rigid nor monosaturated.
+  \item In $[3]^2$ ($0$-indexed $\{0,1,2\}^2$), all $20$ induced-$\V$-saturated families have size $5 = (3-1)\cdot 2 + 1$, including $\{(0,1), (0,2), (1,0), (2,0), (2,2)\}$, which omits $\mathbf{0}$ as well as both co-atoms $(1,2)$ and $(2,1)$.
+\end{enumerate}
+\end{remark}
+
+\section{Explicit Assumptions, Boundary Cases, and Open Problems}\label{sec:limitations}
+
+\subsection{Assumptions and degenerate parameter regimes}
+
+To prevent any ambiguity between combinatorial conventions and formal type-theoretic statements, we record the exact behavior at boundary values of $(t, n)$:
+\begin{enumerate}
+  \item \textbf{Side length $t = 1$:} $[1]^n$ has a single element, so neither $A_3$ nor $\V$ embeds into $[1]^n$; we assume $t \ge 2$ throughout all saturation theorems.
+  \item \textbf{Dimension $n = 1$ ($t \ge 2$):} $[t]^1$ is a $t$-element chain, so neither $A_3$ nor $\V$ embeds as an induced subposet of $[t]^1$. Under the formal definition of \texttt{IsInducedSaturated}, the unique induced-$P$-saturated subset of $[t]^1$ is vacuously the full chain $[t]^1$ of size $t$. Notice that $(t - 1)\cdot 1 + 1 = t$, which is why the formal declarations \texttt{isLeast\_inducedSat\_V2} and \texttt{card\_ge\_of\_isInducedSaturated\_V2} hold for \emph{all} $n \ge 0$ when $t \ge 2$, whereas for $A_3$ at $n = 1$ one has $C^{\mathrm{fwd}} = C^{\mathrm{rev}} = [t]^1$ of size $t \ne 2(t - 1)$ (for $t \ge 3$), making the hypothesis $n \ge 2$ genuinely necessary in Theorem~\ref{thm:A3-rigidity} and Corollary~\ref{cor:A3-sat}.
+  \item \textbf{The square $[2]^2$ for $A_3$:} For $t \ge 2, n \ge 2$, $\V$ always embeds into $[t]^n$ (already $[2]^2$ contains $\{(1,1), (1,2), (2,1)\}$). By contrast, $[2]^2$ has width $2$, so $A_3$ embeds into $[t]^n$ if and only if $(t, n) \ne (2, 2)$ (with $t, n \ge 2$). At $(t, n) = (2, 2)$, the unique induced-$A_3$-saturated family is vacuously $\F = [2]^2$ of size $4 = 2(2-1)\cdot 2$, which decomposes as $C^{\mathrm{fwd}} \cup C^{\mathrm{rev}}$ with $C^{\mathrm{fwd}} \cap C^{\mathrm{rev}} = \{\bfone, \mathbf{2}\}$; hence Theorem~\ref{thm:A3-rigidity} and Corollary~\ref{cor:A3-sat} hold uniformly for all $t \ge 2, n \ge 2$, and non-vacuously whenever $(t, n) \ne (2, 2)$.
+  \item \textbf{Dual fork $\Lambda_2$:} Because coordinate reversal $x_i \mapsto t + 1 - x_i$ is an order anti-automorphism of $[t]^n$, Theorem~\ref{thm:V2-sat} immediately implies $\isat([t]^n, \Lambda_2) = (t - 1)n + 1$ for all $t \ge 2, n \ge 2$ mathematically; we note explicitly that the Lean~4 package formalizes $\V$ and $A_3$ directly rather than $\Lambda_2$.
+\end{enumerate}
+
+\subsection{Unresolved cases and open problems}
+
+\begin{enumerate}
+  \item \textbf{General Conjectures~1.8 and~1.9 of~\cite{CFLS26}:} While Corollary~\ref{cor:conjectures} confirms both conjectures for $P \in \{A_3, \V\}$ (and the exact formulas hold uniformly for all $t, n \ge 2$, including regimes where $t = t(n)$ grows with $n$), both the Linear Dichotomy Conjecture and the Bivariate Monotonicity Conjecture remain open for general finite posets $P$.
+  \item \textbf{Larger antichains $A_k$ ($k \ge 4$) in $[t]^n$ ($t \ge 3$):} Already in $[2]^n$, minimum induced-$A_k$-saturated families for $k \ge 4$ do \emph{not} consist of endpoint-disjoint maximal chains: sharing full Boolean subcubes near $\bfone$ and $\bft$ saves $(k-1)\bigl(\frac{1}{2}\log_2(k-1) + O(\log\log k)\bigr)$ elements~\cite{FKKMRSS17,DI23,BGJJ24}. Determining whether $\isat([t]^n, A_k) = (k - 1)(t - 1)n - O_{t, k}(1)$ holds for all $k \ge 4$ and $t \ge 3$ remains open and likely requires a hypergrid analogue of Lehman--Ron chain routing.
+  \item \textbf{Larger forks $\mathcal{V}_k$ ($k \ge 3$) and the diamond $\mathcal{D}_2$ in $[t]^n$ ($t \ge 3$):} Step~3 of our proof of Theorem~\ref{thm:V2-sat} relies on $\V$-freeness forcing the strict upper shadow $\{y \in \F : b' < y\}$ of any element $b' \in \F$ to be a chain, which forces $w'$ and $u$ to be comparable. This property fails for $\mathcal{V}_k$ ($k \ge 3$) and for the $4$-element diamond $\mathcal{D}_2 = [2]^2$. Determining whether $\isat([t]^n, \mathcal{D}_2) = (t - 1)n + 1$ extends Ivan and Jaffe's $t = 2$ theorem~\cite{IJ26} to all $t \ge 3$ is an inviting open problem.
+\end{enumerate}
+
+\appendix
+\section{Reproducibility and Formal Verification Appendix}\label{app:lean}
+
+All definitions, lemmas, and main theorems in this paper have been formalized from first principles in Lean~4 against Mathlib inside the isolated Lake project \texttt{HypergridSaturation}.
+
+\subsection{Pinned toolchain and repository manifest}
+\begin{itemize}
+  \item \textbf{Lean 4 toolchain (\texttt{lean-toolchain}):} \texttt{leanprover/lean4:v4.36.0}
+  \item \textbf{Mathlib dependency (\texttt{lake-manifest.json}):} \texttt{leanprover-community/mathlib4} (tag \texttt{v4.36.0}), pinned commit:\\
+  \texttt{fc4f59e577feb1a4956671bc04ac18aaaf8cd842}
+  \item \textbf{Package configuration (\texttt{lakefile.toml}):} default target \texttt{HypergridSaturation}, with \texttt{relaxedAutoImplicit = false}
+\end{itemize}
+
+\subsection{Definitional integrity and \texttt{IsLeast} certification}
+
+In \path{HypergridSaturation/Defs.lean}, all poset-saturation notions are defined directly without cardinality shortcuts:
+\begin{itemize}
+  \item \texttt{Hypergrid t n := Fin n -> Fin t} with Mathlib's product partial order on functions;
+  \item \texttt{IsMaximalChain t n C}: \texttt{IsChainFinset C} together with non-extendability for every \texttt{g} outside \texttt{C} (its cardinality $(t - 1)n + 1$ is proved as \texttt{IsMaximalChain.card\_eq}, not assumed);
+  \item \texttt{ContainsInducedCopy P F}, \texttt{IsInducedFree P F}, and \texttt{IsInducedSaturated P F}: standard injective order-embedding definitions;
+  \item \texttt{inducedSatNumber Q P}: defined via \texttt{sInf}. Because \texttt{Nat.sInf} defaults to \texttt{0} on the empty set in Mathlib, we prove explicit \texttt{IsLeast} theorems (\texttt{isLeast\_inducedSat\_A3} and \texttt{isLeast\_inducedSat\_V2}) certifying both an explicit saturated witness of the target cardinality and the universal lower bound over all saturated families, from which \texttt{inducedSatNumber\_A3} and \texttt{inducedSatNumber\_V2} follow via \texttt{IsLeast.csInf\_eq}.
+\end{itemize}
+
+Table~\ref{tab:lean} maps each mathematical result in the paper to its exact Lean~4 declaration, module, and formal hypotheses.
+
+\begin{table}[ht]
+\centering
+\footnotesize
+\caption{Exact correspondence between paper statements and certified Lean~4 declarations.}\label{tab:lean}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{6.1cm}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{2.7cm}@{}}
+\toprule
+Paper Statement & Lean~4 Declaration (\texttt{HypergridSaturation.*}) & Module & Formal Hypotheses \\
+\midrule
+Lemma~\ref{lem:max-chain}(a) & \texttt{IsChainFinset.card\_le} & \texttt{Chain.lean} & \texttt{0 < t} \\
+Lemma~\ref{lem:max-chain}(b) & \texttt{IsMaximalChain.exists\_of\_rank\_le}, \texttt{IsMaximalChain.card\_eq}, \texttt{isMaximalChain\_iff\_card} & \texttt{Chain.lean} & \texttt{0 < t} \\
+Lemma~\ref{lem:max-chain}(c) & \texttt{exists\_isMaximalChain\_superset} & \texttt{Chain.lean} & \texttt{0 < t} \\
+Lemma~\ref{lem:fwd-rev} & \texttt{isMaximalChain\_forwardChain}, \texttt{isMaximalChain\_reverseChain}, \texttt{forwardChain\_inter\_reverseChain} & \texttt{Chain.lean} & \texttt{0 < t} (chains); \texttt{2 <= t, 2 <= n} (inter) \\
+Lemma~\ref{lem:width2} & \texttt{exists\_chain\_union\_of\_\allowbreak isInducedFree\_A3} & \texttt{Antichain.lean} & \texttt{[PartialOrder Q]} \\
+Lemma~\ref{lem:resplice} & \texttt{not\_saturated\_of\_cross\_step} & \texttt{Antichain.lean} & \texttt{0 < t}, \texttt{0 < r < (t-1)*n} \\
+Theorem~\ref{thm:A3-rigidity} & \texttt{isInducedSaturated\_A3\_iff} & \texttt{Antichain.lean} & \texttt{2 <= t, 2 <= n} \\
+Theorem~\ref{thm:A3-rigidity} (size) & \texttt{card\_eq\_of\_isInducedSaturated\_A3} & \texttt{Antichain.lean} & \texttt{2 <= t, 2 <= n} \\
+Corollary~\ref{cor:A3-sat} & \texttt{isLeast\_inducedSat\_A3}, \texttt{inducedSatNumber\_A3} & \texttt{Antichain.lean} & \texttt{2 <= t, 2 <= n} \\
+Proposition~\ref{prop:V2-upper} & \texttt{isInducedSaturated\_V2\_\allowbreak of\_isMaximalChain} & \texttt{Fork.lean} & \texttt{2 <= t} \\
+Theorem~\ref{thm:V2-sat} (LB) & \texttt{card\_ge\_of\_\allowbreak isInducedSaturated\_V2} & \texttt{Fork.lean} & \texttt{2 <= t} \\
+Theorem~\ref{thm:V2-sat} & \texttt{isLeast\_inducedSat\_V2}, \texttt{inducedSatNumber\_V2} & \texttt{Fork.lean} & \texttt{2 <= t} (\texttt{2 <= n} on \texttt{sat*}) \\
+Corollary~\ref{cor:conjectures} & \texttt{inducedSatNumber\_monotone\_A3}, \texttt{inducedSatNumber\_monotone\_V2} & \texttt{Basic.lean} & \texttt{2 <= t1 <= t2}, \texttt{2 <= n1 <= n2} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Build commands and axiom audit}
+
+From the isolated subfolder \texttt{proof-2.1-hypergrid-\allowbreak antichain-\allowbreak saturation}, the complete formalization and axiom audit are reproduced via:
+\begin{verbatim}
+  lake exe cache get
+  lake build
+  lake env lean HypergridSaturation/Audit.lean
+\end{verbatim}
+Running \texttt{lake build} completes cleanly with zero \texttt{sorry} or \texttt{admit} tokens, and running \texttt{HypergridSaturation/\allowbreak Audit.lean} emits \texttt{\#print axioms} for all $11$ primary theorems:
+{\footnotesize
+\begin{verbatim}
+'HypergridSaturation.exists_chain_union_of_isInducedFree_A3' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'HypergridSaturation.isInducedSaturated_A3_iff' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'HypergridSaturation.card_eq_of_isInducedSaturated_A3' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'HypergridSaturation.isLeast_inducedSat_A3' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'HypergridSaturation.inducedSatNumber_A3' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'HypergridSaturation.isInducedSaturated_V2_of_isMaximalChain' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'HypergridSaturation.card_ge_of_isInducedSaturated_V2' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'HypergridSaturation.isLeast_inducedSat_V2' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'HypergridSaturation.inducedSatNumber_V2' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'HypergridSaturation.inducedSatNumber_monotone_A3' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'HypergridSaturation.inducedSatNumber_monotone_V2' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+\end{verbatim}
+}
+
+\begin{thebibliography}{99}
+
+\bibitem{BGIJ25}
+P.~Bastide, C.~Groenland, M.-R.~Ivan, and T.~Johnston,
+\emph{A polynomial upper bound for poset saturation},
+European J.\ Combin.\ \textbf{129} (2025), 103970.
+
+\bibitem{BGJJ24}
+P.~Bastide, C.~Groenland, H.~Jacob, and T.~Johnston,
+\emph{Exact antichain saturation numbers via a generalisation of a result of Lehman--Ron},
+Comb.\ Theory \textbf{4} (2024), no.~1, Paper No.~11.
+
+\bibitem{BJ25}
+J.~Brownlie and S.~Jaffe,
+\emph{The induced saturation number for $\mathcal{V}_3$ is linear},
+preprint, arXiv:2507.08353 (2025).
+
+\bibitem{CFLS26}
+R.~A.~\c{C}i\c{c}eksiz, V.~Falgas-Ravry, S.~Lato, and M.~Sharifzadeh,
+\emph{Induced poset saturation in the hypergrid},
+preprint, arXiv:2604.12641v1 (2026).
+
+\bibitem{DI23}
+I.~{\DJ}ankovi\'c and M.-R.~Ivan,
+\emph{Saturation for small antichains},
+Electron.\ J.\ Combin.\ \textbf{30} (2023), no.~1, doi:10.37236/11262.
+
+\bibitem{Dilworth50}
+R.~P.~Dilworth,
+\emph{A decomposition theorem for partially ordered sets},
+Ann.\ of Math.\ (2) \textbf{51} (1950), no.~1, 161--166.
+
+\bibitem{FKKMRSS17}
+M.~Ferrara, B.~Kay, L.~Kramer, R.~R.~Martin, B.~Reiniger, H.~C.~Smith, and E.~Sullivan,
+\emph{The saturation number of induced subposets of the Boolean lattice},
+Discrete Math.\ \textbf{340} (2017), no.~10, 2479--2487.
+
+\bibitem{FPST23}
+A.~Freschi, S.~Piga, M.~Sharifzadeh, and A.~Treglown,
+\emph{The induced saturation problem for posets},
+Comb.\ Theory \textbf{3} (2023), no.~3, doi:10.5070/C63362792.
+
+\bibitem{GKLPPP13}
+D.~Gerbner, B.~Keszegh, N.~Lemons, C.~Palmer, D.~P\'alv\"olgyi, and B.~Patk\'os,
+\emph{Saturating Sperner families},
+Graphs Combin.\ \textbf{29} (2013), no.~5, 1355--1364.
+
+\bibitem{GNPV22}
+D.~Gerbner, D.~T.~Nagy, B.~Patk\'os, and M.~Vizer,
+\emph{Forbidden subposet problems in the grid},
+Discrete Math.\ \textbf{345} (2022), no.~3, 112720.
+
+\bibitem{IJ26}
+M.-R.~Ivan and S.~Jaffe,
+\emph{The exact saturation number for the diamond},
+preprint, arXiv:2604.06521 (2026).
+
+\bibitem{KLMPP21}
+B.~Keszegh, N.~Lemons, R.~R.~Martin, D.~P\'alv\"olgyi, and B.~Patk\'os,
+\emph{Induced and non-induced poset saturation problems},
+J.\ Combin.\ Theory Ser.\ A \textbf{184} (2021), 105497.
+
+\bibitem{LR01}
+E.~Lehman and D.~Ron,
+\emph{On disjoint chains of subsets},
+J.\ Combin.\ Theory Ser.\ A \textbf{94} (2001), no.~2, 399--404.
+
+\bibitem{MSW20}
+R.~R.~Martin, H.~C.~Smith, and S.~Walker,
+\emph{Improved bounds for induced poset saturation},
+Electron.\ J.\ Combin.\ \textbf{27} (2020), no.~2, doi:10.37236/8949.
+
+\bibitem{Tverberg67}
+H.~Tverberg,
+\emph{On Dilworth's decomposition theorem for partially ordered sets},
+J.\ Combin.\ Theory \textbf{3} (1967), no.~3, 305--307.
+
+\end{thebibliography}
+
+\end{document}

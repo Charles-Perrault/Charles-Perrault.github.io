@@ -1,0 +1,484 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage[hidelinks]{hyperref}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\dist}{d}
+\newcommand{\diam}{\operatorname{diam}}
+\newcommand{\ecc}{\operatorname{ecc}}
+\newcommand{\us}{\_\allowbreak}
+
+\title{Parity Layering, Geodesic Triple Counting, and Mean Distance\\in Regular Graphs: An Unconditional Proof of Graffiti Conjecture 236}
+\author{Independent Proof Assignment --- Graffiti Conjecture 236}
+\date{December 14, 2026}
+
+\begin{document}
+\sloppy
+\maketitle
+
+\begin{abstract}
+Graffiti Conjecture 236, formulated by Siemion Fajtlowicz's automated conjecturing program \emph{Graffiti} on August 4, 1988 (\emph{Written on the Wall}, Conjectures 96 and 236), asserts that in every connected finite simple regular graph $G = (V, E)$ on $n = |V| \ge 2$ vertices, the mean shortest-path distance $\mu(G) = \frac{1}{n(n-1)}\sum_{u \ne v} \dist_G(u, v)$ between distinct vertices is at most $\min_{v \in V} |E(v)|$, where $E(v) = \{u \in V : \dist_G(v, u) \text{ is even}\}$ includes $v$ itself.
+
+We give a self-contained, unconditional, and completely machine-checked proof of Graffiti Conjecture 236 across all degrees $k \ge 1$ and all orders $n \ge 2$, with zero external literature assumptions, and characterize equality as holding if and only if $G$ is complete. First, by double-counting shortest-path predecessor edges between $D(v) \setminus N_G(v)$ and $E(v) \setminus \{v\}$, we prove the sharp universal parity-layering lower bound $n - 1 \le k |E(v)|$, so $\frac{n - 1}{k} \le \min_{v \in V} |E(v)|$. Second, by counting closed-neighborhood incidences along shortest paths for pairs at distance at least $3$, we establish $(k + 1)\sum_{u \ne v} \dist_G(u, v) + (k + 1)c_3 \le (k + 1)(c_1 + 2c_2) + S_3(G)$. Third, symmetrizing over all $6$ permutations of distinct vertex triples and separating $(1, \ge 3, \ge 3)$ triangles from short ($\le 2$) and minimum-side-$\ge 2$ triangles---combined with closed-ball exclusion $|N_G[w]| = k + 1$ at distance-$2$ midpoints and exact $k$-regular edge-far summation $\sum_{(x,y) \in P_1} (g_x + g_y) = 2 k c_3$---we prove $S_3(G) \le 3(k + 1)c_3 + n(n - 1 - k)^2$. The $3(k + 1)c_3$ terms cancel identically, yielding the exact integer Wiener slack inequality
+\[
+  (k + 1)\big(k \cdot 2W(G)\big) + n(n - 1 - k)^2 \le (k + 1)\big(n(n - 1)^2\big),
+\]
+which proves $\mu(G) \le \frac{n - 1}{k} \le \min_{v \in V} |E(v)|$ (simultaneously strengthening Graffiti Conjecture 62, $\mu(G) \le n/k$, for regular graphs) and forces strict inequality whenever $k < n - 1$. Finally, for unrestricted minimum-degree graphs ($\delta(G) \ge k$), we prove our auxiliary Geodesic Triple-Counting Inequality ($\mathrm{GTCI}(G, k)$) and $\mu(G) \le \frac{n - 1}{k}$ for $1 \le k \le 8$, and refute unrestricted minimum-degree $\mathrm{GTCI}$ at $k = 49$ via the $425$-vertex strong product $P_{17} \boxtimes K_{25}$ ($\delta = 49$), showing that regularity is essential at large degree. All results are certified in \texttt{Solution.lean} under Lean \texttt{v4.36.0} and Mathlib \texttt{v4.36.0} (\texttt{lake build --wfail Solution}) using only standard kernel axioms.
+\end{abstract}
+
+\medskip
+\noindent\textbf{Keywords:} Graffiti Conjecture 236; average distance; Wiener index; regular graphs; even-distance set; geodesic triple counting; Lean 4 formalization.\\
+\textbf{MSC 2020:} Primary 05C12; Secondary 05C35, 68V20.
+
+\section{Introduction, Primary Statement, and Related Work}\label{sec:intro}
+
+Let $G = (V, E)$ be a finite simple graph on $n = |V|$ vertices, and for $u, w \in V$ let $\dist_G(u, w) \in \mathbb{N}$ denote the length of a shortest walk between $u$ and $w$ in $G$ when $u$ and $w$ are connected (with $\dist_G(v, v) = 0$). On any connected graph with $n \ge 2$, the \emph{Wiener index} $W(G)$, ordered-pair distance sum $2W(G)$, and \emph{mean shortest-path distance} $\mu(G) \in \mathbb{Q}$ between distinct vertices are
+\begin{equation}\label{eq:mu-def}
+  2W(G) = \sum_{u \in V} \sum_{w \in V} \dist_G(u, w), \qquad
+  \mu(G) = \frac{2W(G)}{n(n - 1)} = \frac{1}{n(n - 1)} \sum_{u \ne w} \dist_G(u, w).
+\end{equation}
+For each vertex $v \in V$, define the \emph{even-distance} and \emph{odd-distance} sets rooted at $v$:
+\begin{equation}\label{eq:Ev-def}
+  E(v) = \{u \in V : \dist_G(v, u) \text{ is even}\}, \qquad
+  D(v) = V \setminus E(v) = \{u \in V : \dist_G(v, u) \text{ is odd}\}.
+\end{equation}
+Since $\dist_G(v, v) = 0$ is even, $v \in E(v)$ and $|E(v)| \ge 1$ for every $v \in V$.
+
+\subsection{Original Wording in \emph{Written on the Wall}}
+
+In Siemion Fajtlowicz's compilation \emph{Written on the Wall} \cite{Faj98} (May 1998 edition, archived as \texttt{wow\_clean.txt}), the parity vectors $E$ and $D$ are defined in Conjecture 96 (p.~44, lines 1263--1264):
+\begin{quote}
+  \emph{``96. Let $E$ ($D$) be the vector whose $i$th component is the number of vertices at even (odd) distance from the $i$th vertex.''}
+\end{quote}
+In Conjecture 110 (p.~46, line 1324), the $v$-coordinate of $E$ is equivalently written $\mathrm{Even}(v)$. Under the global scope rule of \cite{Faj98} (p.~2, lines 41--42: \emph{``All conjectures are restricted to graphs in which all involved concepts are well defined, so for example conjectures involving distance are only for connected graphs''}), section \emph{Conjectures for regular graphs (227:239)} (dated August 4, 1988, pp.~73--74, lines 2075--2098) records:
+\begin{quote}
+  \emph{``235. average distance $<=$ minimum of $D$.\\
+  236. average distance $<=$ minimum of $E$.''}
+\end{quote}
+Since $\mu(G)$ has denominator $n(n - 1)$ and requires $n \ge 2$, the exact primary statement is Theorem~\ref{thm:main}.
+
+\begin{theorem}[Main Theorem --- Graffiti Conjecture 236]\label{thm:main}
+Let $G = (V, E)$ be a connected finite simple $k$-regular graph on $n = |V| \ge 2$ vertices. Then
+\begin{equation}\label{eq:graffiti236}
+  \mu(G) \le \min_{v \in V} |E(v)|,
+\end{equation}
+with equality $\mu(G) = \min_{v \in V} |E(v)|$ if and only if $G$ is complete ($k = n - 1$, where $\mu(K_n) = 1 = |E(v)|$ for all $v \in V$).
+\end{theorem}
+
+In \texttt{Solution.lean}, Theorem~\ref{thm:main} is certified unconditionally in both degree-indexed form (\texttt{graffiti236}, \texttt{graffiti236\us minEvenDistCard}) and degree-free regular form (\texttt{graffiti236\us of\us exists\us isRegularOfDegree}, \texttt{graffiti236\us of\us degree\us eq}, \texttt{meanDist\us le\us minEvenDistCard\us of\us degree\us eq}), together with strictness for $k < n - 1$ (\texttt{graffiti236\us strict\us of\us deg\us lt\us pred\us card}) and the complete-graph equality characterization (\texttt{graffiti236\us eq\us iff\us complete}).
+
+\subsection{Related Work: Established Literature vs.\ Our Contribution}
+
+We distinguish known results in the literature from the self-contained proofs and certified artifacts established in this paper:
+\begin{enumerate}
+  \item \textbf{Prior work on \emph{Graffiti} distance and parity conjectures (known).} Plesn\'{\i}k \cite{Ple84} studied extremal distance sums in graphs with given diameter or connectivity. Fajtlowicz and Waller \cite{FW87} and Chung \cite{Chu88} proved Graffiti Conjecture 2, $\mu(G) \le \alpha(G)$, for every connected graph $G$. Favaron, Mah\'{e}o, and Sacl\'{e} \cite{FMS91,FMS93} studied residue, eigenvalue, and parity invariants from \cite{Faj98}. Brewster, Dinneen, and Faber \cite{BDF95} (reported in \cite{Faj98}, lines 1297--1313) computationally tested roughly $200$ Graffiti conjectures across connected graphs of order $n \le 10$ and larger families; Conjecture 236 passed all tests and carried no proof or counterexample note in \cite{Faj98}. Notice that Chung's bound $\mu(G) \le \alpha(G)$ does not imply Conjecture 236: in bipartite graphs $E(v)$ is an independent set so $|E(v)| \le \alpha(G)$ points in the reverse direction (matching $\alpha(G) = n/2$ only when $G$ is also regular), and in nonbipartite narrow-separator regular graphs $|E(v)|$ can be compressed to $\lceil (n - 1)/k \rceil \ll \alpha(G)$.
+  \item \textbf{Minimum-degree bounds on mean distance (known).} Graffiti Conjecture 62 (for $k$-regular graphs) and Conjecture 127 (for graphs of minimum degree $\delta(G) \ge k$) proposed $\mu(G) \le n / k$. Kouider and Winkler \cite{KW97} proved $\mu(G) \le \frac{n}{\delta(G) + 1} + 2$; spanning-tree and vertex-weighted tree bounds were developed by Klav\v{z}ar and Gutman \cite{KG97}, Dankelmann and Entringer \cite{DE00}, and Alochukwu and Dankelmann \cite{AD21}. Beezer, Riegsecker, and Smith \cite{BRS89,BRS01} proved Conjectures 62 and 127, $\mu(G) \le \frac{n}{\delta(G)}$. Notably, even $\mu(G) \le n/k$ fails to resolve Conjecture 236 at the congruence boundary $n = qk + 1$ when $\min_v |E(v)| = q$, where $n/k = q + 1/k > q$.
+  \item \textbf{Our contributions (certified in Lean~4 without external assumptions).} Rather than relying on external spanning-tree theorems, we prove both halves of a sharp intermediate inequality $\mu(G) \le \frac{n - 1}{k} \le \min_{v \in V} |E(v)|$ directly from first principles:
+  \begin{itemize}
+    \item \emph{Universal parity-layering lower bound (Theorem~\ref{thm:parity-lower}):} Double-counting geodesic predecessors between $D(v) \setminus N_G(v)$ and $E(v) \setminus \{v\}$ yields $n - 1 \le k|E(v)|$ for every connected $k$-regular graph.
+    \item \emph{Exact regular geodesic triple cancellation (Theorems~\ref{thm:reg-s3} and \ref{thm:slack}):} Counting closed neighborhoods along shortest paths and symmetrizing over all $6$ permutations of triples $(x, y, z)$ proves $S_3(G) \le 3(k + 1)c_3 + n(n - 1 - k)^2$ for every connected $k$-regular graph on $n \ge 2$ vertices. Combining this with $(k + 1)(c_1 + 2c_2 - c_3) = (k + 1)(2n(n - 1) - nk - 3c_3)$ cancels $c_3$ identically and establishes $(k + 1)k \cdot 2W(G) + n(n - 1 - k)^2 \le (k + 1)n(n - 1)^2$, proving $\mu(G) \le \frac{n - 1}{k}$ (sharpening $\mu(G) \le n/k$ cleanly across the $n = qk + 1$ congruence boundary) and Theorem~\ref{thm:main}.
+    \item \emph{Minimum-degree dichotomy (Theorems~\ref{thm:gtci-8} and \ref{thm:gtci-cex}):} For unrestricted graphs of minimum degree $\delta(G) \ge k$, we prove $\mathrm{GTCI}(G, k)$ and $\mu(G) \le \frac{n - 1}{k}$ for $1 \le k \le 8$, and construct the $425$-vertex strong product $P_{17} \boxtimes K_{25}$ ($\delta = 49$) violating $\mathrm{GTCI}$ at $k = 49$.
+  \end{itemize}
+\end{enumerate}
+
+\section{Graph Representation and Parity-Layering Lower Bound}\label{sec:parity}
+
+\subsection{Formal Definitions in \texttt{Solution.lean}}
+
+In \texttt{Solution.lean} (namespace \texttt{Graffiti236}), finite simple graphs are modeled by Mathlib's \texttt{SimpleGraph V} on a finite vertex type \texttt{V} with \texttt{[Fintype V]}. Adjacency \texttt{G.Adj} is symmetric and irreflexive, and \texttt{G.dist u w : $\mathbb{N}$} is the shortest walk length between \texttt{u} and \texttt{w}. We define:
+\begin{itemize}
+  \item \texttt{evenDistFinset G v}: \texttt{Finset.univ.filter (fun u => Even (G.dist v u))}, representing $E(v)$.
+  \item \texttt{wienerDoubleSum G}: $\sum_{u : V} \sum_{w : V} \dist_G(u, w) \in \mathbb{N}$, equal to $2W(G)$.
+  \item \texttt{meanDist G}: $(\texttt{wienerDoubleSum G} : \mathbb{Q}) / (|V|(|V| - 1)) \in \mathbb{Q}$.
+  \item \texttt{Graffiti236Bound G}: $\forall v : V,\; \texttt{meanDist G} \le (|\texttt{evenDistFinset G v}| : \mathbb{Q})$.
+  \item \texttt{minEvenDistCard G} (for \texttt{[Nonempty V]}): $\min_{v \in V} |E(v)| \in \mathbb{N}$, proved equivalent to \texttt{Graffiti236Bound G} via $\mu(G) \le (\min_v |E(v)| : \mathbb{Q})$ in \texttt{graffiti236Bound\us iff\us le\us minEvenDistCard}.
+\end{itemize}
+
+\subsection{Narrow Separators, Bipartite Graphs, and Universal Parity Layering}
+
+To see why nonbipartite regular graphs with narrow separators are critical, write $e(S)$ for the number of edges inside $S \subseteq V$ and $e(S, T)$ for the number of edges between disjoint $S, T \subseteq V$. Summing degrees over $E(v)$ and $D(v)$ in a $k$-regular graph ($k \ge 1$) gives $k|E(v)| = 2e(E(v)) + e(E(v), D(v))$ and $k|D(v)| = 2e(D(v)) + e(E(v), D(v))$, hence
+\begin{equation}\label{eq:parity-edge}
+  |E(v)| = \frac{n}{2} + \frac{e(E(v)) - e(D(v))}{k}.
+\end{equation}
+When $G$ is bipartite ($e(E(v)) = e(D(v)) = 0$), $|E(v)| = n/2$ (certified directly by walk-parity double counting under any proper $2$-coloring $c : V \to \mathrm{Bool}$ in \texttt{two\us mul\us card\us evenDistFinset\us eq\us card\us verts\us of\us two\us coloring}). Similarly, in odd-$k$ bridge-chains of $(K_{k+1} - e)$-blocks (step length $3$), dense cliques alternate parity and $|E(v)| = n/2 + O(k)$. By contrast, concentrating dense cliques inside odd distance layers $L_{2j+1}(v)$ separated by narrow even layers $L_{2j}(v)$ makes $e(D(v)) \gg e(E(v))$ and compresses $|E(v)|$ toward $n/k$. Theorem~\ref{thm:parity-lower} gives the exact universal limit of this compression.
+
+\begin{theorem}[Universal Parity-Layering Lower Bound]\label{thm:parity-lower}
+Let $G = (V, E)$ be a connected finite simple $k$-regular graph on $n = |V|$ vertices. For every vertex $v \in V$ (certified as \texttt{card\us verts\us sub\us one\us le\us mul\us card\us evenDistFinset}),
+\begin{equation}\label{eq:parity-lower}
+  n - 1 \le k \cdot |E(v)|.
+\end{equation}
+If $n \ge 2$, then $k \ge 1$ (\texttt{pos\us deg\us of\us connected\us of\us two\us le\us card}) and, in $\mathbb{Q}$ (\texttt{pred\us card\us div\us deg\us le\us card\us evenDistFinset}),
+\[
+  \frac{n - 1}{k} \le |E(v)|.
+\]
+\end{theorem}
+\begin{proof}
+First, for any $w \ne v$ in a connected graph $G$, let $p$ be a shortest walk from $w$ to $v$; since $p$ has positive length, its second vertex $u$ satisfies $\{w, u\} \in E(G)$ and $\dist_G(v, u) + 1 = \dist_G(v, w)$ (\texttt{exists\us adj\us dist\us pred}). Thus if $n \ge 2$, picking distinct $v, w \in V$ produces a neighbor of $w$, forcing $k = \deg_G(w) \ge 1$. Consequently, if $k = 0$ then $n \le 1$ and $n - 1 = 0 \le 0$.
+
+Assume $k \ge 1$ and fix $v \in V$. Partition $V = E(v) \sqcup D(v)$. Since $v \in E(v)$, $E_+ := E(v) \setminus \{v\}$ satisfies $|E_+| + 1 = |E(v)|$. Every $x \in N_G(v)$ has $\dist_G(v, x) = 1$ (odd), so $N_G(v) \subseteq D(v)$ with $|N_G(v)| = k$, and $D_+ := D(v) \setminus N_G(v)$ satisfies $|D_+| + k = |D(v)|$.
+
+Define the predecessor relation $R \subseteq D_+ \times E_+$ by $(w, u) \in R \iff \{w, u\} \in E(G) \land \dist_G(v, u) + 1 = \dist_G(v, w)$:
+\begin{itemize}
+  \item For each $w \in D_+$, $\dist_G(v, w)$ is odd so $w \ne v$, and $w \notin N_G(v)$. Choosing $u$ with $\{w, u\} \in E(G)$ and $\dist_G(v, u) + 1 = \dist_G(v, w)$ makes $\dist_G(v, u)$ even ($u \in E(v)$) and $u \ne v$ (since $w \notin N_G(v)$), so $u \in E_+$ and $|\{u \in E_+ : (w, u) \in R\}| \ge 1$.
+  \item For each $u \in E_+$, $u \ne v$ gives a predecessor $u' \in N_G(u)$ with $\dist_G(v, u') + 1 = \dist_G(v, u)$. Every $w \in D_+$ with $(w, u) \in R$ lies in $N_G(u)$ and satisfies $\dist_G(v, w) = \dist_G(v, u) + 1 \ne \dist_G(v, u')$, so $w \ne u'$. Hence $\{w \in D_+ : (w, u) \in R\} \subseteq N_G(u) \setminus \{u'\}$ has size at most $\deg_G(u) - 1 = k - 1$.
+\end{itemize}
+By bipartite double counting (\texttt{Finset.card\us mul\us le\us card\us mul}), $|D_+| \le |E_+|(k - 1)$, whence
+\[
+  n - 1 = (|E_+| + 1) + (|D_+| + k) - 1 = |E_+| + |D_+| + k \le |E_+| + |E_+|(k - 1) + k = (|E_+| + 1)k = k|E(v)|.
+\]
+Dividing by $k > 0$ in $\mathbb{Q}$ yields $\frac{n - 1}{k} \le |E(v)|$.
+\end{proof}
+
+\texttt{Solution.lean} also certifies standalone structural bounds for spanning-subgraph chords ($2W(G) + 2(|E(G)| - |E(T)|) \le 2W(T)$ for connected $T \le G$, \texttt{wienerDoubleSum\us add\us two\us mul\us chords\us le}) and direct proofs for complete graphs, $1$-regular graphs, dense graphs $n \le 2k + 1$, and diameter-$\le 3$ regular graphs (\texttt{graffiti236\us of\us complete}, \texttt{graffiti236\us of\us deg\us eq\us one}, \texttt{graffiti236\us of\us card\us le\us two\us mul\us deg\us add\us one}, \texttt{graffiti236\us of\us dist\us le\us three}).
+
+\section{Geodesic Triple Counting and Complete Proof of Theorem~\ref{thm:main}}\label{sec:proof}
+
+\subsection{Geodesic Closed-Neighborhood Multiplicity}
+
+For any finite simple graph $G = (V, E)$ on $n = |V|$ vertices, define the ordered-pair distance counts
+\[
+  c_1 = |\{(u, v) \in V^2 : \dist_G(u, v) = 1\}|, \quad
+  c_2 = |\{(u, v) \in V^2 : \dist_G(u, v) = 2\}|, \quad
+  c_3 = |P_{\ge 3}|,
+\]
+where $P_{\ge 3} = \{(u, v) \in V^2 : 3 \le \dist_G(u, v)\}$ (\texttt{distGeThreePairs G}), and for each $x \in V$ set $g_x = |\{y \in V : 3 \le \dist_G(x, y)\}|$ (\texttt{farCount G x}), so $\sum_{x \in V} g_x = c_3$. Using truncated subtraction on $\mathbb{N}$ ($a \dot{-} b = 0$ if $a \le b$), define
+\begin{align}\label{eq:S3-def}
+  \mathrm{geodesicSlackWeight}(G, u, v, z) &:= 3 \dot{-} \big(\dist_G(u, z) + \dist_G(z, v) \dot{-} \dist_G(u, v)\big), \nonumber\\
+  \mathrm{geodesicPairWeight}(G, u, v) &:= 4 + \sum_{z \in V \setminus \{u, v\}} \mathrm{geodesicSlackWeight}(G, u, v, z), \\
+  S_3(G) &:= \sum_{(u, v) \in P_{\ge 3}} \mathrm{geodesicPairWeight}(G, u, v). \nonumber
+\end{align}
+
+\begin{lemma}[Geodesic Closed-Neighborhood Multiplicity]\label{lem:geodesic-mult}
+Let $G = (V, E)$ be a connected finite simple graph satisfying $k \le \deg_G(x)$ for all $x \in V$.
+\begin{enumerate}
+  \item For every $(u, v) \in P_{\ge 3}$, $(\dist_G(u, v) + 1)(k + 1) \le \mathrm{geodesicPairWeight}(G, u, v)$ (\texttt{geodesicPairWeight\us ge}).
+  \item Summing over $V \times V$ (\texttt{wienerDoubleSum\us mul\us succ\us le\us geodesicTripleSum}),
+  \begin{equation}\label{eq:geodesic-mult}
+    2W(G)(k + 1) + c_3(k + 1) \le (c_1 + 2 c_2)(k + 1) + S_3(G).
+  \end{equation}
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+(1) Fix $(u, v) \in P_{\ge 3}$ with $d = \dist_G(u, v) \ge 3$ ($u \ne v$), and choose a shortest walk $p$ from $u$ to $v$ of length $d$ with vertices $x_i = p.\mathrm{getVert}(i)$ ($0 \le i \le d$). Walk-prefix induction gives $\dist_G(u, x_i) \le i$ and $\dist_G(x_i, v) \le d - i$. Each closed neighborhood $B_i = \{x_i\} \cup N_G(x_i)$ has $|B_i| = 1 + \deg_G(x_i) \ge k + 1$, so with $m(z) = |\{0 \le i \le d : z \in B_i\}|$ we have $\sum_{z \in V} m(z) = \sum_{i=0}^d |B_i| \ge (d + 1)(k + 1)$.
+
+If $z \in B_i$, then $\dist_G(x_i, z) \le 1$, so the triangle inequality gives $\dist_G(u, z) \le i + 1$ and $\dist_G(z, v) \le (d - i) + 1$. Since $d \ge 3$, $z = u$ forces $d \le (d - i) + 1$, i.e., $i \in \{0, 1\}$ and $m(u) \le 2$; symmetrically, $z = v$ forces $i \in \{d - 1, d\}$ and $m(v) \le 2$. For $z \notin \{u, v\}$ with $S = \{0 \le i \le d : z \in B_i\}$ nonempty, letting $i_0 = \min S$ and $i_1 = \max S$ gives $S \subseteq \{i_0, i_0 + 1, \dots, i_1\}$, so $m(z) \le i_1 + 1 - i_0$; meanwhile $\dist_G(u, z) + \dist_G(z, v) \le (i_0 + 1) + (d - i_1 + 1)$ gives $i_1 + 1 - i_0 \le 3 \dot{-} (\dist_G(u, z) + \dist_G(z, v) \dot{-} d)$. Summing over $z \in V$ proves (1), and summing over all $(u, v) \in V^2$ partitioned into $\dist_G(u, v) \in \{0, 1, 2\}$ and $\dist_G(u, v) \ge 3$ proves (2).
+\end{proof}
+
+\begin{definition}[Geodesic Triple-Counting Inequality --- \texttt{GTCI}]\label{def:gtci}
+For a finite simple graph $G = (V, E)$ on $n = |V|$ vertices and $k \in \mathbb{N}$, define $\mathrm{GTCI}(G, k)$ by
+\begin{equation}\label{eq:gtci}
+  k\big((k + 1)(c_1 + 2 c_2) + S_3(G)\big) \le (k + 1)\big(n(n - 1)^2 + k c_3\big).
+\end{equation}
+By Lemma~\ref{lem:geodesic-mult}, whenever $G$ is connected on $n \ge 2$ vertices with $\delta(G) \ge k \ge 1$, $\mathrm{GTCI}(G, k)$ implies $k \cdot 2W(G) \le n(n - 1)^2$ and $\mu(G) \le \frac{n - 1}{k}$ (\texttt{wienerDoubleSum\us mul\us le\us of\us gtci}, \texttt{meanDist\us le\us of\us gtci}).
+\end{definition}
+
+\subsection{Exact Regular Geodesic Triple Cancellation for All Degrees}
+
+The key mechanism resolving all degrees $k \ge 1$ simultaneously is an exact $6$-permutation bound separating $(1, \ge 3, \ge 3)$ triangles from short ($\le 2$) and minimum-side-$\ge 2$ triangles.
+
+\begin{lemma}[Edge-Aware $6$-Permutation Metric Inequality]\label{lem:six-perm-edge}
+For any positive integers $a, b, c \ge 1$ satisfying $c \le a + b$, $a \le b + c$, and $b \le c + a$, define $\psi(d_1, d_2, d_3) = \mathbf{1}_{d_1 \ge 3}(3 \dot{-} (d_2 + d_3 \dot{-} d_1))$, $\nu(d_1, d_2, d_3) = \mathbf{1}_{\neg(d_1 \le 2 \land d_2 \le 2 \land d_3 \le 2)}$, and $\varepsilon(d_1, d_2, d_3) = \mathbf{1}_{d_1 = 1 \land d_2 \ge 3 \land d_3 \ge 3}$. Summing over all $6$ permutations $\sigma$ of $(a, b, c)$,
+\begin{equation}\label{eq:six-perm-edge}
+  \sum_{\sigma \in S_3} \psi(\sigma_1, \sigma_2, \sigma_3) \le \sum_{\sigma \in S_3} \big(\nu(\sigma_1, \sigma_2, \sigma_3) + \varepsilon(\sigma_1, \sigma_2, \sigma_3)\big).
+\end{equation}
+\end{lemma}
+\begin{proof}
+Write $S_\psi$, $S_\nu$, and $S_\varepsilon$ for the three $6$-permutation sums. Notice that $S_\nu = 0$ if $a, b, c \le 2$, and $S_\nu = 6$ if $\max(a, b, c) \ge 3$. Consider the number $r \in \{0, 1, 2, 3\}$ of sides in $(a, b, c)$ that are at least $3$:
+\begin{itemize}
+  \item $r = 0$: $S_\psi = 0 \le S_\nu + S_\varepsilon$.
+  \item $r = 1$: By symmetry, say $a \ge 3$ and $b, c \le 2$. Only the two permutations with $\sigma_1 = a$ contribute to $S_\psi$, each at most $3$, so $S_\psi \le 6 = S_\nu \le S_\nu + S_\varepsilon$.
+  \item $r = 2$: By symmetry, say $a, b \ge 3$ and $1 \le c \le 2$. Since $(c + b - a) + (c + a - b) = 2c$, we have $\psi(a, c, b) + \psi(b, c, a) \le 6 - 2c$: if $c = 1$, $\psi(a, c, b) + \psi(b, c, a) \le 4$ so $S_\psi \le 2 \cdot 4 = 8 = 6 + 2 = S_\nu + S_\varepsilon$ (since $\varepsilon(c, a, b) = \varepsilon(c, b, a) = 1$); if $c = 2$, $\psi(a, c, b) + \psi(b, c, a) \le 2$ so $S_\psi \le 2 \cdot 2 = 4 < 6 = S_\nu$.
+  \item $r = 3$: Since $a, b, c \ge 3$, every side has $(d_2 + d_3) - d_1 \ge (3 + 3) - (d_1) $; summing $(b + c - a) + (a + c - b) + (a + b - c) = a + b + c \ge 9$ shows at most zero or small $\psi$-sum: specifically, if any $\psi > 0$, say $b + c - a \le 2$, then $(a + c - b) + (a + b - c) = 2a \ge 6$ so at least one of the other two $\psi$-values is $0$ and the remaining one is at most $3$, giving $S_\psi = 2(\psi(a,b,c) + \psi(b,c,a) + \psi(c,a,b)) \le 6 = S_\nu$.
+\end{itemize}
+In all cases \eqref{eq:six-perm-edge} holds (certified as \texttt{six\us perm\us edge\us far\us ineq}).
+\end{proof}
+
+\begin{theorem}[Exact Regular Geodesic Triple Bound]\label{thm:reg-s3}
+For every connected finite simple $k$-regular graph $G = (V, E)$ on $n = |V| \ge 2$ vertices (certified as \texttt{geodesicTripleSum\us le\us of\us regular}),
+\begin{equation}\label{eq:reg-s3}
+  S_3(G) \le 3(k + 1) c_3 + n(n - 1 - k)^2.
+\end{equation}
+\end{theorem}
+\begin{proof}
+By \eqref{eq:S3-def}, $S_3(G) = 4 c_3 + \sum_{(x,y,z) \in V^{\ne 3}} \psi(\dist_G(x, y), \dist_G(x, z), \dist_G(z, y))$, where $V^{\ne 3}$ denotes ordered triples of pairwise distinct vertices. Summing Lemma~\ref{lem:six-perm-edge} over $(x, y, z) \in V^{\ne 3}$, permuting summation indices over $S_3$, and dividing by $6$ gives
+\begin{equation}\label{eq:s3-step1}
+  S_3(G) - 4 c_3 \le \sum_{x \in V} \sum_{y \in V} \sum_{z \in V \setminus \{x, y\}} \Big(\nu\big(\dist_G(x, y), \dist_G(x, z), \dist_G(z, y)\big) + \varepsilon\big(\dist_G(x, y), \dist_G(x, z), \dist_G(z, y)\big)\Big).
+\end{equation}
+Fix $(x, y) \in V \times V$ and evaluate the inner $z$-sum according to $\dist_G(x, y)$:
+\begin{enumerate}
+  \item $\dist_G(x, y) = 0$ ($x = y$): the inner sum over $z \notin \{x, y\}$ is empty ($0$).
+  \item $\dist_G(x, y) = 1$: for every $z \notin \{x, y\}$, $\dist_G(x, y) \le 2$ holds, so:
+  \begin{itemize}
+    \item if $\dist_G(x, z) \le 2$ and $\dist_G(z, y) \le 2$, then $\nu = 0$ and $\varepsilon = 0$, giving $0 = \mathbf{1}_{\dist_G(x, z) \ge 3} + \mathbf{1}_{\dist_G(y, z) \ge 3}$;
+    \item if exactly one of $\dist_G(x, z), \dist_G(z, y)$ is $\ge 3$, then $\nu = 1$ and $\varepsilon = 0$, giving $1 = \mathbf{1}_{\dist_G(x, z) \ge 3} + \mathbf{1}_{\dist_G(y, z) \ge 3}$;
+    \item if both $\dist_G(x, z) \ge 3$ and $\dist_G(z, y) \ge 3$, then $\nu = 1$ and $\varepsilon = 1$, giving $2 = \mathbf{1}_{\dist_G(x, z) \ge 3} + \mathbf{1}_{\dist_G(y, z) \ge 3}$.
+  \end{itemize}
+  Since $z \in \{x, y\}$ also has $\dist_G(x, z), \dist_G(y, z) \le 1 < 3$, the inner sum equals $g_x + g_y$ \emph{exactly}. Because $G$ is $k$-regular, each $x \in V$ has $k$ neighbors at distance $1$, so summing $g_x + g_y$ over $\{(x, y) : \dist_G(x, y) = 1\}$ gives $2 k \sum_{x \in V} g_x = 2 k c_3$.
+  \item $\dist_G(x, y) = 2$: a shortest walk $x - w - y$ of length $2$ furnishes a common neighbor $w \in N_G(x) \cap N_G(y)$. Set $B = \{w\} \cup N_G(w)$, which has size $|B| = k + 1$ by $k$-regularity. Every $z \in B$ satisfies $\dist_G(w, z) \le 1$, hence $\dist_G(x, z) \le 2$ and $\dist_G(z, y) \le 2$ by the triangle inequality, so $\nu + \varepsilon = 0$ on $B$. For $z \in V \setminus B$, $\dist_G(x, y) = 2 \ne 1$ gives $\varepsilon = 0$ and $\nu \le 1$. Thus the inner sum is at most $|V \setminus B| = n - 1 - k$. Summing over $\dist_G(x, y) = 2$ contributes $c_2(n - 1 - k)$.
+  \item $\dist_G(x, y) \ge 3$: here $\dist_G(x, y) \ne 1$ and $\neg(\dist_G(x, y) \le 2)$, so $\nu + \varepsilon = 1$ for every $z \notin \{x, y\}$, giving $n - 2$. Summing over $P_{\ge 3}$ contributes $c_3(n - 2)$.
+\end{enumerate}
+Since $G$ is $k$-regular and connected, $c_1 = n k$ and $c_2 + c_3 = n(n - 1) - n k = n(n - 1 - k)$. Substituting $c_2 = n(n - 1 - k) - c_3$ into \eqref{eq:s3-step1} yields
+\begin{align*}
+  S_3(G) &\le 4 c_3 + 2 k c_3 + \big(n(n - 1 - k) - c_3\big)(n - 1 - k) + c_3(n - 2) \\
+         &= n(n - 1 - k)^2 + \big(4 + 2k - (n - 1 - k) + (n - 2)\big) c_3
+          = 3(k + 1)c_3 + n(n - 1 - k)^2. \qedhere
+\end{align*}
+\end{proof}
+
+\begin{theorem}[Exact Integer Wiener Slack Inequality and Sharp Regular Mean-Distance Bound]\label{thm:slack}
+For every connected finite simple $k$-regular graph $G = (V, E)$ on $n = |V| \ge 2$ vertices:
+\begin{enumerate}
+  \item $\mathrm{GTCI}(G, k)$ holds (\texttt{gtci\us of\us regular}), and (\texttt{wienerDoubleSum\us mul\us deg\us add\us slack\us le})
+  \begin{equation}\label{eq:wiener-slack}
+    (k + 1)\big(k \cdot 2W(G)\big) + n(n - 1 - k)^2 \le (k + 1)\big(n(n - 1)^2\big).
+  \end{equation}
+  \item Consequently, $\mu(G) \le \frac{n - 1}{k}$ (\texttt{meanDist\us le\us pred\us card\us div\us deg}), with strict inequality $\mu(G) < \frac{n - 1}{k}$ whenever $k < n - 1$.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+(1) Substituting $c_1 = n k$ and $c_2 = n(n - 1) - n k - c_3$ into $(c_1 + 2c_2)(k + 1) + S_3(G) - c_3(k + 1)$ gives
+\[
+  (k + 1)(c_1 + 2c_2 - c_3) + S_3(G) = (k + 1)\big(2n(n - 1) - nk - 3c_3\big) + S_3(G).
+\]
+Applying Theorem~\ref{thm:reg-s3} cancels $-3(k + 1)c_3$ against $+3(k + 1)c_3$, giving
+\[
+  (k + 1) \cdot 2W(G) \le (k + 1)\big(2n(n - 1) - nk\big) + n(n - 1 - k)^2.
+\]
+Multiplying by $k$ and using the polynomial identity
+\[
+  (k + 1)n(n - 1)^2 - k(k + 1)\big(2n(n - 1) - nk\big) = (k + 1)n(n - 1 - k)^2 = k n(n - 1 - k)^2 + n(n - 1 - k)^2
+\]
+cancels $k n(n - 1 - k)^2$ and leaves the exact slack $n(n - 1 - k)^2 \ge 0$, proving both $\mathrm{GTCI}(G, k)$ and \eqref{eq:wiener-slack}.
+
+(2) Since $n \ge 2$ implies $k \ge 1$ and $k + 1 > 0$, \eqref{eq:wiener-slack} gives $k \cdot 2W(G) \le n(n - 1)^2$, with strict inequality $k \cdot 2W(G) < n(n - 1)^2$ whenever $k < n - 1$ (as $n(n - 1 - k)^2 \ge 2 \cdot 1^2 > 0$). Dividing by $k n(n - 1) > 0$ in $\mathbb{Q}$ yields $\mu(G) \le \frac{n - 1}{k}$ (and $\mu(G) < \frac{n - 1}{k}$ when $k < n - 1$).
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:main}]
+Combining Theorem~\ref{thm:slack}(2) and Theorem~\ref{thm:parity-lower} gives $\mu(G) \le \frac{n - 1}{k} \le |E(v)|$ for every $v \in V$, hence $\mu(G) \le \min_{v \in V} |E(v)|$ (\texttt{graffiti236}, \texttt{graffiti236\us minEvenDistCard}).
+
+If $G$ is complete, then $\dist_G(u, w) = 1$ for all $u \ne w$, so $\mu(G) = 1$ and $E(v) = \{v\}$ for every $v \in V$, giving $\mu(G) = 1 = \min_{v \in V} |E(v)|$. Conversely, if $G$ is not complete, there exist non-adjacent $u \ne w$, so $N_G(u) \subseteq V \setminus \{u, w\}$ forces $k = |N_G(u)| \le n - 2 < n - 1$; choosing $v_0 \in V$ with $|E(v_0)| = \min_{v \in V} |E(v)|$, Theorem~\ref{thm:slack}(2) and Theorem~\ref{thm:parity-lower} give $\mu(G) < \frac{n - 1}{k} \le |E(v_0)| = \min_{v \in V} |E(v)|$ (\texttt{graffiti236\us strict\us of\us deg\us lt\us pred\us card}, \texttt{graffiti236\us eq\us iff\us complete}).
+\end{proof}
+
+\section{Unrestricted Minimum-Degree Dichotomy for GTCI}\label{sec:mindeg}
+
+Theorem~\ref{thm:slack}(1) shows that $\mathrm{GTCI}(G, k)$ holds for \emph{every} connected $k$-regular graph and \emph{every} $k \ge 1$. For general (possibly non-regular) connected graphs with minimum degree $\delta(G) \ge k$, a sharp dichotomy emerges: $\mathrm{GTCI}(G, k)$ holds unconditionally for $1 \le k \le 8$, but fails at large $k$.
+
+\begin{theorem}[Unrestricted Minimum-Degree Bound for $1 \le k \le 8$]\label{thm:gtci-8}
+Let $G = (V, E)$ be a connected finite simple graph on $n = |V| \ge 2$ vertices.
+\begin{enumerate}
+  \item $S_3(G) + 2 \sum_{x \in V} g_x^2 \le 3 n c_3$ (\texttt{geodesicTripleSum\us add\us two\us sum\us sq\us le}).
+  \item If $1 \le k \le 8$ and $k \le \deg_G(x)$ for all $x \in V$, then $\mathrm{GTCI}(G, k)$ holds (\texttt{gtci\us of\us deg\us le\us eight}) and $\mu(G) \le \frac{n - 1}{k}$ (\texttt{meanDist\us le\us pred\us card\us div\us of\us min\us deg\us le\us eight}).
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+(1) Symmetrizing $\psi$ plus twice the ordered long-pair wedge indicator $2 \cdot \mathbf{1}_{\dist(\sigma_1,\sigma_2) \ge 3,\, \dist(\sigma_1,\sigma_3) \ge 3}$ over $S_3$ on each distinct triple $(x, y, z)$ shows it is at most $3 \sum_{\sigma \in S_3} \mathbf{1}_{\dist(\sigma_1,\sigma_2) \ge 3}$ ($0, 6, 8 + 4,$ or $12 + 12$ vs.\ $0, 6, 12,$ or $18$ for $0, 1, 2,$ or $3$ sides $\ge 3$). Summing over $V^{\ne 3}$ and dividing by $6$ yields $(S_3(G) - 4c_3) + 2\sum_{x} g_x(g_x - 1) \le 3c_3(n - 2)$, which rearranges via $\sum_x g_x = c_3$ to $S_3(G) + 2\sum_x g_x^2 \le 3 n c_3$.
+
+(2) Setting $A = n - 1 - k \ge 0$ and using $c_1 = \sum_x \deg_G(x) \ge n k$ and $c_1 + c_2 + c_3 = n(n - 1)$,
+\begin{align*}
+  &(k + 1)\big(n(n - 1)^2 + k c_3\big) - k\big((k + 1)(c_1 + 2c_2) + S_3(G)\big) \\
+  &\quad = \sum_{x \in V} \Big((k + 1)A^2 - k(3A g_x - 2 g_x^2)\Big) + k\Big(3n c_3 - S_3(G) - 2\sum_{x \in V} g_x^2\Big) + k(k + 1)(c_1 - nk).
+\end{align*}
+When $1 \le k \le 8$, $8((k + 1)A^2 - k(3A g_x - 2g_x^2)) = k(4g_x - 3A)^2 + (8 - k)A^2 \ge 0$, proving $\mathrm{GTCI}(G, k)$ and $\mu(G) \le \frac{n - 1}{k}$.
+\end{proof}
+
+\begin{theorem}[Counterexample to Unrestricted Minimum-Degree GTCI at $k = 49$]\label{thm:gtci-cex}
+Let $G = P_{17} \boxtimes K_{25}$ (\texttt{strongPathClique}) on $V = \mathrm{Fin}\,17 \times \mathrm{Fin}\,25$, where $p \ne q$ are adjacent iff $|p_1 - q_1| \le 1$. Then $|V| = 425$, $G$ is connected, $\deg_G(p) \ge 49$ for all $p \in V$, and $\neg\,\mathrm{GTCI}(G, 49)$ holds (\texttt{not\us gtci\us strongPathClique}, \texttt{exists\us connected\us minDegree\us not\us gtci}).
+\end{theorem}
+\begin{proof}
+Endpoint cliques ($i \in \{0, 16\}$) have degree $24 + 25 = 49$, while interior cliques ($1 \le i \le 15$) have degree $24 + 50 = 74$, so $\delta(G) = 49$ and $\dist_G(p, q) = \max(1, |p_1 - q_1|)$ for $p \ne q$. Exact layer summation certified in \texttt{Solution.lean} gives $c_1 = 30{,}200$, $c_2 = 18{,}750$, $c_3 = 131{,}250$, and $S_3(G) = 81{,}156{,}250$, so at $k = 49$,
+\[
+  49\big(50(c_1 + 2c_2) + S_3(G)\big) = 4{,}142{,}276{,}250 > 4{,}141{,}497{,}000 = 50\big(425 \cdot 424^2 + 49 c_3\big).
+\]
+Because interior vertices of degree $74$ inflate $S_3(G)$ while Lemma~\ref{lem:geodesic-mult} divides by $\delta(G) + 1 = 50$, unrestricted minimum-degree $\mathrm{GTCI}$ fails at $k = 49$ (though $\mu(P_{17} \boxtimes K_{25}) = \frac{303}{53} < \frac{424}{49}$). Determining the minimal $k^* \in \{9, \dots, 49\}$ at which unrestricted minimum-degree $\mathrm{GTCI}(G, k)$ first fails is an open auxiliary question unrelated to Theorem~\ref{thm:main}.
+\end{proof}
+
+\appendix
+\section{Reproducibility and Lean 4 Verification Audit}\label{app:repro}
+
+\subsection{Pinned Toolchain, Assumptions, and Portable Rebuild Commands}
+
+\begin{itemize}
+  \item \textbf{Lean toolchain (\texttt{lean-toolchain}):} \texttt{leanprover/lean4:v4.36.0}
+  \item \textbf{Mathlib4 git revision (\texttt{lakefile.toml}, \texttt{lake-manifest.json}):} \texttt{https://github.com/leanprover-community/mathlib4} at official commit \texttt{fc4f59e577feb1a4956671bc04ac18aaaf8cd842} (\texttt{v4.36.0}), with all eight transitive git dependencies pinned in \texttt{lake-manifest.json}: \texttt{plausible} (\texttt{054b228ce0ac61d767c6e71ba73a24728f191b72}), \texttt{LeanSearchClient} (\texttt{4fb58e749ef3fc0395fe274f6cab70c2ea85f1c9}), \texttt{importGraph} (\texttt{8370c640afcd1cc3fb1cb9bf1560cc66eafee5e0}), \texttt{proofwidgets} (\texttt{2f0f3520daeac2d9310ff25b7a877a0e5cdaa203}), \texttt{aesop} (\texttt{66ff77cf0c4c898799e4b94d14db55f7a02d0c5a}), \texttt{Qq} (\texttt{ff055a2fcc835935e0ae607339b455a5f5896b4b}), \texttt{batteries} (\texttt{b4b25a3886a16daacaf6615c2eea7170a6e8f458}), and \texttt{Cli} (\texttt{50810f72af7618bee62fe9800dc26e806c188703}).
+  \item \textbf{Assumptions and unresolved cases for Graffiti Conjecture 236:} \textbf{None.} Theorem~\ref{thm:main} is proved unconditionally in \texttt{Solution.lean} ($2{,}604$ lines) under the exact hypotheses of Graffiti Conjecture 236 (connected finite simple regular graph on $n \ge 2$ vertices), with zero \texttt{sorry}, zero \texttt{admit}, zero \texttt{unsafe}, zero \texttt{native\_decide}, and zero custom axioms.
+\end{itemize}
+From a clean checkout of this portable reproducibility directory, run:
+\begin{verbatim}
+lake exe cache get
+lake build --wfail
+lake env lean -DwarningAsError=true AxiomAudit.lean
+lake env lean -DwarningAsError=true Solution.lean
+\end{verbatim}
+Here \texttt{AxiomAudit.lean} independently re-states Graffiti Conjecture 236 purely in Mathlib primitives (without referencing custom definitions from \texttt{Solution.lean} in the theorem signatures) and runs a programmatic \texttt{Lean.collectAxioms} check across thirty-five kernel declarations.
+
+\subsection{Catalog of Public Lean Declarations}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.48\textwidth}>{\raggedright\arraybackslash}p{0.47\textwidth}@{}}
+\toprule
+\textbf{Declaration in \texttt{Solution.lean} (Line)} & \textbf{Certified Unconditional Statement} \\
+\midrule
+\texttt{evenDistFinset}, \texttt{wienerDoubleSum}, \texttt{meanDist}, \texttt{Graffiti236Bound}, \texttt{minEvenDistCard} (27--49) & Definitions of $E(v)$, $2W(G)$, $\mu(G) \in \mathbb{Q}$, $\forall v,\, \mu(G) \le |E(v)|$, and $\min_v |E(v)|$ \\
+\texttt{graffiti236Bound\us iff\us le\us minEvenDistCard} (54) & Equivalence $(\forall v,\, \mu(G) \le |E(v)|) \iff \mu(G) \le \min_v |E(v)|$ \\
+\texttt{exists\us adj\us dist\us pred}, \texttt{pos\us deg\us of\us connected\us of\us two\us le\us card} (111, 140) & Geodesic predecessor step and $k > 0$ for connected $k$-regular $G$ on $n \ge 2$ \\
+\texttt{card\us verts\us sub\us one\us le\us mul\us card\us evenDistFinset}, \texttt{pred\us card\us div\us deg\us le\us card\us evenDistFinset} (161, 262) & Theorem~\ref{thm:parity-lower}: $n - 1 \le k|E(v)|$ and $\frac{n - 1}{k} \le |E(v)|$ \\
+\texttt{two\us mul\us card\us evenDistFinset\us eq\us card\us verts\us of\us two\us coloring} (278) & Bipartite parity identity $2|E(v)| = n$ under proper $2$-coloring \\
+\texttt{wienerDoubleSum\us add\us two\us mul\us chords\us le} (330) & Spanning-subgraph chord bound $2W(G) + 2(|E(G)| - |E(T)|) \le 2W(T)$ \\
+\texttt{graffiti236\us of\us complete}, \texttt{graffiti236\us of\us deg\us eq\us one}, \texttt{graffiti236\us of\us card\us le\us two\us mul\us deg\us add\us one}, \texttt{graffiti236\us of\us dist\us le\us three} (425--528) & Direct proofs for complete, $1$-regular, $n \le 2k + 1$, and $\diam(G) \le 3$ \\
+\texttt{geodesicPairWeight\us ge}, \texttt{wienerDoubleSum\us mul\us succ\us le\us geodesicTripleSum} (621, 740) & Lemma~\ref{lem:geodesic-mult}: geodesic closed-neighborhood multiplicity bound \\
+\texttt{geodesicTripleSum\us le\us of\us regular} (1587) & Theorem~\ref{thm:reg-s3}: $S_3(G) \le 3(k + 1)c_3 + n(n - 1 - k)^2$ for all $k$-regular $G$ \\
+\texttt{gtci\us of\us regular}, \texttt{wienerDoubleSum\us mul\us deg\us add\us slack\us le}, \texttt{meanDist\us le\us pred\us card\us div\us deg} (1907--1986) & Theorem~\ref{thm:slack}: regular $\mathrm{GTCI}(G, k)$, exact slack $n(n - 1 - k)^2$, and $\mu(G) \le \frac{n - 1}{k}$ \\
+\texttt{graffiti236}, \texttt{graffiti236\us minEvenDistCard} (1996, 2004) & \textbf{Main Theorem~\ref{thm:main}:} unconditional proof of Graffiti Conjecture 236 for all $k$ \\
+\texttt{graffiti236\us of\us exists\us isRegularOfDegree}, \texttt{graffiti236\us of\us degree\us eq}, \texttt{meanDist\us le\us minEvenDistCard\us of\us degree\us eq} (2013--2034) & Degree-free regular formulations ($\exists k$ and $\forall u, v,\, \deg(u) = \deg(v)$) \\
+\texttt{graffiti236\us strict\us of\us deg\us lt\us pred\us card}, \texttt{graffiti236\us eq\us iff\us complete} (2042, 2095) & Strict inequality for $k < n - 1$ and $\mu(G) = \min_v |E(v)| \iff G \cong K_n$ \\
+\texttt{geodesicTripleSum\us add\us two\us sum\us sq\us le}, \texttt{gtci\us of\us deg\us le\us eight}, \texttt{meanDist\us le\us pred\us card\us div\us of\us min\us deg\us le\us eight} (932--1341) & Theorem~\ref{thm:gtci-8}: unrestricted minimum-degree $\delta(G) \ge k$ bound for $1 \le k \le 8$ \\
+\texttt{strongPathClique}, \texttt{not\us gtci\us strongPathClique}, \texttt{exists\us connected\us minDegree\us not\us gtci} (2184, 2555, 2562) & Theorem~\ref{thm:gtci-cex}: $\neg\,\mathrm{GTCI}(P_{17} \boxtimes K_{25}, 49)$ on $425$ vertices ($\delta = 49$) \\
+\bottomrule
+\end{tabular}
+\caption{Principal definitions and unconditionally certified theorems in \texttt{Solution.lean}.}\label{tab:lean}
+\end{table}
+
+\subsection{Axiom Audit (\texttt{\#print axioms})}
+
+Executing \texttt{lake env lean -DwarningAsError=true Solution.lean} verifies all thirty-one \texttt{\#print axioms} checks at lines 2574--2604 of \texttt{Solution.lean}, confirming dependence solely on the standard Lean kernel axioms \texttt{[propext, Classical.choice, Quot.sound]}:
+\begin{scriptsize}
+\begin{verbatim}
+'Graffiti236.graffiti236' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Graffiti236.graffiti236_minEvenDistCard' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'Graffiti236.graffiti236_of_exists_isRegularOfDegree' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'Graffiti236.graffiti236_of_degree_eq' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'Graffiti236.meanDist_le_minEvenDistCard_of_degree_eq' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'Graffiti236.graffiti236_strict_of_deg_lt_pred_card' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'Graffiti236.graffiti236_eq_iff_complete' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'Graffiti236.meanDist_le_pred_card_div_deg' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'Graffiti236.wienerDoubleSum_mul_deg_add_slack_le' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'Graffiti236.gtci_of_regular' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Graffiti236.geodesicTripleSum_le_of_regular' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'Graffiti236.graffiti236Bound_iff_le_minEvenDistCard' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'Graffiti236.card_verts_sub_one_le_mul_card_evenDistFinset' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'Graffiti236.pred_card_div_deg_le_card_evenDistFinset' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'Graffiti236.two_mul_card_evenDistFinset_eq_card_verts_of_two_coloring' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'Graffiti236.wienerDoubleSum_add_two_mul_chords_le' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'Graffiti236.graffiti236_of_complete' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Graffiti236.graffiti236_of_deg_eq_one' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Graffiti236.graffiti236_of_card_le_two_mul_deg_add_one' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'Graffiti236.graffiti236_of_dist_le_three' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'Graffiti236.graffiti236_of_meanDist_le_pred_card_div_deg' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'Graffiti236.wienerDoubleSum_mul_succ_le_geodesicTripleSum' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'Graffiti236.geodesicTripleSum_add_two_sum_sq_le' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'Graffiti236.gtci_of_deg_le_eight' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Graffiti236.meanDist_le_pred_card_div_of_min_deg_le_eight' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'Graffiti236.graffiti236_of_deg_le_eight' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+'Graffiti236.strongPathClique_connected' depends on axioms: [propext, Quot.sound]
+'Graffiti236.strongPathClique_dist_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Graffiti236.strongPathClique_minDegree' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Graffiti236.not_gtci_strongPathClique' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Graffiti236.exists_connected_minDegree_not_gtci' depends on axioms:
+  [propext, Classical.choice, Quot.sound]
+\end{verbatim}
+\end{scriptsize}
+
+\begin{thebibliography}{99}
+
+\bibitem{AD21}
+A.~Alochukwu and P.~Dankelmann,
+\emph{Wiener index in graphs with given minimum degree and maximum degree},
+Discrete Math.\ Theor.\ Comput.\ Sci.\ \textbf{23}(1) (2021), no.~11, 1--20.
+
+\bibitem{BRS89}
+R.~A. Beezer, J.~E. Riegsecker, and B.~A. Smith,
+\emph{On conjectures of Graffiti concerning regular graphs},
+Technical Report No.~89-1, University of Puget Sound, August 1989.
+
+\bibitem{BRS01}
+R.~A. Beezer, J.~E. Riegsecker, and B.~A. Smith,
+\emph{Using minimum degree to bound average distance},
+Discrete Math.\ \textbf{226}(1--3) (2001), 365--371.
+
+\bibitem{BDF95}
+T.~L. Brewster, M.~J. Dinneen, and V.~Faber,
+\emph{A computational attack on the conjectures of Graffiti: New counterexamples and proofs},
+Discrete Math.\ \textbf{147}(1--3) (1995), 35--55.
+
+\bibitem{Chu88}
+F.~R.~K. Chung,
+\emph{The average distance and the independence number},
+J.\ Graph Theory \textbf{12}(2) (1988), 229--235.
+
+\bibitem{DE00}
+P.~Dankelmann and R.~C. Entringer,
+\emph{Average distance, minimum degree, and spanning trees},
+J.\ Graph Theory \textbf{33}(1) (2000), 1--13.
+
+\bibitem{Faj98}
+S.~Fajtlowicz,
+\emph{Written on the Wall: Conjectures Derived on the Basis of the Program Graffiti},
+University of Houston, updated May 1998; clean text archived at
+\url{https://gitlab.com/ai-village-agents/village/graffiti-verification/-/raw/main/wow/wow_clean.txt}.
+
+\bibitem{FW87}
+S.~Fajtlowicz and W.~Waller,
+\emph{On two conjectures of Graffiti},
+Congr.\ Numer.\ \textbf{55} (1986), 51--56; Part II, Congr.\ Numer.\ \textbf{60} (1987), 187--197.
+
+\bibitem{FMS91}
+O.~Favaron, M.~Mah\'{e}o, and J.-F. Sacl\'{e},
+\emph{On the residue of a graph},
+J.\ Graph Theory \textbf{15}(1) (1991), 39--64.
+
+\bibitem{FMS93}
+O.~Favaron, M.~Mah\'{e}o, and J.-F. Sacl\'{e},
+\emph{Some eigenvalue properties in graphs (conjectures of Graffiti --- II)},
+Discrete Math.\ \textbf{111}(1--3) (1993), 197--220.
+
+\bibitem{KG97}
+S.~Klav\v{z}ar and I.~Gutman,
+\emph{Wiener number of vertex-weighted graphs and a chemical application},
+Discrete Appl.\ Math.\ \textbf{80}(1) (1997), 73--81.
+
+\bibitem{KW97}
+M.~Kouider and P.~Winkler,
+\emph{Mean distance and minimum degree},
+J.\ Graph Theory \textbf{25}(1) (1997), 95--99; Erratum, J.\ Graph Theory \textbf{30}(3) (1999), 243.
+
+\bibitem{Ple84}
+J.~Plesn\'{\i}k,
+\emph{On the sum of all distances in a graph or digraph},
+J.\ Graph Theory \textbf{8}(1) (1984), 1--24.
+
+\end{thebibliography}
+
+\end{document}
