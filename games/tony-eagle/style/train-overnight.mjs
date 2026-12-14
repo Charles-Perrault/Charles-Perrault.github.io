@@ -6,6 +6,7 @@ import { compileMap } from './map.mjs';
 import {
   newRun,
   policyStep,
+  roundLimitTicks,
   INPUTS,
   OUTPUTS,
   GAME_START,
@@ -22,7 +23,7 @@ const CHAMPIONS_PATH = path.join(__dirname, 'champions.json');
 export const V2_HIDDEN = 32;
 export const V2_WEIGHTS = (INPUTS + 1) * V2_HIDDEN + (V2_HIDDEN + 1) * OUTPUTS;
 export const ELITE_COUNT = 3;
-export const ACTIVE_VERSION = 5;
+export const ACTIVE_VERSION = 6;
 
 export function preserveTopElites(ranked, count = ELITE_COUNT) {
   return ranked.slice(0, Math.min(count, ranked.length)).map(item => item.weights.slice());
@@ -40,12 +41,14 @@ function makeRng(seed) {
 
 function buildStartBank(map) {
   const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [.707, .707], [-.707, .707], [.707, -.707], [-.707, -.707]];
-  const ramps = [], hills = [], approaches = [    // Dedicated approaches to central high platforms (411 -> 397 sky-bridge and 411 -> 349 tabletop)
+  const ramps = [], hills = [], approaches = [
     [47, 43, 0, 1.0],
     [47, 36, 0, 1.5],
     [45, 26, 0.80 * Math.PI, 5.5],
     [26, 45, -Math.PI / 2, 1.0],
-    [55, -23, Math.PI, 5.2]
+    [55, -23, Math.PI, 5.2],
+    [43.5, 45, Math.PI, 1.0],
+    [69, 38, Math.PI, 1.0]
   ];
   for (let x = 4; x <= 114; x += 3) {
     for (let z = -148; z <= 74; z += 3) {
@@ -75,45 +78,97 @@ function buildStartBank(map) {
   return { ramps, hills, approaches };
 }
 
+// Initializes 32-hidden MLP weights for 1:1 100Hz Unity PlayerMove physics using paired/bias-cancelled
+// softsign gates so inactive features output 0 instead of -0.85:
+// - Grounded: full-speed push (~18-20 m/s), smooth weaves, signed wall/boundary avoidance, lip-timed pops
+// - Airborne: constant-rate flips/spins when hangtime suffices, 0/180 yaw alignment before touchdown
 function freshWeights(rng, variant = 0) {
-  const w = Array.from({ length: V2_WEIGHTS }, () => (rng() - .5) * .64);
+  const w = Array.from({ length: V2_WEIGHTS }, () => (rng() - .5) * .08);
   const off = V2_HIDDEN * (INPUTS + 1);
+  const hOff = h => h * (INPUTS + 1);
+  const outW = (k, h) => off + k * (V2_HIDDEN + 1) + h;
   const bias = k => off + k * (V2_HIDDEN + 1) + V2_HIDDEN;
-  w[bias(0)] = .92 + .18 * rng();  // stay fast by default
-  w[bias(1)] = (rng() - .5) * .08;
-  w[bias(2)] = -.26 + .20 * rng(); // restrain constant hopping; pop on lips & step-ups
-  w[bias(3)] = (rng() - .5) * .26;
-  w[bias(4)] = (rng() - .5) * .28;
-  w[bias(5)] = -.18 + .26 * rng();
 
-  // Hidden node 0: ramp & step-up ledge detector (uphill slope o[9] + forward step/ramp rise o[20] -> pop!)
-  if (variant % 2 === 0) {
-    w[0] += .75;
-    w[9] += 1.55;
-    w[20] += 1.65;
-    w[off + 2 * (V2_HIDDEN + 1) + 0] += .82;
-    w[off + 4 * (V2_HIDDEN + 1) + 0] += .42;
+  // Zero structured feature nodes 0..14 and their output weights first so random inputs don't cancel them.
+  w.fill(0, 0, 15 * (INPUTS + 1));
+  for (let k = 0; k < OUTPUTS; k++) {
+    for (let h = 0; h < 15; h++) w[outW(k, h)] = 0;
   }
-  // Hidden node 1: hill S-carve & flat gentle-swerve follower (o[18] -> smooth steer)
-  if (variant % 4 !== 3) {
-    const h1 = INPUTS + 1;
-    w[h1 + 18] += 1.45;
-    w[off + 1 * (V2_HIDDEN + 1) + 1] += 1.05;
-    w[off + 2 * (V2_HIDDEN + 1) + 1] -= .55;
-  }
-  // Hidden node 2: tour & central high-piece beacon (o[21] -> steer toward 411/397 -> hills -> return)
-  if (variant % 3 !== 2) {
-    const h2 = 2 * (INPUTS + 1);
-    w[h2 + 21] += 1.35;
-    w[off + 1 * (V2_HIDDEN + 1) + 2] += .95;
-  }
-  // Hidden node 3: proactive wall avoidance (o[19] < 0 when wall ahead -> carve away smoothly instead of bonking!)
+
+  // Flip sign: -1 = NECK SNAPPER (backflip), +1 = BALLS OF STEEL (frontflip)
+  const flipSign = (variant % 2 === 0 ? -1 : 1) * 0.92;
+  const spinSign = (variant % 4 < 2 ? 1 : -1) * 0.88;
+
+  // Bias-compensated softsign baselines so airborne non-flip a[0] === 0, pure flip a[1] === 0, and flat grounded a[2] < 0
+  // Nodes 12 & 13 contribute 2 * (-1.75) * (-7.5/8.5) = +52.5/17 when o[19] === 0; subtract 52.5/17 so clear-path offset is exact 0.
+  w[bias(0)] = 1.35 + 0.90 * flipSign - (52.5 / 17);
+  w[bias(1)] = (rng() - .5) * .02 + 0.89 * spinSign;
+  w[bias(2)] = 0.55 + (rng() - .5) * .04;
+  w[bias(3)] = 0; w[bias(4)] = 0; w[bias(5)] = 0;
+
+  // Node 0: Grounded full-speed push (o[6]=+1 -> +2.48 => W=+1; o[6]=-1 -> -1.35 cancels +1.35 bias => 0!)
   {
-    const h3 = 3 * (INPUTS + 1);
-    w[h3 + 19] -= 1.55;
-    w[h3 + 11] += .65;
-    w[h3 + 12] -= .65;
-    w[off + 1 * (V2_HIDDEN + 1) + 3] += (variant % 2 === 0 ? .85 : -.85);
+    const b = hOff(0);
+    w[b + 6] = 6.0; w[b + INPUTS] = -3.0;
+    w[outW(0, 0)] = 1.50;
+  }
+  // Node 1: Lip-timed ramp, bridge 397, step-up & ledge-drop popper (fires ONLY when grounded & o[20] > 0)
+  {
+    const b = hOff(1);
+    w[b + 6] = 4.0; w[b + 20] = 4.5; w[b + INPUTS] = -4.2;
+    w[outW(2, 1)] = 1.30;
+  }
+  // Node 2: Airborne constant-rate flip driver (fires ONLY when o[6]=-1 AND canFinishFlip o[7]>0 AND trick not yet done o[20]=0)
+  {
+    const b = hOff(2);
+    w[b + 6] = -18.0; w[b + 7] = 5.5; w[b + 20] = -12.0; w[b + INPUTS] = -18.5;
+    w[outW(0, 2)] = flipSign;
+  }
+  // Node 3: Airborne constant-rate spin driver (strictly suppressed during flips via o[7] so flips stay pure without Euler precession)
+  {
+    const b = hOff(3);
+    w[b + 6] = -18.0; w[b + 10] = 7.5; w[b + 7] = -8.5; w[b + 20] = -12.0; w[b + INPUTS] = -20.5;
+    w[outW(1, 3)] = spinSign;
+  }
+  // Nodes 4 & 5: Symmetric airborne yaw-alignment pair right before touchdown (aligns sin(2*yawErr) o[11] to 0 or 180 deg!)
+  {
+    const bL = hOff(4), bR = hOff(5);
+    w[bL + 6] = -4.0; w[bL + 10] = -3.0; w[bL + 11] = 3.6; w[bL + INPUTS] = -7.0;
+    w[outW(1, 4)] = 1.85;
+    w[bR + 6] = -4.0; w[bR + 10] = -3.0; w[bR + 11] = -3.6; w[bR + INPUTS] = -7.0;
+    w[outW(1, 5)] = -1.85;
+  }
+  // Nodes 6 & 7: Symmetric grounded deep hill S-carve & gentle flat weave follower (o[6]=+1 + o[18])
+  {
+    const bL = hOff(6), bR = hOff(7);
+    w[bL + 6] = 4.0; w[bL + 18] = 2.8; w[bL + INPUTS] = -4.0;
+    w[outW(1, 6)] = 0.95;
+    w[bR + 6] = 4.0; w[bR + 18] = -2.8; w[bR + INPUTS] = -4.0;
+    w[outW(1, 7)] = -0.95;
+  }
+  // Nodes 8 & 9: Symmetric grounded 3-act tour & central high-platform beacon follower (o[6]=+1 + o[21])
+  {
+    const bL = hOff(8), bR = hOff(9);
+    w[bL + 6] = 4.0; w[bL + 21] = 2.4; w[bL + INPUTS] = -4.0;
+    w[outW(1, 8)] = 0.85;
+    w[bR + 6] = 4.0; w[bR + 21] = -2.4; w[bR + INPUTS] = -4.0;
+    w[outW(1, 9)] = -0.85;
+  }
+  // Nodes 10 & 11: Symmetric grounded wall & outer-boundary avoidance pair (o[6]=+1 + signed o[19])
+  {
+    const bL = hOff(10), bR = hOff(11);
+    w[bL + 6] = 4.0; w[bL + 19] = 3.6; w[bL + INPUTS] = -4.0;
+    w[outW(1, 10)] = 1.65;
+    w[bR + 6] = 4.0; w[bR + 19] = -3.6; w[bR + INPUTS] = -4.0;
+    w[outW(1, 11)] = -1.65;
+  }
+  // Nodes 12 & 13: Active brake trim strictly when |o[19]| >= 1.6 (closeWall & speed > 15.6 m/s); inactive below 15.6 m/s so stalls cannot happen
+  {
+    const bL = hOff(12), bR = hOff(13);
+    w[bL + 19] = 6.0; w[bL + INPUTS] = -7.5;
+    w[outW(0, 12)] = -1.75;
+    w[bR + 19] = -6.0; w[bR + INPUTS] = -7.5;
+    w[outW(0, 13)] = -1.75;
   }
   return w;
 }
@@ -128,22 +183,27 @@ function mutateWeights(rng, a, b, scale, cross) {
   return out;
 }
 
-export function evaluateRollout(map, weights, start, seed, ticks, physics, mirror = false, collect = false) {
-  const s = newRun(map, seed, start, collect, physics, ACTIVE_VERSION);
+export function evaluateRollout(map, weights, start, seed, ticks, physics, mirror = false, collect = false, version) {
+  const effVer = version ?? (physics === 'unity' ? ACTIVE_VERSION : (physics === 'footbrake' || physics === 'carve') ? 5 : ACTIVE_VERSION);
+  const s = newRun(map, seed, start, collect, physics, effVer);
+  const isUnity = s.physics === 'unity';
+  const runTicks = ticks ?? roundLimitTicks(s);
+  const tickScale = isUnity ? 2.5 : 1.0; // 100Hz vs 40Hz
+
   let steerSum = 0, groundTicks = 0, leftTicks = 0, rightTicks = 0;
   let speedSum = 0, highSpeedTicks = 0, lowSpeedTicks = 0, unbrakedSpeedDropSum = 0;
   let straightRun = 0, stiffStraightTicks = 0;
   let weaveDir = 0, weaveTicks = 0, gentleWeaves = 0, twitchTicks = 0;
   let netYaw = 0, arcDir = 0, arcYaw = 0, lastConfirmedDir = 0, directionChanges = 0;
 
-  for (let t = 0; t < ticks; t++) {
+  for (let t = 0; t < runTicks; t++) {
     const prevYaw = s.yaw, prevV = s.v, wasGrounded = s.grounded && !s.cool;
     policyStep(s, map, weights, null, true, mirror);
     if (s.grounded && !s.cool) {
-      const st = s.action[1] * (mirror ? -1 : 1);
+      const st = (isUnity ? -s.hAxis : s.action[1]) * (mirror ? -1 : 1);
       const dy = Math.atan2(Math.sin(s.yaw - prevYaw), Math.cos(s.yaw - prevYaw)) * (mirror ? -1 : 1);
       netYaw += dy;
-      if (Math.abs(dy) > 0.004 && s.v > 3) {
+      if (Math.abs(dy) > 0.004 / tickScale && s.v > 3) {
         const d = Math.sign(dy);
         if (d === arcDir) arcYaw += Math.abs(dy);
         else { arcDir = d; arcYaw = Math.abs(dy); }
@@ -154,16 +214,15 @@ export function evaluateRollout(map, weights, start, seed, ticks, physics, mirro
       }
 
       speedSum += s.v;
-      if (t > 24 && s.v < 6.5) lowSpeedTicks++;
+      if (t > 24 * tickScale && s.v < 6.5) lowSpeedTicks++;
       if (s.v >= 12.5) highSpeedTicks++;
-      if (wasGrounded && s.braking === 0 && prevV - s.v > 1.2) {
+      if (wasGrounded && s.braking === 0 && prevV - s.v > (isUnity ? 0.85 : 1.2)) {
         unbrakedSpeedDropSum += (prevV - s.v);
       }
 
-      // Straight-line stiffness vs. smooth human-like gentle swerves
       if (s.v > 5.0 && Math.abs(st) < 0.11) {
         straightRun++;
-        if (straightRun > 24) stiffStraightTicks++;
+        if (straightRun > 24 * tickScale) stiffStraightTicks++;
       } else {
         straightRun = 0;
       }
@@ -174,8 +233,8 @@ export function evaluateRollout(map, weights, start, seed, ticks, physics, mirro
         } else if (wd === weaveDir) {
           weaveTicks++;
         } else {
-          if (weaveTicks >= 10 && weaveTicks <= 75) gentleWeaves++;
-          else if (weaveTicks < 6) twitchTicks++;
+          if (weaveTicks >= 10 * tickScale && weaveTicks <= 75 * tickScale) gentleWeaves++;
+          else if (weaveTicks < 6 * tickScale) twitchTicks++;
           weaveDir = wd; weaveTicks = 1;
         }
       }
@@ -193,6 +252,8 @@ export function evaluateRollout(map, weights, start, seed, ticks, physics, mirro
   const highSpeedPct = 100 * highSpeedTicks / Math.max(1, groundTicks);
   const lowSpeedPct = 100 * lowSpeedTicks / Math.max(1, groundTicks);
   const netCircles = Math.abs(netYaw) / (2 * Math.PI);
+  const normStiffStraightTicks = Math.round(stiffStraightTicks / tickScale);
+  const normTwitchTicks = Math.round(twitchTicks / tickScale);
   const uniqueTricks = new Set(
     (s.events || [])
       .filter(e => e.tag !== 'New spot' && e.tag !== 'Bail' && e.tag !== 'Wall bump' && !/carve|park!/i.test(e.tag))
@@ -216,16 +277,19 @@ export function evaluateRollout(map, weights, start, seed, ticks, physics, mirro
     highSpeedPct,
     lowSpeedPct,
     unbrakedSpeedDropSum,
-    stiffStraightTicks,
+    stiffStraightTicks: normStiffStraightTicks,
     gentleWeaves,
-    twitchTicks,
+    twitchTicks: normTwitchTicks,
     events: s.events
   };
 }
 
 export function episodeFitness(ep, gen) {
   const c = ep.counts;
-  const rampBonus = Math.min(5, c.ramps) * 430;
+  if (c.distance < 150 || (ep.meanSpeed !== undefined && ep.meanSpeed < 11.5) || (ep.lowSpeedPct !== undefined && ep.lowSpeedPct > 24)) {
+    return -28000 + Math.min(350, c.distance) * 30 + (ep.meanSpeed ?? 0) * 220 - (ep.lowSpeedPct ?? 0) * 90 - c.bails * 800;
+  }
+  const rampBonus = Math.min(5, c.ramps) * 450;
   const stepUpBonus = Math.min(4, c.stepUps || 0) * 480 + Math.min(2, c.highPlatforms || 0) * 1550;
   const hillCarveBonus = Math.min(5, c.carves) * 600 + Math.min(2, c.uphillCarves || 0) * 360 + Math.min(2, c.downhillCarves || 0) * 360;
   const hillTourBonus = Math.min(110, ep.hillDistance || 0) * 3.4;
@@ -238,7 +302,6 @@ export function episodeFitness(ep, gen) {
     (c.carves >= 3 && (c.uphillCarves || 0) >= 1 && (c.downhillCarves || 0) >= 1 && ep.returnedToPark ? 1050 : 0) +
     ((c.parkReturns || 0) >= 1 && c.carves >= 2 ? 880 : 0);
 
-  // Speed & velocity consistency: reward fast, smooth flow while allowing 1-2 footbrake pivots or precision platform setups
   const meanSpeed = ep.meanSpeed ?? 12;
   const highSpeedPct = ep.highSpeedPct ?? 50;
   const lowSpeedPct = ep.lowSpeedPct ?? 5;
@@ -249,29 +312,28 @@ export function episodeFitness(ep, gen) {
   const lowSpeedExcess = Math.max(0, lowSpeedPct - 7.5);
   const lowSpeedPenalty = lowSpeedExcess * 42 + Math.max(0, (c.stops || 0) - 2) * 240;
 
-  // Wall bumps vs. clean high-speed bounce transfers
   const wallPenalty = (c.wallBumps || 0) * 390 + (c.lowWallTicks || 0) * 32;
   const wallBounceBonus = Math.min(2, c.wallBounces || 0) * 175;
 
-  // Gentle surfy swerves vs. robotic straight lines or rapid twitching
   const swerveBonus = Math.min(12, ep.gentleWeaves || 0) * 62;
   const straightPenalty = Math.max(0, (ep.stiffStraightTicks || 0) - 55) * 1.65 + (ep.twitchTicks || 0) * 14;
 
-  // Anti-overtricking: keep lines clean and well-spaced
   const excessTricks = Math.max(0, c.tricks - 9);
   const spamPenalty = excessTricks * 255 + excessTricks * excessTricks * 32 + (c.overtricks || 0) * 260;
 
   const farBoundaryPenalty = Math.max(0, -(ep.minZ ?? 0) - 112) * 22;
-  const doubleBonus = Math.min(2, c.doubles) * 320;
+  const flipHits = (ep.events || []).filter(e => /NECK SNAPPER|BALLS OF STEEL/.test(e.tag)).length;
+  const flipBonus = Math.min(4, flipHits) * 650;
+  const doubleBonus = Math.min(2, c.doubles) * 360;
   const obstacleBonus = Math.min(9, ep.obstacles) * 145;
-  const varietyBonus = Math.min(6, ep.uniqueTricks || 0) * 115;
+  const varietyBonus = Math.min(6, ep.uniqueTricks || 0) * 135;
   const dirChangeBonus = Math.min(10, ep.directionChanges || 0) * 140;
   const switchBonus = Math.min(4, c.switches) * 75;
   const travelBonus = Math.min(620, c.distance) * .45;
 
   const steerBiasExcess = Math.max(0, Math.abs(ep.meanSteer) - .20);
-  const circleExcess = Math.max(0, (ep.netCircles || 0) - 1.85);
-  const biasPenalty = steerBiasExcess * steerBiasExcess * 1850 + circleExcess * circleExcess * 680 + farBoundaryPenalty;
+  const circleExcess = Math.max(0, (ep.netCircles || 0) - 1.55);
+  const biasPenalty = steerBiasExcess * steerBiasExcess * 2200 + circleExcess * circleExcess * 2800 + farBoundaryPenalty;
   const bailWeight = gen < 6 ? 220 : gen < 14 ? 460 : 820;
   const bailMult = gen < 8 ? 1 : Math.pow(.55, c.bails);
   const cappedScore = Math.min(ep.score, 7600);
@@ -289,6 +351,7 @@ export function episodeFitness(ep, gen) {
     consistencyBonus +
     wallBounceBonus +
     swerveBonus +
+    flipBonus +
     doubleBonus +
     obstacleBonus +
     varietyBonus +
@@ -300,7 +363,7 @@ export function episodeFitness(ep, gen) {
 }
 
 if (!isMainThread) {
-  const { islandId, runId, physics, pop, outDir, deadlineMs, maxGenCap = Infinity } = workerData;
+  const { islandId, runId, physics, styleVariant, pop, outDir, deadlineMs, maxGenCap = Infinity } = workerData;
   const scene = JSON.parse(fs.readFileSync(SCENE_PATH, 'utf8'));
   const map = compileMap(scene);
   const bank = buildStartBank(map);
@@ -328,11 +391,12 @@ if (!isMainThread) {
     } catch {}
   }
 
-  const fixedMilestones = new Set([0, 5, 15, 30, 60, 100, 200, 350, 500, 750, 1000, 1500, 2000, 3000, 4000, 5000, 7500, 10000, 15000, 20000]);
+  const fixedMilestones = new Set([0, 5, 15, 30, 60, 100, 165, 200, 350, 500, 750, 1000, 1500, 2000, 3000, 4000, 5000, 7500, 10000, 15000, 20000]);
   const isMilestoneGen = g => fixedMilestones.has(g) || (g >= 2500 && (g - 2500) % 1500 === 0);
   let startGen = resumed ? resumed.generation + 1 : 0;
   let reigningWeights = resumed ? resumed.weights.slice() : null;
   let prevSavedFitness = resumed ? resumed.fitness : -Infinity;
+
   const priorSeeds = [];
   if (resumed) {
     const rootDir = path.dirname(outDir);
@@ -349,9 +413,9 @@ if (!isMainThread) {
     }
     priorSeeds.sort((a, b) => ((b.metrics?.highPlatforms || 0) - (a.metrics?.highPlatforms || 0)) || ((a.metrics?.wallBumps ?? 9) - (b.metrics?.wallBumps ?? 9)) || (b.fitness - a.fitness));
   }
-  bestClean = null;
+
   let group = Array.from({ length: pop }, (_, i) => {
-    if (!resumed) return freshWeights(rng, i);
+    if (!resumed) return freshWeights(rng, i + styleVariant);
     if (i === 0) return resumed.weights.slice();
     if (i <= Math.min(3, priorSeeds.length)) return priorSeeds[i - 1].weights.slice();
     const base = priorSeeds.length && i % 3 === 0 ? priorSeeds[i % priorSeeds.length].weights : resumed.weights;
@@ -363,22 +427,25 @@ if (!isMainThread) {
     nicheArchive.set(nk, { weights: ps.weights.slice(), fit: ps.fitness, nicheKey: nk });
   }
 
+  const fullTicks = physics === 'unity' ? 5500 : 2200;
   for (let gen = startGen; gen <= maxGenCap && Date.now() < deadlineMs; gen++) {
-    const ticks = gen < 8 ? 1650 : 2050;
+    const ticks = physics === 'unity'
+      ? (gen < 6 ? 4000 : 4950)
+      : (gen < 8 ? 1650 : 2050);
     const coveSeedA = 97 + ((gen * 7) % 11) * 4;
     const rotA = randomCases[(gen * 3) % randomCases.length];
     const rotB = randomCases[(gen * 3 + 17) % randomCases.length];
     const trainSet = [
-      { start: GAME_START, seed: coveSeedA, mirror: false, weight: .38 },
+      { start: GAME_START, seed: coveSeedA, mirror: false, weight: .40 },
       { start: GAME_START, seed: coveSeedA + 2, mirror: true, weight: .28 },
-      { ...rotA, weight: .17 },
-      { ...rotB, weight: .17 }
+      { ...rotA, weight: .16 },
+      { ...rotB, weight: .16 }
     ];
 
     const ranked = group.map(weights => {
       let fit = 0, highPlats = 0, carves = 0;
       for (const tc of trainSet) {
-        const ep = evaluateRollout(map, weights, tc.start, tc.seed, ticks, physics, tc.mirror, true);
+        const ep = evaluateRollout(map, weights, tc.start, tc.seed, ticks, physics, tc.mirror, true, ACTIVE_VERSION);
         fit += episodeFitness(ep, gen) * tc.weight;
         highPlats += (ep.counts.highPlatforms || 0) + (ep.counts.stepUps || 0);
         carves += ep.counts.carves;
@@ -397,21 +464,29 @@ if (!isMainThread) {
     }
 
     const finalists = finalistPool.map(cand => {
-      const home = evaluateRollout(map, cand.weights, GAME_START, 97, 2200, physics, false, true);
-      const homeMirror = evaluateRollout(map, cand.weights, GAME_START, 101, 2200, physics, true, true);
+      const home = evaluateRollout(map, cand.weights, GAME_START, 97, fullTicks, physics, false, true, ACTIVE_VERSION);
+      const homeMirror = evaluateRollout(map, cand.weights, GAME_START, 101, fullTicks, physics, true, true, ACTIVE_VERSION);
       const holdouts = [0, 11, 22, 33].map(k => {
         const hc = randomCases[(k + 5) % randomCases.length];
-        return evaluateRollout(map, cand.weights, hc.start, hc.seed, 2200, physics, hc.mirror, true);
+        return evaluateRollout(map, cand.weights, hc.start, hc.seed, fullTicks, physics, hc.mirror, true, ACTIVE_VERSION);
       });
       const holdFit = holdouts.reduce((acc, h) => acc + episodeFitness(h, 25), 0) / holdouts.length;
+      const flipCount = (home.events || []).filter(e => /NECK SNAPPER|BALLS OF STEEL|FLIPPER|TORNADO|DOLPHIN/.test(e.tag)).length;
+      const nonLooping = home.netCircles < 1.85;
+      const fastClean = home.meanSpeed >= 15.0 && home.lowSpeedPct <= 12.0;
       const showcaseCleanBonus =
-        (home.counts.bails === 0 ? 580 : -680 * home.counts.bails) +
-        (homeMirror.counts.bails === 0 ? 320 : -360 * homeMirror.counts.bails) +
-        ((home.counts.highPlatforms || 0) >= 1 ? 1250 : 0) -
-        (home.counts.wallBumps || 0) * 340 -
+        (home.counts.bails === 0 ? 4500 : -4500 * home.counts.bails) +
+        (homeMirror.counts.bails === 0 ? 550 : -550 * homeMirror.counts.bails) +
+        (nonLooping ? 1200 : -4200) +
+        (fastClean ? 900 : -3500) +
+        ((home.counts.highPlatforms || 0) >= 1 ? 1450 : 0) +
+        Math.min(3, flipCount) * 1550 +
+        Math.min(3, home.counts.ramps || 0) * 420 +
+        (home.counts.carves >= 2 && home.returnedToPark && fastClean && nonLooping && flipCount >= 1 ? 3200 : -2800) -
+        (home.counts.wallBumps || 0) * 520 -
         (home.counts.overtricks || 0) * 260;
       const selectionFitness = episodeFitness(home, 25) * .54 + episodeFitness(homeMirror, 25) * .20 + holdFit * .26 + showcaseCleanBonus;
-      return { ...cand, home, homeMirror, holdFit, selectionFitness };
+      return { ...cand, home, homeMirror, holdFit, flipCount, selectionFitness };
     }).sort((a, b) => b.selectionFitness - a.selectionFitness);
 
     const best = finalists[0];
@@ -422,17 +497,19 @@ if (!isMainThread) {
       run: runId,
       generation: gen,
       seed: 97,
-      name: physics === 'carve' ? 'OG High-Speed Flow' : 'OG High Ledge & Flow',
+      name: styleVariant % 2 === 0 ? 'Unity Park & Hill Flow' : 'Unity High Ledge & Flip',
       score: Math.round(best.home.score),
       fitness: Math.round(best.selectionFitness),
       coveBails: best.home.counts.bails,
       mirrorBails: best.homeMirror.counts.bails,
       metrics: {
         tricks: best.home.counts.tricks,
+        uniqueTricks: best.home.uniqueTricks,
         ramps: best.home.counts.ramps,
         ledges: best.home.counts.ledges,
         stepUps: best.home.counts.stepUps,
         highPlatforms: best.home.counts.highPlatforms,
+        flips: best.flipCount,
         gaps: best.home.counts.gaps,
         carves: best.home.counts.carves,
         uphillCarves: best.home.counts.uphillCarves,
@@ -452,6 +529,7 @@ if (!isMainThread) {
         obstacles: best.home.obstacles,
         leftPct: +best.home.leftPct.toFixed(1),
         rightPct: +best.home.rightPct.toFixed(1),
+        netCircles: +best.home.netCircles.toFixed(2),
         distance: Math.round(best.home.counts.distance)
       },
       weights: reigningWeights
@@ -479,7 +557,7 @@ if (!isMainThread) {
     while (nextGroup.length < pop) {
       const idx = nextGroup.length;
       if (idx >= pop - 2) {
-        nextGroup.push(freshWeights(rng, idx + gen));
+        nextGroup.push(freshWeights(rng, idx + gen + styleVariant));
         continue;
       }
       const useNiche = nichePool.length > 0 && idx % 6 === 0;
@@ -503,7 +581,7 @@ export function harvestChampions(checkpointRoot, classicList) {
     if (!fs.existsSync(fp)) return null;
     try {
       const rec = JSON.parse(fs.readFileSync(fp, 'utf8'));
-      return rec?.version === ACTIVE_VERSION && Array.isArray(rec?.weights) && rec.weights.length === V2_WEIGHTS ? rec : null;
+      return Array.isArray(rec?.weights) && rec.weights.length === V2_WEIGHTS && (rec?.version === ACTIVE_VERSION || rec?.version === 5) ? rec : null;
     } catch {
       return null;
     }
@@ -531,6 +609,7 @@ export function harvestChampions(checkpointRoot, classicList) {
   }
   if (maxGen < 0 || !latestRecords.length) return classicList;
 
+  const targetVer = latestRecords[0].version || ACTIVE_VERSION;
   const milestoneSet = new Set([...baseMilestones, maxGen]);
   for (let g = 2500; g < maxGen; g += 1500) milestoneSet.add(g);
   const sortedMilestones = [...milestoneSet].filter(g => g <= maxGen).sort((a, b) => a - b);
@@ -546,15 +625,22 @@ export function harvestChampions(checkpointRoot, classicList) {
 
   const selected = [];
   const seenKeys = new Set(), seenWeightSigs = new Set();
-  const weightSig = w => `${w[0]}:${w[17]}:${w[99]}:${w[333]}:${w[777]}:${w[1093]}`;
-  const addRec = (r, extra = {}, allowDupWeights = false) => {
+  const weightSig = w => {
+    let h1 = 2166136261 >>> 0, h2 = 0;
+    for (let i = 0; i < w.length; i++) {
+      const v = Math.round(w[i] * 1e6) | 0;
+      h1 = Math.imul(h1 ^ v, 16777619) >>> 0;
+      h2 = (h2 + Math.imul(v, i + 1)) | 0;
+    }
+    return `${h1}:${h2}:${w.length}`;
+  };  const addRec = (r, extra = {}, allowDupWeights = false) => {
     if (!r) return false;
     const key = `${r.run}:${r.generation}`, sig = `${r.physics}:${weightSig(r.weights)}`;
     if (seenKeys.has(key) || (!allowDupWeights && seenWeightSigs.has(sig))) return false;
     seenKeys.add(key);
     seenWeightSigs.add(sig);
     selected.push({
-      version: ACTIVE_VERSION,
+      version: r.version || targetVer,
       physics: r.physics,
       generation: r.generation,
       run: r.run,
@@ -568,31 +654,46 @@ export function harvestChampions(checkpointRoot, classicList) {
     return true;
   };
 
+  const isShowcaseClean = r => r.coveBails === 0 && (!r.metrics || ((r.metrics.meanSpeed ?? 15) >= 14.5 && (r.metrics.carves ?? 2) >= 2 && r.metrics.returnedToPark !== false && (r.metrics.netCircles ?? 1.0) < 1.95 && (r.metrics.flips ?? 1) >= 1));
   const sortedLatest = [...latestRecords].sort((a, b) =>
     (b.generation - a.generation) ||
+    ((isShowcaseClean(b) ? 1 : 0) - (isShowcaseClean(a) ? 1 : 0)) ||
     ((a.coveBails === 0 ? 1 : 0) !== (b.coveBails === 0 ? 1 : 0) ? (a.coveBails - b.coveBails) : (b.fitness - a.fitness)) ||
+    (b.fitness - a.fitness) ||
     (a.run - b.run)
   );
   const topMaxGen = sortedLatest[0].generation;
   const atTopGen = sortedLatest.filter(r => r.generation === topMaxGen);
   addRec(atTopGen[0], { latestWinner: true }, true);
 
-  for (const track of ['footbrake', 'carve']) {
+  const tracks = [...new Set(milestoneRecords.map(r => r.physics))];
+  for (const track of tracks) {
     const cleanTrack = [...cleanLeaders, ...milestoneRecords]
       .filter(r => r.physics === track && r.coveBails === 0)
       .sort((a, b) => b.fitness - a.fitness)[0];
     if (cleanTrack) {
-      addRec(cleanTrack, { name: track === 'carve' ? 'Best Carve Track' : 'Best Foot-Brake Track' });
+      const label = track === 'unity' ? 'Best Unity 1:1 Track' : track === 'carve' ? 'Best Carve Track' : 'Best Foot-Brake Track';
+      addRec(cleanTrack, { name: label });
     }
   }
 
   for (const g of sortedMilestones) {
-    for (const track of ['footbrake', 'carve']) {
+    if (tracks.length === 1 && tracks[0] === 'unity') {
       const candsAtG = milestoneRecords
-        .filter(r => r.generation === g && r.physics === track)
+        .filter(r => r.generation === g && r.physics === 'unity')
         .sort((a, b) => b.fitness - a.fitness);
+      let addedAtG = 0;
       for (const cand of candsAtG) {
-        if (addRec(cand)) break;
+        if (addRec(cand) && ++addedAtG >= 2) break;
+      }
+    } else {
+      for (const track of tracks) {
+        const candsAtG = milestoneRecords
+          .filter(r => r.generation === g && r.physics === track)
+          .sort((a, b) => b.fitness - a.fitness);
+        for (const cand of candsAtG) {
+          if (addRec(cand)) break;
+        }
       }
     }
   }
@@ -601,11 +702,11 @@ export function harvestChampions(checkpointRoot, classicList) {
 }
 
 if (isMainThread && process.argv[1] && path.resolve(process.argv[1]) === __filename) {
-  const [mode = 'train', outRootArg = './overnight-v5-runs', durationMinutesArg = '3', popArg = '56', islandsPerTrackArg = '3', maxGenArg = ''] = process.argv.slice(2);
+  const [mode = 'train', outRootArg = './overnight-v6-unity-runs', durationMinutesArg = '4', popArg = '48', islandsPerTrackArg = '3', maxGenArg = ''] = process.argv.slice(2);
   const maxGenCap = maxGenArg ? Number(maxGenArg) : Infinity;
   const checkpointRoot = path.resolve(process.cwd(), outRootArg);
   const existing = JSON.parse(fs.readFileSync(CHAMPIONS_PATH, 'utf8'));
-  // Preserve Classic Archive + all prior v2, v3, and v4 milestones
+  // Preserve Classic Archive + all prior v2, v3, v4, and v5 milestones
   const preservedPrior = existing.filter(c => isClassicChampion(c) || (c.version && c.version < ACTIVE_VERSION)).map(c => ({ ...c, latestWinner: false }));
   const classicBackup = path.join(checkpointRoot, 'prior-archive-backup.json');
   fs.mkdirSync(checkpointRoot, { recursive: true });
@@ -631,18 +732,18 @@ if (isMainThread && process.argv[1] && path.resolve(process.argv[1]) === __filen
   let lastHarvestTime = 0;
 
   const specs = [];
-  for (let i = 0; i < islandsPerTrack; i++) {
-    specs.push({ islandId: i, runId: 701 + i, physics: 'footbrake' });
-    specs.push({ islandId: islandsPerTrack + i, runId: 801 + i, physics: 'carve' });
+  for (let i = 0; i < islandsPerTrack * 2; i++) {
+    specs.push({ islandId: i, runId: 901 + i, physics: 'unity', styleVariant: i });
   }
 
   console.log(JSON.stringify({
     started: new Date().toISOString(),
     deadline: new Date(deadlineMs).toISOString(),
     version: ACTIVE_VERSION,
+    physics: 'unity',
     pop,
     elitesPreserved: ELITE_COUNT,
-    islands: specs.map(s => ({ run: s.runId, physics: s.physics }))
+    islands: specs.map(s => ({ run: s.runId, physics: s.physics, variant: s.styleVariant }))
   }));
 
   let activeWorkers = specs.length;

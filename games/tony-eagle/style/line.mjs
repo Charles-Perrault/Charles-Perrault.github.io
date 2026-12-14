@@ -50,12 +50,12 @@ export function carveSample(c,{steer,yawDelta,distance,slope,type,speed,y}) {
 
 // Rewards flowing 3-arc S-carves both climbing UP hills and carving DOWN hills.
 // When deep=true, requires wide 25deg+ sweeping arcs on real slopes rather than shallow wiggles.
-export function hillCarveSample(c,{steer,yawDelta,distance,slope,type,speed,y,deep=false}) {
+export function hillCarveSample(c,{steer,yawDelta,distance,slope,type,speed,y,deep=false,maxGap=12}) {
   const minSlope=deep?.11:.075, minSteer=deep?.34:.22, minArcDist=deep?2.15:1.15;
   const minArcYaw=deep?.44:.24, minTotalDist=deep?8.4:6.5, minDy=deep?.62:.42;
   const valid=type===0 && slope>=minSlope && slope<=.98 && speed>=5.2 && Math.abs(steer)>=minSteer;
   if(!valid){
-    if((c.gap=(c.gap||0)+1)>12 || type!==0 || speed<3.5) resetCarve(c);
+    if((c.gap=(c.gap||0)+1)>maxGap || type!==0 || speed<3.5) resetCarve(c);
     return null;
   }
   c.gap=0;

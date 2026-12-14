@@ -1,5 +1,38 @@
 import { Matrix4, Vector3, Quaternion, BoxGeometry } from './vendor/three.module.js';
 
+// Compiles the 26 TrickSphere trigger boxes (children of node '391') in Unity local TrickSphere space
+// so SpinChecker raycasts match PlayerMove.SpinChecker + CheckTricks 1:1.
+export function compileTrickSphere(scene) {
+  const sphereNode = scene.nodes.find(n => n.id === '391' || n.name === 'TrickSphere');
+  if (!sphereNode) return [];
+  const children = scene.nodes.filter(n => n.parent === sphereNode.id);
+  const boxes = [];
+  for (const ch of children) {
+    const col = (ch.colliders || []).find(c => c.enabled && c.type === 'box');
+    if (!col) continue;
+    const pos = new Vector3(ch.position[0], ch.position[1], ch.position[2]);
+    const quat = new Quaternion(ch.quaternion[0], ch.quaternion[1], ch.quaternion[2], ch.quaternion[3]);
+    const scale = new Vector3(ch.scale[0], ch.scale[1], ch.scale[2]);
+    const mat = new Matrix4().compose(pos, quat, scale);
+    const invMat = mat.clone().invert();
+    const cx = col.center?.[0] ?? 0, cy = col.center?.[1] ?? 0, cz = col.center?.[2] ?? 0;
+    const hx = (col.size?.[0] ?? 1) * 0.5, hy = (col.size?.[1] ?? 1) * 0.5, hz = (col.size?.[2] ?? 1) * 0.5;
+    const worldCenter = new Vector3(cx, cy, cz).applyMatrix4(mat);
+    const len = worldCenter.length() || 1;
+    const e = invMat.elements;
+    boxes.push({
+      name: ch.name,
+      inv: e.slice(),
+      ox: e[12] - cx, oy: e[13] - cy, oz: e[14] - cz,
+      hx, hy, hz,
+      dirX: worldCenter.x / len,
+      dirY: worldCenter.y / len,
+      dirZ: worldCenter.z / len
+    });
+  }
+  return boxes;
+}
+
 export function compileMap(scene) {
   const nodes = new Map(scene.nodes.map(n => [n.id, n])), world = new Map(), upCells = new Map(), downCells = new Map(), size = 3;
   const pose = id => {
@@ -99,5 +132,16 @@ export function compileMap(scene) {
     }
     return false;
   }
-  return { floor, ceiling, blocked, triangles };
+  // CharacterController (radius=0.4, height=1.5, stepOffset=0.25) perimeter check + park outer bounds
+  const PERIM = [[0, 0], [0.36, 0], [-0.36, 0], [0, 0.36], [0, -0.36], [0.25, 0.25], [-0.25, 0.25], [0.25, -0.25], [-0.25, -0.25]];
+  function capsuleBlocked(x, z, yFeet, fromX = x, fromZ = z, stepUp = 0.25, height = 1.50) {
+    if (x < -25.2 || x > 120.2 || z < -159.8 || z > 82.6) return true;
+    for (let i = 0; i < PERIM.length; i++) {
+      const ox = PERIM[i][0], oz = PERIM[i][1];
+      if (blocked(x + ox, z + oz, yFeet, fromX + ox, fromZ + oz, stepUp, height)) return true;
+    }
+    return false;
+  }
+  const trickSphere = compileTrickSphere(scene);
+  return { floor, ceiling, blocked, capsuleBlocked, trickSphere, triangles };
 }

@@ -16,6 +16,9 @@ import {
   newRun,
   move,
   policyStep,
+  roundLimitTicks,
+  spinCheckerUnity,
+  detectTrickNamesUnity,
   blendActions,
   isClassicChampion,
   orderChampions,
@@ -41,6 +44,10 @@ test('trick rosters use pure OG GloveGames full-body tricks with zero kickflips,
   assert.match(watchSrc, /GridBox_Collider-59\.png/);
   assert.match(watchSrc, /0x52cd4a/);
   assert.match(watchSrc, /terrainMaterial=new T\.MeshLambertMaterial\(.*side:T\.DoubleSide/);
+  assert.match(watchSrc, /outputColorSpace=T\.NoColorSpace/);
+  assert.match(watchSrc, /0x5effff/);
+  assert.match(watchSrc, /camPivot\.position\.lerp\(pos,Math\.min\(1,Math\.max\(0,50\*dt\)\)\)/);
+  assert.match(watchSrc, /torso\.scale\.set\(0\.6,ty,0\.7\)/);
 });
 
 test('archive keeps all 124 classic bots ordered by generation and places highest-fitness latest generation member first', () => {
@@ -327,14 +334,72 @@ test('all local asset URLs referenced by Tony Eagle and style viewer exist with 
   }
 });
 
+test('100Hz Unity PlayerMove physics executes constant-rate 217.8 deg/s flips, 4.5m ollies, and TrickSphere detection', () => {
+  assert.equal(map.trickSphere.length, 26);
+
+  // 1. Flat ollie height (~4.5m with maxJump=0.15, gravity=0.25, dt=0.01)
+  const ollieRun = newRun(map, 0, [6, 48, -Math.PI / 2, 2.0], true, 'unity', 6);
+  for (let t = 0; t < 300; t++) move(ollieRun, map, [1, 0, 0, 0, 0, 0], false);
+  const yBase = ollieRun.y;
+  for (let t = 0; t < 16; t++) move(ollieRun, map, [1, 0, 1, 0, 0, 0], false);
+  move(ollieRun, map, [1, 0, 0, 0, 0, 0], false);
+  let maxRise = 0;
+  for (let t = 0; t < 200 && !ollieRun.grounded; t++) {
+    move(ollieRun, map, [0, 0, 0, 0, 0, 0], false);
+    maxRise = Math.max(maxRise, ollieRun.y - yBase);
+  }
+  assert.ok(maxRise >= 4.45 && maxRise <= 4.65, `Expected ~4.5m Unity ollie rise, got ${maxRise}`);
+  assert.equal(ollieRun.counts.bails, 0);
+
+  // 2. Strictly constant-rate aerial backflip (NECK SNAPPER) & frontflip (BALLS OF STEEL) + TrickSphere detection
+  for (const [expectedTrick, pitchInput] of [['NECK SNAPPER', -1], ['BALLS OF STEEL', 1]]) {
+    const s = newRun(map, 0, PLAZA_START, false, 'unity', 6);
+    s.y = 40; s.grounded = false; s.jumping = true;
+    const stepDegs = [];
+    for (let i = 0; i < 172; i++) {
+      const qPrev = s.qU.slice();
+      move(s, map, [pitchInput, 0, 0, 0, 0, 0], false);
+      if (i >= 5) {
+        const dot = Math.min(1, Math.abs(qPrev[0] * s.qU[0] + qPrev[1] * s.qU[1] + qPrev[2] * s.qU[2] + qPrev[3] * s.qU[3]));
+        stepDegs.push(2 * Math.acos(dot) * 180 / Math.PI);
+      }
+    }
+    spinCheckerUnity(s, map.trickSphere, true);
+    const minDeg = Math.min(...stepDegs), maxDeg = Math.max(...stepDegs);
+    assert.ok(Math.abs(minDeg - 2.178) < 1e-3 && Math.abs(maxDeg - 2.178) < 1e-3, `Expected constant 2.178 deg/tick, got [${minDeg}, ${maxDeg}]`);
+    assert.equal(detectTrickNamesUnity(s.trickBlocks).includes(expectedTrick), true);
+  }
+
+  // 3. Landed constant-rate NECK SNAPPER off Cone 393 into open air
+  const rampFlip = newRun(map, 0, [43.5, 42, Math.PI, 2.0], true, 'unity', 6);
+  let popped = false;
+  for (let t = 0; t < 480; t++) {
+    const wantCharge = !popped && rampFlip.grounded && rampFlip.z >= 59.5 && rampFlip.z <= 64.5;
+    const doFlip = popped && !rampFlip.grounded && (rampFlip.totalPitchDeg || 0) < 355;
+    const act = popped && !rampFlip.grounded ? [doFlip ? -1 : 0, 0, 0, 0, 0, 0] : [1, 0, wantCharge ? 1 : 0, 0, 0, 0];
+    const wasAir = !rampFlip.grounded;
+    move(rampFlip, map, act, false);
+    if (!wasAir && !rampFlip.grounded) popped = true;
+    if (wasAir && rampFlip.grounded) {
+      move(rampFlip, map, [1, 0, 0, 0, 0, 0], false);
+      break;
+    }
+  }
+  assert.equal(rampFlip.counts.bails, 0);
+  assert.equal(rampFlip.counts.ramps, 1);
+  assert.ok(rampFlip.notableEvents.some(e => e.tag.includes('NECK SNAPPER')));
+});
+
 test('default top champion completes a full 55s showcase with zero bails, green hill carves, park return, and high speed', () => {
   const ordered = orderChampions(champions);
   const top = ordered[defaultChampionIndex(ordered)];
   assert.equal(isClassicChampion(top), false);
-  const roll = evaluateRollout(map, top.weights, GAME_START, top.seed ?? 97, 2200, top.physics, false, true);
+  const probe = newRun(map, top.seed ?? 97, GAME_START, false, top.physics, top.version);
+  const roll = evaluateRollout(map, top.weights, GAME_START, top.seed ?? 97, roundLimitTicks(probe), probe.physics, false, true, probe.version);
   assert.equal(roll.counts.bails, 0, 'Default showcase champion must have 0 bails');
   assert.ok(roll.counts.carves >= 2, `Expected >= 2 green-hill S-carves, got ${roll.counts.carves}`);
   assert.equal(roll.returnedToPark, true, 'Expected default champion to return to skatepark');
-  assert.ok(roll.meanSpeed >= 16, `Expected high meanSpeed >= 16, got ${roll.meanSpeed}`);
+  assert.ok(roll.meanSpeed >= 14.5, `Expected high meanSpeed >= 14.5, got ${roll.meanSpeed}`);
   assert.ok(roll.netCircles < 2.0, `Expected non-looping trajectory, got ${roll.netCircles}`);
+  assert.ok((roll.events || []).some(e => /NECK SNAPPER|BALLS OF STEEL/.test(e.tag)), 'Expected default showcase champion to land constant-rate NECK SNAPPER / BALLS OF STEEL flips');
 });

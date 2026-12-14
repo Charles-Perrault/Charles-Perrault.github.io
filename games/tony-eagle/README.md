@@ -54,14 +54,14 @@ inputs sum directly with the bot's controls so opposing inputs cancel out, and
 pressing **K** toggles the bot controller on and off in place without resetting
 your skater.
 
-Runs start in the real game's starting cove (`Usual spot (cove)`). The archive
-places the highest-fitness member of the most recent generation first, followed
-by generation-ordered overnight milestones (`[Foot-Brake]` and `[Carve]`
-handling tracks) and the preserved 124-bot Classic Archive. Modern skaters
-support foot-drag braking (`S` / `Down`), fast stationary kickturns, persistent
-switch stance on 180s, authentic GloveGames full-body tricks (zero kickflips or
-shuvits), clean step-up ledge and central high-platform hops, high-speed
-momentum consistency, ramp launches, and uphill/downhill green-hill S-carves.
+Runs start in the real game's starting cove (`Usual spot (cove)`) inside an
+exact visual and 100 Hz (`0.01s`) physics port of `Map.unity` (`PlayerMove.cs`,
+`CamFollow.cs`, and the 26-zone `TrickSphere` detector), with constant-rate
+aerial flips (`217.8°/s`) and spins (`220°/s`), Gamma-space ProBuilder colors,
+`GridBox_Collider` green hills, and 50%-strength directional shadows. The
+archive places the highest-fitness member of the most recent generation first,
+followed by generation-ordered `[Unity 1:1]` and legacy milestones and the
+preserved 124-bot Classic Archive.
 The original Unity game, human upgrades, and ranked leaderboard remain
 unchanged.
 

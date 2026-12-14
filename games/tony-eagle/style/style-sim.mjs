@@ -1,14 +1,22 @@
 import { carveSample, hillCarveSample, ledgeJump, ledgeMount, rampLaunch, resetCarve, trickPayout, updateLoopMeter, loopMultiplier } from './line.mjs';
-export const DT=.025, INPUTS=27, HIDDEN=24, OUTPUTS=6, WEIGHTS=(INPUTS+1)*HIDDEN+(HIDDEN+1)*OUTPUTS;
-const PI=Math.PI, TAU=2*PI, clamp=(x,a,b)=>Math.min(b,Math.max(a,x)), wrap=x=>Math.atan2(Math.sin(x),Math.cos(x)), id=(x,z)=>Math.floor(x/7)+','+Math.floor(z/7);
+export const DT = .025, UNITY_DT = .01, INPUTS = 27, HIDDEN = 24, OUTPUTS = 6, WEIGHTS = (INPUTS + 1) * HIDDEN + (HIDDEN + 1) * OUTPUTS;
+export const LEGACY_ROUND_TICKS = 2200, UNITY_ROUND_TICKS = 5500;
+const PI = Math.PI, TAU = 2 * PI, DEG2RAD = PI / 180, RAD2DEG = 180 / PI;
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = x => Math.atan2(Math.sin(x), Math.cos(x)), id = (x, z) => Math.floor(x / 7) + ',' + Math.floor(z / 7);
 
-// Real game starting cove is the primary start; PLAZA_START preserves historic [30,30] archive runs.
-export const GAME_START=[-17.452358,41.061287,-PI/2,5.6];
-export const PLAZA_START=[30,30,-PI/2];
-export const NORMAL_START=GAME_START;
-
-// High central platforms in the middle of the skatepark (central sky-bridge 397 + central tabletop 349/465/482).
+// Exact Player.transform.position start in Map.unity: [-17.452358, 7.062370, -41.061287] -> Three.js [-17.452358, z=+41.061287], floor=4.5, yFeet=5.94
+export const GAME_START = [-17.452358, 41.061287, -PI / 2, 5.6];
+export const PLAZA_START = [30, 30, -PI / 2];
+export const NORMAL_START = GAME_START;
 export const HIGH_CENTRAL_IDS = new Set(['397', '349', '465', '482']);
+
+export function stepDuration(s) {
+  return s?.physics === 'unity' ? UNITY_DT : DT;
+}
+
+export function roundLimitTicks(s) {
+  return s?.physics === 'unity' ? UNITY_ROUND_TICKS : LEGACY_ROUND_TICKS;
+}
 
 export function isClassicChampion(c) {
   return !c || (!c.physics && (!c.version || c.version < 2)) || c.physics === 'classic';
@@ -48,11 +56,10 @@ export function defaultChampionIndex(list) {
 
 export function formatChampionLabel(c, isDefault = false) {
   const tag = c.latestWinner ? 'Latest Winner · ' : '';
-  const track = c.physics === 'carve' ? ' [Carve]' : c.physics === 'footbrake' ? ' [Foot-Brake]' : '';
+  const track = c.physics === 'unity' ? ' [Unity 1:1]' : c.physics === 'carve' ? ' [Carve]' : c.physics === 'footbrake' ? ' [Foot-Brake]' : '';
   return tag + 'Gen ' + c.generation + ' · Run ' + c.run + (c.name ? ' · ' + c.name : '') + track + (isDefault ? ' (Default)' : '');
 }
 
-// Two-controller co-op combiner: human + bot axes sum directly so opposing left/right or up/down cancel out.
 export function blendActions(botAction, humanAction, botEnabled = true, out = new Float64Array(OUTPUTS)) {
   if (!botEnabled) {
     for (let i = 0; i < OUTPUTS; i++) out[i] = clamp(humanAction?.[i] ?? 0, -1, 1);
@@ -71,6 +78,129 @@ export function blendActions(botAction, humanAction, botEnabled = true, out = ne
   return out;
 }
 
+function qMulInvA(out, a, b) {
+  // Conjugate(unit a) * b
+  const ax = -a[0], ay = -a[1], az = -a[2], aw = a[3];
+  const bx = b[0], by = b[1], bz = b[2], bw = b[3];
+  out[0] = aw * bx + ax * bw + ay * bz - az * by;
+  out[1] = aw * by - ax * bz + ay * bw + az * bx;
+  out[2] = aw * bz + ax * by - ay * bx + az * bw;
+  out[3] = aw * bw - ax * bx - ay * by - az * bz;
+  return out;
+}
+function qNormalize(q) {
+  const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1;
+  q[0] /= l; q[1] /= l; q[2] /= l; q[3] /= l;
+  return q;
+}
+function qMul(out, a, b) {
+  const ax = a[0], ay = a[1], az = a[2], aw = a[3];
+  const bx = b[0], by = b[1], bz = b[2], bw = b[3];
+  out[0] = aw * bx + ax * bw + ay * bz - az * by;
+  out[1] = aw * by - ax * bz + ay * bw + az * bx;
+  out[2] = aw * bz + ax * by - ay * bx + az * bw;
+  out[3] = aw * bw - ax * bx - ay * by - az * bz;
+  return out;
+}
+function qAxisAngle(out, ax, ay, az, rad) {
+  const h = rad * 0.5, s = Math.sin(h);
+  out[0] = ax * s; out[1] = ay * s; out[2] = az * s; out[3] = Math.cos(h);
+  return out;
+}
+function qRotateLocalY(q, rad) {
+  const h = rad * 0.5, sy = Math.sin(h), cy = Math.cos(h);
+  const ax = q[0], ay = q[1], az = q[2], aw = q[3];
+  q[0] = ax * cy - az * sy;
+  q[1] = aw * sy + ay * cy;
+  q[2] = az * cy + ax * sy;
+  q[3] = aw * cy - ay * sy;
+  return qNormalize(q);
+}
+function qRotateLocalX(q, rad) {
+  const h = rad * 0.5, sx = Math.sin(h), cx = Math.cos(h);
+  const ax = q[0], ay = q[1], az = q[2], aw = q[3];
+  q[0] = aw * sx + ax * cx;
+  q[1] = ay * cx + az * sx;
+  q[2] = az * cx - ay * sx;
+  q[3] = aw * cx - ax * sx;
+  return qNormalize(q);
+}
+function qForwardU(q, out) {
+  const x = q[0], y = q[1], z = q[2], w = q[3];
+  out[0] = 2 * (x * z + w * y);
+  out[1] = 2 * (y * z - w * x);
+  out[2] = 1 - 2 * (x * x + y * y);
+  return out;
+}
+function qUpU(q, out) {
+  const x = q[0], y = q[1], z = q[2], w = q[3];
+  out[0] = 2 * (x * y - w * z);
+  out[1] = 1 - 2 * (x * x + z * z);
+  out[2] = 2 * (y * z + w * x);
+  return out;
+}
+function qFromUpToNormalU(out, nx, ny, nz) {
+  // Quaternion.FromToRotation(Vector3.up=(0,1,0), n=(nx,ny,nz))
+  const dot = clamp(ny, -1, 1);
+  if (dot > 0.999999) { out[0] = 0; out[1] = 0; out[2] = 0; out[3] = 1; return out; }
+  if (dot < -0.999999) { out[0] = 1; out[1] = 0; out[2] = 0; out[3] = 0; return out; }
+  const s = Math.sqrt((1 + dot) * 2);
+  const inv = 1 / s;
+  out[0] = nz * inv;
+  out[1] = 0;
+  out[2] = -nx * inv;
+  out[3] = s * 0.5;
+  return qNormalize(out);
+}
+function qSlerp(out, a, b, t) {
+  let bx = b[0], by = b[1], bz = b[2], bw = b[3];
+  let cosHalf = a[0] * bx + a[1] * by + a[2] * bz + a[3] * bw;
+  if (cosHalf < 0) { cosHalf = -cosHalf; bx = -bx; by = -by; bz = -bz; bw = -bw; }
+  if (cosHalf >= 0.9995) {
+    out[0] = a[0] + (bx - a[0]) * t;
+    out[1] = a[1] + (by - a[1]) * t;
+    out[2] = a[2] + (bz - a[2]) * t;
+    out[3] = a[3] + (bw - a[3]) * t;
+    return qNormalize(out);
+  }
+  const halfTheta = Math.acos(clamp(cosHalf, -1, 1));
+  const sinHalf = Math.sqrt(1 - cosHalf * cosHalf);
+  const ra = Math.sin((1 - t) * halfTheta) / sinHalf;
+  const rb = Math.sin(t * halfTheta) / sinHalf;
+  out[0] = a[0] * ra + bx * rb;
+  out[1] = a[1] * ra + by * rb;
+  out[2] = a[2] * ra + bz * rb;
+  out[3] = a[3] * ra + bw * rb;
+  return out;
+}
+function qAngleDeg(a, b) {
+  const d = Math.min(1, Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]));
+  return d > 0.999999 ? 0 : 2 * Math.acos(d) * RAD2DEG;
+}
+// Exact Unity Quaternion.Internal_ToEulerRad Y-angle extraction (YXZ intrinsic = ZXY extrinsic)
+function qUnityEulerYRad(q) {
+  const x = q[0], y = q[1], z = q[2], w = q[3];
+  const sinX = -2 * (y * z - w * x);
+  if (Math.abs(sinX) < 0.9999) {
+    return Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y));
+  }
+  return Math.atan2(-2 * (x * z - w * y), 1 - 2 * (y * y + z * z));
+}
+function syncThreeTransformFromUnityQuat(s) {
+  const qU = s.qU;
+  s.qx = -qU[0]; s.qy = -qU[1]; s.qz = qU[2]; s.qw = qU[3];
+  s.hasQuat = true;
+  const fwd = _v3a; qForwardU(qU, fwd);
+  const signAcc = s.acceleration < -1e-4 ? -1 : 1;
+  const fxT = fwd[0] * signAcc, fzT = -fwd[2] * signAcc;
+  if (fxT * fxT + fzT * fzT > 1e-6) {
+    s.yaw = Math.atan2(-fxT, -fzT);
+  }
+}
+
+const _qA = new Float64Array(4), _qB = new Float64Array(4), _qC = new Float64Array(4);
+const _v3a = new Float64Array(3), _v3b = new Float64Array(3);
+
 function snapPrev(s) {
   const p = s.prev || (s.prev = {});
   p.x = s.x; p.y = s.y; p.z = s.z;
@@ -80,6 +210,9 @@ function snapPrev(s) {
   p.grounded = s.grounded; p.charge = s.charge || 0;
   p.braking = s.braking || 0; p.pivoting = s.pivoting || 0;
   p.steer = s.steer || 0; p.v = s.v || 0;
+  p.hasQuat = !!s.hasQuat;
+  p.qx = s.qx || 0; p.qy = s.qy || 0; p.qz = s.qz || 0; p.qw = s.qw ?? 1;
+  p.torsoY = s.torsoY ?? 0.9;
 }
 
 export const CLASSIC_NAMES = ['Ollie', 'Frontside 180', 'Backside 180', 'Frontside 360', 'Backside 360', 'Front flip', 'Backflip', 'Corkscrew', 'Backflip 180'];
@@ -102,20 +235,60 @@ export const HYBRID_TRICKS = [
   { name: 'DOUBLE BALLS OF STEEL', val: 480, yaw: 0, pitch: -2 * TAU, roll: 0, rate: 0.62, minAir: 54, setup: false, switchFlip: false, double: true }
 ];
 
-export function newRun(map, seed = 29, at = NORMAL_START, collect = false, physics = 'classic', version = 5) {
-  const x = at[0] + ((seed * 17) % 9 - 4) * .25, z = at[1] + ((seed * 13) % 9 - 4) * .25;
+// Exact Unity CheckTricks base values (PlayerMove.cs)
+export const UNITY_TRICK_VALUES = {
+  'RIGHT SWITCH': 100,
+  'BACKHAND 180': 100,
+  'LEFTSIDE AGDG': 200,
+  'RIGHT LUDUM DARE': 200,
+  'NECK SNAPPER': 600,
+  'BALLS OF STEEL': 600,
+  'FRONTSIDE FLIPPER': 140,
+  'BACKWARD FLIPPER': 140,
+  'LEFTSIDE TORNADO': 140,
+  'LEFTSIDE DOLPHIN': 140,
+  'WEATHER CHECKIN': 120,
+  'HEADBANG': 120,
+  'NOPE WRONG WAY': 100,
+  'NOT THIS WAY EITHER': 100,
+  'FORWARD IS TOO MAINSTREAM': 50,
+  'SMOOTH LANDING': 50
+};
+
+export function newRun(map, seed = 29, at = NORMAL_START, collect = false, physics = 'classic', version) {
+  const defaultVer = physics === 'classic' ? 1 : (physics === 'unity' ? 6 : 5);
+  const effVer = version ?? defaultVer;
+  const useUnity = physics === 'unity' || (effVer >= 6 && physics !== 'classic');
+  const effPhysics = physics === 'classic' ? 'classic' : (useUnity ? 'unity' : physics);
+  const jitter = useUnity && seed === 0 ? 0 : 1;
+  const x = at[0] + jitter * ((seed * 17) % 9 - 4) * .25, z = at[1] + jitter * ((seed * 13) % 9 - 4) * .25;
   const ground = {}; map.floor(x, z, at[3] ?? 5.6, ground);
-  const yaw = at[2] + ((seed * 7) % 19 - 9) * .021;
+  const yaw = at[2] + jitter * ((seed * 7) % 19 - 9) * .021;
+  const startY = ground.y > -900 ? ground.y : (at[3] ?? 4.5);
+
+  const qU = new Float64Array(4);
+  qAxisAngle(qU, 0, 1, 0, -yaw); // Unity yaw = -Three.js yaw
+  const prevTrickQ = new Float64Array(qU);
+  const trickSphereQ = new Float64Array(qU);
+  const surfaceRotU = new Float64Array([0, 0, 0, 1]);
+
   const s = {
-    x, z, y: ground.y, yaw,
-    x0: x, y0: ground.y, z0: z, yaw0: yaw, type0: ground.type, id0: ground.id, slope0: 0, uphill0: 0, deckDist0: 8, v0: 0,
+    x, z, y: startY, yaw,
+    x0: x, y0: startY, z0: z, yaw0: yaw, type0: ground.type, id0: ground.id, slope0: 0, uphill0: 0, deckDist0: 8, v0: 0,
     kind: 0, drop: 0, rise: 0, airAngle: 0, angle0: 0, ollie: false, airHitWall: false,
     pitch: 0, roll: 0, steer: 0,
     switchStance: false, takeoffSwitch: false, stanceYaw: 0, stanceYaw0: 0,
-    braking: 0, pivoting: 0, straightTicks: 0, takeoffStraight: 0, setupTimer: 0, loopYaw: 0,
+    braking: 0, pivoting: 0, pushing: 0, straightTicks: 0, takeoffStraight: 0, setupTimer: 0, loopYaw: 0,
     wallBounceTimer: 0, wallBounceCd: 0, wallPenaltyCd: 0, wasStopped: false,
     surfaceId: ground.id, surfaceDist: 8, hillDistance: 0, visitedHills: false, returnedToPark: false, minZ: z,
     v: 0, vy: 0, vx: 0, vz: 0, air: 0, cool: 0, score: 0, frame: 0, slope: 0, grounded: true,
+    // Exact Unity PlayerMove state:
+    hasQuat: useUnity, qU, prevTrickQ, trickSphereQ, surfaceRotU,
+    qx: -qU[0], qy: -qU[1], qz: qU[2], qw: qU[3], torsoY: 0.9,
+    hAxis: 0, vAxis: 0, prevJumpHeld: false, jumpChargeTicks: 0, jumpHeight: 0, jumping: false,
+    acceleration: 0, currentSpeed: 0, currentTurnSpeed: 20, angleDifference: 0,
+    velUx: 0, velUy: 0, velUz: 0, airVelUx: 0, airVelUy: 0, airVelUz: 0, ctrlVx: 0, ctrlVy: 0, ctrlVz: 0,
+    trackingTricks: false, trickBlocks: [], combo: 0, lastComboFrame: -10000, staleTricks: new Set(), wallHitLock: 0,
     ground, airSurface: {}, modelIn: new Float64Array(INPUTS), action: new Float64Array(OUTPUTS),
     seen: new Set(), repeat: new Map(), spotRepeat: new Map(), obstacleRepeat: new Set(),
     events: collect ? [] : null, notableEvents: [], lastEvent: null,
@@ -125,8 +298,9 @@ export function newRun(map, seed = 29, at = NORMAL_START, collect = false, physi
       parkReturns: 0, bails: 0, circuits: 0, gaps: 0, ramps: 0, doubles: 0, setups: 0, switches: 0,
       wallBumps: 0, lowWallTicks: 0, wallBounces: 0, overtricks: 0, stops: 0, distance: 0
     },
-    safe: [x, z, ground.y], hillBand: 0, lastHill: 0, carveLine: {}, seed, at, physics, version: physics === 'classic' ? 1 : version, origin: id(x, z), prev: null
+    safe: [x, z, startY], hillBand: 0, lastHill: 0, carveLine: {}, seed, at, physics: effPhysics, version: effVer, origin: id(x, z), prev: null
   };
+  if (useUnity) syncThreeTransformFromUnityQuat(s);
   snapPrev(s);
   return s;
 }
@@ -144,9 +318,14 @@ function reward(s, tag, pts) {
 }
 
 function bail(s) {
-  s.counts.bails++; s.cool = 43; s.grounded = false;
-  resetCarve(s.carveLine); s.lastLedge = -10000; s.streak = 0; s.setupTimer = 0; s.braking = 0; s.pivoting = 0; s.steer = 0;
+  s.counts.bails++; s.cool = s.physics === 'unity' ? 105 : 43; s.grounded = false;
+  resetCarve(s.carveLine); s.lastLedge = -10000; s.streak = 0; s.setupTimer = 0; s.braking = 0; s.pivoting = 0; s.steer = 0; s.pushing = 0;
   s.wallBounceTimer = 0; s.airHitWall = false;
+  if (s.physics === 'unity') {
+    s.jumping = false; s.jumpHeight = 0; s.jumpChargeTicks = 0; s.trackingTricks = false;
+    s.trickBlocks.length = 0; s.combo = 0; s.staleTricks.clear();
+    s.acceleration = 0; s.velUx = s.velUy = s.velUz = 0; s.airVelUx = s.airVelUy = s.airVelUz = 0;
+  }
   reward(s, 'Bail', s.physics === 'classic' ? -55 : -240);
 }
 
@@ -155,37 +334,612 @@ function penalizeLowWallBump(s, pts = -42, tickWeight = 2) {
   s.wallBounceTimer = 0;
   if (s.wallPenaltyCd <= 0) {
     s.counts.wallBumps++;
-    s.wallPenaltyCd = 18;
+    s.wallPenaltyCd = s.physics === 'unity' ? 45 : 18;
     reward(s, 'Wall bump', pts);
   }
 }
 
+// --- Exact PlayerMove.SpinChecker + CheckTricks against the 26 TrickSphere OBBs ---
+export function spinCheckerUnity(s, trickSphere, force = false) {
+  if (!trickSphere || !trickSphere.length) return;
+  const angleDeg = qAngleDeg(s.qU, s.prevTrickQ);
+  if (!force && angleDeg < 3.5) return;
+  const steps = Math.max(1, Math.ceil(angleDeg / 5));
+  const blocks = s.trickBlocks;
+  const startStep = s.trackingTricks ? 1 : 0;
+  for (let step = startStep; step <= steps; step++) {
+    qSlerp(_qA, s.prevTrickQ, s.qU, step / steps);
+    // Transform world ray into TrickSphere local space (TrickSphere.rotation = trickSphereQ at takeoff)
+    qMulInvA(_qB, s.trickSphereQ, _qA);
+    qForwardU(_qB, _v3a);
+    const dx = _v3a[0], dy = _v3a[1], dz = _v3a[2];
+    let bestName = null, bestDot = -1;
+    for (let i = 0; i < trickSphere.length; i++) {
+      const b = trickSphere[i], m = b.inv;
+      const rdx = m[0] * dx + m[4] * dy + m[8] * dz;
+      const rdy = m[1] * dx + m[5] * dy + m[9] * dz;
+      const rdz = m[2] * dx + m[6] * dy + m[10] * dz;
+      let tMin = 0, tMax = 1e9;
+      if (Math.abs(rdx) < 1e-8) { if (Math.abs(b.ox) > b.hx) continue; }
+      else { const inv = 1 / rdx; let t1 = (-b.hx - b.ox) * inv, t2 = (b.hx - b.ox) * inv; if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; } if (t1 > tMin) tMin = t1; if (t2 < tMax) tMax = t2; if (tMin > tMax) continue; }
+      if (Math.abs(rdy) < 1e-8) { if (Math.abs(b.oy) > b.hy) continue; }
+      else { const inv = 1 / rdy; let t1 = (-b.hy - b.oy) * inv, t2 = (b.hy - b.oy) * inv; if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; } if (t1 > tMin) tMin = t1; if (t2 < tMax) tMax = t2; if (tMin > tMax) continue; }
+      if (Math.abs(rdz) < 1e-8) { if (Math.abs(b.oz) > b.hz) continue; }
+      else { const inv = 1 / rdz; let t1 = (-b.hz - b.oz) * inv, t2 = (b.hz - b.oz) * inv; if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; } if (t1 > tMin) tMin = t1; if (t2 < tMax) tMax = t2; if (tMin > tMax) continue; }
+      const dot = dx * b.dirX + dy * b.dirY + dz * b.dirZ;
+      if (dot > bestDot) { bestDot = dot; bestName = b.name; }
+    }
+    if (bestName !== null && !blocks.includes(bestName)) {
+      blocks.push(bestName);
+    }
+  }
+  s.trackingTricks = true;
+  s.prevTrickQ[0] = s.qU[0]; s.prevTrickQ[1] = s.qU[1]; s.prevTrickQ[2] = s.qU[2]; s.prevTrickQ[3] = s.qU[3];
+}
+
+export function detectTrickNamesUnity(blocks) {
+  const has = z => blocks.includes(z);
+  const idx = z => blocks.indexOf(z);
+  const detected = [];
+  if (has('Front') && has('FrontRight') && has('Right') && (has('BackRight') || has('BackLeft')) && has('Back')) detected.push('RIGHT SWITCH');
+  if (has('Front') && has('FrontLeft') && has('Left') && has('BackLeft') && has('Back')) detected.push('BACKHAND 180');
+  if (has('Front') && has('FrontLeft') && has('Left') && has('BackLeft') && has('Back') && has('BackRight') && has('Right') && has('FrontRight')) {
+    detected.push(idx('FrontLeft') < idx('BackLeft') ? 'LEFTSIDE AGDG' : 'RIGHT LUDUM DARE');
+  }
+  if (has('Front') && has('TopFront') && has('Top') && has('TopBack') && has('Back') && has('DownBack') && has('Down') && has('FrontDown')) {
+    detected.push(idx('TopFront') < idx('TopBack') ? 'NECK SNAPPER' : 'BALLS OF STEEL');
+  }
+  if (has('Front') && has('FrontDownRight') && has('DownRight') && has('DownBackRight') && has('Back') && has('BackLeft') && has('FrontLeft')) {
+    detected.push(idx('FrontDownRight') < idx('BackLeft') ? 'FRONTSIDE FLIPPER' : 'BACKWARD FLIPPER');
+  }
+  if (has('Front') && has('FrontDownLeft') && has('DownBottomLeft') && has('DownBackLeft') && has('Back') && has('FrontRight')) {
+    detected.push(idx('FrontDownLeft') < idx('FrontRight') ? 'LEFTSIDE TORNADO' : 'LEFTSIDE DOLPHIN');
+  }
+  if (has('Front') && has('TopFront') && has('Top') && !has('TopBack') && !has('Back') && !has('DownBack') && !has('Down') && !has('FrontDown')) {
+    detected.push('WEATHER CHECKIN');
+  }
+  if (has('Front') && !has('TopFront') && !has('Top') && !has('TopBack') && !has('Back') && !has('DownBack') && has('Down') && has('FrontDown')) {
+    detected.push('HEADBANG');
+  }
+  if (has('Front') && has('FrontRight') && has('Right') && !has('BackLeft') && !has('Back')) detected.push('NOPE WRONG WAY');
+  if (has('Front') && has('FrontLeft') && has('Left') && !has('BackLeft') && !has('Back')) detected.push('NOT THIS WAY EITHER');
+  return detected;
+}
+
+const FULL_TRICK_PRIORITY = [
+  'NECK SNAPPER', 'BALLS OF STEEL',
+  'LEFTSIDE TORNADO', 'LEFTSIDE DOLPHIN',
+  'FRONTSIDE FLIPPER', 'BACKWARD FLIPPER',
+  'LEFTSIDE AGDG', 'RIGHT LUDUM DARE',
+  'BACKHAND 180', 'RIGHT SWITCH'
+];
+
+function landedUnity(s, switchedOnLand, smoothSlopeLanding) {
+  const detected = detectTrickNamesUnity(s.trickBlocks);
+  s.trickBlocks.length = 0;
+  const airSec = s.air * UNITY_DT;
+  const airLegacyEq = s.air * (UNITY_DT / DT); // normalized to 40Hz tick units for line.mjs helpers
+  const d = Math.hypot(s.x - s.x0, s.z - s.z0), drop = s.y0 - s.y, stepUp = s.y - s.y0;
+  if (airSec < 0.20 || d < 2.2 || s.v0 < 4.2) return;
+
+  const landingSlope = Math.hypot(s.ground.gx, s.ground.gz);
+  const mount = !s.airHitWall && ledgeMount({
+    ollie: s.ollie, air: airLegacyEq, distance: d, rise: s.rise, stepUp,
+    landingType: s.ground.type, takeoffId: s.id0, landingId: s.ground.id, landingSlope, speed: s.v0
+  });
+  const ramp = !mount && rampLaunch({ ollie: s.ollie, air: airLegacyEq, distance: d, rise: s.rise, drop, uphillSlope: s.uphill0, takeoffSlope: s.slope0, takeoffType: s.type0, speed: s.v0 });
+  const ledge = !mount && !ramp && ledgeJump({ ollie: s.ollie, air: airLegacyEq, distance: d, rise: s.rise, drop, takeoffType: s.type0, takeoffId: s.id0, landingId: s.ground.id, speed: s.v0 });
+  const gap = !mount && !ramp && !ledge && d > 9.5 && (s.rise > 1.15 || drop > .85) && s.id0 !== s.ground.id;
+  const onFeature = mount || ramp || ledge || gap;
+  const loopMult = loopMultiplier(s.loopYaw);
+
+  // Pick highest-tier full OG trick detected by TrickSphere (ignoring partial 90-degree wiggles on flat ground)
+  let primary = null;
+  for (const cand of FULL_TRICK_PRIORITY) {
+    if (detected.includes(cand)) { primary = cand; break; }
+  }
+  if (!primary && switchedOnLand) {
+    primary = 'FORWARD IS TOO MAINSTREAM';
+  }
+  const isDoubleFlip = (primary === 'NECK SNAPPER' || primary === 'BALLS OF STEEL') && s.totalPitchDeg >= 630;
+  if (isDoubleFlip) primary = 'DOUBLE ' + primary;
+
+  if (!onFeature) {
+    if (primary === 'BACKHAND 180' || primary === 'RIGHT SWITCH' || primary === 'FORWARD IS TOO MAINSTREAM') {
+      const since = s.frame - s.lastTrickFrame;
+      if (since < 300 || s.counts.setups >= 1) {
+        s.counts.overtricks++;
+        s.lastTrickFrame = s.frame;
+        return;
+      }
+      const flatRepeat = trickPayout(s.repeat, 'flat', primary);
+      const spot = fresh(s.spotRepeat, id(s.x0, s.z0) + '|setup', 2.2);
+      const pts = 25 * flatRepeat * spot * loopMult;
+      s.setupTimer = 350;
+      s.counts.setups++;
+      s.counts.tricks++;
+      if (switchedOnLand) s.counts.switches++;
+      s.lastTrickFrame = s.frame;
+      if (pts >= 8) reward(s, primary, pts);
+    } else if (primary || detected.length > 0) {
+      s.counts.overtricks++;
+      s.lastTrickFrame = s.frame;
+    }
+    return;
+  }
+
+  const trickLabel = primary || (mount ? 'CLEAN HOP' : smoothSlopeLanding ? 'SMOOTH LANDING' : 'CLEAN AIR');
+  const highCentralLand = mount && HIGH_CENTRAL_IDS.has(s.ground.id);
+  const highCentralDrop = !mount && HIGH_CENTRAL_IDS.has(s.id0) && !HIGH_CENTRAL_IDS.has(s.ground.id) && drop >= 1.2;
+  const context = mount ? 'stepup' : ramp ? 'ramp' : ledge ? 'ledge' : 'gap';
+  const obsKey = (s.id0 || id(s.x0, s.z0)) + '->' + (mount || ledge || gap ? s.ground.id : context);
+  const obsFresh = fresh(s.spotRepeat, obsKey, 1.55);
+  const distinct = trickPayout(s.repeat, context, trickLabel);
+  const firstObstacleBonus = s.id0 && !s.obstacleRepeat.has(s.id0) ? 1.24 : 1.0;
+  if (s.id0) s.obstacleRepeat.add(s.id0);
+  let highPieceBonus = 1.0;
+  if (highCentralLand) {
+    const hiKey = 'hi:' + s.ground.id;
+    highPieceBonus = s.obstacleRepeat.has(hiKey) ? 1.22 : 1.55;
+    s.obstacleRepeat.add(hiKey);
+  } else if (highCentralDrop) {
+    highPieceBonus = 1.28;
+  }
+
+  const isParkReturnSend = s.visitedHills && s.z > 2 && (s.type0 === 1 || mount);
+  const returnMult = isParkReturnSend ? 1.35 : 1.0;
+  const deckRideFactor = ledge ? clamp((s.deckDist0 - 1.5) / 5.5, 0.28, 1.18) : 1.0;
+  const rampLipBonus = ramp ? (1.15 + 0.35 * clamp(s.uphill0 / 0.55, 0, 1)) : 1.0;
+  const speedMult = mount
+    ? (0.94 + 0.36 * clamp((s.v0 - 6.5) / 11.5, 0, 1))
+    : (0.76 + 0.68 * clamp((s.v0 - 9.0) / 11.5, 0, 1));
+  const setupMult = s.setupTimer > 0 ? 1.15 : 1.0;
+  const switchMult = (s.takeoffSwitch || switchedOnLand) ? 1.12 : 1.0;
+  const smoothMult = smoothSlopeLanding ? 1.14 : 1.0;
+
+  let pacingMult = 1.0;
+  const sinceTrick = s.frame - s.lastTrickFrame;
+  if (sinceTrick < 170 && !highCentralLand && !highCentralDrop) {
+    pacingMult = 0.48 + 0.52 * clamp(sinceTrick / 170, 0, 1);
+    if (sinceTrick < 115) s.counts.overtricks++;
+  } else if (sinceTrick >= 220) {
+    pacingMult = 1.10;
+  }
+
+  let bounceMult = 1.0;
+  const usedWallBounce = s.wallBounceTimer > 0 && s.v0 >= 11.0 && !s.airHitWall;
+  if (usedWallBounce) {
+    bounceMult = 1 + 0.16 * fresh(s.repeat, 'wallbounce', 0.85);
+    s.counts.wallBounces++;
+    s.wallBounceTimer = 0;
+  }
+
+  const airBonus = clamp((airSec - 0.35) / 0.95, 0, 1.45) * 85;
+  s.setupTimer = 0;
+
+  const unityVal = isDoubleFlip ? 520
+    : (primary === 'NECK SNAPPER' || primary === 'BALLS OF STEEL') ? 280
+    : (primary === 'LEFTSIDE TORNADO' || primary === 'LEFTSIDE DOLPHIN' || primary === 'FRONTSIDE FLIPPER' || primary === 'BACKWARD FLIPPER') ? 220
+    : (primary === 'LEFTSIDE AGDG' || primary === 'RIGHT LUDUM DARE') ? 190
+    : primary ? 110
+    : (mount ? 150 : airSec >= 0.55 ? 155 : 85);
+  const stepHeightBonus = mount ? (85 + Math.min(155, stepUp * 38) + Math.min(90, Math.max(0, s.y - 2) * 16)) : 0;
+  const contextMult = highCentralLand ? 2.85 : mount ? 2.30 : ramp ? 2.35 : ledge ? 1.85 : 1.65;
+  const base = unityVal + (mount ? stepHeightBonus : ramp ? 115 : ledge ? 70 : 50) + airBonus;
+  const pts = base * contextMult * deckRideFactor * rampLipBonus * returnMult * highPieceBonus * distinct * obsFresh * firstObstacleBonus * speedMult * setupMult * switchMult * smoothMult * pacingMult * bounceMult * loopMult;
+
+  if (mount) {
+    s.counts.stepUps++;
+    s.counts.ledges++;
+    if (highCentralLand) s.counts.highPlatforms++;
+    s.lastLedge = s.frame;
+  } else if (ledge) {
+    s.counts.ledges++;
+    s.lastLedge = s.frame;
+  }
+  if (gap) s.counts.gaps++;
+  if (ramp) { s.counts.ramps++; s.lastLedge = s.frame; }
+  if (isParkReturnSend) s.counts.parkReturns++;
+  if (isDoubleFlip) s.counts.doubles++;
+  if (s.takeoffSwitch || switchedOnLand) s.counts.switches++;
+  s.counts.tricks++;
+  s.lastTrickFrame = s.frame;
+
+  let prefix;
+  if (highCentralLand) prefix = isParkReturnSend ? 'Return high platform · ' : 'High platform · ';
+  else if (mount) prefix = isParkReturnSend ? 'Return step-up · ' : 'Step-up · ';
+  else if (highCentralDrop) prefix = 'High drop · ';
+  else if (isParkReturnSend) prefix = ramp ? 'Return ramp · ' : ledge ? 'Return ledge · ' : 'Return gap · ';
+  else if (usedWallBounce) prefix = 'Wall bounce · ';
+  else prefix = ramp ? 'Ramp launch · ' : ledge ? 'Ledge · ' : 'Gap · ';
+  reward(s, prefix + trickLabel, pts);
+}
+
+function recordUnityTakeoff(s, ollie) {
+  resetCarve(s.carveLine);
+  s.air = 0; s.airHitWall = false; s.totalPitchDeg = 0; s.totalYawDeg = 0; s.flipGoalDeg = 0; s.didStartSpin = false; s.didAirSpin = false;
+  s.x0 = s.x; s.y0 = s.y; s.z0 = s.z; s.yaw0 = s.yaw;
+  s.type0 = s.ground.type; s.id0 = s.ground.id;
+  s.slope0 = Math.hypot(s.ground.gx, s.ground.gz);
+  const signAcc = s.acceleration < 0 ? -1 : 1;
+  qForwardU(s.qU, _v3a);
+  const fxT = _v3a[0] * signAcc, fzT = -_v3a[2] * signAcc;
+  s.uphill0 = Math.max(0, s.ground.gx * fxT + s.ground.gz * fzT);
+  s.deckDist0 = s.surfaceDist;
+  s.v0 = s.currentSpeed;
+  s.drop = 0; s.rise = 0; s.ollie = ollie;
+  s.takeoffSwitch = s.acceleration < 0;
+}
+
+// Exact 100 Hz (0.01s) port of Unity PlayerMove.FixedUpdate + FaceFloorNormal + OnControllerColliderHit
+function moveUnity(s, map, action, botEnabled = true) {
+  snapPrev(s);
+  s.frame++;
+  const { floor } = map;
+  const blocked = map.blocked ?? (() => false);
+  const inBounds = (tx, tz) => tx >= -25.2 && tx <= 120.2 && tz >= -159.8 && tz <= 82.6;
+  const wallBlocked = (tx, tz, ty, fx, fz, stepUp = 0.48) => !inBounds(tx, tz) || blocked(tx, tz, ty, fx, fz, stepUp, 1.45);
+  const ceiling = map.ceiling ?? (() => Infinity);
+  const [power, turn, hop] = action;
+  s.steer = turn;
+  if (s.setupTimer > 0) s.setupTimer--;
+  if (s.wallBounceTimer > 0) s.wallBounceTimer--;
+  if (s.wallBounceCd > 0) s.wallBounceCd--;
+  if (s.wallPenaltyCd > 0) s.wallPenaltyCd--;
+  if (s.wallHitLock > 0) s.wallHitLock--;
+
+  if (s.cool > 0) {
+    s.cool--;
+    qRotateLocalX(s.qU, 0.08);
+    qRotateLocalY(s.qU, 0.06);
+    syncThreeTransformFromUnityQuat(s);
+    if (!s.cool) {
+      [s.x, s.z, s.y] = s.safe;
+      floor(s.x, s.z, s.y + 1.2, s.ground);
+      if (s.ground.y > -900) s.y = s.ground.y;
+      s.yaw = wrap((s.yaw0 ?? s.yaw) + 0.58);
+      qAxisAngle(s.qU, 0, 1, 0, -s.yaw);
+      s.prevTrickQ.set(s.qU);
+      s.trickSphereQ.set(s.qU);
+      s.v = s.currentSpeed = 0; s.acceleration = 0; s.ctrlVx = s.ctrlVy = s.ctrlVz = 0;
+      s.hAxis = 0; s.vAxis = 0; s.prevJumpHeld = false; s.jumpHeight = 0; s.jumping = false;
+      s.torsoY = 0.9; s.grounded = true; s.switchStance = false;
+      s.surfaceId = s.ground.id; s.surfaceDist = 0;
+      syncThreeTransformFromUnityQuat(s);
+      snapPrev(s);
+    }
+    return;
+  }
+
+  // JustInCase: killHeight = -5 on Player.position.y (yFeet < -6.06)
+  if (s.y < -6.06) {
+    bail(s);
+    return;
+  }
+
+  // Exact Unity InputManager axis smoothing: airborne uses crisp {-1, 0, +1} keyboard targets
+  // so every flip/spin runs at strictly constant angular velocity (217.8 deg/s pitch, 220 deg/s yaw).
+  const hTarget = !s.grounded
+    ? (Math.abs(turn) > 0.42 ? -Math.sign(turn) : 0)
+    : -clamp(turn, -1, 1);
+  if (Math.abs(hTarget) > 0.001) {
+    if (s.hAxis * hTarget < 0) s.hAxis = 0;
+    s.hAxis = hTarget > s.hAxis ? Math.min(hTarget, s.hAxis + 8 * UNITY_DT) : Math.max(hTarget, s.hAxis - 8 * UNITY_DT);
+  } else {
+    s.hAxis = s.hAxis > 0 ? Math.max(0, s.hAxis - 8 * UNITY_DT) : Math.min(0, s.hAxis + 8 * UNITY_DT);
+  }
+  const vTarget = Math.abs(power) > 0.20 ? Math.sign(power) : 0;
+  if (vTarget !== 0) {
+    if (s.vAxis * vTarget < 0) s.vAxis = 0;
+    s.vAxis = vTarget > s.vAxis ? Math.min(vTarget, s.vAxis + 30 * UNITY_DT) : Math.max(vTarget, s.vAxis - 30 * UNITY_DT);
+  } else {
+    s.vAxis = s.vAxis > 0 ? Math.max(0, s.vAxis - 30 * UNITY_DT) : Math.min(0, s.vAxis + 30 * UNITY_DT);
+  }
+
+  const rawJump = hop > 0.24;
+  // Auto-release after full 0.15 crouch charge (16 ticks) for bot convenience; solo human waits strictly for key release.
+  const jumpHeld = rawJump && !(botEnabled && s.grounded && s.jumpChargeTicks >= 16);
+  const jumpReleased = !jumpHeld && s.prevJumpHeld;
+  s.prevJumpHeld = jumpHeld;
+
+  const accel = s.vAxis * 0.11 * UNITY_DT;
+  s.pushing = (s.grounded && Math.abs(accel) > 1e-6) ? Math.abs(s.vAxis) : 0;
+  s.braking = (s.grounded && s.acceleration * s.vAxis < -0.01) ? Math.abs(s.vAxis) : 0;
+  s.currentSpeed = Math.hypot(s.ctrlVx, s.ctrlVz);
+  s.v = s.currentSpeed;
+
+  if (s.frame > 60 && s.grounded) {
+    if (s.currentSpeed < 1.2 && !s.wasStopped) { s.wasStopped = true; s.counts.stops++; }
+    else if (s.currentSpeed > 4.5) s.wasStopped = false;
+  }
+
+  if (s.grounded) {
+    if (s.trackingTricks) {
+      spinCheckerUnity(s, map.trickSphere, true);
+    }
+    s.trackingTricks = false;
+    s.prevTrickQ.set(s.qU);
+    s.trickSphereQ.set(s.qU);
+
+    qForwardU(s.qU, _v3a);
+    s.velUx = _v3a[0] * s.acceleration;
+    s.velUy = _v3a[1] * s.acceleration;
+    s.velUz = _v3a[2] * s.acceleration;
+
+    const airSq = s.airVelUx * s.airVelUx + s.airVelUy * s.airVelUy + s.airVelUz * s.airVelUz;
+    if (airSq > 1e-10) {
+      const signAcc = s.acceleration >= 0 ? 1 : -1;
+      const dirX = _v3a[0] * signAcc, dirY = _v3a[1] * signAcc, dirZ = _v3a[2] * signAcc;
+      const denom = Math.sqrt(airSq * (dirX * dirX + dirY * dirY + dirZ * dirZ)) || 1;
+      const cosAng = clamp((dirX * s.airVelUx + dirY * s.airVelUy + dirZ * s.airVelUz) / denom, -1, 1);
+      const angDeg = Math.acos(cosAng) * RAD2DEG;
+      if (angDeg > 60 && angDeg < 120 && s.currentSpeed > 15) {
+        bail(s);
+        return;
+      }
+      const switchedOnLand = angDeg > 120 && angDeg <= 180;
+      if (switchedOnLand) {
+        s.acceleration = -s.acceleration;
+      }
+      s.switchStance = s.acceleration < 0;
+      const gSlopeDeg = Math.atan(Math.hypot(s.ground.gx, s.ground.gz)) * RAD2DEG;
+      const smoothSlope = gSlopeDeg > 6 && s.angleDifference < 10;
+      s.airVelUx = s.airVelUy = s.airVelUz = 0;
+      landedUnity(s, switchedOnLand, smoothSlope);
+    }
+    s.acceleration = (s.acceleration + accel) * 0.995;
+    s.switchStance = s.acceleration < -1e-4;
+  } else {
+    s.air++;
+    spinCheckerUnity(s, map.trickSphere);
+    if (s.airVelUx * s.airVelUx + s.airVelUy * s.airVelUy + s.airVelUz * s.airVelUz < 1e-10) {
+      qForwardU(s.qU, _v3a);
+      s.airVelUx = _v3a[0] * s.acceleration;
+      s.airVelUy = _v3a[1] * s.acceleration;
+      s.airVelUz = _v3a[2] * s.acceleration;
+    }
+    s.velUx = s.airVelUx;
+    s.velUz = s.airVelUz;
+  }
+
+  // Exact PlayerMove turning: uses previous currentTurnSpeed, then updates currentTurnSpeed (20 * min(speed3D, 10) grounded, 220 airborne)
+  const prevTurnSpeed = s.currentTurnSpeed;
+  s.currentTurnSpeed = s.grounded ? 20 : 220;
+  const turnDeg = UNITY_DT * s.hAxis * prevTurnSpeed;
+  if (s.grounded) {
+    const speed3D = Math.hypot(s.ctrlVx, s.ctrlVy, s.ctrlVz);
+    s.currentTurnSpeed = s.currentTurnSpeed * Math.min(speed3D, 10);
+    // Scale loop meter rate by (UNITY_DT / DT) = 0.4 so anti-circle decay matches 40Hz calibration
+    s.loopYaw = updateLoopMeter(s.loopYaw, -turnDeg * DEG2RAD, s.currentSpeed);
+  }
+  if (turnDeg !== 0) {
+    qRotateLocalY(s.qU, turnDeg * DEG2RAD);
+    if (!s.grounded) s.totalYawDeg = (s.totalYawDeg || 0) + Math.abs(turnDeg);
+  }
+
+  // Gravity & downward ground-snap
+  if (s.grounded) {
+    s.velUy += -0.15;
+  } else {
+    s.velUy -= 0.25 * UNITY_DT;
+  }
+
+  // Torso scale interpolation + Jump crouch & release
+  const targetTorsoY = Math.max(0.5, 0.9 + s.ctrlVy / 60);
+  s.torsoY += (targetTorsoY - s.torsoY) * Math.min(1, 25 * UNITY_DT);
+  if (s.grounded) {
+    if (jumpHeld) {
+      s.jumpHeight = Math.min(0.15, s.jumpHeight + 0.01);
+      s.torsoY = 1.0 - 1.5 * s.jumpHeight;
+      s.jumpChargeTicks++;
+      s.charge = (s.jumpHeight / 0.15) * 8;
+    } else if (jumpReleased && s.jumpHeight > 0) {
+      s.jumping = true;
+      s.velUy = (s.velUy < 0 ? 0 : s.velUy * 3) + s.jumpHeight;
+      s.torsoY = 0.9;
+      s.jumpChargeTicks = 0;
+      s.charge = 0;
+      recordUnityTakeoff(s, true);
+    } else {
+      s.jumping = false;
+      s.jumpChargeTicks = 0;
+      s.charge = 0;
+    }
+  } else {
+    s.jumpHeight = 0;
+    s.jumpChargeTicks = 0;
+    s.charge = 0;
+  }
+
+  // CONSTANT-RATE AERIAL PITCH ROTATION (217.8 deg/s at full Vertical input, exact PlayerMove.cs line 3574!)
+  if (s.jumping) {
+    const pitchDeg = accel * 220 * 9;
+    if (pitchDeg !== 0) {
+      qRotateLocalX(s.qU, pitchDeg * DEG2RAD);
+      s.totalPitchDeg = (s.totalPitchDeg || 0) + Math.abs(pitchDeg);
+    }
+  }
+
+  // Exact FaceFloorNormal(): 1.5m downward raycast from Player.position (only hits surfaces at/below feet when airborne)
+  const nearFloor = s.grounded ? s.ground : (s.y > 17.2 ? null : floor(s.x, s.z, s.y + 0.06, s.airSurface));
+  if (nearFloor && nearFloor.y >= s.y - 0.44 && nearFloor.y > -900) {
+    const nLen = Math.hypot(nearFloor.gx, 1, nearFloor.gz);
+    const nxU = -nearFloor.gx / nLen, nyU = 1 / nLen, nzU = nearFloor.gz / nLen;
+    qFromUpToNormalU(s.surfaceRotU, nxU, nyU, nzU);
+    const eulerY = qUnityEulerYRad(s.qU);
+    qAxisAngle(_qA, 0, 1, 0, eulerY);
+    qMul(_qB, s.surfaceRotU, _qA);
+    qSlerp(_qC, s.qU, _qB, 0.13);
+    s.qU[0] = _qC[0]; s.qU[1] = _qC[1]; s.qU[2] = _qC[2]; s.qU[3] = _qC[3];
+    s.angleDifference = qAngleDeg(_qB, s.qU);
+    if (s.angleDifference > 55) {
+      bail(s);
+      return;
+    }
+    s.velUx += nxU * 0.05;
+    s.velUz += nzU * 0.05;
+  }
+
+  // CharacterController.Move(velU): convert Unity displacement (velUx, velUy, velUz) -> Three.js (dx, dy, -velUz)
+  const oldX = s.x, oldY = s.y, oldZ = s.z, wasGrounded = s.grounded;
+  let dx = s.velUx, dy = s.velUy, dz = -s.velUz;
+  let nx = oldX + dx, ny = oldY + dy, nz = oldZ + dz;
+
+  if (dy > 0) {
+    const ceilY = ceiling(nx, nz, oldY + 1.0, ny + 1.56);
+    if (ceilY < Infinity && ny + 1.50 > ceilY) {
+      ny = Math.min(ny, ceilY - 1.50);
+      s.velUy = 0;
+    }
+  }
+
+  const checkY = wasGrounded ? oldY : ny;
+  if ((wasGrounded || ny < 17.0 || nx < -24.5 || nx > 119.5 || nz < -159.0 || nz > 82.0) && wallBlocked(nx, nz, checkY, oldX, oldZ, 0.48)) {
+    // Exact PlayerMove.OnControllerColliderHit threshold: hit.point.y > Player.y + height * 0.25 (= yFeet + 1.435m)
+    const tallWall = wallBlocked(nx, nz, checkY, oldX, oldZ, 1.435);
+    const clearX = Math.abs(dx) > 1e-4 && !wallBlocked(nx, oldZ, checkY, oldX, oldZ, 0.48);
+    const clearZ = !clearX && Math.abs(dz) > 1e-4 && !wallBlocked(oldX, nz, checkY, oldX, oldZ, 0.48);
+    if (clearX) { nz = oldZ; if (!wasGrounded) s.airVelUz = 0; }
+    else if (clearZ) { nx = oldX; if (!wasGrounded) s.airVelUx = 0; }
+    else { nx = oldX; nz = oldZ; if (!wasGrounded) { s.airVelUx *= -0.3; s.airVelUz *= -0.3; } }
+
+    if (tallWall) {
+      if (s.currentSpeed > 17) {
+        bail(s);
+        return;
+      }
+      if (s.wallHitLock === 0) {
+        s.wallHitLock = 18;
+        if (clearX || clearZ) {
+          if (s.currentSpeed >= 11.2 && s.wallBounceCd === 0) {
+            s.wallBounceTimer = 225;
+            s.wallBounceCd = 110;
+          } else {
+            if (!wasGrounded) s.airHitWall = true;
+            if (s.currentSpeed < 11.2) penalizeLowWallBump(s, -40, 1);
+          }
+          s.acceleration *= 0.88;
+        } else {
+          // Direct head-on wall hit: exact PlayerMove.OnControllerColliderHit acceleration *= -0.7f!
+          s.acceleration *= -0.7;
+          if (!wasGrounded) s.airHitWall = true;
+          if (s.currentSpeed < 11.2) penalizeLowWallBump(s, -50, 3);
+          else if (s.wallBounceCd === 0) { s.wallBounceTimer = 225; s.wallBounceCd = 110; }
+        }
+      }
+    }
+  }
+
+  // Ground snap & landing detection (including uphill-sloped ramp landings so high-speed skaters never tunnel through ramp faces)
+  let nowGrounded = false;
+  if ((dy <= 0 || (wasGrounded && !s.jumping)) && (wasGrounded || ny < 17.0)) {
+    const movedHoriz = Math.hypot(nx - oldX, nz - oldZ);
+    const prevFhY = wasGrounded ? oldY : floor(oldX, oldZ, oldY + 0.22).y;
+    const airSlopeClimb = (!wasGrounded && prevFhY <= oldY + 0.10) ? (0.14 + movedHoriz * 0.95) : 0.08;
+    const maxClimb = wasGrounded ? (0.48 + movedHoriz * 2.2) : airSlopeClimb;
+    const fh = floor(nx, nz, oldY + maxClimb, s.airSurface);
+    const snapFloor = wasGrounded ? (oldY - 0.46) : (ny - 0.04);
+    if (fh.y > -900 && fh.y >= snapFloor && fh.y <= oldY + maxClimb && (wasGrounded || !wallBlocked(nx, nz, fh.y, nx, nz, 0.02))) {
+      ny = fh.y;
+      [s.ground, s.airSurface] = [s.airSurface, s.ground];
+      nowGrounded = true;
+    }
+  }
+  if (wasGrounded && !nowGrounded && !s.jumping) {
+    if (botEnabled && s.jumpHeight >= 0.05) {
+      const baseVy = dy + 0.15;
+      const popVy = (baseVy < 0 ? 0 : baseVy * 3) + s.jumpHeight;
+      ny = oldY + popVy;
+      s.velUy = popVy;
+      s.jumping = true;
+      s.torsoY = 0.9;
+      s.jumpHeight = 0; s.jumpChargeTicks = 0; s.charge = 0;
+      recordUnityTakeoff(s, true);
+    } else {
+      // Rolled off an edge without jumping: remove the -0.15 ground-snap impulse so gravity integrates smoothly from 0
+      ny = oldY + (dy + 0.15);
+      s.velUy += 0.15;
+      recordUnityTakeoff(s, false);
+    }
+  }
+
+  const moved = Math.hypot(nx - oldX, nz - oldZ);
+  s.ctrlVx = (nx - oldX) / UNITY_DT;
+  s.ctrlVy = (ny - oldY) / UNITY_DT;
+  s.ctrlVz = (nz - oldZ) / UNITY_DT;
+  s.x = nx; s.y = ny; s.z = nz;
+  s.grounded = nowGrounded;
+  s.currentSpeed = Math.hypot(s.ctrlVx, s.ctrlVz);
+  s.v = s.currentSpeed;
+  if (nz < s.minZ) s.minZ = nz;
+  s.counts.distance += moved;
+  if (!nowGrounded) s.rise = Math.max(s.rise, ny - s.y0);
+
+  const prevYaw = s.yaw;
+  syncThreeTransformFromUnityQuat(s);
+
+  if (nowGrounded) {
+    if (s.ground.id === s.surfaceId) s.surfaceDist += moved;
+    else { s.surfaceId = s.ground.id; s.surfaceDist = moved; }
+    if (s.ground.type === 0 && s.v > 4.5) {
+      s.hillDistance += moved;
+      if (nz < -18 && s.hillDistance >= 18) s.visitedHills = true;
+    }
+    const slope = Math.hypot(s.ground.gx, s.ground.gz), cell = id(nx, nz);
+    s.slope = slope;
+    if (s.visitedHills && !s.returnedToPark && s.ground.type === 1 && nz > 4 && s.v > 4) {
+      s.returnedToPark = true;
+      reward(s, 'Back to the park!', 320 * loopMultiplier(s.loopYaw));
+    }
+    if (s.v > 4.5 && !s.seen.has(cell)) {
+      s.seen.add(cell);
+      const speedSpotMult = 0.85 + 0.35 * clamp((s.v - 8) / 11, 0, 1);
+      const hillBonus = s.ground.type === 0 && slope > .10 ? 6.5 : 2.0;
+      reward(s, 'New spot', hillBonus * speedSpotMult * loopMultiplier(s.loopYaw));
+      if (s.seen.size > 8 && s.frame % 8 === 0) s.safe = [nx, nz, ny];
+    }
+    const yawDelta = wrap(s.yaw - prevYaw);
+    const carveDir = hillCarveSample(s.carveLine, {
+      steer: -s.hAxis, yawDelta, distance: moved, slope, type: s.ground.type, speed: s.v, y: ny, deep: true, maxGap: 30
+    });
+    if (carveDir) {
+      const linked = s.frame - s.lastLedge <= 850;
+      const mult = loopMultiplier(s.loopYaw);
+      const carveSpeedMult = 0.85 + 0.35 * clamp((s.v - 8.5) / 11, 0, 1);
+      const pts = (linked ? 920 : 540) * fresh(s.spotRepeat, cell + '|' + carveDir, 1.15) * fresh(s.repeat, 'carve', .05) * carveSpeedMult * mult;
+      if (linked) { s.counts.circuits++; s.lastLedge = -10000; }
+      if (carveDir === 'uphill') s.counts.uphillCarves++;
+      else s.counts.downhillCarves++;
+      s.lastCarve = s.frame; s.counts.carves++;
+      if (nz < -14) s.visitedHills = true;
+      reward(s, linked ? ('Park → ' + (carveDir === 'uphill' ? 'Hill climb carve' : 'Hill S-carve')) : (carveDir === 'uphill' ? 'Hill climb carve' : 'Downhill S-carve'), pts);
+    }
+  }
+}
+
+// --- Legacy v1-v5 simulation preserved intact for all 196 archived bots ---
 function selectOgTrick(s, hop, styleA, styleB, styleC, uphillBoost) {
   if (s.version >= 5) {
     const a = styleA > .32 ? 1 : styleA < -.32 ? -1 : 0;
     const b = styleB > .34 ? 1 : styleB < -.34 ? -1 : 0;
-    if (styleC > .60 && b) {
-      return b > 0 ? 11 : 12; // DOUBLE NECK SNAPPER or DOUBLE BALLS OF STEEL
-    }
+    if (styleC > .60 && b) return b > 0 ? 11 : 12;
     const bigSend = uphillBoost > 0.72 || s.ground.y > 3.6;
     if (!bigSend && styleC < .28 && Math.abs(styleB) < .52) {
-      if (a > 0) return 1; // RIGHT SWITCH
-      if (a < 0) return 2; // BACKHAND 180
-      return 0;            // Clean Ollie for smooth platform hops and medium airs
+      if (a > 0) return 1;
+      if (a < 0) return 2;
+      return 0;
     }
     if (a && b) {
-      if (styleC > .24) return a > 0 ? 9 : 10; // LEFTSIDE TORNADO or LEFTSIDE DOLPHIN
-      return b > 0 ? 5 : 6;                    // FRONTSIDE FLIPPER or BACKWARD FLIPPER
+      if (styleC > .24) return a > 0 ? 9 : 10;
+      return b > 0 ? 5 : 6;
     }
-    if (b) return b > 0 ? 7 : 8;               // NECK SNAPPER or BALLS OF STEEL
+    if (b) return b > 0 ? 7 : 8;
     if (a) return styleC > .16 ? (a > 0 ? 3 : 4) : (a > 0 ? 1 : 2);
     return 0;
   }
   const a = styleA > .28 ? 1 : styleA < -.28 ? -1 : 0;
   const b = styleB > .25 ? 1 : styleB < -.25 ? -1 : 0;
-  if (styleC > .58 && b) {
-    return b > 0 ? 11 : 12;
-  }
+  if (styleC > .58 && b) return b > 0 ? 11 : 12;
   const onFeature = uphillBoost > 0.55 || s.ground.y > 2.5;
   if (!onFeature && styleC < .15) {
     if (a > 0) return 1;
@@ -384,7 +1138,8 @@ function landedOgModern(s) {
   reward(s, prefix + trickLabel, pts);
 }
 
-export function move(s, map, action) {
+export function move(s, map, action, botEnabled = true) {
+  if (s.physics === 'unity') return moveUnity(s, map, action, botEnabled);
   snapPrev(s);
   s.frame++;
   const classic = s.physics === 'classic';
@@ -488,7 +1243,6 @@ export function move(s, map, action) {
           if (clearX) z = s.z; else x = s.x;
           if (v5) {
             if (s.v >= 11.2 && s.wallBounceCd === 0) {
-              // High-speed glancing wall bounce: redirect smoothly away from wall and preserve energy.
               const rvx = clearX ? fx : -fx * .52;
               const rvz = clearZ ? fz : -fz * .52;
               s.yaw = Math.atan2(-rvx, -rvz);
@@ -656,9 +1410,11 @@ export function decide(s, map, w, mirror = false) {
   const sgn = mirror ? -1 : 1;
   const fX = -Math.sin(s.yaw), fZ = -Math.cos(s.yaw), rX = -fZ * sgn, rZ = fX * sgn;
   const classic = s.physics === 'classic';
+  const unity = s.physics === 'unity';
   const probeTop = (!classic && s.version >= 5) ? 6.8 : 5.5;
   const features = (d, t) => map.floor(s.x + d * fX + t * rX, s.z + d * fZ + t * rZ, s.y + probeTop).y;
-  o[0] = s.v / 16;
+
+  o[0] = unity ? clamp((Math.abs(s.acceleration) * 100) / 18, 0, 1.5) : s.v / 16;
   o[1] = clamp((s.x * sgn) / 65, -2, 2);
   o[2] = clamp(s.z / 65, -2, 2);
   o[3] = clamp(s.y / 12, -2, 2);
@@ -679,6 +1435,73 @@ export function decide(s, map, w, mirror = false) {
   o[13] = clamp((f9 - s.y) / 4, -2, 2);
   o[14] = clamp((features(9, 4) - s.y) / 4, -2, 2);
   o[15] = clamp((features(9, -4) - s.y) / 4, -2, 2);
+
+  if (unity && !s.grounded) {
+    // Airborne closed-loop orientation + ceiling/wall-aware parabolic touchdown scan (floors checked only when descending)
+    const vyMs = s.velUy * 100;
+    const ceilFn = map.ceiling ?? (() => Infinity);
+    let tLand = 0;
+    let curX = s.x, curY = s.y, curZ = s.z, curVy = vyMs;
+    const dtStep = 0.06;
+    for (let step = 1; step <= 28; step++) {
+      const nx = curX + s.ctrlVx * dtStep, nz = curZ + s.ctrlVz * dtStep;
+      let ny = curY + curVy * dtStep - 0.5 * 25 * dtStep * dtStep;
+      let nVy = curVy - 25 * dtStep;
+      if (curVy > 0) {
+        const cy = ceilFn(nx, nz, curY + 1.0, ny + 1.56);
+        if (cy < Infinity && ny + 1.50 > cy) {
+          ny = Math.min(ny, cy - 1.50);
+          nVy = 0;
+        }
+      }
+      if (nx < -24.5 || nx > 119.5 || nz < -159.0 || nz > 82.0 || map.blocked?.(nx, nz, ny, curX, curZ, 0.48, 1.45)) {
+        tLand = (step - 1) * dtStep;
+        break;
+      }
+      if (nVy <= 0) {
+        const fh = map.floor(nx, nz, curY + 0.25).y;
+        if (fh > -900 && ny <= fh && fh <= curY + 0.25) {
+          const denom = (curY - ny) || 1;
+          tLand = (step - 1) * dtStep + dtStep * clamp((curY - fh) / denom, 0, 1);
+          break;
+        }
+      }
+      curX = nx; curY = ny; curZ = nz; curVy = nVy;
+      if (step === 28) {
+        const fh = map.floor(nx, nz, curY + 0.5).y;
+        const fallbackY = fh > -900 ? fh : 0;
+        const rem = nVy * nVy + 50 * Math.max(0, curY - fallbackY);
+        tLand = 28 * dtStep + (rem > 0 ? Math.max(0, (nVy + Math.sqrt(rem)) / 25) : 0);
+      }
+    }
+    const pitchSoFar = s.totalPitchDeg || 0;
+    if (s.jumping && !s.flipGoalDeg && pitchSoFar < 20) {
+      if (tLand * 217.8 >= 675) s.flipGoalDeg = 710;
+      else if (tLand * 217.8 >= 316) s.flipGoalDeg = 354;
+    }
+    const canFinishFlip = s.jumping && s.flipGoalDeg > 0 && pitchSoFar < s.flipGoalDeg && tLand > 0.04;
+    qUpU(s.qU, _v3a);
+    qForwardU(s.qU, _v3b);
+    const ah = Math.hypot(s.airVelUx, s.airVelUz) || 1;
+    const signAcc = s.acceleration < 0 ? -1 : 1;
+    const dfx = _v3b[0] * signAcc, dfz = _v3b[2] * signAcc;
+    const cosYaw = clamp((dfx * s.airVelUx + dfz * s.airVelUz) / ah, -1, 1);
+    const sinYaw = clamp((dfx * s.airVelUz - dfz * s.airVelUx) / ah, -1, 1);
+    const yawRelDeg = Math.acos(cosYaw) * RAD2DEG;
+    if (yawRelDeg >= 158) s.didAirSpin = true;
+    if (!s.flipGoalDeg && !s.didAirSpin && !s.didStartSpin && yawRelDeg < 18 && (tLand * 220 >= 228)) {
+      s.didStartSpin = true;
+    }
+    const canFinishSpin = !s.flipGoalDeg && !s.didAirSpin && !!s.didStartSpin && yawRelDeg < 158;
+    o[7] = canFinishFlip ? 1.25 : -1.0;
+    o[8] = clamp(_v3b[1], -1, 1);
+    o[9] = clamp(_v3a[1], -1, 1);
+    o[10] = canFinishSpin ? 1.15 : -1.0;
+    // Suppress yaw-alignment steering during active vertical flips so constant-rate pitch stays pure without horizontal twist
+    o[11] = s.flipGoalDeg > 0 ? 0 : clamp(2 * sinYaw * cosYaw * sgn, -1, 1);
+    o[12] = clamp(cosYaw, -1, 1);
+  }
+
   if (classic) {
     o[16] = Math.sin(s.frame * .054 + s.seed * .11);
     o[17] = Math.cos(s.frame * .039 + s.seed * .13);
@@ -723,8 +1546,7 @@ export function decide(s, map, w, mirror = false) {
     o[19] = (map.blocked?.(s.x + 3.5 * fX, s.z + 3.5 * fZ, s.y, s.x, s.z) ? -1 : 1);
     o[20] = clamp((f6 - f2) / 2.2, -1.5, 1.5);
     o[21] = clamp(-((bx * rX + bz * rZ) / bd) * 1.45, -1.5, 1.5);
-  } else {
-    // Version 5: High Central Platform Step-Up (411 -> 397 / 349) -> Deep Green Hill S-Carves -> High-Speed Park Return
+  } else if (!unity) {
     const hillDone = s.counts.carves >= 3 && s.counts.uphillCarves >= 1 && (s.counts.downhillCarves || 0) >= 1;
     const wantReturn = s.frame >= 1440 || hillDone;
     const onCentralBridge = s.ground.id === '397';
@@ -740,10 +1562,8 @@ export function decide(s, map, w, mirror = false) {
     } else if (wantHills) {
       tx = 76; tz = -68;
     } else if (s.z > 35 && s.x < 43) {
-      // Route cleanly around the 4.5m west wall of central platform 349 into ramp 411
       tx = 47; tz = 47;
     } else if (s.z > 20 && s.x >= 41 && s.x <= 54) {
-      // Line up straight south up ramp 411 onto central high sky-bridge 397
       tx = 47.5; tz = 8;
     } else {
       tx = 47; tz = 43;
@@ -755,11 +1575,10 @@ export function decide(s, map, w, mirror = false) {
     o[17] = clamp((s.loopYaw * sgn) / PI, -2, 2);
     if (s.ground.type === 0 && !wantReturn) {
       const curDir = s.carveLine.dir || -(s.carveLine.lastDir || 1);
-      const arcProg = Math.min((s.carveLine.arcYaw || 0) / .48, (s.carveLine.arcDist || 0) / 2.35);
+      const arcProg = Math.min((s.carveLine.arcYaw || 0) / .50, (s.carveLine.arcDist || 0) / 2.45);
       const wantTurn = arcProg < 1.0 ? curDir : -curDir;
       o[18] = wantTurn * sgn * 1.25;
     } else if (Math.abs(stepRise) < 0.25 && wallAhead > 0 && !onCentralBridge) {
-      // Gentle surfy skater weave on open flat runs; fades to 0 when lining up a jump or platform
       o[18] = 0.42 * Math.sin(s.frame * 0.11 + s.seed * 0.7) * sgn;
     } else {
       o[18] = 0;
@@ -767,12 +1586,100 @@ export function decide(s, map, w, mirror = false) {
     o[19] = wallAhead;
     o[20] = stepRise;
     o[21] = clamp(-((bx * rX + bz * rZ) / bd) * 1.45, -1.5, 1.5);
+  } else {
+    const hillDone = s.counts.carves >= 3 && s.counts.uphillCarves >= 1 && (s.counts.downhillCarves || 0) >= 1;
+    const wantReturn = s.frame >= 3550 || hillDone;
+    const onCentralBridge = s.ground.id === '397';
+    const centralDone = s.counts.highPlatforms >= 1 || s.frame >= 1450;
+    const wantHills = !wantReturn && centralDone && !onCentralBridge;
+    let tx, tz;
+    if (wantReturn) {
+      if (s.z < 18) { tx = 58; tz = 28; }
+      else if (!s.obstacleRepeat.has('hi:397') && s.z > 24 && s.x >= 42 && s.x <= 56) { tx = 47; tz = 12; }
+      else if (s.x < 58) { tx = 70; tz = 52; }
+      else { tx = 48; tz = 56; }
+    } else if (onCentralBridge) {
+      tx = 55; tz = -22;
+    } else if (wantHills) {
+      tx = 74; tz = -66;
+    } else if (s.x < 44 && s.z > 28) {
+      tx = 48; tz = 55;
+    } else if (s.z > 36 && s.x >= 44 && s.x <= 56) {
+      tx = 47; tz = 28;
+    } else if (s.z > 20 && s.x >= 41 && s.x <= 53) {
+      tx = 47; tz = 10;
+    } else {
+      tx = 48; tz = 52;
+    }
+    const bx = tx - s.x, bz = tz - s.z, bd = Math.hypot(bx, bz) || 1;
+    const rawRx = -fZ, rawRz = fX;
+    const isWallAt = (dist, lat) => {
+      const px = s.x + dist * fX + lat * rawRx, pz = s.z + dist * fZ + lat * rawRz;
+      if (px < -21.0 || px > 116.0 || pz < -154.0 || pz > 78.0) return true;
+      return !!map.blocked?.(px, pz, s.y, s.x, s.z, 1.435, 1.45);
+    };
+    o[16] = s.switchStance ? 1 : -1;
+    o[17] = clamp((s.loopYaw * sgn) / PI, -2, 2);
+    let beaconScale = 1.45;
+    let wallSteer = 0;
+    if (!s.grounded) {
+      o[18] = s.jumping ? 1 : 0;
+      o[20] = (s.flipGoalDeg > 0 && (s.totalPitchDeg || 0) < s.flipGoalDeg)
+        ? 0
+        : (detectTrickNamesUnity(s.trickBlocks).some(n => FULL_TRICK_PRIORITY.includes(n)) ? 1 : 0);
+      beaconScale = 0;
+    } else {
+      const closeWall = isWallAt(8.5, 0) || isWallAt(6.0, -0.75) || isWallAt(6.0, 0.75);
+      const farWall = closeWall || isWallAt(14.0, 0) || isWallAt(10.0, -1.6) || isWallAt(10.0, 1.6);
+      if (farWall) {
+        const leftHit = isWallAt(11.0, -4.2) || isWallAt(5.8, -2.4);
+        const rightHit = isWallAt(11.0, 4.2) || isWallAt(5.8, 2.4);
+        let dir;
+        if (!leftHit && rightHit) dir = 1;
+        else if (leftHit && !rightHit) dir = -1;
+        else {
+          const cx = 56 - s.x, cz = (wantHills ? -58 : 52) - s.z;
+          dir = (cx * rawRx + cz * rawRz <= 0) ? 1 : -1;
+        }
+        const mag = (closeWall && s.currentSpeed > 15.6) ? 1.75 : 0.85;
+        wallSteer = dir * mag * sgn;
+        beaconScale = 0;
+      }
+      const f7Surf = map.floor(s.x + 7.0 * fX, s.z + 7.0 * fZ, s.y + probeTop);
+      const f45 = features(4.6, 0), f7 = f7Surf.y;
+      const upSlope = s.ground.gx * fX + s.ground.gz * fZ;
+      const landingClear = wallSteer === 0 && !isWallAt(16.0, 0);
+      const midContinuousRamp = f2 > s.y + 0.22 && f45 > f2 + 0.22 && f7 > f45 - 0.15;
+      const atBridgeLaunch = s.ground.id === '411' && s.z <= 27.4 && s.z >= 24.0 && f9 > 8.2 && s.currentSpeed >= 10.5 && s.currentSpeed <= 16.8;
+      const atRampLip = landingClear && !midContinuousRamp && s.ground.type === 1 && (upSlope > 0.14 || f2 > s.y + 0.22) && f45 < Math.max(s.y, f2) - 0.35 && s.currentSpeed >= 9.5;
+      const atStepUp = landingClear && !midContinuousRamp && (s.ground.type === 1 || f7Surf.type === 1) && f2 <= s.y + 0.38 && ((f45 >= s.y + 0.68 && f45 <= s.y + 4.3) || (f7 >= s.y + 0.85 && f7 <= s.y + 4.3 && f45 >= s.y - 0.2)) && s.currentSpeed >= 8.0;
+      const atLedgeDrop = landingClear && s.ground.type === 1 && s.y > 2.2 && s.surfaceDist >= 6.5 && f45 < s.y - 0.90 && s.currentSpeed >= 9.5;
+      const trickReady = atBridgeLaunch || (s.frame - s.lastTrickFrame >= 180);
+      if (s.jumpChargeTicks > 0 && s.jumpChargeTicks < 15) {
+        o[20] = 1.45;
+      } else {
+        o[20] = (trickReady && (atBridgeLaunch || atRampLip || atStepUp || atLedgeDrop)) ? 1.40 : -0.85;
+      }
+      if (s.ground.type === 0 && !wantReturn) {
+        const curDir = s.carveLine.dir || -(s.carveLine.lastDir || 1);
+        const arcProg = Math.min((s.carveLine.arcYaw || 0) / .52, (s.carveLine.arcDist || 0) / 2.55);
+        const wantTurn = arcProg < 1.0 ? curDir : -curDir;
+        o[18] = wantTurn * sgn * 1.65;
+        if (s.z < -12) beaconScale = 0.22;
+      } else if (o[20] < 0 && wallSteer === 0 && !onCentralBridge) {
+        o[18] = 0.38 * Math.sin(s.frame * 0.045 + s.seed * 0.7) * sgn;
+      } else {
+        o[18] = 0;
+      }
+    }
+    o[19] = wallSteer;
+    o[21] = clamp(-((bx * rX + bz * rZ) / bd) * beaconScale, -1.5, 1.5);
   }
   o[22] = s.seen.has(id(s.x + 9 * fX, s.z + 9 * fZ)) ? 0 : 1;
   o[23] = s.seen.has(id(s.x + 8 * fX + 6 * rX, s.z + 8 * fZ + 6 * rZ)) ? 0 : 1;
   o[24] = s.seen.has(id(s.x + 8 * fX - 6 * rX, s.z + 8 * fZ - 6 * rZ)) ? 0 : 1;
-  o[25] = clamp(s.vy / 14, -1, 1);
-  o[26] = s.chargeLock > 0 ? 1 : 0;
+  o[25] = unity ? clamp((s.velUy * 100) / 16, -1.5, 1.5) : clamp(s.vy / 14, -1, 1);
+  o[26] = unity ? (s.jumpHeight / 0.15) : (s.chargeLock > 0 ? 1 : 0);
 
   const hidden = (w.length - OUTPUTS) / (INPUTS + OUTPUTS + 1), off = hidden * (INPUTS + 1);
   for (let k = 0; k < OUTPUTS; k++) a[k] = w[off + k * (hidden + 1) + hidden];
@@ -787,11 +1694,28 @@ export function decide(s, map, w, mirror = false) {
     a[1] = -a[1];
     a[3] = -a[3];
   }
+  if (unity) {
+    // Signed fakie control remap: in Unity, Vertical accelerates along acceleration sign, so when riding fakie (acceleration < 0) and grounded, flip power sign so a[0] > 0 always means 'accelerate in current travel direction'!
+    if (s.grounded && s.acceleration < -0.005) a[0] = -a[0];
+  }
   return a;
 }
 
 export function policyStep(s, map, w, humanAction = null, botEnabled = true, mirror = false) {
+  if (s.physics === 'unity') {
+    const accSign = s.acceleration < -0.005 ? -1 : 1;
+    const fastFlag = s.currentSpeed > 15.6;
+    const stateChanged = (s.prev && s.prev.grounded !== s.grounded) || (s.grounded && (accSign !== (s.lastAccSign ?? 1) || fastFlag !== !!s.wasFast));
+    if (botEnabled && (stateChanged || s.frame % 4 === 0) && !s.cool) {
+      s.lastAccSign = accSign;
+      s.wasFast = fastFlag;
+      decide(s, map, w, mirror);
+    }
+    const act = humanAction || !botEnabled ? blendActions(s.action, humanAction, botEnabled, new Float64Array(OUTPUTS)) : s.action;
+    moveUnity(s, map, act, botEnabled);
+    return;
+  }
   if (botEnabled && s.frame % 4 === 0 && !s.cool && s.grounded) decide(s, map, w, mirror);
   const act = humanAction || !botEnabled ? blendActions(s.action, humanAction, botEnabled, new Float64Array(OUTPUTS)) : s.action;
-  move(s, map, act);
+  move(s, map, act, botEnabled);
 }
