@@ -183,6 +183,7 @@ export const catalogSections = [
       entry("QuadStar", "dynamic-ports/?puzzle=quadstar", "David Pitcher’s shape-shifting puzzle with four 72° turn axes. Simulator only.", "quad star david pitcher"),
       entry("Tetragram", "dynamic-ports/?puzzle=tetragram", "Joseph Wong’s shape-shifting puzzle with four axes and six angular stops. Simulator only.", "tetra gram joseph wong 7272"),
       entry("Octic", "dynamic-ports/?puzzle=octic", "Hung Nguyen’s beveled octahedron with five turning layers along each of three axes. Simulator only.", "hung nguyen cublem 5057 beveled octahedron"),
+      entry("RotoCrystal", "dynamic-ports/?puzzle=rotocrystal", "David Pitcher’s shape-shifting crystal with six outer quarter-turn layers. Simulator only.", "roto crystal david pitcher 2978"),
       entry("Comboctahedron", "dynamic-ports/?puzzle=comboctahedron", "An octahedron with face and vertex turns and fixed middle slices. Simulator only.", "mixed turning octahedron"),
       entry("Hexagram Octahedron", "dynamic-ports/?puzzle=hexagram-octahedron", "A chamfered mixed-turn octahedron with quarter turns, third turns, and free middle slices. Simulator only.", "mixed turning octahedron"),
       entry("Trajber’s 4×4×4", "dynamic-ports/?puzzle=trajbers-4x4x4", "A vertex-turning octahedron with four layers on each axis. Simulator only.", "trajber 4x4x4", "vertex turning octahedron"),
