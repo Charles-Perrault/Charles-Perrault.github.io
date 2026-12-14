@@ -6,15 +6,15 @@
   <meta name="color-scheme" content="dark">
   <title>Fairy Chess Engine</title>
   <link rel="icon" type="image/png" href="icon.png">
-  <link rel="stylesheet" href="style.css?v=bar-2">
+  <link rel="stylesheet" href="style.css?v=bar-3">
   <script defer src="piece-art.js"></script>
   <script defer src="neural-weights.js"></script>
   <script defer src="neural-rect-weights.js"></script>
   <script defer src="neural-rect-base-weights.js"></script>
   <script defer src="neural-trained-weights.js?v=1"></script>
   <script defer src="neural-tier-models.js?v=1"></script>
-  <script defer src="engine.js?v=bar-4"></script>
-  <script defer src="app.js?v=bar-4"></script>
+  <script defer src="engine.js?v=bar-5"></script>
+  <script defer src="app.js?v=bar-5"></script>
   <style>.masthead .main-site-link{color:inherit;white-space:nowrap;font-size:.8rem}.masthead .main-site-link:focus-visible{outline:2px solid currentColor;outline-offset:3px}@media(max-width:450px){.masthead{flex-wrap:wrap;gap:8px}.masthead .main-site-link{margin-left:auto}}</style>
 </head>
 <body>
@@ -57,6 +57,11 @@
             <option value="both">Engine vs. engine</option>
           </select>
         </label>
+        <label class="toggle-field" id="engine-moves-field">
+          <input id="show-engine-moves" type="checkbox">
+          <span>Display engine moves</span>
+        </label>
+        <p id="engine-move-readout" class="hint engine-move-readout" hidden aria-live="polite"></p>
         <div id="engine-settings" class="engine-settings">
           <label class="field" id="white-skill-field">White engine
             <select id="white-skill">
@@ -169,7 +174,11 @@
       <div class="piece-fields">
         <label class="field">Name <input id="piece-name" required maxlength="28" placeholder="e.g. Wazir"></label>
         <label class="field">Symbol <input id="piece-mark" required maxlength="2" pattern="[A-Za-z]{1,2}" placeholder="W"></label>
-        <label class="field">Value <input id="piece-value" type="number" required min="1" max="100" value="3"></label>
+        <label class="field">Value <input id="piece-value" type="number" required min="0.5" max="100" step="0.1" value="3"></label>
+      </div>
+      <div class="piece-estimate-row">
+        <span id="piece-estimate" class="hint"></span>
+        <button type="button" id="use-estimate" class="subtle-button">Use estimate</button>
       </div>
       <p class="hint">Value is measured in pawns and guides the computer. Positive offsets go right on the board or forward toward the opponent.</p>
       <div class="rule-labels" aria-hidden="true"><span>Movement</span><span>Right</span><span>Forward</span><span>Use for</span><span></span></div>

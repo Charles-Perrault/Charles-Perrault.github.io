@@ -4,14 +4,17 @@ const chess = globalThis.FairyChess;
 const trained = globalThis.FairyTrainedWeights ? chess.withWeights(...globalThis.FairyTrainedWeights) : null;
 const tierEngines = globalThis.FairyTierModels ? chess.createTierEngines(globalThis.FairyTierModels) : null;
 const modelPreference = "fairy-chess-engine-model";
+const showMovesPreference = "fairy-chess-show-engine-moves";
 function engineForModel(name) {
   if (tierEngines?.[name]) return tierEngines[name];
   return name === "trained" && trained ? trained : chess;
 }
 let model = trained ? "trained" : "original";
+let showEngineMoves = false;
 try {
   const saved = localStorage.getItem(modelPreference);
   if (saved === "original" || tierEngines?.[saved]) model = saved;
+  showEngineMoves = localStorage.getItem(showMovesPreference) === "1";
 } catch {}
 let activeEngine = engineForModel(model);
 const $ = id => document.getElementById(id);
@@ -31,11 +34,13 @@ let workerUrl;
 let workerUnavailable = false;
 let engineDepth = null;
 let evaluation = null;
+let engineMove = null;
 let evalUnavailable = false;
 let enginesPaused = false;
 let paletteSide = "white";
 let paletteType = "pawn";
 let editingType = null;
+let customValueEdited = false;
 let nextType = 1;
 
 const layoutHints = {
@@ -68,6 +73,106 @@ function isComputer(side) {
   return mode === side || mode === "both";
 }
 
+function isDeepComputer(side) {
+  return isComputer(side) && $(side + "-skill").value === "deep" && model !== "0.1s" && model !== "0.25s";
+}
+
+function canDisplayEngineMove(side = game.turn) {
+  return !draft && !isDeepComputer(side);
+}
+
+function anyEligibleEngineMoveParticipant() {
+  return !isDeepComputer("white") || !isDeepComputer("black");
+}
+
+function formatPointsNumber(pts) {
+  const rounded = Number(pts.toFixed(1));
+  return rounded === 1 ? "1 pt" : rounded + " pts";
+}
+
+function formatPiecePoints(piece) {
+  if (piece.royal) {
+    return piece.value ? "Royal · " + formatPointsNumber(piece.value / 100) : "Royal (~3.6 pts)";
+  }
+  return formatPointsNumber(piece.value / 100);
+}
+
+function shortPiecePoints(piece) {
+  if (piece.royal) return piece.value ? String(Number((piece.value / 100).toFixed(1))) : "★";
+  return String(Number((piece.value / 100).toFixed(1)));
+}
+
+function describeMove(position, move) {
+  const piece = position.board[move.from];
+  if (!piece) return "";
+  if (move.castle) return move.castle.step > 0 ? "O-O" : "O-O-O";
+  const mark = position.pieces[piece.type].mark;
+  const from = squareName(move.from, position);
+  if (move.pass) return mark + " " + from + " ⟳";
+  const captureAt = move.captureAt ?? move.to;
+  const captured = position.board[captureAt];
+  const to = squareName(move.to, position);
+  return mark + " " + from + (captured ? " × " : " → ") + to +
+    (move.captureAt !== undefined ? " e.p." : "") +
+    (move.promote ? " = " + position.pieces[move.promotion || "queen"].mark : "");
+}
+
+function buildEngineMoveOverlay(position, move) {
+  const { size, height } = position;
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("class", "engine-move-layer");
+  svg.setAttribute("viewBox", `0 0 ${size} ${height}`);
+  svg.setAttribute("aria-hidden", "true");
+  const dest = move.castle?.byRook ? move.castle.from : move.to;
+  const x1 = (move.from % size) + 0.5;
+  const y1 = Math.floor(move.from / size) + 0.5;
+  const x2 = (dest % size) + 0.5;
+  const y2 = Math.floor(dest / size) + 0.5;
+  if (move.from === dest) {
+    const ring = document.createElementNS(ns, "circle");
+    ring.setAttribute("cx", String(x1));
+    ring.setAttribute("cy", String(y1));
+    ring.setAttribute("r", "0.34");
+    ring.setAttribute("fill", "none");
+    ring.setAttribute("stroke", "#2f78c4d9");
+    ring.setAttribute("stroke-width", "0.12");
+    svg.append(ring);
+    return svg;
+  }
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy);
+  const ux = dx / len;
+  const uy = dy / len;
+  const px = -uy;
+  const py = ux;
+  const startPad = Math.min(0.22, len * 0.2);
+  const headLen = Math.min(0.42, len * 0.48);
+  const shaftHalf = 0.085;
+  const headHalf = 0.23;
+  const sx = x1 + ux * startPad;
+  const sy = y1 + uy * startPad;
+  const bx = x2 - ux * headLen;
+  const by = y2 - uy * headLen;
+  const poly = document.createElementNS(ns, "polygon");
+  poly.setAttribute("points", [
+    `${sx + px * shaftHalf},${sy + py * shaftHalf}`,
+    `${bx + px * shaftHalf},${by + py * shaftHalf}`,
+    `${bx + px * headHalf},${by + py * headHalf}`,
+    `${x2},${y2}`,
+    `${bx - px * headHalf},${by - py * headHalf}`,
+    `${bx - px * shaftHalf},${by - py * shaftHalf}`,
+    `${sx - px * shaftHalf},${sy - py * shaftHalf}`
+  ].join(" "));
+  poly.setAttribute("fill", "#2f78c4d8");
+  poly.setAttribute("stroke", "#f5f2e9cc");
+  poly.setAttribute("stroke-width", "0.025");
+  poly.setAttribute("stroke-linejoin", "round");
+  svg.append(poly);
+  return svg;
+}
+
 function repeatCount() {
   return positions.get(chess.positionKey(game)) ?? 0;
 }
@@ -84,6 +189,8 @@ function showBoard() {
   const { size, height, turn, pieces } = position;
   const formerFocus = board.contains(document.activeElement) ? document.activeElement.dataset.square : null;
   const latest = draft ? null : history.at(-1)?.move;
+  const activeHint = (!draft && showEngineMoves && canDisplayEngineMove(turn) && repeatCount() < 3 && engineMove) ? engineMove : null;
+  const hintDest = activeHint ? (activeHint.castle?.byRook ? activeHint.castle.from : activeHint.to) : -1;
   const check = !draft && chess.inCheck(game) ? chess.kingSquare(game, turn) : -1;
   const destinations = new Map(targets.map(move => [move.castle?.byRook ? move.castle.from : move.to, move]));
   const fragment = document.createDocumentFragment();
@@ -112,6 +219,8 @@ function showBoard() {
     cell.classList.toggle("last-square", latest?.from === index || latest?.to === index ||
       latest?.castle?.from === index || latest?.castle?.to === index || latest?.captureAt === index);
     cell.classList.toggle("in-check", check === index);
+    cell.classList.toggle("engine-from", activeHint?.from === index);
+    cell.classList.toggle("engine-to", hintDest === index);
     cell.classList.toggle(piece ? "capture-square" : "target-square", destinations.has(index));
     const special = destinations.get(index);
     if (special?.castle || special?.pass || special?.captureAt !== undefined) {
@@ -126,6 +235,7 @@ function showBoard() {
     }
     fragment.append(cell);
   });
+  if (activeHint) fragment.append(buildEngineMoveOverlay(position, activeHint));
   board.replaceChildren(fragment);
   if (formerFocus) board.querySelector('[data-square="' + formerFocus + '"]')?.focus({ preventScroll: true });
   for (const side of ["white", "black"]) {
@@ -204,6 +314,7 @@ function acceptEvaluation(result) {
 
 function render() {
   showBoard();
+  renderLegend();
   $("play-panel").hidden = Boolean(draft);
   $("setup-panel").hidden = !draft;
   $("play-tab").setAttribute("aria-pressed", String(!draft));
@@ -236,6 +347,13 @@ function render() {
   $("pause").textContent = enginesPaused ? "Resume engines" : "Pause engines";
   for (const color of ["white", "black"]) $(color + "-skill-field").hidden = !isComputer(color);
   $("engine-settings").hidden = $("opponent").value === "none";
+  $("engine-moves-field").hidden = !anyEligibleEngineMoveParticipant();
+  const showReadout = showEngineMoves && canMove && canDisplayEngineMove(game.turn);
+  $("engine-move-readout").hidden = !showReadout;
+  $("engine-move-readout").textContent = !showReadout ? "" :
+    engineMove ? "Engine move: " + describeMove(game, engineMove) +
+      (evaluation?.depth ? " · " + evaluation.depth + (evaluation.depth === 1 ? " ply" : " plies") : "") :
+      "Finding engine move…";
   renderEvaluation(canMove ? evaluation :
     { score: 0, winner: winner || (!repetition && check ? chess.opposite(game.turn) : null) }, !canMove);
   $("empty-moves").hidden = history.length > 0;
@@ -259,18 +377,26 @@ function renderPalette() {
   palette.replaceChildren(...choices.map(([type, piece]) => {
     const button = document.createElement("button");
     button.dataset.type = type;
-    button.title = piece.name;
-    button.setAttribute("aria-label", piece.name);
+    const label = type === "erase" ? piece.name : piece.name + " (" + formatPiecePoints(piece) + ")";
+    button.title = label;
+    button.setAttribute("aria-label", label);
     button.setAttribute("aria-pressed", String(type === paletteType));
     if (type === "erase") button.textContent = "⌫";
-    else button.append(icon(draft, type, paletteSide));
+    else {
+      const badge = document.createElement("span");
+      badge.className = "palette-points";
+      badge.setAttribute("aria-hidden", "true");
+      badge.textContent = shortPiecePoints(piece);
+      button.append(icon(draft, type, paletteSide), badge);
+    }
     return button;
   }));
   if (focused) palette.querySelector('[data-type="' + focused + '"]')?.focus();
   $("edit-piece").hidden = !paletteType.startsWith("custom-");
   $("placement-hint").textContent = paletteType === "erase" ?
     "Eraser selected. Choose a square to clear it." :
-    "Select a square to place " + paletteSide + " " + draft.pieces[paletteType].name + ". Click it again to remove it.";
+    "Select a square to place " + paletteSide + " " + draft.pieces[paletteType].name +
+      " (" + formatPiecePoints(draft.pieces[paletteType]) + "). Click it again to remove it.";
   $("setup-message").textContent = chess.setupError(draft) ||
     "Ready to play. Resizing keeps a1 fixed and crops pieces outside the new board.";
 }
@@ -303,9 +429,11 @@ function prewarmWorker() {
 
 function scheduleComputer(turnStart) {
   stopComputer();
-  if (draft || enginesPaused || repeatCount() >= 3) return;
-  const computerTurn = isComputer(game.turn);
-  if (!computerTurn && evaluation?.depth >= 4 && !evaluation.winner) return;
+  if (draft || repeatCount() >= 3) return;
+  const rawComputerTurn = isComputer(game.turn);
+  if (enginesPaused && (!showEngineMoves || !canDisplayEngineMove(game.turn) || engineMove)) return;
+  const computerTurn = rawComputerTurn && !enginesPaused;
+  if (!computerTurn && evaluation?.depth >= 4 && !evaluation.winner && (!showEngineMoves || engineMove)) return;
   const started = typeof turnStart === "number" ? turnStart : performance.now();
   const fallbackMove = chess.legalMoves(game, null, undefined, true)[0];
   if (!fallbackMove) return;
@@ -314,10 +442,22 @@ function scheduleComputer(turnStart) {
   const options = computerTurn ? { skill: $(game.turn + "-skill").value, reportEvaluation: true } :
     { maxDepth: 7, milliseconds: 675, quietDepth: 1, reportEvaluation: true };
   options.repeatedPositions = [...positions].filter(([, count]) => count >= 2).map(([key]) => key);
+  options.seenPositions = [...positions].filter(([, count]) => count === 1).map(([key]) => key);
   evalUnavailable = false;
   if (!evaluation) renderEvaluation();
   let settled = false;
   let bestSoFar = null;
+  const recordHint = result => {
+    const candidate = result?.positionEvaluation?.move ?? result?.move;
+    if (!candidate) return;
+    engineMove = candidate;
+    if (showEngineMoves && canDisplayEngineMove(game.turn)) {
+      showBoard();
+      $("engine-move-readout").hidden = false;
+      $("engine-move-readout").textContent = "Engine move: " + describeMove(game, engineMove) +
+        (evaluation?.depth ? " · " + evaluation.depth + (evaluation.depth === 1 ? " ply" : " plies") : "");
+    }
+  };
   cancelComputer = () => { settled = true; };
   const finish = (result, emergency = false) => {
     if (settled || engine !== activeEngine || position !== game) return;
@@ -328,6 +468,7 @@ function scheduleComputer(turnStart) {
       computerWorker = null;
     }
     acceptEvaluation(result);
+    recordHint(result);
     if (computerTurn) {
       const chosen = result?.move ? result : { move: fallbackMove, depth: 0 };
       const apply = () => {
@@ -335,7 +476,9 @@ function scheduleComputer(turnStart) {
       };
       const activeTier = engine.tierSpec;
       const rawPace = Number($("engine-speed").value) || 0;
-      const pace = emergency ? 0 : Math.min(activeTier ? activeTier.budgetMs : 850, rawPace);
+      const hintPace = (showEngineMoves && $("opponent").value === "both" && canDisplayEngineMove(game.turn)) ?
+        Math.max(rawPace, 180) : rawPace;
+      const pace = emergency ? 0 : Math.min(activeTier ? activeTier.budgetMs : 850, hintPace);
       const delay = pace - (performance.now() - started);
       if (delay > 0) computerTimer = setTimeout(apply, delay);
       else apply();
@@ -358,6 +501,7 @@ function scheduleComputer(turnStart) {
           if (!settled && position === game && engine === activeEngine) {
             bestSoFar = event.data.progress;
             acceptEvaluation(bestSoFar);
+            recordHint(bestSoFar);
           }
           return;
         }
@@ -384,6 +528,7 @@ function play(move, result = null) {
   // Only carry a known mate line forward, and count a ply off that exact move.
   const matePlies = result?.winner && result.matePlies > 1 ? result.matePlies - 1 : 0;
   evaluation = matePlies ? { ...result, matePlies, mate: Math.ceil(matePlies / 2), depth: Math.max(1, result.depth - 1) } : null;
+  engineMove = null;
   evalUnavailable = false;
   engineDepth = result?.depth ?? null;
   const undo = chess.make(game, move);
@@ -412,6 +557,7 @@ function newGame(position) {
   $("move-list").replaceChildren();
   engineDepth = null;
   evaluation = null;
+  engineMove = null;
   evalUnavailable = false;
   draft = null;
   clearSelection();
@@ -423,8 +569,10 @@ function choosePromotion(moves) {
   const dialog = $("promotion-dialog");
   $("promotion-choices").replaceChildren(...moves.map(move => {
     const type = move.promotion || "pawn";
+    const piece = game.pieces[type];
     const button = document.createElement("button");
-    button.append(icon(game, type, game.turn), type === "pawn" ? "Keep pawn" : game.pieces[type].name);
+    const label = type === "pawn" ? "Keep pawn (1 pt)" : piece.name + " (" + formatPiecePoints(piece) + ")";
+    button.append(icon(game, type, game.turn), label);
     button.addEventListener("click", () => {
       dialog.close();
       play(move);
@@ -506,12 +654,24 @@ modelControl.addEventListener("change", () => {
   try { localStorage.setItem(modelPreference, model); } catch {}
   engineDepth = null;
   evaluation = null;
+  engineMove = null;
   evalUnavailable = false;
   render();
   scheduleComputer();
 });
+const showMovesControl = $("show-engine-moves");
+showMovesControl.checked = showEngineMoves;
+showMovesControl.addEventListener("change", () => {
+  showEngineMoves = showMovesControl.checked;
+  try { localStorage.setItem(showMovesPreference, showEngineMoves ? "1" : "0"); } catch {}
+  render();
+  if (showEngineMoves && canDisplayEngineMove(game.turn) && !engineMove) scheduleComputer();
+});
 for (const control of ["white-skill", "black-skill", "engine-speed"]) {
-  $(control).addEventListener("change", scheduleComputer);
+  $(control).addEventListener("change", () => {
+    render();
+    scheduleComputer();
+  });
 }
 $("pause").addEventListener("click", () => {
   enginesPaused = !enginesPaused;
@@ -532,6 +692,7 @@ $("undo").addEventListener("click", () => {
   }
   engineDepth = null;
   evaluation = null;
+  engineMove = null;
   evalUnavailable = false;
   clearSelection();
   render();
@@ -608,6 +769,35 @@ $("palette").addEventListener("click", event => {
   }
 });
 
+function readDraftRules() {
+  return [...$("rules").children].map(row => {
+    const [movement, right, forward, use] = row.children;
+    return { type: movement.value, dx: right.valueAsNumber, dy: forward.valueAsNumber, mode: use.value };
+  });
+}
+
+function currentRuleEstimate() {
+  const valid = readDraftRules().filter(r =>
+    Number.isInteger(r.dx) && Number.isInteger(r.dy) && (r.dx !== 0 || r.dy !== 0) &&
+    Math.abs(r.dx) < 24 && Math.abs(r.dy) < 24 &&
+    (r.type !== "hop" || (Math.abs(r.dx) <= 1 && Math.abs(r.dy) <= 1)));
+  if (!valid.length) return null;
+  const w = draft?.size || game.size;
+  const h = draft?.height || game.height;
+  return Number((chess.estimatePieceValue(valid, w, h) / 100).toFixed(1));
+}
+
+function refreshPieceEstimate() {
+  const est = currentRuleEstimate();
+  const w = draft?.size || game.size;
+  const h = draft?.height || game.height;
+  $("piece-estimate").textContent = est === null ?
+    "Add a valid non-zero rule to estimate point value." :
+    `Estimated on ${w}×${h}: ${formatPointsNumber(est)}`;
+  $("use-estimate").disabled = est === null;
+  if (!customValueEdited && est !== null) $("piece-value").value = String(est);
+}
+
 function addRule({ dx = 0, dy = 1, type = "leap", mode = "both" } = {}) {
   const row = document.createElement("div");
   row.className = "rule-row";
@@ -622,33 +812,48 @@ function addRule({ dx = 0, dy = 1, type = "leap", mode = "both" } = {}) {
   right.value = dx;
   forward.value = dy;
   use.value = mode;
-  remove.addEventListener("click", () => row.remove());
+  row.addEventListener("input", refreshPieceEstimate);
+  row.addEventListener("change", refreshPieceEstimate);
+  remove.addEventListener("click", () => {
+    row.remove();
+    refreshPieceEstimate();
+  });
   $("rules").append(row);
 }
 
 function openPiece(type) {
   editingType = type;
   const piece = draft.pieces[type];
+  customValueEdited = Boolean(piece);
   $("piece-title").textContent = piece ? "Edit custom piece" : "Custom piece";
   $("piece-name").value = piece?.name || "";
   $("piece-mark").value = piece?.mark || "";
-  $("piece-value").value = piece ? piece.value / 100 : 3;
+  $("piece-value").value = piece ? Number((piece.value / 100).toFixed(1)) : 3;
   $("piece-error").textContent = "";
   $("rules").replaceChildren();
   for (const rule of piece?.rules || [undefined]) addRule(rule);
+  refreshPieceEstimate();
   $("piece-dialog").showModal();
 }
 
+$("piece-value").addEventListener("input", () => { customValueEdited = true; });
+$("use-estimate").addEventListener("click", () => {
+  const est = currentRuleEstimate();
+  if (est !== null) {
+    $("piece-value").value = String(est);
+    customValueEdited = false;
+  }
+});
 $("custom").addEventListener("click", () => openPiece(null));
 $("edit-piece").addEventListener("click", () => openPiece(paletteType));
 $("close-dialog").addEventListener("click", () => $("piece-dialog").close());
-$("add-rule").addEventListener("click", () => addRule());
+$("add-rule").addEventListener("click", () => {
+  addRule();
+  refreshPieceEstimate();
+});
 $("piece-form").addEventListener("submit", event => {
   event.preventDefault();
-  const rules = [...$("rules").children].map(row => {
-    const [movement, right, forward, use] = row.children;
-    return { type: movement.value, dx: right.valueAsNumber, dy: forward.valueAsNumber, mode: use.value };
-  });
+  const rules = readDraftRules();
   try {
     const definition = chess.definePiece($("piece-name").value, $("piece-mark").value, $("piece-value").valueAsNumber, rules);
     paletteType = editingType || "custom-" + nextType++;
@@ -660,32 +865,73 @@ $("piece-form").addEventListener("submit", event => {
   }
 });
 
-const legend = [["camel", "Leaps three squares along one axis and one along the other."],
-  ["marshal", "Moves like either a knight or a rook."],
-  ["archbishop", "Moves like either a knight or a bishop."],
-  ["amazon", "Moves like either a knight or a queen."],
-  ["maharaja", "A royal piece that moves like either a knight or a queen."],
-  ["twin", "Moves like a queen or knight and can leap two squares in any queen direction."],
-  ["wizard", "Moves one square diagonally or leaps two squares horizontally or vertically."],
-  ["champion", "Moves like a king or leaps two squares diagonally."],
-  ["buffalo", "Combines knight, camel and zebra leaps."],
-  ["rose", "Takes successive knight leaps along an octagon, stopping at a blocker."],
-  ["wazir", "Moves one square horizontally or vertically."],
-  ["ferz", "Moves one square diagonally."],
-  ["dabbaba", "Leaps exactly two squares horizontally or vertically."],
-  ["alfil", "Leaps exactly two squares diagonally."],
-  ["zebra", "Leaps three squares along one axis and two along the other."],
-  ["commoner", "Moves like a king and can be captured."],
-  ["nightrider", "Repeats a knight leap in the same direction until a landing square is blocked."],
-  ["grasshopper", "Moves along a queen line and lands one square beyond the first piece."]];
-for (const [type, description] of legend) {
-  const item = document.createElement("div");
-  const text = document.createElement("div");
-  const title = document.createElement("strong");
-  title.textContent = start.pieces[type].name;
-  text.append(title, description);
-  item.append(icon(start, type, "white"), text);
-  $("fairy-legend").append(item);
+const legendDescriptions = {
+  pawn: "Steps one square forward (two from its starting rank) and captures one square diagonally forward.",
+  knight: "Leaps two squares along one axis and one along the other.",
+  bishop: "Slides any number of clear squares diagonally.",
+  rook: "Slides any number of clear squares horizontally or vertically.",
+  queen: "Slides any number of clear squares orthogonally or diagonally.",
+  king: "Royal piece that steps one square in any direction and can castle with a rook.",
+  alfil: "Leaps exactly two squares diagonally.",
+  dabbaba: "Leaps exactly two squares horizontally or vertically.",
+  ferz: "Moves one square diagonally.",
+  wazir: "Moves one square horizontally or vertically.",
+  grasshopper: "Moves along a queen line and lands one square beyond the first piece.",
+  camel: "Leaps three squares along one axis and one along the other.",
+  zebra: "Leaps three squares along one axis and two along the other.",
+  wizard: "Moves one square diagonally or leaps two squares horizontally or vertically.",
+  champion: "Moves like a king or leaps two squares diagonally.",
+  commoner: "Moves like a king and can be captured.",
+  nightrider: "Repeats a knight leap in the same direction until a landing square is blocked.",
+  buffalo: "Combines knight, camel and zebra leaps.",
+  archbishop: "Moves like either a knight or a bishop.",
+  rose: "Takes successive knight leaps along an octagon, stopping at a blocker.",
+  marshal: "Moves like either a knight or a rook.",
+  amazon: "Moves like either a knight or a queen.",
+  maharaja: "A royal piece that moves like either a knight or a queen.",
+  twin: "Moves like a queen or knight and can leap two squares in any queen direction."
+};
+const legendOrder = [
+  "pawn", "alfil", "dabbaba", "ferz", "wazir", "grasshopper", "camel", "zebra",
+  "wizard", "knight", "champion", "bishop", "commoner", "rook", "nightrider",
+  "buffalo", "archbishop", "rose", "marshal", "queen", "amazon", "maharaja", "twin", "king"
+];
+
+function describeCustomRules(piece, position) {
+  const summary = piece.rules.slice(0, 3).map(r => {
+    const kind = r.type === "slide" ? "slides" : r.type === "hop" ? "hops" : "leaps";
+    const mode = r.mode === "quiet" ? " (move)" : r.mode === "capture" ? " (capture)" : "";
+    return `${kind} (${r.dx}, ${r.dy})${mode}`;
+  }).join(", ") + (piece.rules.length > 3 ? `, +${piece.rules.length - 3} more` : "");
+  const est = Number((chess.estimatePieceValue(piece.rules, position.size, position.height) / 100).toFixed(1));
+  const cur = Number((piece.value / 100).toFixed(1));
+  return Math.abs(est - cur) >= 0.3 ?
+    `Custom piece (${piece.mark}): ${summary}. Rule estimate on ${position.size}×${position.height}: ~${formatPointsNumber(est)}.` :
+    `Custom piece (${piece.mark}): ${summary}.`;
+}
+
+function renderLegend() {
+  const position = draft || game;
+  const customKeys = Object.keys(position.pieces).filter(k => !Object.hasOwn(legendDescriptions, k));
+  const keys = [...legendOrder.filter(k => position.pieces[k]), ...customKeys];
+  $("fairy-legend").replaceChildren(...keys.map(type => {
+    const piece = position.pieces[type];
+    const item = document.createElement("div");
+    const text = document.createElement("div");
+    const head = document.createElement("div");
+    head.className = "legend-head";
+    const title = document.createElement("strong");
+    title.textContent = `${piece.name} (${piece.mark})`;
+    const pts = document.createElement("span");
+    pts.className = "piece-points";
+    pts.textContent = formatPiecePoints(piece);
+    head.append(title, pts);
+    const desc = document.createElement("span");
+    desc.textContent = legendDescriptions[type] || describeCustomRules(piece, position);
+    text.append(head, desc);
+    item.append(icon(position, type, "white"), text);
+    return item;
+  }));
 }
 document.querySelector(".brand-icon").append(icon(start, "knight", "white"));
 render();

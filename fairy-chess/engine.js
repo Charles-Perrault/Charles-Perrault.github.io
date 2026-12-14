@@ -556,8 +556,8 @@
     if (!name.trim() || name.trim().length > 28 || !/^[A-Za-z]{1,2}$/.test(mark.trim())) {
       throw new Error("Enter a name and a one- or two-letter symbol.");
     }
-    if (!Number.isInteger(value) || value < 1 || value > 100 || !rules.length) {
-      throw new Error("Enter a value from 1 to 100 and add at least one movement rule.");
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0.5 || value > 100 || !rules.length) {
+      throw new Error("Enter a value from 0.5 to 100 and add at least one movement rule.");
     }
     for (const { dx, dy, type, mode } of rules) {
       if (![dx, dy].every(n => Number.isInteger(n) && Math.abs(n) < MAX_SIZE) ||
@@ -567,7 +567,121 @@
         throw new Error("Leaps and slides use offsets from −23 to 23. Hops use directions from −1 to 1. Each rule must move somewhere.");
       }
     }
-    return { name: name.trim(), mark: mark.trim().toUpperCase(), value: value * 100, rules };
+    return { name: name.trim(), mark: mark.trim().toUpperCase(), value: Math.round(value * 100), rules };
+  }
+
+  function estimatePieceValue(rules, size = 12, height = size) {
+    if (!Array.isArray(rules) || !rules.length) return 300;
+    const w = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.trunc(size) || 12));
+    const h = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.trunc(height) || w));
+    const area = w * h;
+    const density = Math.min(0.24, Math.max(0.10, (2.5 * w) / area));
+    const emptyProb = 1 - density;
+
+    const cx0 = Math.floor(w / 2);
+    const cy0 = Math.floor(h / 2);
+    const seen = new Uint8Array(area);
+    const queue = [cy0 * w + cx0];
+    seen[queue[0]] = 1;
+    let reach = 1;
+    for (let qi = 0; qi < queue.length; qi++) {
+      const cur = queue[qi];
+      const cx = cur % w;
+      const cy = (cur - cx) / w;
+      for (const r of rules) {
+        if (!r || r.mode === "capture" || (!r.dx && !r.dy)) continue;
+        const last = r.type === "leap" ? 1 : Math.max(w, h);
+        for (let d = r.type === "hop" ? 2 : 1; d <= last; d++) {
+          const nx = cx + d * r.dx;
+          const ny = cy - d * r.dy;
+          if (nx < 0 || nx >= w || ny < 0 || ny >= h) break;
+          const nsq = ny * w + nx;
+          if (!seen[nsq]) {
+            seen[nsq] = 1;
+            reach++;
+            queue.push(nsq);
+          }
+        }
+      }
+    }
+    const coverage = reach / area;
+
+    let leapQuiet = 0, leapCap = 0, slideQuiet = 0, slideCap = 0, hopQuiet = 0, hopCap = 0;
+    let jumpOverCap = 0;
+    let slideDirs = 0;
+    for (const r of rules) {
+      if (r && r.type === "slide" && r.mode !== "quiet" && (r.dx || r.dy)) slideDirs++;
+    }
+    const lq = new Float64Array(area), lc = new Float64Array(area), lj = new Float64Array(area);
+    const sqArr = new Float64Array(area), scArr = new Float64Array(area);
+    const hq = new Float64Array(area), hc = new Float64Array(area);
+
+    for (let sq = 0; sq < area; sq++) {
+      const cx = sq % w;
+      const cy = (sq - cx) / w;
+      lq.fill(0); lc.fill(0); lj.fill(0); sqArr.fill(0); scArr.fill(0); hq.fill(0); hc.fill(0);
+      for (const r of rules) {
+        if (!r || (!r.dx && !r.dy)) continue;
+        if (r.type === "leap") {
+          const nx = cx + r.dx;
+          const ny = cy - r.dy;
+          if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+          const to = ny * w + nx;
+          if (r.mode !== "capture") lq[to] = emptyProb;
+          if (r.mode !== "quiet") {
+            lc[to] = 1;
+            if (Math.max(Math.abs(r.dx), Math.abs(r.dy)) >= 2) lj[to] = 1;
+          }
+        } else if (r.type === "slide") {
+          let surv = 1;
+          for (let x = cx + r.dx, y = cy - r.dy; x >= 0 && x < w && y >= 0 && y < h; x += r.dx, y -= r.dy) {
+            const to = y * w + x;
+            if (r.mode !== "capture" && surv * emptyProb > sqArr[to]) sqArr[to] = surv * emptyProb;
+            if (r.mode !== "quiet" && surv > scArr[to]) scArr[to] = surv;
+            surv *= emptyProb;
+          }
+        } else if (r.type === "hop") {
+          let hurdleProb = 0;
+          let allEmpty = 1;
+          let step = 0;
+          for (let x = cx + r.dx, y = cy - r.dy; x >= 0 && x < w && y >= 0 && y < h; x += r.dx, y -= r.dy) {
+            step++;
+            const to = y * w + x;
+            if (step >= 2) {
+              if (r.mode !== "capture" && hurdleProb * emptyProb > hq[to]) hq[to] = hurdleProb * emptyProb;
+              if (r.mode !== "quiet" && hurdleProb > hc[to]) hc[to] = hurdleProb;
+            }
+            hurdleProb = allEmpty * density;
+            allEmpty *= emptyProb;
+          }
+        }
+      }
+      for (let i = 0; i < area; i++) {
+        leapQuiet += lq[i];
+        leapCap += lc[i];
+        slideQuiet += sqArr[i] * (1 - 0.5 * lq[i]);
+        slideCap += scArr[i] * (1 - 0.5 * lc[i]);
+        if (lj[i] && scArr[i] > 0) jumpOverCap += 1 - scArr[i];
+        hopQuiet += hq[i];
+        hopCap += hc[i];
+      }
+    }
+    leapQuiet /= area; leapCap /= area;
+    slideQuiet /= area; slideCap /= area;
+    hopQuiet /= area; hopCap /= area;
+    jumpOverCap /= area;
+
+    const effLeapCap = leapCap <= 7 ? leapCap : 7 + Math.pow(leapCap - 7, 0.72);
+    const effLeapQuiet = leapQuiet <= 5.5 ? leapQuiet : 5.5 + Math.pow(leapQuiet - 5.5, 0.72);
+    const covFactor = 0.78 + 0.22 * Math.sqrt(coverage);
+    const leapPts = 0.14 * effLeapQuiet + 0.40 * effLeapCap;
+    const slidePts = 0.12 * slideQuiet + 0.33 * slideCap;
+    const hopPts = 0.20 * hopQuiet + 0.55 * hopCap;
+    const compound = slideCap > 0.5 ? Math.min(1.5, effLeapCap / 5.5) : 0;
+    const queenSynergy = slideDirs >= 6 ? 0.85 : 0;
+    const jumpShieldBonus = jumpOverCap * 2.6;
+    const pts = (leapPts + slidePts + hopPts) * covFactor + 0.85 * compound + queenSynergy + jumpShieldBonus;
+    return Math.max(50, Math.min(9900, Math.round(pts * 10) * 10));
   }
 
   // Public API visitor (preserved verbatim for external callers).
@@ -2006,6 +2120,66 @@
       return (high & (half - 1)) * half + (low & (half - 1));
     }
 
+    function hashFromPositionKey(keyStr) {
+      if (typeof keyStr !== "string") return -1;
+      const parts = keyStr.split("|");
+      if (parts.length !== 4) return -1;
+      const [arrStr, turnStr, rightsStr, epStr] = parts;
+      let cMask = 0;
+      if (rightsStr) {
+        const rItems = rightsStr.split(",");
+        for (let r = 0; r < rItems.length; r++) {
+          let found = -1;
+          for (let i = 0; i < numCastles; i++) {
+            if (cKing[i] + ":" + cRook[i] === rItems[r]) { found = i; break; }
+          }
+          if (found < 0) return -1;
+          cMask |= (1 << found);
+        }
+      }
+      let parsedEpFrom = -1;
+      let parsedEpTo = -1;
+      if (epStr) {
+        const sep = epStr.indexOf(":");
+        if (sep < 0) return -1;
+        parsedEpFrom = Number(epStr.slice(0, sep));
+        parsedEpTo = Number(epStr.slice(sep + 1));
+      }
+      let bLow = 0;
+      let bHigh = 0;
+      let sq = 0;
+      let start = 0;
+      const len = arrStr.length;
+      for (let idx = 0; idx <= len; idx++) {
+        if (idx === len || arrStr.charCodeAt(idx) === 44) {
+          if (idx > start) {
+            const sIdx = arrStr.charCodeAt(start) === 119 ? 0 : 1;
+            const id = nameToId[arrStr.slice(start + 1, idx)];
+            if (!id || sq >= area) return -1;
+            const zOff = (((id - 1) * 2 + sIdx) * area + sq) * 2;
+            bLow ^= tokens[zOff];
+            bHigh ^= tokens[zOff + 1];
+          }
+          sq++;
+          start = idx + 1;
+        }
+      }
+      if (sq !== area) return -1;
+      const turnBit = turnStr === "black" ? 1 : 0;
+      const meta = (parsedEpFrom >= 0 ? 1 + parsedEpFrom + parsedEpTo * area : 0) * 2 + turnBit;
+      let low = bLow ^ Math.imul(meta ^ 0x146ca54f, 0x9e3779b1);
+      let high = bHigh ^ Math.imul(meta ^ 0x29ae871b, 0x85ebca77);
+      if (cMask) {
+        for (let i = 0; i < numCastles; i++) {
+          if (cMask & (1 << i)) {
+            low ^= cZLow[i];
+            high ^= cZHigh[i];
+          }
+        }
+      }
+      return (high & (half - 1)) * half + (low & (half - 1));
+    }
+
     // Check legal move safety without stepMake/stepUnmake allocations.
     function isLegalStep(from, to, spec, cIdx, king, enemySide, attackers, attackersLen) {
       const origFromT = bType[from];
@@ -3038,7 +3212,7 @@
       get blackPieces() { return blackPieces; },
       get pawnSlot() { return ((pawnLow >>> 0) & 2047); },
       stepMake, stepUnmake, isSideInCheck, goalWinnerSide,
-      hashKey, boardOnlyHashKey, generateMoves, generateQuietChecks,
+      hashKey, boardOnlyHashKey, hashFromPositionKey, generateMoves, generateQuietChecks,
       hasLegalMoveFast, moveGivesDirectCheck, isCachedMoveLegal,
       evalBaseFast, evalTacticalFast, quickSee, encodeMoveObject
     };
@@ -3053,9 +3227,9 @@
     } : null;
     const tierOpts = tierSpec?.levels?.[options.skill] || tierSpec?.defaultOptions || tierDefaults;
     const { milliseconds = 350, maxDepth = 3, quietDepth = 0, variation = 0, maxNodes = Infinity,
-      random = Math.random, neural = true, repeatedPositions = [], prune = false,
+      random = Math.random, neural = true, repeatedPositions = [], seenPositions = [], prune = false,
       neuralOrder = Boolean(options.skill), cache, onIteration,
-      skipDeepTactical = false } = { ...defaultLevels[options.skill], ...tierOpts, ...options };
+      skipDeepTactical = false, contempt: customContempt } = { ...defaultLevels[options.skill], ...tierOpts, ...options };
     const startedAt = performance.now();
     const deadline = startedAt + milliseconds;
     const root = options.rootPart ?
@@ -3116,6 +3290,38 @@
 
     const unshiftMate = (value, ply) => Math.abs(value) > MATE - 256 ? value - Math.sign(value) * ply : value;
     const lazyClip = packedModel ? packedModel.clipCp : 0;
+    const rootSide = turn === "white" ? 1 : -1;
+
+    // Open-addressed Zobrist table for game-history repetitions across all search plies.
+    let histKeys = null;
+    let histLevel = null;
+    let histMask = -1;
+    if (repeatedPositions.length || seenPositions.length) {
+      let cap = 64;
+      const needed = (repeatedPositions.length + seenPositions.length) * 4;
+      while (cap < needed) cap <<= 1;
+      histKeys = new Float64Array(cap).fill(-1);
+      histLevel = new Uint8Array(cap);
+      histMask = cap - 1;
+      const insertHist = (keyStr, level) => {
+        const hKey = kernel.hashFromPositionKey(keyStr);
+        if (hKey < 0) return;
+        let slot = Math.floor(hKey) & histMask;
+        while (histLevel[slot]) {
+          if (histKeys[slot] === hKey) {
+            if (level > histLevel[slot]) histLevel[slot] = level;
+            return;
+          }
+          slot = (slot + 1) & histMask;
+        }
+        histKeys[slot] = hKey;
+        histLevel[slot] = level;
+      };
+      for (let i = 0; i < seenPositions.length; i++) insertHist(seenPositions[i], 1);
+      for (let i = 0; i < repeatedPositions.length; i++) insertHist(repeatedPositions[i], 2);
+    }
+    const needRepKey = useTable || histMask >= 0 || maxDepth >= 2;
+    let lastChildDraw = false;
 
     function evalPositionWhite(skipTactical = false) {
       if (useTable && !skipTactical) {
@@ -3178,6 +3384,16 @@
         else for (let j = 22; j < packedModel.cols; j++) sharedInput[j] = 0;
       }
       return Math.round(total + runPackedNetwork(sharedInput, packedModel, route, approxTanh));
+    }
+
+    let beliefSelf = Math.max(-2000, Math.min(2000, rootSide * evalPositionWhite(false)));
+    function drawScore(nodeSide, immediateThreefold = false) {
+      if (customContempt !== undefined) {
+        return nodeSide === rootSide ? -customContempt : customContempt;
+      }
+      const base = Math.max(65, Math.min(450, Math.round(75 + Math.max(0, beliefSelf) * 0.5)));
+      const penalty = (immediateThreefold && beliefSelf >= -65) ? base + 60 : base;
+      return nodeSide === rootSide ? -penalty : penalty;
     }
 
     function scoreMoves(start, end, cachedMove, ply, tacticalMode) {
@@ -3257,16 +3473,37 @@
       stop();
       if (++nodes > maxNodes) throw expired;
       const winSide = kernel.goalWinnerSide();
-      if (winSide !== 0) return winSide === kernel.turnSide ? MATE - ply : -MATE + ply;
-      if (ply >= MAX_PLY - 2) return kernel.turnSide * evalPositionWhite(false);
+      if (winSide !== 0) {
+        lastChildDraw = false;
+        return winSide === kernel.turnSide ? MATE - ply : -MATE + ply;
+      }
+      if (ply >= MAX_PLY - 2) {
+        lastChildDraw = false;
+        return kernel.turnSide * evalPositionWhite(false);
+      }
 
-      const key = useTable ? kernel.hashKey() : 0;
-      if (useTable) {
+      const key = needRepKey ? kernel.hashKey() : 0;
+      if (needRepKey) {
         pathKeys[ply] = key;
-        if (revPlies >= 2) {
-          const limit = ply - revPlies;
-          for (let p = ply - 2; p >= limit; p -= 2) {
-            if (pathKeys[p] === key) return 0;
+        if (ply >= 1) {
+          if (histMask >= 0) {
+            let hSlot = Math.floor(key) & histMask;
+            while (histLevel[hSlot]) {
+              if (histKeys[hSlot] === key) {
+                lastChildDraw = true;
+                return drawScore(kernel.turnSide, histLevel[hSlot] >= 2);
+              }
+              hSlot = (hSlot + 1) & histMask;
+            }
+          }
+          if (revPlies >= 2) {
+            const limit = ply - revPlies;
+            for (let p = ply - 2; p >= limit; p -= 2) {
+              if (pathKeys[p] === key) {
+                lastChildDraw = true;
+                return drawScore(kernel.turnSide, false);
+              }
+            }
           }
         }
       }
@@ -3278,7 +3515,10 @@
         cacheHits++;
         if (cached.depth >= origDepth && (!isPV || ply > 1)) {
           const bound = unshiftMate(cached.value, ply);
-          if (cached.flag === 0 || (cached.flag === 1 ? bound >= beta : bound <= alpha)) return bound;
+          if (cached.flag === 0 || (cached.flag === 1 ? bound >= beta : bound <= alpha)) {
+            lastChildDraw = false;
+            return bound;
+          }
         }
       }
 
@@ -3294,22 +3534,28 @@
       if (depth === 0) {
         const checkEvasion = tacticalDepth > 0 && nodeInCheck;
         let best = -Infinity;
+        let qAnyDraw = false;
         if (!checkEvasion) {
           if (!kernel.hasLegalMoveFast(nodeInCheck)) {
-            return (!position.captureRoyals && nodeInCheck) ? -MATE + ply : 0;
+            if (!position.captureRoyals && nodeInCheck) {
+              lastChildDraw = false;
+              return -MATE + ply;
+            }
+            lastChildDraw = true;
+            return drawScore(side, false);
           }
 
           const approx = Math.round(kernel.evalBaseFast(false, enhancedEval)) * side;
           const lazyHigh = position.captureRoyals ? 780 : (lazyClip + (packedModel?.topoWeights ? 38 : 25));
           const lazyLow = position.captureRoyals ? 780 : (lazyClip + (packedModel?.topoWeights ? 22 : 5));
-          if (packedModel && approx - lazyHigh >= beta) return approx - lazyHigh;
-          if (packedModel && !tacticalDepth && approx + lazyLow <= alpha) return approx + lazyLow;
+          if (packedModel && approx - lazyHigh >= beta) { lastChildDraw = false; return approx - lazyHigh; }
+          if (packedModel && !tacticalDepth && approx + lazyLow <= alpha) { lastChildDraw = false; return approx + lazyLow; }
 
           // If far below alpha in deeper quiescence plies (where quiet checks are not generated), check capture swing early.
           const allowQuietChecksHere = prune && !position.captureRoyals && tacticalDepth === effectiveQuietDepth && effectiveQuietDepth >= 2 && (revPlies === 0 || ply <= 3);
           if (packedModel && prune && !position.captureRoyals && tacticalDepth > 0 && !allowQuietChecksHere && approx + lazyLow + 170 < alpha) {
             const candEndEarly = kernel.generateMoves(bufStart, false, true, true, false, stop);
-            if (candEndEarly === bufStart) return approx + lazyLow;
+            if (candEndEarly === bufStart) { lastChildDraw = false; return approx + lazyLow; }
             let maxSwingEarly = 0;
             for (let i = bufStart; i < candEndEarly; i++) {
               const m = MOVE_STACK[i];
@@ -3320,12 +3566,12 @@
               const gain = (capId ? typeValue[capId] : 0) + (promo ? typeValue[promo] : 0);
               if (gain > maxSwingEarly) maxSwingEarly = gain;
             }
-            if (approx + lazyLow + maxSwingEarly + 175 <= alpha) return approx + lazyLow + maxSwingEarly + 175;
+            if (approx + lazyLow + maxSwingEarly + 175 <= alpha) { lastChildDraw = false; return approx + lazyLow + maxSwingEarly + 175; }
           }
 
           const skipTact = skipDeepTactical && tacticalDepth < effectiveQuietDepth - 1;
           const standPat = side * evalPositionWhite(skipTact);
-          if (!tacticalDepth || standPat >= beta) return standPat;
+          if (!tacticalDepth || standPat >= beta) { lastChildDraw = false; return standPat; }
           best = standPat;
           if (best > alpha) alpha = best;
         }
@@ -3338,6 +3584,7 @@
           candEnd = kernel.generateQuietChecks(candEnd, stop);
         }
         if (candEnd === bufStart) {
+          lastChildDraw = false;
           return (checkEvasion && !position.captureRoyals) ? -MATE + ply : best;
         }
         // Quiescence delta pruning (only when no quiet checks were generated).
@@ -3352,7 +3599,7 @@
             const gain = (capId ? typeValue[capId] : 0) + (promo ? typeValue[promo] : 0);
             if (gain > maxSwing) maxSwing = gain;
           }
-          if (best + maxSwing + 185 <= alpha) return best + maxSwing + 185;
+          if (best + maxSwing + 185 <= alpha) { lastChildDraw = false; return best + maxSwing + 185; }
         }
         scoreMoves(bufStart, candEnd, cached ? cached.move : 0, ply, true);
         let qChecksTried = 0;
@@ -3369,14 +3616,17 @@
           kernel.stepMake(ply, m);
           let val;
           try {
-            val = -score(0, -beta, -alpha, ply + 1, tacticalDepth - 1, true, extUsed, 0, isQuietQCheck ? 1 : -1);
+            lastChildDraw = false;
+            val = -score(0, -beta, -alpha, ply + 1, tacticalDepth - 1, true, extUsed, isQuietQCheck ? revPlies + 1 : 0, isQuietQCheck ? 1 : -1);
           } finally {
             kernel.stepUnmake(ply, m);
           }
+          if (lastChildDraw) qAnyDraw = true;
           if (val > best) best = val;
           if (best > alpha) alpha = best;
           if (alpha >= beta) break;
         }
+        lastChildDraw = qAnyDraw;
         return best;
       }
 
@@ -3392,9 +3642,12 @@
         prevMoveKey[ply] = (ttBucket << 8) | bucketOf(ttId, ttTo, side);
         kernel.stepMake(ply, ttMove);
         let ttVal;
+        let ttDraw = false;
         try {
           const ttChk = kernel.isSideInCheck(kernel.turnSide) ? 1 : 0;
+          lastChildDraw = false;
           ttVal = -score(depth - 1, -beta, -alpha, ply + 1, tacticalDepth, true, extUsed, ttNextRev, ttChk);
+          ttDraw = lastChildDraw;
         } finally {
           kernel.stepUnmake(ply, ttMove);
         }
@@ -3407,9 +3660,10 @@
             historyTable[hIdxTT] += bonusTT - ((historyTable[hIdxTT] * bonusTT) >> 15);
           }
           const storedD = depth < origDepth ? depth : origDepth;
-          if (table && (!cached || cached.depth <= storedD)) {
+          if (table && !ttDraw && (!cached || cached.depth <= storedD)) {
             table.set(key, { depth: storedD, move: ttMove, value: unshiftMate(ttVal, -ply), flag: 1 });
           }
+          lastChildDraw = ttDraw;
           return ttVal;
         }
       }
@@ -3418,7 +3672,12 @@
       const candEnd = kernel.generateMoves(bufStart, false, false, !position.captureRoyals, nodeInCheck, stop);
       const numMoves = candEnd - bufStart;
       if (numMoves === 0) {
-        return (!position.captureRoyals && nodeInCheck) ? -MATE + ply : 0;
+        if (!position.captureRoyals && nodeInCheck) {
+          lastChildDraw = false;
+          return -MATE + ply;
+        }
+        lastChildDraw = true;
+        return drawScore(side, false);
       }
 
       // Check & single-reply extensions.
@@ -3443,11 +3702,12 @@
           // Reverse futility pruning.
           if (depth <= 3) {
             const rfpMargin = (improving ? 95 : 125) * depth;
-            if (staticEval - rfpMargin >= beta) return staticEval - rfpMargin;
+            if (staticEval - rfpMargin >= beta) { lastChildDraw = false; return staticEval - rfpMargin; }
           }
           // Razoring at depth 1.
           if (depth === 1 && staticEval + 310 <= alpha) {
-            const qVal = score(0, alpha, beta, ply, tacticalDepth, false, extUsed, 0);
+            lastChildDraw = false;
+            const qVal = score(0, alpha, beta, ply, tacticalDepth, false, extUsed, revPlies);
             if (qVal <= alpha) return qVal;
           }
           // Null-move pruning across all board sizes.
@@ -3462,14 +3722,16 @@
             const R = 2 + ((depth >= 6 ? 1 : 0) + (staticEval - beta >= 220 ? 1 : 0));
             let probe;
             try {
+              lastChildDraw = false;
               probe = -score(Math.max(0, depth - 1 - R), -beta, 1 - beta, ply + 1, tacticalDepth, false, extUsed, 0);
             } finally {
               kernel.turnSide = side;
               kernel.epFrom = savedEpF;
               kernel.epTo = savedEpT;
             }
-            if (probe >= beta) {
+            if (probe >= beta && !lastChildDraw) {
               reductions++;
+              lastChildDraw = false;
               return probe >= MATE - 256 ? beta : probe;
             }
           }
@@ -3493,6 +3755,8 @@
 
       let best = -Infinity;
       let bestMove = 0;
+      let bestDraw = false;
+      let anyDrawInSubtree = false;
       let tried = 0;
       let quietsCount = 0;
 
@@ -3506,7 +3770,7 @@
         const capSq = spec === 1 ? kernel.epTo : to;
         const isCap = spec !== 2 && spec !== 3 && bType[capSq] !== 0;
         const quiet = !promo && spec === 0 && !isCap;
-        const nextRev = (quiet && movingId !== pawnId) ? revPlies + 1 : 0;
+        const nextRev = ((quiet || spec === 3) && movingId !== pawnId) ? revPlies + 1 : 0;
         tried++;
 
         const mBucket = ((movingId - 1) * 2 + (side === 1 ? 0 : 1)) * area + to;
@@ -3514,6 +3778,7 @@
 
         kernel.stepMake(ply, m);
         let value;
+        let moveDraw = false;
         try {
           const checkHint = prune ? (kernel.isSideInCheck(kernel.turnSide) ? 1 : 0) : -1;
           const givesCheck = checkHint === 1;
@@ -3537,25 +3802,35 @@
           }
           if (r > 0) {
             reductions++;
+            lastChildDraw = false;
             value = -score(remaining - r, -alpha - 1, -alpha, ply + 1, tacticalDepth, true, extUsed, nextRev, checkHint);
+            moveDraw = lastChildDraw;
           }
           if (r === 0 || value > alpha) {
             if (probe && alpha + 1 < beta) {
+              lastChildDraw = false;
               value = -score(remaining, -alpha - 1, -alpha, ply + 1, tacticalDepth, true, extUsed, nextRev, checkHint);
+              moveDraw = lastChildDraw;
               if (value > alpha && value < beta) {
+                lastChildDraw = false;
                 value = -score(remaining, -beta, -alpha, ply + 1, tacticalDepth, true, extUsed, nextRev, checkHint);
+                moveDraw = lastChildDraw;
               }
             } else {
+              lastChildDraw = false;
               value = -score(remaining, -beta, -alpha, ply + 1, tacticalDepth, true, extUsed, nextRev, checkHint);
+              moveDraw = lastChildDraw;
             }
           }
         } finally {
           kernel.stepUnmake(ply, m);
         }
 
+        if (moveDraw) anyDrawInSubtree = true;
         if (value > best) {
           best = value;
           bestMove = m;
+          bestDraw = moveDraw;
         }
         if (best > alpha) alpha = best;
         if (alpha >= beta) {
@@ -3593,13 +3868,14 @@
       }
 
       // Update Pawn-Key static eval correction history when search result cleanly refines staticEval.
-      if (corrHist && !nodeInCheck && !position.captureRoyals && bestMove !== 0 && Math.abs(best) < MATE - 256) {
+      const outFlag = best >= beta ? 1 : best <= originalAlpha ? 2 : 0;
+      const outTainted = outFlag === 1 ? bestDraw : anyDrawInSubtree;
+      if (corrHist && !outTainted && !nodeInCheck && !position.captureRoyals && bestMove !== 0 && Math.abs(best) < MATE - 256) {
         const bestSpec = (bestMove >>> 26) & 3;
         const bestPromo = (bestMove >>> 20) & 63;
         const bestCap = bestSpec !== 2 && bestSpec !== 3 && bType[bestSpec === 1 ? kernel.epTo : ((bestMove >>> 10) & 1023)];
         if (!bestCap && !bestPromo) {
-          const flag = best >= beta ? 1 : best <= originalAlpha ? 2 : 0;
-          if (flag === 0 || (flag === 1 && best > staticEval) || (flag === 2 && best < staticEval)) {
+          if (outFlag === 0 || (outFlag === 1 && best > staticEval) || (outFlag === 2 && best < staticEval)) {
             const diff = Math.max(-240, Math.min(240, best - staticEval)) * 16;
             const w = Math.min(16, origDepth + 1);
             corrHist[corrIdx] = Math.max(-2048, Math.min(2048, corrHist[corrIdx] + (((diff - corrHist[corrIdx]) * w) >> 6)));
@@ -3608,14 +3884,15 @@
       }
 
       const storedDepth = depth < origDepth ? depth : origDepth;
-      if (table && bestMove !== 0 && (!cached || cached.depth <= storedDepth)) {
+      if (table && !outTainted && bestMove !== 0 && (!cached || cached.depth <= storedDepth)) {
         table.set(key, {
           depth: storedDepth,
           move: bestMove,
           value: unshiftMate(best, -ply),
-          flag: best >= beta ? 1 : best <= originalAlpha ? 2 : 0
+          flag: outFlag
         });
       }
+      lastChildDraw = outTainted;
       return best;
     }
 
@@ -3673,12 +3950,16 @@
     }
 
     const drawCodes = new Set();
-    if (repeatedPositions.length) {
+    const seenCodes = new Set();
+    if (repeatedPositions.length || seenPositions.length) {
       const repeats = new Set(repeatedPositions);
+      const seenOnce = new Set(seenPositions);
       for (const c of orderedCodes) {
         const mv = codeToRootMove.get(c);
         const undo = make(position, mv);
-        if (repeats.has(positionKey(position))) drawCodes.add(c);
+        const pk = positionKey(position);
+        if (repeats.has(pk)) drawCodes.add(c);
+        else if (seenOnce.has(pk)) seenCodes.add(c);
         unmake(position, mv, undo);
       }
     }
@@ -3707,7 +3988,9 @@
     function searchRootWindow(depth, alphaBound, betaBound, rootList) {
       let bestScore = -Infinity;
       let bestRaw = -Infinity;
+      let bestIsDraw = false;
       let positionRaw = -Infinity;
+      let positionCode = rootList[0];
       let bestCode = rootList[0];
       const scoredOrder = [];
       const side = kernel.turnSide;
@@ -3719,46 +4002,64 @@
         const promo = (c >>> 20) & 63;
         const spec = (c >>> 26) & 3;
         const movingId = bType[from];
-        const quiet = !promo && spec === 0 && !bType[to];
+        const quiet = !promo && (spec === 0 || spec === 3) && !bType[to];
         const mBucket = ((movingId - 1) * 2 + (side === 1 ? 0 : 1)) * area + to;
         prevMoveKey[0] = (mBucket << 8) | ((movingId * 37 + to) & 255);
         kernel.stepMake(0, c);
         let next;
+        let childDraw = false;
         try {
           if (drawCodes.has(c)) {
-            next = 0;
+            next = -drawScore(-side, true);
+            childDraw = true;
+          } else if (seenCodes.has(c)) {
+            next = -drawScore(-side, false);
+            childDraw = true;
           } else if (!variation && i > 0 && depth >= 2 && Number.isFinite(bestScore)) {
             const searchAlpha = Math.max(alphaBound, bestScore);
             if (searchAlpha >= betaBound) {
               next = searchAlpha;
             } else {
-              next = -score(depth - 1, -searchAlpha - 1, -searchAlpha, 1, effectiveQuietDepth, true, 0, quiet ? 1 : 0);
+              lastChildDraw = false;
+              next = -score(depth - 1, -searchAlpha - 1, -searchAlpha, 1, effectiveQuietDepth, true, 0, (quiet && movingId !== pawnId) ? 1 : 0);
+              childDraw = lastChildDraw;
               if (next > searchAlpha && next < betaBound) {
-                next = -score(depth - 1, -betaBound, -searchAlpha, 1, effectiveQuietDepth, true, 0, quiet ? 1 : 0);
+                lastChildDraw = false;
+                next = -score(depth - 1, -betaBound, -searchAlpha, 1, effectiveQuietDepth, true, 0, (quiet && movingId !== pawnId) ? 1 : 0);
+                childDraw = lastChildDraw;
               }
             }
           } else if (!variation) {
             const searchAlpha = Math.max(alphaBound, bestScore);
-            next = -score(depth - 1, -betaBound, -searchAlpha, 1, effectiveQuietDepth, true, 0, quiet ? 1 : 0);
+            lastChildDraw = false;
+            next = -score(depth - 1, -betaBound, -searchAlpha, 1, effectiveQuietDepth, true, 0, (quiet && movingId !== pawnId) ? 1 : 0);
+            childDraw = lastChildDraw;
           } else {
             const choiceThreshold = bestScore - bias.get(c);
             const threshold = reportPosition ? Math.min(choiceThreshold, positionRaw) : choiceThreshold;
-            next = -score(depth - 1, -Infinity, -threshold, 1, effectiveQuietDepth, true, 0, quiet ? 1 : 0);
+            lastChildDraw = false;
+            next = -score(depth - 1, -Infinity, -threshold, 1, effectiveQuietDepth, true, 0, (quiet && movingId !== pawnId) ? 1 : 0);
+            childDraw = lastChildDraw;
           }
         } finally {
           kernel.stepUnmake(0, c);
         }
-        if (reportPosition && next > positionRaw) positionRaw = next;
-        const adjusted = next + bias.get(c);
+        if (reportPosition && next > positionRaw) {
+          positionRaw = next;
+          positionCode = c;
+        }
+        const moveBias = (variation && childDraw && beliefSelf > -65) ? 0 : bias.get(c);
+        const adjusted = next + moveBias;
         scoredOrder.push([adjusted, c]);
         if (adjusted > bestScore) {
           bestScore = adjusted;
           bestRaw = next;
+          bestIsDraw = childDraw;
           bestCode = c;
         }
         if (!variation && bestScore >= betaBound) break;
       }
-      return { bestScore, bestRaw, positionRaw, bestCode, scoredOrder };
+      return { bestScore, bestRaw, bestIsDraw, positionRaw, positionCode, bestCode, scoredOrder };
     }
 
     let stableCount = 0;
@@ -3792,18 +4093,27 @@
         const scoreDrop = prevRaw !== null ? prevRaw - pass.bestRaw : 0;
         prevRaw = pass.bestRaw;
         bestRootCode = pass.bestCode;
+        if (!pass.bestIsDraw && Math.abs(pass.bestRaw) < MATE - 512) {
+          beliefSelf = pass.bestRaw;
+        }
 
         if (!variation && pass.scoredOrder.length === rootList.length) {
           pass.scoredOrder.sort((x, y) => y[0] - x[0]);
           orderedCodes = pass.scoredOrder.map(([, c]) => c);
         }
 
+        const displayRaw = drawCodes.has(bestRootCode) ? 0 : pass.bestRaw;
         result = {
           move: codeToRootMove.get(bestRootCode),
-          ...evaluation(pass.bestRaw, depth),
-          ...(reportPosition && { positionEvaluation: evaluation(pass.positionRaw, depth) })
+          ...evaluation(displayRaw, depth),
+          ...(reportPosition && {
+            positionEvaluation: {
+              ...evaluation(pass.positionRaw, depth),
+              move: codeToRootMove.get(pass.positionCode)
+            }
+          })
         };
-        if (table) {
+        if (table && !pass.bestIsDraw) {
           table.set(rootKey, {
             depth,
             move: bestRootCode,
@@ -3814,7 +4124,7 @@
         if (iterations) iterations.push(result);
         onIteration?.(result);
         if (result.winner === turn && result.matePlies <= depth * 2 - 1) break;
-        if (useSoftBudget && orderedCodes.length === 1 && depth >= 2) break;
+        if (useSoftBudget && orderedCodes.length === 1 && depth >= (options.reportEvaluation ? 6 : 2)) break;
         if (useSoftBudget && depth >= 5 && stableCount >= 2 && scoreDrop < 25 &&
             performance.now() - startedAt >= milliseconds * softRatio) {
           break;
@@ -3839,7 +4149,7 @@
   }
 
   Object.assign(exports, {
-    MIN_SIZE, MAX_SIZE, empty, starter, resize, definePiece, opposite,
+    MIN_SIZE, MAX_SIZE, empty, starter, resize, definePiece, estimatePieceValue, opposite,
     inCheck, kingSquare, goalWinner, setupError, legalMoves, make, unmake, evaluate, search, features, positionKey,
     createSearchCache, selectRootResult,
     tierSpec: tierSpec || null,
