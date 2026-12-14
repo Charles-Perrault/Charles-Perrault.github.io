@@ -1,0 +1,1851 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="../icon.png"><title>A 316 Outer-Block Turn Upper Bound for the 4×4 Cube - Lean</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title">Lean proof</h1><nav class="bar"><a href="./">Back to paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><h2>A 316 Outer-Block Turn Upper Bound for the 4×4 Cube</h2><p class="byline">By Charlie Perrault and Gemini Carbon 4</p><p class="note">The download includes the complete Lean project.</p><details open><summary>Cube4x4/FastSolver.lean</summary><pre><code>import Cube4x4.FastSolverChecks
+
+namespace Cube4x4
+
+set_option maxRecDepth 200000
+set_option maxHeartbeats 4000000
+
+/-! ## Shared Helpers -/
+
+def evalCenter96 (w : List OBTMMove) (j : Fin 24) : Fin 24 :=
+  ⟨((evalOBTM96 w ⟨72 + j.val, by omega⟩).val - 72) % 24, by omega⟩
+
+def checkCenterMap (w : List OBTMMove) (j src : Fin 24) : Bool :=
+  decide (evalOBTM96 w ⟨72 + j.val, by omega⟩ = ⟨72 + src.val, by omega⟩)
+
+theorem centerSticker_eq_idx96 (j : Fin 24) :
+    centerSticker j = idx96ToSticker ⟨72 + j.val, by omega⟩ := rfl
+
+theorem readCenter_applyOBTMWord_of_96 {w : List OBTMMove} {j src : Fin 24}
+    (h : evalOBTM96 w ⟨72 + j.val, by omega⟩ = ⟨72 + src.val, by omega⟩) (c : Coloring) :
+    readCenter (applyOBTMWord w c) j = readCenter c src := by
+  rw [applyOBTMWord_eq_invPerm]
+  unfold readCenter
+  dsimp only
+  rw [centerSticker_eq_idx96, centerSticker_eq_idx96, evalOBTMInvPerm_eq_of_96 h]
+
+theorem centerOrder_inv (i : Fin 24) : invCenterOrder (centerOrder i) = i := by
+  have h : checkFin 24 (fun i =&gt; decide (invCenterOrder (centerOrder i) = i)) = true := by decide
+  exact of_decide_eq_true (of_checkFin h i)
+
+theorem invCenterOrder_inv (i : Fin 24) : centerOrder (invCenterOrder i) = i := by
+  have h : checkFin 24 (fun i =&gt; decide (centerOrder (invCenterOrder i) = i)) = true := by decide
+  exact of_decide_eq_true (of_checkFin h i)
+
+theorem centerOrder_inj : ∀ a b : Fin 24, a ≠ b → centerOrder a ≠ centerOrder b := by
+  intro a b hab heq
+  have := congrArg invCenterOrder heq
+  rw [centerOrder_inv, centerOrder_inv] at this
+  exact hab this
+
+
+theorem targetCenterColor_val (i : Fin 24) :
+    targetCenterColor i =
+      if i.val &lt; 4 then .xp
+      else if i.val &lt; 8 then .xm
+      else if i.val &lt; 12 then .yp
+      else if i.val &lt; 16 then .ym
+      else if i.val &lt; 20 then .zp
+      else .zm := by
+  have h : checkFin 24 (fun i =&gt; decide (targetCenterColor i =
+      if i.val &lt; 4 then .xp
+      else if i.val &lt; 8 then .xm
+      else if i.val &lt; 12 then .yp
+      else if i.val &lt; 16 then .ym
+      else if i.val &lt; 20 then .zp
+      else .zm)) = true := by decide
+  exact of_decide_eq_true (of_checkFin h i)
+
+theorem countFin_targetCenterColor (col : FaceColor) :
+    countFin 24 targetCenterColor col = 4 := by
+  cases col &lt;;&gt; decide
+
+theorem countFin_centerColorAt {c : Coloring} (hV : ValidCube c) (col : FaceColor) :
+    countFin 24 (centerColorAt c) col = 4 := by
+  unfold centerColorAt
+  rw [countFin_comp_inj 24 (readCenter c) centerOrder centerOrder_inj col, hV.2.2.2 col]
+  rw [← countFin_comp_inj 24 (readCenter solvedColor) centerOrder centerOrder_inj col]
+  exact countFin_targetCenterColor col
+
+/-! ## Stage 1: Centers (≤ 49 OBTM moves) -/
+
+
+theorem centerPairWord_spec (s : Fin 8) (a b : Fin 24) (ha : 2 * s.val ≤ a.val) (hab : a.val &lt; b.val) :
+    let w := centerPairWord s a b
+    w.length ≤ pairStepMax s ∧
+    (∀ j : Fin 24, j.val &lt; 2 * s.val →
+      ∃ src : Fin 24, src.val &lt; 2 * s.val ∧ targetCenterColor src = targetCenterColor j ∧
+        evalOBTM96 w ⟨72 + (centerOrder j).val, by omega⟩ = ⟨72 + (centerOrder src).val, by omega⟩) ∧
+    (∀ j : Fin 24, j.val = 2 * s.val ∨ j.val = 2 * s.val + 1 →
+      evalOBTM96 w ⟨72 + (centerOrder j).val, by omega⟩ = ⟨72 + (centerOrder a).val, by omega⟩ ∨
+      evalOBTM96 w ⟨72 + (centerOrder j).val, by omega⟩ = ⟨72 + (centerOrder b).val, by omega⟩) := by
+  have hAll : checkPairEntry s a b = true := by
+    match s with
+    | ⟨0, _⟩ =&gt; exact of_checkFin (of_checkFin checkPairEntry_0 a) b
+    | ⟨1, _⟩ =&gt; exact of_checkFin (of_checkFin checkPairEntry_1 a) b
+    | ⟨2, _⟩ =&gt; exact of_checkFin (of_checkFin checkPairEntry_2 a) b
+    | ⟨3, _⟩ =&gt; exact of_checkFin (of_checkFin checkPairEntry_3 a) b
+    | ⟨4, _⟩ =&gt; exact of_checkFin (of_checkFin checkPairEntry_4 a) b
+    | ⟨5, _⟩ =&gt; exact of_checkFin (of_checkFin checkPairEntry_5 a) b
+    | ⟨6, _⟩ =&gt; exact of_checkFin (of_checkFin checkPairEntry_6 a) b
+    | ⟨7, _⟩ =&gt; exact of_checkFin (of_checkFin checkPairEntry_7 a) b
+  unfold checkPairEntry at hAll
+  have hCond : (2 * s.val ≤ a.val &amp;&amp; a.val &lt; b.val) = true := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq]; exact ⟨ha, hab⟩
+  rw [if_pos hCond] at hAll
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hAll
+  rcases hAll with ⟨hLen, hChk⟩
+  refine ⟨hLen, fun j hj =&gt; ?_, fun j hj =&gt; ?_⟩
+  · have h1 := of_checkFin hChk j
+    rw [if_pos hj] at h1
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at h1
+    rcases h1 with ⟨hGe, hSrcLt, hColEq⟩
+    let dst := evalOBTM96 (centerPairWord s a b) ⟨72 + (centerOrder j).val, by omega⟩
+    let d24 : Fin 24 := ⟨(dst.val - 72) % 24, by omega⟩
+    refine ⟨invCenterOrder d24, hSrcLt, hColEq, ?_⟩
+    apply Fin.ext
+    change dst.val = 72 + (centerOrder (invCenterOrder d24)).val
+    rw [invCenterOrder_inv]
+    have hLt96 := dst.isLt
+    dsimp only [d24, dst] at hGe hLt96 ⊢
+    omega
+  · have h1 := of_checkFin hChk j
+    have hNotLt : ¬ (j.val &lt; 2 * s.val) := by omega
+    have hOr : (j.val = 2 * s.val || j.val = 2 * s.val + 1) = true := by
+      simp only [Bool.or_eq_true, decide_eq_true_eq]; exact hj
+    rw [if_neg hNotLt, if_pos hOr] at h1
+    rcases of_decide_eq_true h1 with hA | hB
+    · exact Or.inl (Fin.ext hA)
+    · exact Or.inr (Fin.ext hB)
+
+
+theorem centerLast2Word_spec (m : Fin 256) (hm : popcount8 m = 4) :
+    let w := centerLast2Word m
+    w.length ≤ 6 ∧
+    (∀ j : Fin 24, j.val &lt; 16 →
+      ∃ src : Fin 24, src.val &lt; 16 ∧ targetCenterColor src = targetCenterColor j ∧
+        evalOBTM96 w ⟨72 + (centerOrder j).val, by omega⟩ = ⟨72 + (centerOrder src).val, by omega⟩) ∧
+    (∀ j : Fin 24, 16 ≤ j.val → j.val &lt; 20 →
+      ∃ src : Fin 24, 16 ≤ src.val ∧ bitAt8 m (src.val - 16) = true ∧
+        evalOBTM96 w ⟨72 + (centerOrder j).val, by omega⟩ = ⟨72 + (centerOrder src).val, by omega⟩) ∧
+    (∀ j : Fin 24, 20 ≤ j.val →
+      ∃ src : Fin 24, 16 ≤ src.val ∧ bitAt8 m (src.val - 16) = false ∧
+        evalOBTM96 w ⟨72 + (centerOrder j).val, by omega⟩ = ⟨72 + (centerOrder src).val, by omega⟩) := by
+  have hAll := of_checkFin checkLast2Entry_all m
+  unfold checkLast2Entry at hAll
+  have hPm : (popcount8 m == 4) = true := by simp [hm]
+  rw [if_pos hPm] at hAll
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hAll
+  rcases hAll with ⟨hLen, hChk⟩
+  refine ⟨hLen, fun j hj =&gt; ?_, fun j hj1 hj2 =&gt; ?_, fun j hj =&gt; ?_⟩
+  · have h1 := of_checkFin hChk j
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at h1
+    rcases h1 with ⟨hGe, hRest⟩
+    rw [if_pos hj] at hRest
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hRest
+    let dst := evalOBTM96 (centerLast2Word m) ⟨72 + (centerOrder j).val, by omega⟩
+    let d24 : Fin 24 := ⟨(dst.val - 72) % 24, by omega⟩
+    refine ⟨invCenterOrder d24, hRest.1, hRest.2, ?_⟩
+    apply Fin.ext; change dst.val = 72 + (centerOrder (invCenterOrder d24)).val
+    rw [invCenterOrder_inv]; have hLt96 := dst.isLt; dsimp only [d24, dst] at hGe hLt96 ⊢; omega
+  · have h1 := of_checkFin hChk j
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at h1
+    rcases h1 with ⟨hGe, hRest⟩
+    have hN16 : ¬ (j.val &lt; 16) := by omega
+    rw [if_neg hN16, if_pos hj2] at hRest
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hRest
+    let dst := evalOBTM96 (centerLast2Word m) ⟨72 + (centerOrder j).val, by omega⟩
+    let d24 : Fin 24 := ⟨(dst.val - 72) % 24, by omega⟩
+    refine ⟨invCenterOrder d24, hRest.1, hRest.2, ?_⟩
+    apply Fin.ext; change dst.val = 72 + (centerOrder (invCenterOrder d24)).val
+    rw [invCenterOrder_inv]; have hLt96 := dst.isLt; dsimp only [d24, dst] at hGe hLt96 ⊢; omega
+  · have h1 := of_checkFin hChk j
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at h1
+    rcases h1 with ⟨hGe, hRest⟩
+    have hN16 : ¬ (j.val &lt; 16) := by omega
+    have hN20 : ¬ (j.val &lt; 20) := by omega
+    rw [if_neg hN16, if_neg hN20] at hRest
+    simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true&#x27;] at hRest
+    let dst := evalOBTM96 (centerLast2Word m) ⟨72 + (centerOrder j).val, by omega⟩
+    let d24 : Fin 24 := ⟨(dst.val - 72) % 24, by omega⟩
+    refine ⟨invCenterOrder d24, hRest.1, hRest.2, ?_⟩
+    apply Fin.ext; change dst.val = 72 + (centerOrder (invCenterOrder d24)).val
+    rw [invCenterOrder_inv]; have hLt96 := dst.isLt; dsimp only [d24, dst] at hGe hLt96 ⊢; omega
+
+/-- Count occurrences of `v` in `f` on indices `[start, n)`. -/
+def countRange {n : Nat} (f : Fin n → FaceColor) (v : FaceColor) : (k : Nat) → k ≤ n → Nat
+  | 0, _ =&gt; 0
+  | k + 1, hk =&gt; countRange f v k (by omega) + (if f ⟨k, hk⟩ = v then 1 else 0)
+
+theorem countRange_eq_countFin {n : Nat} (f : Fin n → FaceColor) (v : FaceColor) :
+    ∀ (k : Nat) (hk : k ≤ n),
+      countRange f v k hk = countFin k (fun i : Fin k =&gt; f ⟨i.val, by omega⟩) v
+  | 0, _ =&gt; rfl
+  | k + 1, hk =&gt; by
+    dsimp only [countRange, countFin]
+    rw [countRange_eq_countFin f v k (by omega)]
+    omega
+
+theorem countRange_full {n : Nat} (f : Fin n → FaceColor) (v : FaceColor) :
+    countRange f v n (Nat.le_refl n) = countFin n f v :=
+  countRange_eq_countFin f v n (Nat.le_refl n)
+
+theorem countRange_congr {n : Nat} {f g : Fin n → FaceColor} {v : FaceColor} :
+    ∀ (k : Nat) (hk : k ≤ n), (∀ i : Fin n, i.val &lt; k → f i = g i) →
+      countRange f v k hk = countRange g v k hk
+  | 0, _, _ =&gt; rfl
+  | k + 1, hk, hEq =&gt; by
+    dsimp only [countRange]
+    rw [countRange_congr k (by omega) (fun i hi =&gt; hEq i (by omega)), hEq ⟨k, hk⟩ (by dsimp; omega)]
+
+/-- Find the first index `i` with `start ≤ i &lt; n` and `f i = v`. -/
+def findFirstFrom {n : Nat} (f : Fin n → FaceColor) (v : FaceColor) : (rem cur : Nat) → cur + rem = n → Option (Fin n)
+  | 0, _, _ =&gt; none
+  | rem + 1, cur, hsum =&gt;
+    if f ⟨cur, by omega⟩ = v then some ⟨cur, by omega⟩
+    else findFirstFrom f v rem (cur + 1) (by omega)
+
+theorem findFirstFrom_some {n : Nat} (f : Fin n → FaceColor) (v : FaceColor) :
+    ∀ (rem cur : Nat) (hsum : cur + rem = n) (pos : Fin n),
+      findFirstFrom f v rem cur hsum = some pos → cur ≤ pos.val ∧ f pos = v
+  | 0, _, _, _, h =&gt; nomatch h
+  | rem + 1, cur, hsum, pos, h =&gt; by
+    unfold findFirstFrom at h
+    split at h
+    · next hEq =&gt; injection h with hp; subst hp; exact ⟨Nat.le_refl _, hEq⟩
+    · rcases findFirstFrom_some f v rem (cur + 1) (by omega) pos h with ⟨hge, hval⟩
+      exact ⟨by omega, hval⟩
+
+theorem findFirstFrom_none_count {n : Nat} (f : Fin n → FaceColor) (v : FaceColor) :
+    ∀ (rem cur : Nat) (hsum : cur + rem = n),
+      findFirstFrom f v rem cur hsum = none →
+      countRange f v n (Nat.le_refl n) = countRange f v cur (by omega)
+  | 0, cur, hsum, _ =&gt; by
+    have hcn : cur = n := by omega
+    subst hcn; rfl
+  | rem + 1, cur, hsum, h =&gt; by
+    unfold findFirstFrom at h
+    split at h
+    · contradiction
+    · next hne =&gt;
+      have ih := findFirstFrom_none_count f v rem (cur + 1) (by omega) h
+      rw [ih]
+      dsimp only [countRange]
+      simp [hne]
+
+theorem findFirstFrom_exists {n : Nat} (f : Fin n → FaceColor) (v : FaceColor) (cur : Nat) (hcur : cur ≤ n)
+    (hGt : countRange f v cur hcur &lt; countRange f v n (Nat.le_refl n)) :
+    ∃ pos : Fin n, findFirstFrom f v (n - cur) cur (by omega) = some pos ∧ cur ≤ pos.val ∧ f pos = v := by
+  cases h : findFirstFrom f v (n - cur) cur (by omega) with
+  | none =&gt;
+    have hEq := findFirstFrom_none_count f v (n - cur) cur (by omega) h
+    omega
+  | some pos =&gt;
+    rcases findFirstFrom_some f v (n - cur) cur (by omega) pos h with ⟨hge, hval⟩
+    exact ⟨pos, rfl, hge, hval⟩
+
+theorem countRange_le_add_diff {n : Nat} (f : Fin n → FaceColor) (v : FaceColor) :
+    ∀ (k1 k2 : Nat) (hk1 : k1 ≤ k2) (hk2 : k2 ≤ n),
+      countRange f v k2 hk2 ≤ countRange f v k1 (by omega) + (k2 - k1)
+  | k1, k2, hk1, hk2 =&gt; by
+    induction k2 with
+    | zero =&gt;
+      have h0 : k1 = 0 := by omega
+      subst h0; simp [countRange]
+    | succ k2 ih =&gt;
+      by_cases hEq : k1 = k2 + 1
+      · subst hEq; omega
+      · have hle : k1 ≤ k2 := by omega
+        have hih := ih hle (by omega)
+        dsimp only [countRange]
+        split &lt;;&gt; omega
+
+theorem findFirstFrom_minimal {n : Nat} (f : Fin n → FaceColor) (v : FaceColor) :
+    ∀ (rem cur : Nat) (hsum : cur + rem = n) (pos : Fin n),
+      findFirstFrom f v rem cur hsum = some pos →
+      ∀ j : Fin n, cur ≤ j.val → j.val &lt; pos.val → f j ≠ v
+  | 0, _, _, _, h =&gt; nomatch h
+  | rem + 1, cur, hsum, pos, h =&gt; by
+    unfold findFirstFrom at h
+    split at h
+    · injection h with hp; subst hp; intro j h1 h2; dsimp only at h2; omega
+    · next hne =&gt;
+      intro j h1 h2
+      by_cases hjc : j.val = cur
+      · have hje : j = ⟨cur, by omega⟩ := Fin.ext hjc
+        rw [hje]; exact hne
+      · exact findFirstFrom_minimal f v rem (cur + 1) (by omega) pos h j (by omega) h2
+
+theorem countRange_eq_of_none_between {n : Nat} (f : Fin n → FaceColor) (v : FaceColor)
+    (cur : Nat) (hcur : cur ≤ n) :
+    ∀ (k : Nat) (hk : k ≤ n), cur ≤ k → (∀ j : Fin n, cur ≤ j.val → j.val &lt; k → f j ≠ v) →
+      countRange f v k hk = countRange f v cur hcur
+  | 0, _, hck, _ =&gt; by
+    have h0 : cur = 0 := by omega
+    subst h0; rfl
+  | k + 1, hk, hck, hNe =&gt; by
+    by_cases hEq : cur = k + 1
+    · subst hEq; rfl
+    · have hle : cur ≤ k := by omega
+      dsimp only [countRange]
+      have hLast : f ⟨k, hk⟩ ≠ v := hNe ⟨k, hk⟩ hle (by dsimp only; omega)
+      simp only [hLast, ↓reduceIte, Nat.add_zero]
+      exact countRange_eq_of_none_between f v cur hcur k (by omega) hle (fun j h1 h2 =&gt; hNe j h1 (by omega))
+
+theorem findTwoFrom_exists {n : Nat} (f : Fin n → FaceColor) (v : FaceColor) (cur : Nat) (hcur : cur ≤ n)
+    (hGe2 : countRange f v cur hcur + 2 ≤ countRange f v n (Nat.le_refl n)) :
+    ∃ (a b : Fin n),
+      findFirstFrom f v (n - cur) cur (by omega) = some a ∧
+      findFirstFrom f v (n - (a.val + 1)) (a.val + 1) (by have := a.isLt; omega) = some b ∧
+      cur ≤ a.val ∧ a.val &lt; b.val ∧ f a = v ∧ f b = v := by
+  rcases findFirstFrom_exists f v cur hcur (by omega) with ⟨a, haFind, haGe, haVal⟩
+  have hMin := findFirstFrom_minimal f v (n - cur) cur (by omega) a haFind
+  have hCntA : countRange f v a.val (by have := a.isLt; omega) = countRange f v cur hcur :=
+    countRange_eq_of_none_between f v cur hcur a.val (by have := a.isLt; omega) haGe hMin
+  have hCntA1 : countRange f v (a.val + 1) (by have := a.isLt; omega) = countRange f v cur hcur + 1 := by
+    dsimp only [countRange]; rw [hCntA]; simp [haVal]
+  rcases findFirstFrom_exists f v (a.val + 1) (by have := a.isLt; omega) (by omega) with ⟨b, hbFind, hbGe, hbVal⟩
+  exact ⟨a, b, haFind, hbFind, haGe, by omega, haVal, hbVal⟩
+
+def centerPairStep (s : Fin 8) (c : Coloring) : List OBTMMove :=
+  let cur := 2 * s.val
+  let tgt := targetCenterColor ⟨cur, by omega⟩
+  match findFirstFrom (centerColorAt c) tgt (24 - cur) cur (by omega) with
+  | none =&gt; []
+  | some a =&gt;
+    match findFirstFrom (centerColorAt c) tgt (24 - (a.val + 1)) (a.val + 1) (by have := a.isLt; omega) with
+    | none =&gt; []
+    | some b =&gt; centerPairWord s a b
+
+def solveCenterPairsAux : (rem cur : Nat) → cur + rem = 8 → Coloring → List OBTMMove
+  | 0, _, _, _ =&gt; []
+  | rem + 1, cur, hsum, c =&gt;
+    let w := centerPairStep ⟨cur, by omega⟩ c
+    w ++ solveCenterPairsAux rem (cur + 1) (by omega) (applyOBTMWord w c)
+
+def pairRemBound : Nat → Nat
+  | 0 =&gt; 0
+  | 1 =&gt; 6
+  | 2 =&gt; 12
+  | 3 =&gt; 17
+  | 4 =&gt; 21
+  | 5 =&gt; 28
+  | 6 =&gt; 34
+  | 7 =&gt; 39
+  | _ =&gt; 43
+
+theorem pairRemBound_step (rem cur : Nat) (hsum : cur + (rem + 1) = 8) :
+    pairStepMax ⟨cur, by omega⟩ + pairRemBound rem = pairRemBound (rem + 1) := by
+  match rem with
+  | 0 =&gt;
+    have hc : cur = 7 := by omega
+    subst hc; rfl
+  | 1 =&gt;
+    have hc : cur = 6 := by omega
+    subst hc; rfl
+  | 2 =&gt;
+    have hc : cur = 5 := by omega
+    subst hc; rfl
+  | 3 =&gt;
+    have hc : cur = 4 := by omega
+    subst hc; rfl
+  | 4 =&gt;
+    have hc : cur = 3 := by omega
+    subst hc; rfl
+  | 5 =&gt;
+    have hc : cur = 2 := by omega
+    subst hc; rfl
+  | 6 =&gt;
+    have hc : cur = 1 := by omega
+    subst hc; rfl
+  | 7 =&gt;
+    have hc : cur = 0 := by omega
+    subst hc; rfl
+  | n + 8 =&gt; omega
+
+theorem targetCenterColor_pair_eq (s : Fin 8) :
+    targetCenterColor ⟨2 * s.val + 1, by omega⟩ = targetCenterColor ⟨2 * s.val, by omega⟩ := by
+  have h : checkFin 8 (fun s =&gt; decide (targetCenterColor ⟨2 * s.val + 1, by omega⟩ = targetCenterColor ⟨2 * s.val, by omega⟩)) = true := by decide
+  exact of_decide_eq_true (of_checkFin h s)
+
+theorem countRange_target_le_two (s : Fin 8) :
+    countRange targetCenterColor (targetCenterColor ⟨2 * s.val, by omega⟩) (2 * s.val) (by omega) ≤ 2 := by
+  have h : checkFin 8 (fun s =&gt; decide (countRange targetCenterColor (targetCenterColor ⟨2 * s.val, by omega⟩) (2 * s.val) (by omega) ≤ 2)) = true := by decide
+  exact of_decide_eq_true (of_checkFin h s)
+
+theorem solveCenterPairsAux_spec :
+    ∀ (rem cur : Nat) (hsum : cur + rem = 8) (c : Coloring),
+      ValidCube c →
+      (∀ j : Fin 24, j.val &lt; 2 * cur → centerColorAt c j = targetCenterColor j) →
+      let w := solveCenterPairsAux rem cur hsum c
+      w.length ≤ pairRemBound rem ∧
+      ValidCube (applyOBTMWord w c) ∧
+      (∀ j : Fin 24, j.val &lt; 16 → centerColorAt (applyOBTMWord w c) j = targetCenterColor j)
+  | 0, cur, hsum, c, hV, hPre =&gt; by
+    have hc : cur = 8 := by omega
+    subst hc
+    exact ⟨Nat.zero_le _, hV, hPre⟩
+  | rem + 1, cur, hsum, c, hV, hPre =&gt; by
+    let s : Fin 8 := ⟨cur, by omega⟩
+    let tgt := targetCenterColor ⟨2 * cur, by omega⟩
+    have hCntFull : countRange (centerColorAt c) tgt 24 (Nat.le_refl 24) = 4 := by
+      rw [countRange_full]; exact countFin_centerColorAt hV tgt
+    have hCntCur : countRange (centerColorAt c) tgt (2 * cur) (by omega) ≤ 2 := by
+      rw [countRange_congr (2 * cur) (by omega) hPre]
+      exact countRange_target_le_two s
+    rcases findTwoFrom_exists (centerColorAt c) tgt (2 * cur) (by omega) (by omega) with ⟨a, b, haF, hbF, haGe, hab, haV, hbV⟩
+    let st := centerPairStep s c
+    have hStEq : st = centerPairWord s a b := by
+      dsimp only [st, centerPairStep]
+      rw [haF]; dsimp only; rw [hbF]
+    rcases centerPairWord_spec s a b haGe hab with ⟨hStLen, hFix, hPair⟩
+    have hStPre : ∀ j : Fin 24, j.val &lt; 2 * (cur + 1) → centerColorAt (applyOBTMWord st c) j = targetCenterColor j := by
+      intro j hj
+      rw [hStEq]
+      by_cases hjOld : j.val &lt; 2 * cur
+      · rcases hFix j hjOld with ⟨src, hSrcLt, hSrcCol, h96⟩
+        unfold centerColorAt
+        rw [readCenter_applyOBTMWord_of_96 h96 c]
+        change centerColorAt c src = targetCenterColor j
+        rw [hPre src hSrcLt, hSrcCol]
+      · have hjPair : j.val = 2 * cur ∨ j.val = 2 * cur + 1 := by omega
+        have hTgtJ : targetCenterColor j = tgt := by
+          rcases hjPair with h0 | h1
+          · have : j = ⟨2 * cur, by omega⟩ := Fin.ext h0; rw [this]
+          · have : j = ⟨2 * cur + 1, by omega⟩ := Fin.ext h1; rw [this]; exact targetCenterColor_pair_eq s
+        rcases hPair j hjPair with hA | hB
+        · unfold centerColorAt; rw [readCenter_applyOBTMWord_of_96 hA c]; exact haV.trans hTgtJ.symm
+        · unfold centerColorAt; rw [readCenter_applyOBTMWord_of_96 hB c]; exact hbV.trans hTgtJ.symm
+    have hStV : ValidCube (applyOBTMWord st c) := applyOBTMWord_validCube st hV
+    have hDef : solveCenterPairsAux (rem + 1) cur hsum c =
+        st ++ solveCenterPairsAux rem (cur + 1) (by omega) (applyOBTMWord st c) := rfl
+    rw [hDef]; dsimp only
+    rcases solveCenterPairsAux_spec rem (cur + 1) (by omega) (applyOBTMWord st c) hStV hStPre with ⟨hRLen, hRV, hRPre⟩
+    rw [List.length_append, applyOBTMWord_append]
+    have hBound := pairRemBound_step rem cur hsum
+    have hStLen&#x27; : st.length ≤ pairStepMax ⟨cur, by omega⟩ := by rw [hStEq]; exact hStLen
+    refine ⟨by omega, hRV, hRPre⟩
+
+def readLast2Mask (c : Coloring) : Fin 256 :=
+  let b (i : Fin 8) : Nat := if centerColorAt c ⟨16 + i.val, by omega⟩ == .zp then 1 else 0
+  ⟨b 0 + 2 * b 1 + 4 * b 2 + 8 * b 3 + 16 * b 4 + 32 * b 5 + 64 * b 6 + 128 * b 7, by
+    dsimp only [b]; split &lt;;&gt; split &lt;;&gt; split &lt;;&gt; split &lt;;&gt; split &lt;;&gt; split &lt;;&gt; split &lt;;&gt; split &lt;;&gt; omega⟩
+
+theorem readLast2Mask_bit (c : Coloring) (i : Fin 8) :
+    bitAt8 (readLast2Mask c) i.val = (centerColorAt c ⟨16 + i.val, by omega⟩ == .zp) := by
+  have hHelper : ∀ (b0 b1 b2 b3 b4 b5 b6 b7 : Bool),
+      let v := (if b0 then 1 else 0) + 2 * (if b1 then 1 else 0) + 4 * (if b2 then 1 else 0) +
+               8 * (if b3 then 1 else 0) + 16 * (if b4 then 1 else 0) + 32 * (if b5 then 1 else 0) +
+               64 * (if b6 then 1 else 0) + 128 * (if b7 then 1 else 0)
+      ((v / 1) % 2 == 1) = b0 ∧ ((v / 2) % 2 == 1) = b1 ∧
+      ((v / 4) % 2 == 1) = b2 ∧ ((v / 8) % 2 == 1) = b3 ∧
+      ((v / 16) % 2 == 1) = b4 ∧ ((v / 32) % 2 == 1) = b5 ∧
+      ((v / 64) % 2 == 1) = b6 ∧ ((v / 128) % 2 == 1) = b7 := by
+    intro b0 b1 b2 b3 b4 b5 b6 b7
+    cases b0 &lt;;&gt; cases b1 &lt;;&gt; cases b2 &lt;;&gt; cases b3 &lt;;&gt;
+      cases b4 &lt;;&gt; cases b5 &lt;;&gt; cases b6 &lt;;&gt; cases b7 &lt;;&gt; decide
+  have h8 := hHelper
+    (centerColorAt c ⟨16, by omega⟩ == .zp) (centerColorAt c ⟨17, by omega⟩ == .zp)
+    (centerColorAt c ⟨18, by omega⟩ == .zp) (centerColorAt c ⟨19, by omega⟩ == .zp)
+    (centerColorAt c ⟨20, by omega⟩ == .zp) (centerColorAt c ⟨21, by omega⟩ == .zp)
+    (centerColorAt c ⟨22, by omega⟩ == .zp) (centerColorAt c ⟨23, by omega⟩ == .zp)
+  unfold bitAt8 readLast2Mask
+  match i with
+  | ⟨0, _⟩ =&gt; exact h8.1
+  | ⟨1, _⟩ =&gt; exact h8.2.1
+  | ⟨2, _⟩ =&gt; exact h8.2.2.1
+  | ⟨3, _⟩ =&gt; exact h8.2.2.2.1
+  | ⟨4, _⟩ =&gt; exact h8.2.2.2.2.1
+  | ⟨5, _⟩ =&gt; exact h8.2.2.2.2.2.1
+  | ⟨6, _⟩ =&gt; exact h8.2.2.2.2.2.2.1
+  | ⟨7, _⟩ =&gt; exact h8.2.2.2.2.2.2.2
+
+theorem popcount8_readLast2Mask (c : Coloring) :
+    popcount8 (readLast2Mask c) =
+      (if centerColorAt c ⟨16, by omega⟩ = .zp then 1 else 0) +
+      (if centerColorAt c ⟨17, by omega⟩ = .zp then 1 else 0) +
+      (if centerColorAt c ⟨18, by omega⟩ = .zp then 1 else 0) +
+      (if centerColorAt c ⟨19, by omega⟩ = .zp then 1 else 0) +
+      (if centerColorAt c ⟨20, by omega⟩ = .zp then 1 else 0) +
+      (if centerColorAt c ⟨21, by omega⟩ = .zp then 1 else 0) +
+      (if centerColorAt c ⟨22, by omega⟩ = .zp then 1 else 0) +
+      (if centerColorAt c ⟨23, by omega⟩ = .zp then 1 else 0) := by
+  have hHelper : ∀ (m : Fin 256) (b0 b1 b2 b3 b4 b5 b6 b7 : Bool),
+      m.val = (if b0 then 1 else 0) + 2 * (if b1 then 1 else 0) + 4 * (if b2 then 1 else 0) +
+              8 * (if b3 then 1 else 0) + 16 * (if b4 then 1 else 0) + 32 * (if b5 then 1 else 0) +
+              64 * (if b6 then 1 else 0) + 128 * (if b7 then 1 else 0) →
+      popcount8 m = (if b0 then 1 else 0) + (if b1 then 1 else 0) + (if b2 then 1 else 0) +
+        (if b3 then 1 else 0) + (if b4 then 1 else 0) + (if b5 then 1 else 0) +
+        (if b6 then 1 else 0) + (if b7 then 1 else 0) := by
+    intro m b0 b1 b2 b3 b4 b5 b6 b7 hm
+    unfold popcount8; rw [hm]
+    cases b0 &lt;;&gt; cases b1 &lt;;&gt; cases b2 &lt;;&gt; cases b3 &lt;;&gt;
+      cases b4 &lt;;&gt; cases b5 &lt;;&gt; cases b6 &lt;;&gt; cases b7 &lt;;&gt; rfl
+  have h8 := hHelper (readLast2Mask c)
+    (centerColorAt c ⟨16, by omega⟩ == .zp) (centerColorAt c ⟨17, by omega⟩ == .zp)
+    (centerColorAt c ⟨18, by omega⟩ == .zp) (centerColorAt c ⟨19, by omega⟩ == .zp)
+    (centerColorAt c ⟨20, by omega⟩ == .zp) (centerColorAt c ⟨21, by omega⟩ == .zp)
+    (centerColorAt c ⟨22, by omega⟩ == .zp) (centerColorAt c ⟨23, by omega⟩ == .zp) rfl
+  have hEq : ∀ col : FaceColor, (if (col == .zp) = true then 1 else 0) = (if col = .zp then 1 else 0) := by
+    intro col; cases col &lt;;&gt; decide
+  rw [h8]
+  simp only [hEq]
+
+theorem countRange_24_split (f : Fin 24 → FaceColor) (v : FaceColor) :
+    countRange f v 24 (Nat.le_refl 24) =
+      countRange f v 16 (by omega) +
+      (if f ⟨16, by omega⟩ = v then 1 else 0) + (if f ⟨17, by omega⟩ = v then 1 else 0) +
+      (if f ⟨18, by omega⟩ = v then 1 else 0) + (if f ⟨19, by omega⟩ = v then 1 else 0) +
+      (if f ⟨20, by omega⟩ = v then 1 else 0) + (if f ⟨21, by omega⟩ = v then 1 else 0) +
+      (if f ⟨22, by omega⟩ = v then 1 else 0) + (if f ⟨23, by omega⟩ = v then 1 else 0) := by
+  rfl
+
+theorem countRange_target_16_zp : countRange targetCenterColor .zp 16 (by omega) = 0 := by decide
+theorem countRange_target_16_other (col : FaceColor) (h1 : col ≠ .zp) (h2 : col ≠ .zm) :
+    countRange targetCenterColor col 16 (by omega) = 4 := by
+  cases col &lt;;&gt; first | contradiction | decide
+
+def CentersSolved (c : Coloring) : Prop :=
+  ValidCube c ∧ ∀ j : Fin 24, readCenter c j = readCenter solvedColor j
+
+def solveFastCenters (c : Coloring) : List OBTMMove :=
+  let w1 := solveCenterPairsAux 8 0 rfl c
+  let c1 := applyOBTMWord w1 c
+  let w2 := centerLast2Word (readLast2Mask c1)
+  w1 ++ w2
+
+theorem solveFastCenters_spec {c : Coloring} (hV : ValidCube c) :
+    let w := solveFastCenters c
+    w.length ≤ 49 ∧ CentersSolved (applyOBTMWord w c) := by
+  rcases solveCenterPairsAux_spec 8 0 rfl c hV (fun _ h =&gt; absurd h (Nat.not_lt_zero _)) with ⟨hL1, hV1, hPre1⟩
+  dsimp only [solveFastCenters]
+  generalize hw1 : solveCenterPairsAux 8 0 rfl c = w1
+  rw [hw1] at hL1 hV1 hPre1
+  generalize hc1 : applyOBTMWord w1 c = c1
+  rw [hc1] at hV1 hPre1
+  have hCntZp : countRange (centerColorAt c1) .zp 24 (Nat.le_refl 24) = 4 := by
+    rw [countRange_full]; exact countFin_centerColorAt hV1 .zp
+  have hCnt16Zp : countRange (centerColorAt c1) .zp 16 (by omega) = 0 := by
+    rw [countRange_congr 16 (by omega) hPre1]; exact countRange_target_16_zp
+  have hPop4 : popcount8 (readLast2Mask c1) = 4 := by
+    have hSp := countRange_24_split (centerColorAt c1) .zp
+    rw [popcount8_readLast2Mask]; omega
+  have hTailOnlyZpZm : ∀ src : Fin 24, 16 ≤ src.val → centerColorAt c1 src = .zp ∨ centerColorAt c1 src = .zm := by
+    intro src hsrc
+    by_cases hzp : centerColorAt c1 src = .zp
+    · exact Or.inl hzp
+    · by_cases hzm : centerColorAt c1 src = .zm
+      · exact Or.inr hzm
+      · exfalso
+        generalize hCol : centerColorAt c1 src = col
+        rw [hCol] at hzp hzm
+        have hCntFull : countRange (centerColorAt c1) col 24 (Nat.le_refl 24) = 4 := by
+          rw [countRange_full]; exact countFin_centerColorAt hV1 col
+        have hCnt16 : countRange (centerColorAt c1) col 16 (by omega) = 4 := by
+          rw [countRange_congr 16 (by omega) hPre1]; exact countRange_target_16_other col hzp hzm
+        have hSp := countRange_24_split (centerColorAt c1) col
+        have hSrcHit : (if centerColorAt c1 ⟨16, by omega⟩ = col then 1 else 0) +
+            (if centerColorAt c1 ⟨17, by omega⟩ = col then 1 else 0) +
+            (if centerColorAt c1 ⟨18, by omega⟩ = col then 1 else 0) +
+            (if centerColorAt c1 ⟨19, by omega⟩ = col then 1 else 0) +
+            (if centerColorAt c1 ⟨20, by omega⟩ = col then 1 else 0) +
+            (if centerColorAt c1 ⟨21, by omega⟩ = col then 1 else 0) +
+            (if centerColorAt c1 ⟨22, by omega⟩ = col then 1 else 0) +
+            (if centerColorAt c1 ⟨23, by omega⟩ = col then 1 else 0) ≥ 1 := by
+          have hCases : src.val = 16 ∨ src.val = 17 ∨ src.val = 18 ∨ src.val = 19 ∨
+                        src.val = 20 ∨ src.val = 21 ∨ src.val = 22 ∨ src.val = 23 := by
+            have := src.isLt; omega
+          rcases hCases with hk | hk | hk | hk | hk | hk | hk | hk
+          · have hs : (⟨16, by omega⟩ : Fin 24) = src := Fin.ext hk.symm; rw [hs, if_pos hCol]; omega
+          · have hs : (⟨17, by omega⟩ : Fin 24) = src := Fin.ext hk.symm; rw [hs, if_pos hCol]; omega
+          · have hs : (⟨18, by omega⟩ : Fin 24) = src := Fin.ext hk.symm; rw [hs, if_pos hCol]; omega
+          · have hs : (⟨19, by omega⟩ : Fin 24) = src := Fin.ext hk.symm; rw [hs, if_pos hCol]; omega
+          · have hs : (⟨20, by omega⟩ : Fin 24) = src := Fin.ext hk.symm; rw [hs, if_pos hCol]; omega
+          · have hs : (⟨21, by omega⟩ : Fin 24) = src := Fin.ext hk.symm; rw [hs, if_pos hCol]; omega
+          · have hs : (⟨22, by omega⟩ : Fin 24) = src := Fin.ext hk.symm; rw [hs, if_pos hCol]; omega
+          · have hs : (⟨23, by omega⟩ : Fin 24) = src := Fin.ext hk.symm; rw [hs, if_pos hCol]; omega
+        omega
+  rcases centerLast2Word_spec (readLast2Mask c1) hPop4 with ⟨hL2, hFix16, hZp, hZm⟩
+  rw [List.length_append, applyOBTMWord_append, hc1]
+  refine ⟨by have hpr : pairRemBound 8 = 43 := rfl; rw [hpr] at hL1; omega, applyOBTMWord_validCube _ hV1, fun j =&gt; ?_⟩
+  have hAllOrd : ∀ i : Fin 24, centerColorAt (applyOBTMWord (centerLast2Word (readLast2Mask c1)) c1) i = targetCenterColor i := by
+    intro i
+    by_cases hi16 : i.val &lt; 16
+    · rcases hFix16 i hi16 with ⟨src, hSrcLt, hSrcCol, h96⟩
+      unfold centerColorAt; rw [readCenter_applyOBTMWord_of_96 h96 c1]
+      change centerColorAt c1 src = targetCenterColor i
+      rw [hPre1 src hSrcLt, hSrcCol]
+    · by_cases hi20 : i.val &lt; 20
+      · rcases hZp i (by omega) hi20 with ⟨src, hSrcGe, hBit, h96⟩
+        unfold centerColorAt; rw [readCenter_applyOBTMWord_of_96 h96 c1]
+        let s8 : Fin 8 := ⟨src.val - 16, by have := src.isLt; omega⟩
+        have hSrcEq : (⟨16 + s8.val, by omega⟩ : Fin 24) = src := Fin.ext (by dsimp [s8]; omega)
+        have hB := readLast2Mask_bit c1 s8
+        rw [hSrcEq] at hB
+        change bitAt8 (readLast2Mask c1) (src.val - 16) = (centerColorAt c1 src == .zp) at hB
+        rw [hBit] at hB
+        have hIsZp : centerColorAt c1 src = .zp := beq_iff_eq.mp hB.symm
+        have hTgt : targetCenterColor i = .zp := by rw [targetCenterColor_val]; simp only [show ¬(i.val &lt; 4) by omega, show ¬(i.val &lt; 8) by omega, show ¬(i.val &lt; 12) by omega, hi16, hi20, ↓reduceIte]
+        exact hIsZp.trans hTgt.symm
+      · rcases hZm i (by omega) with ⟨src, hSrcGe, hBit, h96⟩
+        unfold centerColorAt; rw [readCenter_applyOBTMWord_of_96 h96 c1]
+        let s8 : Fin 8 := ⟨src.val - 16, by have := src.isLt; omega⟩
+        have hSrcEq : (⟨16 + s8.val, by omega⟩ : Fin 24) = src := Fin.ext (by dsimp [s8]; omega)
+        have hB := readLast2Mask_bit c1 s8
+        rw [hSrcEq] at hB
+        change bitAt8 (readLast2Mask c1) (src.val - 16) = (centerColorAt c1 src == .zp) at hB
+        rw [hBit] at hB
+        have hNotZp : centerColorAt c1 src ≠ .zp := by
+          intro hEq; rw [hEq] at hB; contradiction
+        have hIsZm : centerColorAt c1 src = .zm := by
+          rcases hTailOnlyZpZm src hSrcGe with h1 | h2
+          · exact absurd h1 hNotZp
+          · exact h2
+        have hTgt : targetCenterColor i = .zm := by rw [targetCenterColor_val]; simp only [show ¬(i.val &lt; 4) by omega, show ¬(i.val &lt; 8) by omega, show ¬(i.val &lt; 12) by omega, hi16, hi20, ↓reduceIte]
+        exact hIsZm.trans hTgt.symm
+  have hj := hAllOrd (invCenterOrder j)
+  unfold centerColorAt targetCenterColor at hj
+  rw [invCenterOrder_inv] at hj
+  exact hj
+
+/-! ## Stage 2: Corners (≤ 24 OBTM moves, preserving CentersSolved) -/
+
+
+theorem outerMove_center_96 (m : OBTMMove) (hm : isOuterMove m = true) (j : Fin 24) :
+    ∃ k : Fin 24, stepOBTM96 m ⟨72 + j.val, by omega⟩ = ⟨72 + k.val, by omega⟩ ∧
+      readCenter solvedColor k = readCenter solvedColor j := by
+  have h : checkFin 24 (fun j =&gt;
+      let dst := stepOBTM96 m ⟨72 + j.val, by omega⟩
+      decide (72 ≤ dst.val) &amp;&amp;
+      decide (readCenter solvedColor ⟨(dst.val - 72) % 24, by omega⟩ = readCenter solvedColor j)) = true := by
+    rcases m with ⟨ax, blk, trn⟩
+    cases blk &lt;;&gt; simp [isOuterMove] at hm
+    · cases ax &lt;;&gt; cases trn &lt;;&gt; decide
+    · cases ax &lt;;&gt; cases trn &lt;;&gt; decide
+  have hj := of_checkFin h j
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hj
+  let dst := stepOBTM96 m ⟨72 + j.val, by omega⟩
+  refine ⟨⟨(dst.val - 72) % 24, by omega⟩, ?_, hj.2⟩
+  apply Fin.ext; dsimp only; have := dst.isLt; have := hj.1; omega
+
+theorem outerWord_preserves_centersSolved : ∀ (w : List OBTMMove), w.all isOuterMove = true →
+    ∀ {c : Coloring}, CentersSolved c → CentersSolved (applyOBTMWord w c)
+  | [], _, _, hCS =&gt; hCS
+  | m :: ms, hAll, c, hCS =&gt; by
+    simp only [List.all_cons, Bool.and_eq_true] at hAll
+    apply outerWord_preserves_centersSolved ms hAll.2
+    refine ⟨applyOBTMWord_validCube [m] hCS.1, fun j =&gt; ?_⟩
+    rcases outerMove_center_96 m hAll.1 j with ⟨k, h96, hCol⟩
+    have hStep : readCenter (applyOBTM m c) j = readCenter c k := by
+      change readCenter (applyOBTMWord [m] c) j = readCenter c k
+      exact readCenter_applyOBTMWord_of_96 (w := [m]) h96 c
+    rw [hStep, hCS.2 k, hCol]
+
+
+theorem cornerLast4_check (idx : Fin 648) : checkLast4Entry idx = true := by
+  by_cases h0 : idx.val &lt; 54
+  · have h := of_checkFin cornerLast4_chk0 ⟨idx.val, h0⟩
+    have hEq : (⟨0 + idx.val, by omega⟩ : Fin 648) = idx := Fin.ext (by dsimp only; omega)
+    rwa [hEq] at h
+  by_cases h1 : idx.val &lt; 108
+  · have h := of_checkFin cornerLast4_chk1 ⟨idx.val - 54, by omega⟩
+    have hEq : (⟨54 + (idx.val - 54), by omega⟩ : Fin 648) = idx := Fin.ext (by dsimp only; omega)
+    rwa [hEq] at h
+  by_cases h2 : idx.val &lt; 162
+  · have h := of_checkFin cornerLast4_chk2 ⟨idx.val - 108, by omega⟩
+    have hEq : (⟨108 + (idx.val - 108), by omega⟩ : Fin 648) = idx := Fin.ext (by dsimp only; omega)
+    rwa [hEq] at h
+  by_cases h3 : idx.val &lt; 216
+  · have h := of_checkFin cornerLast4_chk3 ⟨idx.val - 162, by omega⟩
+    have hEq : (⟨162 + (idx.val - 162), by omega⟩ : Fin 648) = idx := Fin.ext (by dsimp only; omega)
+    rwa [hEq] at h
+  by_cases h4 : idx.val &lt; 270
+  · have h := of_checkFin cornerLast4_chk4 ⟨idx.val - 216, by omega⟩
+    have hEq : (⟨216 + (idx.val - 216), by omega⟩ : Fin 648) = idx := Fin.ext (by dsimp only; omega)
+    rwa [hEq] at h
+  by_cases h5 : idx.val &lt; 324
+  · have h := of_checkFin cornerLast4_chk5 ⟨idx.val - 270, by omega⟩
+    have hEq : (⟨270 + (idx.val - 270), by omega⟩ : Fin 648) = idx := Fin.ext (by dsimp only; omega)
+    rwa [hEq] at h
+  by_cases h6 : idx.val &lt; 378
+  · have h := of_checkFin cornerLast4_chk6 ⟨idx.val - 324, by omega⟩
+    have hEq : (⟨324 + (idx.val - 324), by omega⟩ : Fin 648) = idx := Fin.ext (by dsimp only; omega)
+    rwa [hEq] at h
+  by_cases h7 : idx.val &lt; 432
+  · have h := of_checkFin cornerLast4_chk7 ⟨idx.val - 378, by omega⟩
+    have hEq : (⟨378 + (idx.val - 378), by omega⟩ : Fin 648) = idx := Fin.ext (by dsimp only; omega)
+    rwa [hEq] at h
+  by_cases h8 : idx.val &lt; 486
+  · have h := of_checkFin cornerLast4_chk8 ⟨idx.val - 432, by omega⟩
+    have hEq : (⟨432 + (idx.val - 432), by omega⟩ : Fin 648) = idx := Fin.ext (by dsimp only; omega)
+    rwa [hEq] at h
+  by_cases h9 : idx.val &lt; 540
+  · have h := of_checkFin cornerLast4_chk9 ⟨idx.val - 486, by omega⟩
+    have hEq : (⟨486 + (idx.val - 486), by omega⟩ : Fin 648) = idx := Fin.ext (by dsimp only; omega)
+    rwa [hEq] at h
+  by_cases h10 : idx.val &lt; 594
+  · have h := of_checkFin cornerLast4_chk10 ⟨idx.val - 540, by omega⟩
+    have hEq : (⟨540 + (idx.val - 540), by omega⟩ : Fin 648) = idx := Fin.ext (by dsimp only; omega)
+    rwa [hEq] at h
+  · have h := of_checkFin cornerLast4_chk11 ⟨idx.val - 594, by have := idx.isLt; omega⟩
+    have hEq : (⟨594 + (idx.val - 594), by omega⟩ : Fin 648) = idx := Fin.ext (by dsimp only; have := idx.isLt; omega)
+    rwa [hEq] at h
+
+def findCornerSlotAux (c : Coloring) (cid : Fin 8) : (n : Nat) → n ≤ 8 → Fin 8
+  | 0, _ =&gt; 0
+  | n + 1, hn =&gt; if cornerIdAt c ⟨n, hn⟩ = cid then ⟨n, hn⟩ else findCornerSlotAux c cid n (by omega)
+
+def findCornerSlot (c : Coloring) (cid : Fin 8) : Fin 8 :=
+  findCornerSlotAux c cid 8 (Nat.le_refl 8)
+
+theorem findCornerSlotAux_spec (c : Coloring) (cid : Fin 8) :
+    ∀ (n : Nat) (hn : n ≤ 8),
+      (∃ j : Fin 8, j.val &lt; n ∧ cornerIdAt c j = cid) →
+      cornerIdAt c (findCornerSlotAux c cid n hn) = cid
+  | 0, _, ⟨j, hj, _⟩ =&gt; by omega
+  | n + 1, hn, ⟨j, hj, hEq⟩ =&gt; by
+    unfold findCornerSlotAux
+    split
+    · exact ‹_›
+    · apply findCornerSlotAux_spec c cid n (by omega)
+      by_cases hjn : j.val = n
+      · have : j = ⟨n, hn⟩ := Fin.ext hjn; rw [this] at hEq; exact absurd hEq ‹_›
+      · exact ⟨j, by omega, hEq⟩
+
+theorem findCornerSlot_spec {c : Coloring} (hV : ValidCube c) (cid : Fin 8) :
+    cornerIdAt c (findCornerSlot c cid) = cid := by
+  rcases surj_of_inj_endo (cornerIdAt c) hV.1.2 cid with ⟨j, hj⟩
+  exact findCornerSlotAux_spec c cid 8 (Nat.le_refl 8) ⟨j, j.isLt, hj⟩
+
+theorem cornerSlot_eq_of_solved {c : Coloring} (hV : ValidCube c) {cid : Fin 8}
+    (hSol : readCornerTriple c cid = solvedCornerTriple cid 0) :
+    findCornerSlot c cid = cid ∧ cornerTwAt c cid = 0 := by
+  have hId : cornerIdAt c cid = cid := by unfold cornerIdAt; rw [hSol, identify_solvedCornerTriple]
+  have hTw : cornerTwAt c cid = 0 := by unfold cornerTwAt; rw [hSol, identify_solvedCornerTriple]
+  have hF := findCornerSlot_spec hV cid
+  have hEq : findCornerSlot c cid = cid := Classical.byContradiction fun hne =&gt; hV.1.2 _ _ hne (hF.trans hId.symm)
+  exact ⟨hEq, hTw⟩
+
+def cornerStickerCode (c : Coloring) (cid : Fin 8) : Fin 24 :=
+  let j := findCornerSlot c cid
+  let tw := cornerTwAt c j
+  ⟨3 * j.val + (3 - tw.val) % 3, by have := j.isLt; have := tw.isLt; omega⟩
+
+theorem readCorner_solved_of_checkCornerMap {w : List OBTMMove} {c : Coloring} (hV : ValidCube c)
+    {cid : Fin 8} {code : Fin 24}
+    (hCode : code = cornerStickerCode c cid)
+    (hMap : checkCornerMap w cid code = true) :
+    readCornerTriple (applyOBTMWord w c) cid = solvedCornerTriple cid 0 := by
+  let j := findCornerSlot c cid
+  let tw := cornerTwAt c j
+  have hjId : cornerIdAt c j = cid := findCornerSlot_spec hV cid
+  have hSome := hV.1.1 j
+  have hOrig : readCornerTriple c j = solvedCornerTriple cid tw := by
+    cases hId : identifyCornerTriple (readCornerTriple c j) with
+    | none =&gt; rw [hId] at hSome; contradiction
+    | some pair =&gt;
+      rcases pair with ⟨c0, t0⟩
+      have h1 : c0 = cid := by unfold cornerIdAt at hjId; rw [hId] at hjId; exact hjId
+      have h2 : t0 = tw := by unfold tw cornerTwAt; rw [hId]
+      subst h1; subst h2; exact identifyCornerTriple_sound hId
+  have hPerm : ∀ b : Fin 3, evalOBTMInvPerm w (cornerSticker cid b) =
+      cornerSticker j (addFin3 b ⟨(3 - tw.val) % 3, by omega⟩) := by
+    intro b
+    have hb := of_decide_eq_true (of_checkFin hMap b)
+    rw [hCode] at hb
+    have hDiv : (cornerStickerCode c cid).val / 3 = j.val := by
+      dsimp only [cornerStickerCode, j, tw]; have := (cornerTwAt c (findCornerSlot c cid)).isLt; omega
+    have hMod : (cornerStickerCode c cid).val % 3 = (3 - tw.val) % 3 := by
+      dsimp only [cornerStickerCode, j, tw]; have := (cornerTwAt c (findCornerSlot c cid)).isLt; omega
+    have hEq96 : evalOBTM96 w ⟨3 * cid.val + b.val, by omega⟩ =
+        ⟨3 * j.val + (addFin3 b ⟨(3 - tw.val) % 3, by omega⟩).val, by omega⟩ := by
+      rw [hb]; apply Fin.ext; dsimp only [addFin3]; rw [hDiv, hMod]
+    exact evalOBTMInvPerm_eq_of_96 hEq96
+  rw [applyOBTMWord_eq_invPerm]; unfold readCornerTriple; dsimp only
+  rw [hPerm 0, hPerm 1, hPerm 2]
+  have hSh : ∀ (s3 : Fin 3) (x0 x1 x2 : FaceColor),
+      (match (addFin3 0 s3).val with | 0 =&gt; x0 | 1 =&gt; x1 | _ =&gt; x2,
+       match (addFin3 1 s3).val with | 0 =&gt; x0 | 1 =&gt; x1 | _ =&gt; x2,
+       match (addFin3 2 s3).val with | 0 =&gt; x0 | 1 =&gt; x1 | _ =&gt; x2) = shiftTriple s3 (x0, x1, x2) := by
+    intro s3 x0 x1 x2; match s3 with | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ =&gt; simp [shiftTriple, addFin3]
+  have hIdx : ∀ (k : Fin 3), c (cornerSticker j k) =
+      (match k.val with | 0 =&gt; c (cornerSticker j 0) | 1 =&gt; c (cornerSticker j 1) | _ =&gt; c (cornerSticker j 2)) := by
+    intro k; match k with | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ =&gt; simp
+  rw [hIdx (addFin3 0 _), hIdx (addFin3 1 _), hIdx (addFin3 2 _), hSh]
+  change shiftTriple ⟨(3 - tw.val) % 3, by omega⟩ (readCornerTriple c j) = solvedCornerTriple cid 0
+  rw [hOrig, shiftTriple_solved]
+  have hCan : addFin3 tw ⟨(3 - tw.val) % 3, by omega⟩ = 0 := by
+    apply Fin.ext; dsimp [addFin3]; have := tw.isLt; omega
+  rw [hCan]
+
+theorem readCorner_fixed_of_checkCornerMap {w : List OBTMMove} {c : Coloring} (hV : ValidCube c)
+    {cid : Fin 8}
+    (hSol : readCornerTriple c cid = solvedCornerTriple cid 0)
+    (hMap : checkCornerMap w cid ⟨3 * cid.val, by omega⟩ = true) :
+    readCornerTriple (applyOBTMWord w c) cid = solvedCornerTriple cid 0 := by
+  rcases cornerSlot_eq_of_solved hV hSol with ⟨hSlot, hTw⟩
+  apply readCorner_solved_of_checkCornerMap hV _ hMap
+  apply Fin.ext; dsimp only [cornerStickerCode]; rw [hSlot, hTw]; omega
+
+def findPerm4Aux (t : Fin 4 × Fin 4 × Fin 4 × Fin 4) : (n : Nat) → n ≤ 24 → Fin 24
+  | 0, _ =&gt; 0
+  | n + 1, hn =&gt; if perm4Tuple ⟨n, hn⟩ == t then ⟨n, hn⟩ else findPerm4Aux t n (by omega)
+
+def findPerm4Idx (p0 p1 p2 p3 : Fin 4) : Fin 24 :=
+  findPerm4Aux (p0, p1, p2, p3) 24 (Nat.le_refl 24)
+
+theorem findPerm4Idx_spec (p0 p1 p2 p3 : Fin 4)
+    (h01 : p0 ≠ p1) (h02 : p0 ≠ p2) (h03 : p0 ≠ p3)
+    (h12 : p1 ≠ p2) (h13 : p1 ≠ p3) (h23 : p2 ≠ p3) :
+    perm4Tuple (findPerm4Idx p0 p1 p2 p3) = (p0, p1, p2, p3) := by
+  have h : checkFin 4 (fun p0 =&gt; checkFin 4 (fun p1 =&gt; checkFin 4 (fun p2 =&gt; checkFin 4 (fun p3 =&gt;
+      if p0 != p1 &amp;&amp; p0 != p2 &amp;&amp; p0 != p3 &amp;&amp; p1 != p2 &amp;&amp; p1 != p3 &amp;&amp; p2 != p3 then
+        decide (perm4Tuple (findPerm4Idx p0 p1 p2 p3) = (p0, p1, p2, p3))
+      else true)))) = true := by decide
+  have h1 := of_checkFin (of_checkFin (of_checkFin (of_checkFin h p0) p1) p2) p3
+  have hCond : (p0 != p1 &amp;&amp; p0 != p2 &amp;&amp; p0 != p3 &amp;&amp; p1 != p2 &amp;&amp; p1 != p3 &amp;&amp; p2 != p3) = true := by
+    simp [h01, h02, h03, h12, h13, h23]
+  rw [if_pos hCond] at h1
+  exact of_decide_eq_true h1
+
+def CentersCornersSolved (c : Coloring) : Prop :=
+  CentersSolved c ∧ ∀ k : Fin 24, c (idx96ToSticker ⟨k.val, by omega⟩) = solvedColor (idx96ToSticker ⟨k.val, by omega⟩)
+
+def stepFastCorners0 (c : Coloring) : List OBTMMove :=
+  cornerDBLWord (cornerStickerCode c 0)
+
+def stepFastCorners12 (c1 : Coloring) : List OBTMMove :=
+  let s1 := cornerStickerCode c1 1
+  let s2 := cornerStickerCode c1 2
+  corner12Word ⟨(s1.val - 3) % 21, by omega⟩ ⟨(s2.val - 3) % 21, by omega⟩
+
+def stepFastCorners3 (c2 : Coloring) : List OBTMMove :=
+  let s3 := cornerStickerCode c2 3
+  corner3Word ⟨(s3.val - 9) % 15, by omega⟩
+
+def stepFastCorners4567 (c3 : Coloring) : List OBTMMove :=
+  let s4 := cornerStickerCode c3 4
+  let s5 := cornerStickerCode c3 5
+  let s6 := cornerStickerCode c3 6
+  let pIdx := findPerm4Idx ⟨(s4.val / 3 - 4) % 4, by omega⟩ ⟨(s5.val / 3 - 4) % 4, by omega⟩
+                           ⟨(s6.val / 3 - 4) % 4, by omega⟩ ⟨((cornerStickerCode c3 7).val / 3 - 4) % 4, by omega⟩
+  let idx648 : Fin 648 := ⟨pIdx.val * 27 + (s4.val % 3) * 9 + (s5.val % 3) * 3 + (s6.val % 3), by
+    have := pIdx.isLt; omega⟩
+  cornerLast4Word idx648
+
+def solveFastCorners (c : Coloring) : List OBTMMove :=
+  let w1 := stepFastCorners0 c
+  let c1 := applyOBTMWord w1 c
+  let w2 := stepFastCorners12 c1
+  let c2 := applyOBTMWord w2 c1
+  let w3 := stepFastCorners3 c2
+  let c3 := applyOBTMWord w3 c2
+  let w4 := stepFastCorners4567 c3
+  w1 ++ w2 ++ w3 ++ w4
+
+theorem stepFastCorners0_spec {c : Coloring} (hCS : CentersSolved c) :
+    let w1 := stepFastCorners0 c
+    let c1 := applyOBTMWord w1 c
+    w1.length ≤ 2 ∧ CentersSolved c1 ∧ readCornerTriple c1 0 = solvedCornerTriple 0 0 := by
+  dsimp only [stepFastCorners0]
+  let s0 := cornerStickerCode c 0
+  have h1 := of_checkFin cornerDBLWord_check s0
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h1
+  exact ⟨h1.1.1, outerWord_preserves_centersSolved _ h1.1.2 hCS,
+    readCorner_solved_of_checkCornerMap hCS.1 rfl h1.2⟩
+
+theorem stepFastCorners12_spec {c1 : Coloring} (hCS1 : CentersSolved c1)
+    (hSol1_0 : readCornerTriple c1 0 = solvedCornerTriple 0 0) :
+    let w2 := stepFastCorners12 c1
+    let c2 := applyOBTMWord w2 c1
+    w2.length ≤ 5 ∧ CentersSolved c2 ∧
+    readCornerTriple c2 0 = solvedCornerTriple 0 0 ∧
+    readCornerTriple c2 1 = solvedCornerTriple 1 0 ∧
+    readCornerTriple c2 2 = solvedCornerTriple 2 0 := by
+  dsimp only [stepFastCorners12]
+  let s1 := cornerStickerCode c1 1
+  let s2 := cornerStickerCode c1 2
+  have hSlot1_0 : findCornerSlot c1 0 = 0 := (cornerSlot_eq_of_solved hCS1.1 hSol1_0).1
+  have hSlot1_ne : ∀ cid : Fin 8, cid ≠ 0 → (findCornerSlot c1 cid).val ≥ 1 := by
+    intro cid hne
+    have h1f := findCornerSlot_spec hCS1.1 cid
+    have h0f := findCornerSlot_spec hCS1.1 0
+    have hNe : findCornerSlot c1 cid ≠ 0 := by
+      intro heq; rw [← hSlot1_0] at heq; rw [heq] at h1f; exact hne (h1f.symm.trans h0f)
+    have : (findCornerSlot c1 cid).val ≠ 0 := fun h =&gt; hNe (Fin.ext h)
+    omega
+  have hS1Ge : 3 ≤ s1.val := by
+    dsimp only [s1, cornerStickerCode]; have := hSlot1_ne 1 (by decide); omega
+  have hS2Ge : 3 ≤ s2.val := by
+    dsimp only [s2, cornerStickerCode]; have := hSlot1_ne 2 (by decide); omega
+  let s1&#x27; : Fin 21 := ⟨(s1.val - 3) % 21, by omega⟩
+  let s2&#x27; : Fin 21 := ⟨(s2.val - 3) % 21, by omega⟩
+  have hS1&#x27;Eq : (⟨s1&#x27;.val + 3, by omega⟩ : Fin 24) = s1 := by
+    apply Fin.ext; dsimp only [s1&#x27;]; have := s1.isLt; omega
+  have hS2&#x27;Eq : (⟨s2&#x27;.val + 3, by omega⟩ : Fin 24) = s2 := by
+    apply Fin.ext; dsimp only [s2&#x27;]; have := s2.isLt; omega
+  have h12Ne : (s1&#x27;.val / 3 == s2&#x27;.val / 3) = false := by
+    have hNeSlot : findCornerSlot c1 1 ≠ findCornerSlot c1 2 := by
+      intro heq
+      have hA := findCornerSlot_spec hCS1.1 1
+      have hB := findCornerSlot_spec hCS1.1 2
+      rw [heq] at hA; exact absurd (hA.symm.trans hB) (by decide)
+    have hNeVal : (findCornerSlot c1 1).val ≠ (findCornerSlot c1 2).val := fun h =&gt; hNeSlot (Fin.ext h)
+    have hD1 : s1&#x27;.val / 3 = (findCornerSlot c1 1).val - 1 := by
+      dsimp only [s1&#x27;, s1, cornerStickerCode]; have := (findCornerSlot c1 1).isLt; have := (cornerTwAt c1 (findCornerSlot c1 1)).isLt; omega
+    have hD2 : s2&#x27;.val / 3 = (findCornerSlot c1 2).val - 1 := by
+      dsimp only [s2&#x27;, s2, cornerStickerCode]; have := (findCornerSlot c1 2).isLt; have := (cornerTwAt c1 (findCornerSlot c1 2)).isLt; omega
+    have hG1 := hSlot1_ne 1 (by decide); have hG2 := hSlot1_ne 2 (by decide)
+    simp only [beq_eq_false_iff_ne]; omega
+  have h2 := of_checkFin (of_checkFin corner12Word_check s1&#x27;) s2&#x27;
+  rw [if_neg (by simp [h12Ne])] at h2
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h2
+  exact ⟨h2.1.1.1.1, outerWord_preserves_centersSolved _ h2.1.1.1.2 hCS1,
+    readCorner_fixed_of_checkCornerMap hCS1.1 hSol1_0 h2.1.1.2,
+    readCorner_solved_of_checkCornerMap hCS1.1 hS1&#x27;Eq h2.1.2,
+    readCorner_solved_of_checkCornerMap hCS1.1 hS2&#x27;Eq h2.2⟩
+
+theorem stepFastCorners3_spec {c2 : Coloring} (hCS2 : CentersSolved c2)
+    (hSol2_0 : readCornerTriple c2 0 = solvedCornerTriple 0 0)
+    (hSol2_1 : readCornerTriple c2 1 = solvedCornerTriple 1 0)
+    (hSol2_2 : readCornerTriple c2 2 = solvedCornerTriple 2 0) :
+    let w3 := stepFastCorners3 c2
+    let c3 := applyOBTMWord w3 c2
+    w3.length ≤ 6 ∧ CentersSolved c3 ∧
+    readCornerTriple c3 0 = solvedCornerTriple 0 0 ∧
+    readCornerTriple c3 1 = solvedCornerTriple 1 0 ∧
+    readCornerTriple c3 2 = solvedCornerTriple 2 0 ∧
+    readCornerTriple c3 3 = solvedCornerTriple 3 0 := by
+  dsimp only [stepFastCorners3]
+  let s3 := cornerStickerCode c2 3
+  have hSlot2_ge3 : (findCornerSlot c2 3).val ≥ 3 := by
+    have h0 := (cornerSlot_eq_of_solved hCS2.1 hSol2_0).1
+    have h1s := (cornerSlot_eq_of_solved hCS2.1 hSol2_1).1
+    have h2s := (cornerSlot_eq_of_solved hCS2.1 hSol2_2).1
+    have h3f := findCornerSlot_spec hCS2.1 3
+    have hN0 : findCornerSlot c2 3 ≠ 0 := by intro heq; rw [← h0] at heq; rw [heq] at h3f; exact absurd (h3f.symm.trans (findCornerSlot_spec hCS2.1 0)) (by decide)
+    have hN1 : findCornerSlot c2 3 ≠ 1 := by intro heq; rw [← h1s] at heq; rw [heq] at h3f; exact absurd (h3f.symm.trans (findCornerSlot_spec hCS2.1 1)) (by decide)
+    have hN2 : findCornerSlot c2 3 ≠ 2 := by intro heq; rw [← h2s] at heq; rw [heq] at h3f; exact absurd (h3f.symm.trans (findCornerSlot_spec hCS2.1 2)) (by decide)
+    have : (findCornerSlot c2 3).val ≠ 0 := fun h =&gt; hN0 (Fin.ext h)
+    have : (findCornerSlot c2 3).val ≠ 1 := fun h =&gt; hN1 (Fin.ext h)
+    have : (findCornerSlot c2 3).val ≠ 2 := fun h =&gt; hN2 (Fin.ext h)
+    omega
+  let s3&#x27; : Fin 15 := ⟨(s3.val - 9) % 15, by omega⟩
+  have hS3&#x27;Eq : (⟨s3&#x27;.val + 9, by omega⟩ : Fin 24) = s3 := by
+    apply Fin.ext; dsimp only [s3&#x27;, s3, cornerStickerCode]; have := (findCornerSlot c2 3).isLt; have := (cornerTwAt c2 (findCornerSlot c2 3)).isLt; omega
+  have h3 := of_checkFin corner3Word_check s3&#x27;
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h3
+  exact ⟨h3.1.1.1.1.1, outerWord_preserves_centersSolved _ h3.1.1.1.1.2 hCS2,
+    readCorner_fixed_of_checkCornerMap hCS2.1 hSol2_0 h3.1.1.1.2,
+    readCorner_fixed_of_checkCornerMap hCS2.1 hSol2_1 h3.1.1.2,
+    readCorner_fixed_of_checkCornerMap hCS2.1 hSol2_2 h3.1.2,
+    readCorner_solved_of_checkCornerMap hCS2.1 hS3&#x27;Eq h3.2⟩
+
+theorem stepFastCorners4567_spec {c3 : Coloring} (hCS3 : CentersSolved c3)
+    (hSol3_0 : readCornerTriple c3 0 = solvedCornerTriple 0 0)
+    (hSol3_1 : readCornerTriple c3 1 = solvedCornerTriple 1 0)
+    (hSol3_2 : readCornerTriple c3 2 = solvedCornerTriple 2 0)
+    (hSol3_3 : readCornerTriple c3 3 = solvedCornerTriple 3 0) :
+    let w4 := stepFastCorners4567 c3
+    w4.length ≤ 11 ∧ CentersCornersSolved (applyOBTMWord w4 c3) := by
+  have hSlot3_ge4 : ∀ cid : Fin 8, 4 ≤ cid.val → 4 ≤ (findCornerSlot c3 cid).val := by
+    intro cid hge
+    have h0 := (cornerSlot_eq_of_solved hCS3.1 hSol3_0).1
+    have h1s := (cornerSlot_eq_of_solved hCS3.1 hSol3_1).1
+    have h2s := (cornerSlot_eq_of_solved hCS3.1 hSol3_2).1
+    have h3s := (cornerSlot_eq_of_solved hCS3.1 hSol3_3).1
+    have hcf := findCornerSlot_spec hCS3.1 cid
+    have hN0 : findCornerSlot c3 cid ≠ 0 := by intro heq; rw [← h0] at heq; rw [heq] at hcf; have := hcf.symm.trans (findCornerSlot_spec hCS3.1 0); have := congrArg Fin.val this; dsimp at this; omega
+    have hN1 : findCornerSlot c3 cid ≠ 1 := by intro heq; rw [← h1s] at heq; rw [heq] at hcf; have := hcf.symm.trans (findCornerSlot_spec hCS3.1 1); have := congrArg Fin.val this; dsimp at this; omega
+    have hN2 : findCornerSlot c3 cid ≠ 2 := by intro heq; rw [← h2s] at heq; rw [heq] at hcf; have := hcf.symm.trans (findCornerSlot_spec hCS3.1 2); have := congrArg Fin.val this; dsimp at this; omega
+    have hN3 : findCornerSlot c3 cid ≠ 3 := by intro heq; rw [← h3s] at heq; rw [heq] at hcf; have hEq3 := hcf.symm.trans (findCornerSlot_spec hCS3.1 3); have hv3 : cid.val = (3 : Fin 8).val := congrArg Fin.val hEq3; change cid.val = 3 at hv3; omega
+    have : (findCornerSlot c3 cid).val ≠ 0 := fun h =&gt; hN0 (Fin.ext h)
+    have : (findCornerSlot c3 cid).val ≠ 1 := fun h =&gt; hN1 (Fin.ext h)
+    have : (findCornerSlot c3 cid).val ≠ 2 := fun h =&gt; hN2 (Fin.ext h)
+    have : (findCornerSlot c3 cid).val ≠ 3 := fun h =&gt; hN3 (Fin.ext h)
+    omega
+  let s4 := cornerStickerCode c3 4
+  let s5 := cornerStickerCode c3 5
+  let s6 := cornerStickerCode c3 6
+  let s7 := cornerStickerCode c3 7
+  let p4 : Fin 4 := ⟨(s4.val / 3 - 4) % 4, by omega⟩
+  let p5 : Fin 4 := ⟨(s5.val / 3 - 4) % 4, by omega⟩
+  let p6 : Fin 4 := ⟨(s6.val / 3 - 4) % 4, by omega⟩
+  let p7 : Fin 4 := ⟨(s7.val / 3 - 4) % 4, by omega⟩
+  have hPDiv : ∀ cid : Fin 8, 4 ≤ cid.val → ((cornerStickerCode c3 cid).val / 3 - 4) % 4 = (findCornerSlot c3 cid).val - 4 := by
+    intro cid hge; dsimp only [cornerStickerCode]
+    have := hSlot3_ge4 cid hge; have := (findCornerSlot c3 cid).isLt; have := (cornerTwAt c3 (findCornerSlot c3 cid)).isLt; omega
+  have hSlotInj : ∀ a b : Fin 8, a ≠ b → findCornerSlot c3 a ≠ findCornerSlot c3 b := by
+    intro a b hab heq
+    have hA := findCornerSlot_spec hCS3.1 a; have hB := findCornerSlot_spec hCS3.1 b
+    rw [heq] at hA; exact hab (hA.symm.trans hB)
+  have hPNe : ∀ a b : Fin 8, 4 ≤ a.val → 4 ≤ b.val → a ≠ b →
+      (⟨((cornerStickerCode c3 a).val / 3 - 4) % 4, by omega⟩ : Fin 4) ≠ ⟨((cornerStickerCode c3 b).val / 3 - 4) % 4, by omega⟩ := by
+    intro a b ha hb hab heq
+    have hv := congrArg Fin.val heq; dsimp only at hv
+    rw [hPDiv a ha, hPDiv b hb] at hv
+    have := hSlot3_ge4 a ha; have := hSlot3_ge4 b hb
+    exact hSlotInj a b hab (Fin.ext (by omega))
+  let pIdx := findPerm4Idx p4 p5 p6 p7
+  have hPermEq : perm4Tuple pIdx = (p4, p5, p6, p7) :=
+    findPerm4Idx_spec p4 p5 p6 p7 (hPNe 4 5 (by decide) (by decide) (by decide)) (hPNe 4 6 (by decide) (by decide) (by decide))
+      (hPNe 4 7 (by decide) (by decide) (by decide)) (hPNe 5 6 (by decide) (by decide) (by decide))
+      (hPNe 5 7 (by decide) (by decide) (by decide)) (hPNe 6 7 (by decide) (by decide) (by decide))
+  let idx648 : Fin 648 := ⟨pIdx.val * 27 + (s4.val % 3) * 9 + (s5.val % 3) * 3 + (s6.val % 3), by have := pIdx.isLt; omega⟩
+  have hIdxDiv : idx648.val / 27 = pIdx.val := by dsimp only [idx648]; omega
+  have hIdxR : idx648.val % 27 = (s4.val % 3) * 9 + (s5.val % 3) * 3 + (s6.val % 3) := by dsimp only [idx648]; omega
+  have hSh7 : (3 - (s4.val % 3 + s5.val % 3 + s6.val % 3) % 3) % 3 = s7.val % 3 := by
+    have hSum0 := hCS3.1.2.1
+    have hTw0 := (cornerSlot_eq_of_solved hCS3.1 hSol3_0).2
+    have hTw1 := (cornerSlot_eq_of_solved hCS3.1 hSol3_1).2
+    have hTw2 := (cornerSlot_eq_of_solved hCS3.1 hSol3_2).2
+    have hTw3 := (cornerSlot_eq_of_solved hCS3.1 hSol3_3).2
+    have hSumPerm : sumFin 8 (fun cid =&gt; (cornerTwAt c3 (findCornerSlot c3 cid)).val) = cornerTwistSum c3 :=
+      sumFin_comp_inj 8 (fun j =&gt; (cornerTwAt c3 j).val) (findCornerSlot c3) hSlotInj
+    rw [← hSumPerm] at hSum0
+    have hExpand : sumFin 8 (fun cid =&gt; (cornerTwAt c3 (findCornerSlot c3 cid)).val) =
+        (cornerTwAt c3 (findCornerSlot c3 7)).val + ((cornerTwAt c3 (findCornerSlot c3 6)).val +
+        ((cornerTwAt c3 (findCornerSlot c3 5)).val + ((cornerTwAt c3 (findCornerSlot c3 4)).val +
+        ((cornerTwAt c3 (findCornerSlot c3 3)).val + ((cornerTwAt c3 (findCornerSlot c3 2)).val +
+        ((cornerTwAt c3 (findCornerSlot c3 1)).val + ((cornerTwAt c3 (findCornerSlot c3 0)).val + 0))))))) := rfl
+    rw [hExpand, (cornerSlot_eq_of_solved hCS3.1 hSol3_0).1, (cornerSlot_eq_of_solved hCS3.1 hSol3_1).1,
+        (cornerSlot_eq_of_solved hCS3.1 hSol3_2).1, (cornerSlot_eq_of_solved hCS3.1 hSol3_3).1,
+        hTw0, hTw1, hTw2, hTw3] at hSum0
+    have hz0 : (0 : Fin 3).val = 0 := rfl
+    rw [hz0] at hSum0
+    dsimp only [s4, s5, s6, s7, cornerStickerCode]
+    have := (cornerTwAt c3 (findCornerSlot c3 4)).isLt; have := (cornerTwAt c3 (findCornerSlot c3 5)).isLt
+    have := (cornerTwAt c3 (findCornerSlot c3 6)).isLt; have := (cornerTwAt c3 (findCornerSlot c3 7)).isLt
+    omega
+  have hW4Eq : stepFastCorners4567 c3 = cornerLast4Word idx648 := rfl
+  rw [hW4Eq]
+  let w4 := cornerLast4Word idx648
+  have h4 := cornerLast4_check idx648
+  unfold checkLast4Entry at h4
+  have hPT : perm4Tuple ⟨idx648.val / 27, by omega⟩ = (p4, p5, p6, p7) := by
+    have : (⟨idx648.val / 27, by omega⟩ : Fin 24) = pIdx := Fin.ext hIdxDiv
+    rw [this]; exact hPermEq
+  simp only [hPT, hIdxR, Bool.and_eq_true, decide_eq_true_eq] at h4
+  rcases h4 with ⟨⟨⟨⟨⟨⟨⟨⟨⟨h4Len, h4Out⟩, h4_0⟩, h4_1⟩, h4_2⟩, h4_3⟩, h4_4⟩, h4_5⟩, h4_6⟩, h4_7⟩
+  let c4 := applyOBTMWord w4 c3
+  have hCS4 : CentersSolved c4 := outerWord_preserves_centersSolved w4 h4Out hCS3
+  have hSol4 : ∀ cid : Fin 8, readCornerTriple c4 cid = solvedCornerTriple cid 0 := by
+    intro cid
+    match cid with
+    | ⟨0, _⟩ =&gt; exact readCorner_fixed_of_checkCornerMap hCS3.1 hSol3_0 h4_0
+    | ⟨1, _⟩ =&gt; exact readCorner_fixed_of_checkCornerMap hCS3.1 hSol3_1 h4_1
+    | ⟨2, _⟩ =&gt; exact readCorner_fixed_of_checkCornerMap hCS3.1 hSol3_2 h4_2
+    | ⟨3, _⟩ =&gt; exact readCorner_fixed_of_checkCornerMap hCS3.1 hSol3_3 h4_3
+    | ⟨4, _⟩ =&gt;
+      apply readCorner_solved_of_checkCornerMap hCS3.1 _ h4_4
+      apply Fin.ext; dsimp only [p4, s4, cornerStickerCode]; have := hSlot3_ge4 4 (by decide); have := (findCornerSlot c3 4).isLt; have := (cornerTwAt c3 (findCornerSlot c3 4)).isLt; omega
+    | ⟨5, _⟩ =&gt;
+      apply readCorner_solved_of_checkCornerMap hCS3.1 _ h4_5
+      apply Fin.ext; dsimp only [p5, s5, cornerStickerCode]; have := hSlot3_ge4 5 (by decide); have := (findCornerSlot c3 5).isLt; have := (cornerTwAt c3 (findCornerSlot c3 5)).isLt; omega
+    | ⟨6, _⟩ =&gt;
+      apply readCorner_solved_of_checkCornerMap hCS3.1 _ h4_6
+      apply Fin.ext; dsimp only [p6, s6, cornerStickerCode]; have := hSlot3_ge4 6 (by decide); have := (findCornerSlot c3 6).isLt; have := (cornerTwAt c3 (findCornerSlot c3 6)).isLt; omega
+    | ⟨7, _⟩ =&gt;
+      apply readCorner_solved_of_checkCornerMap hCS3.1 _ h4_7
+      apply Fin.ext; dsimp only [p7, s7]
+      have hR4 : (s4.val % 3 * 9 + s5.val % 3 * 3 + s6.val % 3) / 9 = s4.val % 3 := by omega
+      have hR5 : (s4.val % 3 * 9 + s5.val % 3 * 3 + s6.val % 3) % 9 / 3 = s5.val % 3 := by omega
+      have hR6 : (s4.val % 3 * 9 + s5.val % 3 * 3 + s6.val % 3) % 3 = s6.val % 3 := by omega
+      rw [hR4, hR5, hR6, hSh7]
+      dsimp only [s7, cornerStickerCode]; have := hSlot3_ge4 7 (by decide); have := (findCornerSlot c3 7).isLt; have := (cornerTwAt c3 (findCornerSlot c3 7)).isLt; omega
+  refine ⟨h4Len, hCS4, fun k =&gt; ?_⟩
+  let j : Fin 8 := ⟨k.val / 3, by have := k.isLt; omega⟩
+  let b : Fin 3 := ⟨k.val % 3, by omega⟩
+  have hkb : idx96ToSticker ⟨k.val, by omega⟩ = cornerSticker j b := by
+    unfold cornerSticker; congr 1; apply Fin.ext; dsimp [j, b]; omega
+  rw [hkb]
+  have hTri := hSol4 j
+  unfold readCornerTriple solvedCornerTriple at hTri
+  match b with
+  | ⟨0, _⟩ =&gt; exact congrArg (fun t =&gt; t.1) hTri
+  | ⟨1, _⟩ =&gt; exact congrArg (fun t =&gt; t.2.1) hTri
+  | ⟨2, _⟩ =&gt; exact congrArg (fun t =&gt; t.2.2) hTri
+
+theorem solveFastCorners_spec {c : Coloring} (hCS : CentersSolved c) :
+    let w := solveFastCorners c
+    w.length ≤ 24 ∧ CentersCornersSolved (applyOBTMWord w c) := by
+  dsimp only [solveFastCorners]
+  rcases stepFastCorners0_spec hCS with ⟨hL1, hCS1, hS1_0⟩
+  generalize hw1 : stepFastCorners0 c = w1 at hL1 hCS1 hS1_0 ⊢
+  generalize hc1 : applyOBTMWord w1 c = c1 at hCS1 hS1_0 ⊢
+  rcases stepFastCorners12_spec hCS1 hS1_0 with ⟨hL2, hCS2, hS2_0, hS2_1, hS2_2⟩
+  generalize hw2 : stepFastCorners12 c1 = w2 at hL2 hCS2 hS2_0 hS2_1 hS2_2 ⊢
+  generalize hc2 : applyOBTMWord w2 c1 = c2 at hCS2 hS2_0 hS2_1 hS2_2 ⊢
+  rcases stepFastCorners3_spec hCS2 hS2_0 hS2_1 hS2_2 with ⟨hL3, hCS3, hS3_0, hS3_1, hS3_2, hS3_3⟩
+  generalize hw3 : stepFastCorners3 c2 = w3 at hL3 hCS3 hS3_0 hS3_1 hS3_2 hS3_3 ⊢
+  generalize hc3 : applyOBTMWord w3 c2 = c3 at hCS3 hS3_0 hS3_1 hS3_2 hS3_3 ⊢
+  rcases stepFastCorners4567_spec hCS3 hS3_0 hS3_1 hS3_2 hS3_3 with ⟨hL4, hCCS4⟩
+  generalize hw4 : stepFastCorners4567 c3 = w4 at hL4 hCCS4 ⊢
+  rw [List.length_append, List.length_append, List.length_append,
+      applyOBTMWord_append, applyOBTMWord_append, applyOBTMWord_append,
+      hc1, hc2, hc3]
+  exact ⟨by omega, hCCS4⟩
+
+/-! ## Stage 3: Wings (≤ 243 OBTM moves, preserving CentersCornersSolved) -/
+
+
+theorem isBadWingPair_imp (b c : Fin 24) (h : isBadWingPair b c = true) :
+    isBadWing b = true ∧ isBadWing c = true := by
+  have hAll : checkFin 24 (fun b =&gt; checkFin 24 (fun c =&gt;
+      if isBadWingPair b c then isBadWing b &amp;&amp; isBadWing c else true)) = true := by decide
+  have h1 := of_checkFin (of_checkFin hAll b) c
+  rw [if_pos h] at h1
+  exact Bool.and_eq_true _ _ |&gt;.mp h1
+
+
+theorem wing3c_check (b c : Fin 24) (hb : 1 ≤ b.val) (hbc : b.val &lt; c.val) :
+    checkWing3cEntry b c = true := by
+  by_cases h0 : b.val &lt; 3
+  · have h := of_checkFin (of_checkFin wing3c_chk0 ⟨b.val - 1, by omega⟩) c
+    have hEq : (⟨1 + (b.val - 1), by omega⟩ : Fin 24) = b := Fin.ext (by dsimp only; omega)
+    rwa [hEq] at h
+  by_cases h1 : b.val &lt; 5
+  · have h := of_checkFin (of_checkFin wing3c_chk1 ⟨b.val - 3, by omega⟩) c
+    have hEq : (⟨3 + (b.val - 3), by omega⟩ : Fin 24) = b := Fin.ext (by dsimp only; omega)
+    rwa [hEq] at h
+  by_cases h2 : b.val &lt; 7
+  · have h := of_checkFin (of_checkFin wing3c_chk2 ⟨b.val - 5, by omega⟩) c
+    have hEq : (⟨5 + (b.val - 5), by omega⟩ : Fin 24) = b := Fin.ext (by dsimp only; omega)
+    rwa [hEq] at h
+  by_cases h3 : b.val &lt; 10
+  · have h := of_checkFin (of_checkFin wing3c_chk3 ⟨b.val - 7, by omega⟩) c
+    have hEq : (⟨7 + (b.val - 7), by omega⟩ : Fin 24) = b := Fin.ext (by dsimp only; omega)
+    rwa [hEq] at h
+  by_cases h4 : b.val &lt; 13
+  · have h := of_checkFin (of_checkFin wing3c_chk4 ⟨b.val - 10, by omega⟩) c
+    have hEq : (⟨10 + (b.val - 10), by omega⟩ : Fin 24) = b := Fin.ext (by dsimp only; omega)
+    rwa [hEq] at h
+  by_cases h5 : b.val &lt; 17
+  · have h := of_checkFin (of_checkFin wing3c_chk5 ⟨b.val - 13, by omega⟩) c
+    have hEq : (⟨13 + (b.val - 13), by omega⟩ : Fin 24) = b := Fin.ext (by dsimp only; omega)
+    rwa [hEq] at h
+  · have h := of_checkFin (of_checkFin wing3c_chk6 ⟨b.val - 17, by have := b.isLt; omega⟩) c
+    have hEq : (⟨17 + (b.val - 17), by omega⟩ : Fin 24) = b := Fin.ext (by dsimp only; have := b.isLt; omega)
+    rwa [hEq] at h
+
+
+/-- Wing identification via `readWingPair solvedColor`. -/
+def identifyWingAux (vp : FaceColor × FaceColor) : (n : Nat) → n ≤ 24 → Fin 24
+  | 0, _ =&gt; 0
+  | n + 1, hn =&gt; if readWingPair solvedColor ⟨n, hn⟩ == vp then ⟨n, hn⟩ else identifyWingAux vp n (by omega)
+
+def identifyWing (vp : FaceColor × FaceColor) : Fin 24 :=
+  identifyWingAux vp 24 (Nat.le_refl 24)
+
+def wingIdAt (c : Coloring) (j : Fin 24) : Fin 24 :=
+  identifyWing (readWingPair c j)
+
+theorem identifyWing_solved (k : Fin 24) : identifyWing (readWingPair solvedColor k) = k := by
+  have h : checkFin 24 (fun k =&gt; decide (identifyWing (readWingPair solvedColor k) = k)) = true := by decide
+  exact of_decide_eq_true (of_checkFin h k)
+
+theorem countFin_solvedWing (k : Fin 24) : countFin 24 (readWingPair solvedColor) (readWingPair solvedColor k) = 1 := by
+  have h : checkFin 24 (fun k =&gt; decide (countFin 24 (readWingPair solvedColor) (readWingPair solvedColor k) = 1)) = true := by decide
+  exact of_decide_eq_true (of_checkFin h k)
+
+theorem countFin_pos_of_mem {α : Type} [DecidableEq α] : ∀ (n : Nat) (f : Fin n → α) (j : Fin n),
+    1 ≤ countFin n f (f j)
+  | 0, _, j =&gt; Fin.elim0 j
+  | n + 1, f, j =&gt; by
+    dsimp only [countFin]
+    by_cases hjn : j.val = n
+    · have : j = ⟨n, Nat.lt_succ_self n⟩ := Fin.ext hjn; rw [this]; simp
+    · have ih := countFin_pos_of_mem n (fun i : Fin n =&gt; f ⟨i.val, Nat.lt_trans i.isLt (Nat.lt_succ_self n)⟩) ⟨j.val, by have := j.isLt; omega⟩
+      dsimp only at ih
+      have hEq : f ⟨j.val, Nat.lt_trans (by have := j.isLt; omega) (Nat.lt_succ_self n)⟩ = f j := rfl
+      rw [hEq] at ih; omega
+
+theorem exists_of_countFin_pos {α : Type} [DecidableEq α] : ∀ (n : Nat) (f : Fin n → α) (v : α),
+    1 ≤ countFin n f v → ∃ j : Fin n, f j = v
+  | 0, _, _, h =&gt; by dsimp [countFin] at h; omega
+  | n + 1, f, v, h =&gt; by
+    dsimp only [countFin] at h
+    by_cases heq : f ⟨n, Nat.lt_succ_self n⟩ = v
+    · exact ⟨⟨n, Nat.lt_succ_self n⟩, heq⟩
+    · simp [heq] at h
+      rcases exists_of_countFin_pos n _ v h with ⟨j, hj⟩
+      exact ⟨⟨j.val, Nat.lt_trans j.isLt (Nat.lt_succ_self n)⟩, hj⟩
+
+theorem countFin_ge2_of_dup {α : Type} [DecidableEq α] : ∀ (n : Nat) (f : Fin n → α) (a b : Fin n),
+    a ≠ b → f a = f b → 2 ≤ countFin n f (f a)
+  | 0, _, a, _, _, _ =&gt; Fin.elim0 a
+  | n + 1, f, a, b, hab, hEq =&gt; by
+    dsimp only [countFin]
+    by_cases han : a.val = n
+    · have ha : a = ⟨n, Nat.lt_succ_self n⟩ := Fin.ext han
+      have hbn : b.val &lt; n := by have := b.isLt; have hne : b.val ≠ n := fun h =&gt; hab (ha.trans (Fin.ext h).symm); omega
+      rw [ha]; simp only [↓reduceIte]
+      have hb := countFin_pos_of_mem n (fun i : Fin n =&gt; f ⟨i.val, Nat.lt_trans i.isLt (Nat.lt_succ_self n)⟩) ⟨b.val, hbn⟩
+      dsimp only at hb
+      have hfb : f ⟨b.val, Nat.lt_trans hbn (Nat.lt_succ_self n)⟩ = f ⟨n, Nat.lt_succ_self n⟩ := by
+        rw [← ha]; exact hEq.symm
+      rw [hfb] at hb; omega
+    · by_cases hbn : b.val = n
+      · have hb : b = ⟨n, Nat.lt_succ_self n⟩ := Fin.ext hbn
+        rw [hb] at hEq; rw [hEq]; simp only [↓reduceIte]
+        have ha := countFin_pos_of_mem n (fun i : Fin n =&gt; f ⟨i.val, Nat.lt_trans i.isLt (Nat.lt_succ_self n)⟩) ⟨a.val, by have := a.isLt; omega⟩
+        dsimp only at ha
+        have hfa : f ⟨a.val, Nat.lt_trans (by have := a.isLt; omega) (Nat.lt_succ_self n)⟩ = f ⟨n, Nat.lt_succ_self n⟩ := hEq
+        rw [hfa] at ha; omega
+      · let a&#x27; : Fin n := ⟨a.val, by have := a.isLt; omega⟩
+        let b&#x27; : Fin n := ⟨b.val, by have := b.isLt; omega⟩
+        have ih := countFin_ge2_of_dup n (fun i : Fin n =&gt; f ⟨i.val, Nat.lt_trans i.isLt (Nat.lt_succ_self n)⟩)
+          a&#x27; b&#x27;
+          (fun h =&gt; hab (Fin.ext (congrArg (Fin.val (n := n)) h))) (by change f a = f b; exact hEq)
+        have haEq : f ⟨a&#x27;.val, Nat.lt_trans a&#x27;.isLt (Nat.lt_succ_self n)⟩ = f a := congrArg f (Fin.ext rfl)
+        rw [haEq] at ih
+        split &lt;;&gt; omega
+
+theorem readWingPair_eq_solved_wingIdAt {c : Coloring} (hV : ValidCube c) (j : Fin 24) :
+    readWingPair c j = readWingPair solvedColor (wingIdAt c j) := by
+  have hPos : 1 ≤ countFin 24 (readWingPair solvedColor) (readWingPair c j) := by
+    rw [← hV.2.2.1]; exact countFin_pos_of_mem 24 (readWingPair c) j
+  rcases exists_of_countFin_pos 24 (readWingPair solvedColor) (readWingPair c j) hPos with ⟨k, hk⟩
+  unfold wingIdAt; rw [← hk, identifyWing_solved]
+
+theorem wingIdAt_inj {c : Coloring} (hV : ValidCube c) : ∀ a b : Fin 24, a ≠ b → wingIdAt c a ≠ wingIdAt c b := by
+  intro a b hab heq
+  have hPair : readWingPair c a = readWingPair c b := by
+    rw [readWingPair_eq_solved_wingIdAt hV a, readWingPair_eq_solved_wingIdAt hV b, heq]
+  have hGe2 := countFin_ge2_of_dup 24 (readWingPair c) a b hab hPair
+  rw [hV.2.2.1, readWingPair_eq_solved_wingIdAt hV a, countFin_solvedWing] at hGe2
+  omega
+
+/-- Action of `wingApply3c x y` (which maps `c&#x27;(x)=c(0), c&#x27;(y)=c(x), c&#x27;(0)=c(y)`). -/
+def wingApply3c (x y : Fin 24) : List OBTMMove :=
+  if y.val &lt; x.val then wing3cWord y x else invertOBTMWord (wing3cWord x y)
+
+theorem wingApply3c_spec (x y : Fin 24) (hx : 1 ≤ x.val) (hy : 1 ≤ y.val) (hxy : x ≠ y)
+    {c : Coloring} (hCCS : CentersCornersSolved c) :
+    let w := wingApply3c x y
+    let c&#x27; := applyOBTMWord w c
+    w.length ≤ (if (if y.val &lt; x.val then isBadWingPair y x else isBadWingPair x y) then 14 else 12) ∧
+    CentersCornersSolved c&#x27; ∧
+    wingIdAt c&#x27; x = wingIdAt c 0 ∧
+    wingIdAt c&#x27; y = wingIdAt c x ∧
+    wingIdAt c&#x27; 0 = wingIdAt c y ∧
+    (∀ j : Fin 24, j ≠ 0 → j ≠ x → j ≠ y → wingIdAt c&#x27; j = wingIdAt c j) := by
+  have hReadW : ∀ (u : List OBTMMove) (j1 j2 : Fin 24),
+      (∀ s : Fin 2, evalOBTM96 u ⟨24 + 2 * j1.val + s.val, by omega⟩ = ⟨24 + 2 * j2.val + s.val, by omega⟩) →
+      ∀ c0, readWingPair (applyOBTMWord u c0) j1 = readWingPair c0 j2 := by
+    intro u j1 j2 h c0
+    rw [applyOBTMWord_eq_invPerm]; unfold readWingPair wingSticker; dsimp only
+    rw [evalOBTMInvPerm_eq_of_96 (h 0), evalOBTMInvPerm_eq_of_96 (h 1)]
+  by_cases hlt : y.val &lt; x.val
+  · -- Forward: wing3cWord y x has eval: 0 -&gt; y, y -&gt; x, x -&gt; 0
+    have hChk := wing3c_check y x hy hlt
+    unfold checkWing3cEntry at hChk
+    have hCond : (1 ≤ y.val &amp;&amp; y.val &lt; x.val) = true := by simp [hy, hlt]
+    rw [if_pos hCond] at hChk
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hChk
+    rcases hChk with ⟨⟨⟨hLen, hCorn⟩, hCent⟩, hWing⟩
+    dsimp only [wingApply3c]; simp only [hlt, ↓reduceIte]
+    refine ⟨hLen, ⟨⟨applyOBTMWord_validCube _ hCCS.1.1, fun j =&gt; ?_⟩, fun k =&gt; ?_⟩, ?_, ?_, ?_, fun j hj0 hjx hjy =&gt; ?_⟩
+    · rw [readCenter_applyOBTMWord_of_96 (of_decide_eq_true (of_checkFin hCent j)) c]; exact hCCS.1.2 j
+    · rw [applyOBTMWord_eq_invPerm]; dsimp only
+      rw [evalOBTMInvPerm_eq_of_96 (of_decide_eq_true (of_checkFin hCorn k))]; exact hCCS.2 k
+    · unfold wingIdAt; congr 1
+      exact hReadW _ x 0 (fun s =&gt; by have hs := of_checkFin hWing s; simp only [Bool.and_eq_true, decide_eq_true_eq] at hs; exact hs.1.2) c
+    · unfold wingIdAt; congr 1
+      exact hReadW _ y x (fun s =&gt; by have hs := of_checkFin hWing s; simp only [Bool.and_eq_true, decide_eq_true_eq] at hs; exact hs.1.1.2) c
+    · unfold wingIdAt; congr 1
+      exact hReadW _ 0 y (fun s =&gt; by have hs := of_checkFin hWing s; simp only [Bool.and_eq_true, decide_eq_true_eq] at hs; exact hs.1.1.1) c
+    · unfold wingIdAt; congr 1
+      exact hReadW _ j j (fun s =&gt; by
+        have hs := of_checkFin hWing s; simp only [Bool.and_eq_true] at hs
+        have hjj := of_checkFin hs.2 j
+        have hCondJ : (j.val == 0 || j.val == y.val || j.val == x.val) = false := by
+          simp only [Bool.or_eq_false_iff, beq_eq_false_iff_ne]
+          exact ⟨⟨fun h =&gt; hj0 (Fin.ext h), fun h =&gt; hjy (Fin.ext h)⟩, fun h =&gt; hjx (Fin.ext h)⟩
+        rw [if_neg (by simp [hCondJ])] at hjj
+        exact of_decide_eq_true hjj) c
+  · -- Inverse: invertOBTMWord (wing3cWord x y), where wing3cWord x y has eval: 0 -&gt; x, x -&gt; y, y -&gt; 0
+    have hxyLt : x.val &lt; y.val := by have : x.val ≠ y.val := fun h =&gt; hxy (Fin.ext h); omega
+    have hChk := wing3c_check x y hx hxyLt
+    unfold checkWing3cEntry at hChk
+    have hCond : (1 ≤ x.val &amp;&amp; x.val &lt; y.val) = true := by simp [hx, hxyLt]
+    rw [if_pos hCond] at hChk
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hChk
+    rcases hChk with ⟨⟨⟨hLen, hCorn⟩, hCent⟩, hWing⟩
+    dsimp only [wingApply3c]; simp only [hlt, ↓reduceIte]
+    let u := wing3cWord x y
+    let c&#x27; := applyOBTMWord (invertOBTMWord u) c
+    have hCancel : applyOBTMWord u c&#x27; = c := by
+      dsimp only [c&#x27;]
+      have hInvInv : invertOBTMWord (invertOBTMWord u) = u := by
+        clear hLen hCorn hCent hWing hCCS c c&#x27;
+        induction u with
+        | nil =&gt; rfl
+        | cons m ms ih =&gt;
+          have hApp : ∀ a b : List OBTMMove, invertOBTMWord (a ++ b) = invertOBTMWord b ++ invertOBTMWord a := by
+            intro a; induction a with
+            | nil =&gt; intro b; simp [invertOBTMWord]
+            | cons a0 as iha =&gt; intro b; simp [invertOBTMWord, iha, List.append_assoc]
+          simp only [invertOBTMWord, hApp, ih]
+          have hM : m.inv.inv = m := by rcases m with ⟨ax, blk, trn⟩; cases trn &lt;;&gt; rfl
+          simp [hM]
+      conv =&gt; lhs; arg 1; rw [← hInvInv]
+      exact applyOBTMWord_invert_cancel (invertOBTMWord u) c
+    refine ⟨by rw [invertOBTMWord_length]; exact hLen, ⟨⟨applyOBTMWord_validCube _ hCCS.1.1, fun j =&gt; ?_⟩, fun k =&gt; ?_⟩, ?_, ?_, ?_, fun j hj0 hjx hjy =&gt; ?_⟩
+    · have h1 := readCenter_applyOBTMWord_of_96 (of_decide_eq_true (of_checkFin hCent j)) c&#x27;
+      rw [hCancel] at h1; exact h1.symm.trans (hCCS.1.2 j)
+    · have h1 : (applyOBTMWord u c&#x27;) (idx96ToSticker ⟨k.val, by omega⟩) = c&#x27; (idx96ToSticker ⟨k.val, by omega⟩) := by
+        rw [applyOBTMWord_eq_invPerm]; dsimp only
+        rw [evalOBTMInvPerm_eq_of_96 (of_decide_eq_true (of_checkFin hCorn k))]
+      rw [hCancel] at h1; exact h1.symm.trans (hCCS.2 k)
+    · unfold wingIdAt; congr 1
+      have h1 := hReadW u 0 x (fun s =&gt; by have hs := of_checkFin hWing s; simp only [Bool.and_eq_true, decide_eq_true_eq] at hs; exact hs.1.1.1) c&#x27;
+      rw [hCancel] at h1; exact h1.symm
+    · unfold wingIdAt; congr 1
+      have h1 := hReadW u x y (fun s =&gt; by have hs := of_checkFin hWing s; simp only [Bool.and_eq_true, decide_eq_true_eq] at hs; exact hs.1.1.2) c&#x27;
+      rw [hCancel] at h1; exact h1.symm
+    · unfold wingIdAt; congr 1
+      have h1 := hReadW u y 0 (fun s =&gt; by have hs := of_checkFin hWing s; simp only [Bool.and_eq_true, decide_eq_true_eq] at hs; exact hs.1.2) c&#x27;
+      rw [hCancel] at h1; exact h1.symm
+    · unfold wingIdAt; congr 1
+      have h1 := hReadW u j j (fun s =&gt; by
+        have hs := of_checkFin hWing s; simp only [Bool.and_eq_true] at hs
+        have hjj := of_checkFin hs.2 j
+        have hCondJ : (j.val == 0 || j.val == x.val || j.val == y.val) = false := by
+          simp only [Bool.or_eq_false_iff, beq_eq_false_iff_ne]
+          exact ⟨⟨fun h =&gt; hj0 (Fin.ext h), fun h =&gt; hjx (Fin.ext h)⟩, fun h =&gt; hjy (Fin.ext h)⟩
+        rw [if_neg (by simp [hCondJ])] at hjj
+        exact of_decide_eq_true hjj) c&#x27;
+      rw [hCancel] at h1; exact h1.symm
+
+/-- Potential function for Stage 3 wing solving. -/
+def countProp24 (p : Fin 24 → Bool) : (n : Nat) → n ≤ 24 → Nat
+  | 0, _ =&gt; 0
+  | n + 1, hn =&gt; countProp24 p n (by omega) + (if p ⟨n, hn⟩ then 1 else 0)
+
+theorem countProp24_le : ∀ (p : Fin 24 → Bool) (n : Nat) (hn : n ≤ 24),
+    countProp24 p n hn ≤ n
+  | _, 0, _ =&gt; Nat.le_refl 0
+  | p, n + 1, hn =&gt; by dsimp [countProp24]; have := countProp24_le p n (by omega); split &lt;;&gt; omega
+
+theorem countProp24_mono (p q : Fin 24 → Bool) (h : ∀ j, p j = true → q j = true) :
+    ∀ (n : Nat) (hn : n ≤ 24), countProp24 p n hn ≤ countProp24 q n hn
+  | 0, _ =&gt; Nat.le_refl 0
+  | n + 1, hn =&gt; by
+    dsimp only [countProp24]
+    have ih := countProp24_mono p q h n (by omega)
+    cases hp : p ⟨n, hn⟩
+    · simp only [Bool.false_eq_true, ↓reduceIte]; split &lt;;&gt; omega
+    · have hq := h ⟨n, hn⟩ hp; simp only [hq, ↓reduceIte]; omega
+
+theorem countProp24_drop1 (p q : Fin 24 → Bool) (a : Fin 24)
+    (hLe : ∀ j, p j = true → q j = true) (hpa : p a = false) (hqa : q a = true) :
+    ∀ (n : Nat) (hn : n ≤ 24), a.val &lt; n → countProp24 p n hn + 1 ≤ countProp24 q n hn
+  | 0, _, ha =&gt; by omega
+  | n + 1, hn, ha =&gt; by
+    dsimp only [countProp24]
+    by_cases han : a.val = n
+    · have haEq : a = ⟨n, hn⟩ := Fin.ext han
+      rw [← haEq, hpa, hqa]; simp only [Bool.false_eq_true, ↓reduceIte]
+      have hm := countProp24_mono p q hLe n (by omega); omega
+    · have ih := countProp24_drop1 p q a hLe hpa hqa n (by omega) (by omega)
+      cases hp : p ⟨n, hn⟩
+      · simp only [Bool.false_eq_true, ↓reduceIte]; split &lt;;&gt; omega
+      · have hq := hLe ⟨n, hn⟩ hp; simp only [hq, ↓reduceIte]; omega
+
+theorem countProp24_drop2 (p q : Fin 24 → Bool) (a b : Fin 24) (hab : a ≠ b)
+    (hLe : ∀ j, p j = true → q j = true)
+    (hpa : p a = false) (hqa : q a = true) (hpb : p b = false) (hqb : q b = true) :
+    ∀ (n : Nat) (hn : n ≤ 24), a.val &lt; n → b.val &lt; n → countProp24 p n hn + 2 ≤ countProp24 q n hn
+  | 0, _, ha, _ =&gt; by omega
+  | n + 1, hn, ha, hb =&gt; by
+    dsimp only [countProp24]
+    by_cases han : a.val = n
+    · have haEq : a = ⟨n, hn⟩ := Fin.ext han
+      rw [← haEq, hpa, hqa]; simp only [Bool.false_eq_true, ↓reduceIte]
+      have hbn : b.val &lt; n := by have : b.val ≠ n := fun h =&gt; hab (haEq.trans (Fin.ext h).symm); omega
+      have h1 := countProp24_drop1 p q b hLe hpb hqb n (by omega) hbn; omega
+    · by_cases hbn : b.val = n
+      · have hbEq : b = ⟨n, hn⟩ := Fin.ext hbn
+        rw [← hbEq, hpb, hqb]; simp only [Bool.false_eq_true, ↓reduceIte]
+        have h1 := countProp24_drop1 p q a hLe hpa hqa n (by omega) (by omega); omega
+      · have ih := countProp24_drop2 p q a b hab hLe hpa hqa hpb hqb n (by omega) (by omega) (by omega)
+        cases hp : p ⟨n, hn⟩
+        · simp only [Bool.false_eq_true, ↓reduceIte]; split &lt;;&gt; omega
+        · have hq := hLe ⟨n, hn⟩ hp; simp only [hq, ↓reduceIte]; omega
+
+def wingUnsolvedP (c : Coloring) (j : Fin 24) : Bool :=
+  decide (1 ≤ j.val) &amp;&amp; (wingIdAt c j != j)
+
+def wingBadP (c : Coloring) (j : Fin 24) : Bool :=
+  isBadWing j &amp;&amp; (wingIdAt c j != j)
+
+def wingUnsolvedCount (c : Coloring) : Nat :=
+  countProp24 (wingUnsolvedP c) 24 (Nat.le_refl 24)
+
+def wingBadCount (c : Coloring) : Nat :=
+  countProp24 (wingBadP c) 24 (Nat.le_refl 24)
+
+def wingModeBonus (c : Coloring) : Nat :=
+  if wingIdAt c 0 == 0 then 2
+  else if wingIdAt c (wingIdAt c 0) == 0 then 1
+  else 0
+
+def wingPot (c : Coloring) : Nat :=
+  3 * (3 * wingUnsolvedCount c + wingModeBonus c) + 2 * wingBadCount c
+
+theorem wingUnsolvedCount_le23 (c : Coloring) : wingUnsolvedCount c ≤ 23 := by
+  have h : wingUnsolvedCount c ≤ countProp24 (fun j =&gt; decide (1 ≤ j.val)) 24 (Nat.le_refl 24) :=
+    countProp24_mono _ _ (fun j hj =&gt; by unfold wingUnsolvedP at hj; exact (Bool.and_eq_true _ _ |&gt;.mp hj).1) 24 (Nat.le_refl 24)
+  have h23 : countProp24 (fun j =&gt; decide (1 ≤ j.val)) 24 (Nat.le_refl 24) = 23 := by decide
+  omega
+
+theorem wingBadCount_le5 (c : Coloring) : wingBadCount c ≤ 5 := by
+  have h : wingBadCount c ≤ countProp24 isBadWing 24 (Nat.le_refl 24) :=
+    countProp24_mono _ _ (fun j hj =&gt; by unfold wingBadP at hj; exact (Bool.and_eq_true _ _ |&gt;.mp hj).1) 24 (Nat.le_refl 24)
+  have h5 : countProp24 isBadWing 24 (Nat.le_refl 24) = 5 := by decide
+  omega
+
+theorem wingPot_le223 (c : Coloring) : wingPot c ≤ 223 := by
+  have h1 := wingUnsolvedCount_le23 c
+  have h2 := wingBadCount_le5 c
+  have h3 : wingModeBonus c ≤ 2 := by unfold wingModeBonus; split; omega; split &lt;;&gt; omega
+  unfold wingPot; omega
+
+theorem countProp24_zero_all (p : Fin 24 → Bool) : ∀ (n : Nat) (hn : n ≤ 24),
+    countProp24 p n hn = 0 → ∀ j : Fin 24, j.val &lt; n → p j = false
+  | 0, _, _, _, hj =&gt; by omega
+  | n + 1, hn, h0, j, hj =&gt; by
+    dsimp only [countProp24] at h0
+    have hLast : p ⟨n, hn⟩ = false := by cases hp : p ⟨n, hn⟩ &lt;;&gt; simp [hp] at h0 ⊢
+    have hPrev : countProp24 p n (by omega) = 0 := by rw [hLast] at h0; simpa using h0
+    by_cases hjn : j.val = n
+    · have : j = ⟨n, hn⟩ := Fin.ext hjn; rw [this]; exact hLast
+    · exact countProp24_zero_all p n (by omega) hPrev j (by omega)
+
+def findWingPredAux (p : Fin 24 → Bool) : (n : Nat) → n ≤ 24 → Option (Fin 24)
+  | 0, _ =&gt; none
+  | n + 1, hn =&gt; if p ⟨n, hn⟩ then some ⟨n, hn⟩ else findWingPredAux p n (by omega)
+
+theorem findWingPredAux_some (p : Fin 24 → Bool) : ∀ (n : Nat) (hn : n ≤ 24) (x : Fin 24),
+    findWingPredAux p n hn = some x → p x = true
+  | 0, _, _, h =&gt; nomatch h
+  | n + 1, hn, x, h =&gt; by
+    unfold findWingPredAux at h; split at h
+    · injection h with hx; subst hx; exact ‹_›
+    · exact findWingPredAux_some p n (by omega) x h
+
+theorem findWingPredAux_none (p : Fin 24 → Bool) : ∀ (n : Nat) (hn : n ≤ 24),
+    findWingPredAux p n hn = none → ∀ j : Fin 24, j.val &lt; n → p j = false
+  | 0, _, _, _, hj =&gt; by omega
+  | n + 1, hn, h, j, hj =&gt; by
+    unfold findWingPredAux at h; split at h
+    · contradiction
+    · by_cases hjn : j.val = n
+      · have : j = ⟨n, hn⟩ := Fin.ext hjn; rw [this]; exact Bool.eq_false_iff.mpr ‹_›
+      · exact findWingPredAux_none p n (by omega) h j (by omega)
+
+def wingLoopStep (c : Coloring) : Option (List OBTMMove) :=
+  match findWingPredAux (wingUnsolvedP c) 24 (Nat.le_refl 24) with
+  | none =&gt; none
+  | some u =&gt;
+    let x := wingIdAt c 0
+    if x != 0 then
+      let y := wingIdAt c x
+      if y != 0 then some (wingApply3c x y)
+      else
+        match findWingPredAux (fun j =&gt; wingUnsolvedP c j &amp;&amp; (j != x)) 24 (Nat.le_refl 24) with
+        | none =&gt; none
+        | some z =&gt; some (wingApply3c x z)
+    else
+      some (wingApply3c u (wingIdAt c u))
+
+def solveWingsLoop : Nat → Coloring → List OBTMMove
+  | 0, _ =&gt; []
+  | fuel + 1, c =&gt;
+    match wingLoopStep c with
+    | none =&gt; []
+    | some w =&gt; w ++ solveWingsLoop fuel (applyOBTMWord w c)
+
+theorem wingLoopStep_none_spec {c : Coloring} (hV : ValidCube c) (hNone : wingLoopStep c = none) :
+    (∀ j : Fin 24, wingIdAt c j = j) ∨
+    (∃ x : Fin 24, 1 ≤ x.val ∧ wingIdAt c 0 = x ∧ wingIdAt c x = 0 ∧
+      ∀ j : Fin 24, j ≠ 0 → j ≠ x → wingIdAt c j = j) := by
+  unfold wingLoopStep at hNone
+  cases hU : findWingPredAux (wingUnsolvedP c) 24 (Nat.le_refl 24) with
+  | none =&gt;
+    left
+    have hAll : ∀ j : Fin 24, 1 ≤ j.val → wingIdAt c j = j := by
+      intro j hj
+      have hf := findWingPredAux_none _ 24 (Nat.le_refl 24) hU j j.isLt
+      unfold wingUnsolvedP at hf; simp [hj] at hf; exact hf
+    intro j
+    by_cases hj0 : j.val = 0
+    · have hjEq : j = 0 := Fin.ext hj0; rw [hjEq]
+      apply Classical.byContradiction; intro hNe
+      let x := wingIdAt c 0
+      have hx1 : 1 ≤ x.val := by have : x.val ≠ 0 := fun h =&gt; hNe (Fin.ext h); omega
+      have hxx := hAll x hx1
+      exact wingIdAt_inj hV 0 x (fun h =&gt; hNe h.symm) hxx.symm
+    · exact hAll j (by omega)
+  | some u =&gt;
+    rw [hU] at hNone; dsimp only at hNone
+    split at hNone
+    · split at hNone
+      · contradiction
+      · cases hZ : findWingPredAux (fun j =&gt; wingUnsolvedP c j &amp;&amp; (j != wingIdAt c 0)) 24 (Nat.le_refl 24) with
+        | some z =&gt; rw [hZ] at hNone; contradiction
+        | none =&gt;
+          right
+          let x := wingIdAt c 0
+          have hxNe0 : x ≠ 0 := by simpa using ‹(wingIdAt c 0 != 0) = true›
+          have hx1 : 1 ≤ x.val := by have : x.val ≠ 0 := fun h =&gt; hxNe0 (Fin.ext h); omega
+          have hwx0 : wingIdAt c x = 0 := by simpa using ‹¬ ((wingIdAt c x != 0) = true)›
+          refine ⟨x, hx1, rfl, hwx0, fun j hj0 hjx =&gt; ?_⟩
+          have hf := findWingPredAux_none _ 24 (Nat.le_refl 24) hZ j j.isLt
+          have hjxB : (j != wingIdAt c 0) = true := bne_iff_ne.mpr hjx
+          rw [hjxB, Bool.and_true] at hf
+          have hj1 : 1 ≤ j.val := by have : j.val ≠ 0 := fun h =&gt; hj0 (Fin.ext h); omega
+          unfold wingUnsolvedP at hf; simp [hj1] at hf; exact hf
+    · contradiction
+
+theorem wingLoopStep_some_spec {c : Coloring} (hCCS : CentersCornersSolved c) {w : List OBTMMove}
+    (hSome : wingLoopStep c = some w) :
+    let c&#x27; := applyOBTMWord w c
+    CentersCornersSolved c&#x27; ∧
+    w.length + wingPot c&#x27; ≤ wingPot c ∧
+    wingPot c&#x27; + 12 ≤ wingPot c := by
+  unfold wingLoopStep at hSome
+  cases hU : findWingPredAux (wingUnsolvedP c) 24 (Nat.le_refl 24) with
+  | none =&gt; rw [hU] at hSome; contradiction
+  | some u =&gt;
+    rw [hU] at hSome; dsimp only at hSome
+    have huP := findWingPredAux_some _ 24 (Nat.le_refl 24) u hU
+    unfold wingUnsolvedP at huP; simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne] at huP
+    have hHelper : ∀ (x y : Fin 24) (hx1 : 1 ≤ x.val) (hy1 : 1 ≤ y.val) (hxy : x ≠ y)
+        (hEq : w = wingApply3c x y)
+        (hUdrop : 3 * (3 * wingUnsolvedCount (applyOBTMWord w c) + wingModeBonus (applyOBTMWord w c)) + 12 ≤
+                  3 * (3 * wingUnsolvedCount c + wingModeBonus c))
+        (hMono : ∀ j, wingUnsolvedP (applyOBTMWord w c) j = true → wingUnsolvedP c j = true)
+        (hSolvedOne : (wingIdAt (applyOBTMWord w c) x = x ∧ wingIdAt c x ≠ x) ∨
+                      (wingIdAt (applyOBTMWord w c) y = y ∧ wingIdAt c y ≠ y)),
+        let c&#x27; := applyOBTMWord w c
+        CentersCornersSolved c&#x27; ∧ w.length + wingPot c&#x27; ≤ wingPot c ∧ wingPot c&#x27; + 12 ≤ wingPot c := by
+      intro x y hx1 hy1 hxy hEq hUdrop hMono hSolvedOne
+      dsimp only
+      rw [hEq] at hUdrop hMono hSolvedOne ⊢
+      have hSpec3c := wingApply3c_spec x y hx1 hy1 hxy hCCS
+      dsimp only at hSpec3c
+      generalize hc&#x27; : applyOBTMWord (wingApply3c x y) c = c&#x27; at hSpec3c hUdrop hMono hSolvedOne ⊢
+      rcases hSpec3c with ⟨hLen, hCCS&#x27;, _, _, _, _⟩
+      have hBadMono : ∀ j, wingBadP c&#x27; j = true → wingBadP c j = true := by
+        intro j hj
+        unfold wingBadP at hj ⊢; simp only [Bool.and_eq_true, bne_iff_ne] at hj ⊢
+        have hj1 : 1 ≤ j.val := by
+          have hjb := hj.1; unfold isBadWing at hjb
+          simp only [Bool.or_eq_true, beq_iff_eq] at hjb
+          rcases hjb with (((h | h) | h) | h) | h &lt;;&gt; omega
+        have hUn : wingUnsolvedP c&#x27; j = true := by unfold wingUnsolvedP; simp [hj1, hj.2]
+        have hUn0 := hMono j hUn; unfold wingUnsolvedP at hUn0; simp [hj1] at hUn0
+        exact ⟨hj.1, hUn0⟩
+      have hBadLe : wingBadCount c&#x27; ≤ wingBadCount c := countProp24_mono _ _ hBadMono 24 (Nat.le_refl 24)
+      refine ⟨hCCS&#x27;, ?_, by unfold wingPot; omega⟩
+      by_cases hBad : (if y.val &lt; x.val then isBadWingPair y x else isBadWingPair x y) = true
+      · rw [if_pos hBad] at hLen
+        have hBxy : isBadWing x = true ∧ isBadWing y = true := by
+          split at hBad
+          · have := isBadWingPair_imp y x hBad; exact ⟨this.2, this.1⟩
+          · exact isBadWingPair_imp x y hBad
+        have hBadDrop : wingBadCount c&#x27; + 1 ≤ wingBadCount c := by
+          rcases hSolvedOne with ⟨hsx, hux⟩ | ⟨hsy, huy⟩
+          · exact countProp24_drop1 _ _ x hBadMono (by unfold wingBadP; simp [hsx]) (by unfold wingBadP; simp [hBxy.1, hux]) 24 (Nat.le_refl 24) x.isLt
+          · exact countProp24_drop1 _ _ y hBadMono (by unfold wingBadP; simp [hsy]) (by unfold wingBadP; simp [hBxy.2, huy]) 24 (Nat.le_refl 24) y.isLt
+        unfold wingPot; omega
+      · rw [if_neg hBad] at hLen
+        unfold wingPot; omega
+    -- Now dispatch the 3 cases!
+    split at hSome
+    · -- Case A: wingIdAt c 0 ≠ 0
+      have hxNe0 : wingIdAt c 0 ≠ 0 := by simpa using ‹(wingIdAt c 0 != 0) = true›
+      generalize hxDef : wingIdAt c 0 = x at hSome hxNe0
+      have hx1 : 1 ≤ x.val := by have : x.val ≠ 0 := fun h =&gt; hxNe0 (Fin.ext h); omega
+      have hwxNeX : wingIdAt c x ≠ x := fun h =&gt; wingIdAt_inj hCCS.1.1 0 x (fun h0 =&gt; hxNe0 h0.symm) (hxDef.trans h.symm)
+      split at hSome
+      · -- Case A1: y = wingIdAt c x ≠ 0
+        injection hSome with hwEq; symm at hwEq
+        have hyNe0 : wingIdAt c x ≠ 0 := by simpa using ‹(wingIdAt c x != 0) = true›
+        generalize hyDef : wingIdAt c x = y at hwEq hyNe0
+        have hy1 : 1 ≤ y.val := by have : y.val ≠ 0 := fun h =&gt; hyNe0 (Fin.ext h); omega
+        have hxy : x ≠ y := fun h =&gt; hwxNeX (hyDef.trans h.symm)
+        have hwyNeY : wingIdAt c y ≠ y := fun h =&gt; wingIdAt_inj hCCS.1.1 x y hxy (hyDef.trans h.symm)
+        have hSpec := wingApply3c_spec x y hx1 hy1 hxy hCCS
+        dsimp only at hSpec
+        generalize hc&#x27; : applyOBTMWord (wingApply3c x y) c = c&#x27; at hSpec
+        rcases hSpec with ⟨_, _, hx&#x27;, hy&#x27;, h0&#x27;, hOth&#x27;⟩
+        rw [hxDef] at hx&#x27;; rw [hyDef] at hy&#x27;
+        have hMono : ∀ j, wingUnsolvedP c&#x27; j = true → wingUnsolvedP c j = true := by
+          intro j hj; unfold wingUnsolvedP at hj ⊢; simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne] at hj ⊢
+          have hj0 : j ≠ 0 := fun h =&gt; by rw [h] at hj; omega
+          have hjx : j ≠ x := fun h =&gt; by rw [h] at hj; exact hj.2 hx&#x27;
+          have hjy : j ≠ y := fun h =&gt; by rw [h] at hj; exact hj.2 hy&#x27;
+          rw [hOth&#x27; j hj0 hjx hjy] at hj; exact hj
+        have hDrop2 : wingUnsolvedCount c&#x27; + 2 ≤ wingUnsolvedCount c :=
+          countProp24_drop2 _ _ x y hxy hMono
+            (by unfold wingUnsolvedP; simp [hx&#x27;]) (by unfold wingUnsolvedP; simp [hx1, hwxNeX])
+            (by unfold wingUnsolvedP; simp [hy&#x27;]) (by unfold wingUnsolvedP; simp [hy1, hwyNeY]) 24 (Nat.le_refl 24) x.isLt y.isLt
+        have hMB0 : wingModeBonus c = 0 := by unfold wingModeBonus; simp [hxDef, hxNe0, hyDef, hyNe0]
+        have hMB&#x27; : wingModeBonus c&#x27; ≤ 2 := by unfold wingModeBonus; split; omega; split &lt;;&gt; omega
+        exact hHelper x y hx1 hy1 hxy hwEq (by rw [hwEq, hc&#x27;]; omega) (by rw [hwEq, hc&#x27;]; exact hMono) (Or.inl ⟨by rw [hwEq, hc&#x27;]; exact hx&#x27;, hwxNeX⟩)
+      · -- Case A2: wingIdAt c x = 0, pick z ≠ x unsolved
+        have hwx0 : wingIdAt c x = 0 := by simpa using ‹¬ ((wingIdAt c x != 0) = true)›
+        cases hZ : findWingPredAux (fun j =&gt; wingUnsolvedP c j &amp;&amp; (j != x)) 24 (Nat.le_refl 24) with
+        | none =&gt; rw [hZ] at hSome; contradiction
+        | some z =&gt;
+          rw [hZ] at hSome; injection hSome with hwEq; symm at hwEq
+          have hzP := findWingPredAux_some _ 24 (Nat.le_refl 24) z hZ
+          simp only [Bool.and_eq_true, bne_iff_ne] at hzP
+          unfold wingUnsolvedP at hzP; simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne] at hzP
+          rcases hzP with ⟨⟨hz1, hwzNeZ⟩, hzx⟩
+          have hxz : x ≠ z := fun h =&gt; hzx h.symm
+          have hSpec := wingApply3c_spec x z hx1 hz1 hxz hCCS
+          dsimp only at hSpec
+          generalize hc&#x27; : applyOBTMWord (wingApply3c x z) c = c&#x27; at hSpec
+          rcases hSpec with ⟨_, _, hx&#x27;, hz&#x27;, h0&#x27;, hOth&#x27;⟩
+          rw [hxDef] at hx&#x27;
+          have hMono : ∀ j, wingUnsolvedP c&#x27; j = true → wingUnsolvedP c j = true := by
+            intro j hj; unfold wingUnsolvedP at hj ⊢; simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne] at hj ⊢
+            have hj0 : j ≠ 0 := fun h =&gt; by rw [h] at hj; omega
+            have hjx : j ≠ x := fun h =&gt; by rw [h] at hj; exact hj.2 hx&#x27;
+            by_cases hjz : j = z
+            · rw [hjz]; exact ⟨hz1, hwzNeZ⟩
+            · rw [hOth&#x27; j hj0 hjx hjz] at hj; exact hj
+          have hDrop1 : wingUnsolvedCount c&#x27; + 1 ≤ wingUnsolvedCount c :=
+            countProp24_drop1 _ _ x hMono (by unfold wingUnsolvedP; simp [hx&#x27;]) (by unfold wingUnsolvedP; simp [hx1, hwxNeX]) 24 (Nat.le_refl 24) x.isLt
+          have hMB1 : wingModeBonus c = 1 := by unfold wingModeBonus; simp [hxDef, hxNe0, hwx0]
+          have hMB0&#x27; : wingModeBonus c&#x27; = 0 := by
+            generalize htDef : wingIdAt c z = t
+            have htNe0 : t ≠ 0 := fun h =&gt; wingIdAt_inj hCCS.1.1 z x hzx (htDef.trans (h.trans hwx0.symm))
+            have htNeX : t ≠ x := fun h =&gt; wingIdAt_inj hCCS.1.1 z 0 (fun h0 =&gt; by rw [h0] at hz1; omega) (htDef.trans (h.trans hxDef.symm))
+            have htNeZ : t ≠ z := fun h =&gt; hwzNeZ (htDef.trans h)
+            have hwtNe0 : wingIdAt c t ≠ 0 := fun h =&gt; wingIdAt_inj hCCS.1.1 t x htNeX (h.trans hwx0.symm)
+            have h0c&#x27; : wingIdAt c&#x27; 0 = t := h0&#x27;.trans htDef
+            have htc&#x27; : wingIdAt c&#x27; t = wingIdAt c t := hOth&#x27; t htNe0 htNeX htNeZ
+            unfold wingModeBonus; simp [h0c&#x27;, htNe0, htc&#x27;, hwtNe0]
+          exact hHelper x z hx1 hz1 hxz hwEq (by rw [hwEq, hc&#x27;]; omega) (by rw [hwEq, hc&#x27;]; exact hMono) (Or.inl ⟨by rw [hwEq, hc&#x27;]; exact hx&#x27;, hwxNeX⟩)
+    · -- Case B: wingIdAt c 0 = 0
+      injection hSome with hwEq; symm at hwEq
+      have hw0 : wingIdAt c 0 = 0 := by simpa using ‹¬ ((wingIdAt c 0 != 0) = true)›
+      generalize hyDef : wingIdAt c u = y at hwEq
+      have hyNe0 : y ≠ 0 := fun h =&gt; wingIdAt_inj hCCS.1.1 u 0 (fun h0 =&gt; by rw [h0] at huP; omega) (hyDef.trans (h.trans hw0.symm))
+      have hy1 : 1 ≤ y.val := by have : y.val ≠ 0 := fun h =&gt; hyNe0 (Fin.ext h); omega
+      have huy : u ≠ y := fun h =&gt; huP.2 (hyDef.trans h.symm)
+      have hwyNeY : wingIdAt c y ≠ y := fun h =&gt; wingIdAt_inj hCCS.1.1 u y huy (hyDef.trans h.symm)
+      have hSpec := wingApply3c_spec u y huP.1 hy1 huy hCCS
+      dsimp only at hSpec
+      generalize hc&#x27; : applyOBTMWord (wingApply3c u y) c = c&#x27; at hSpec
+      rcases hSpec with ⟨_, _, hu&#x27;, hy&#x27;, h0&#x27;, hOth&#x27;⟩
+      rw [hyDef] at hy&#x27;
+      have hMono : ∀ j, wingUnsolvedP c&#x27; j = true → wingUnsolvedP c j = true := by
+        intro j hj; unfold wingUnsolvedP at hj ⊢; simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne] at hj ⊢
+        have hj0 : j ≠ 0 := fun h =&gt; by rw [h] at hj; omega
+        have hjy : j ≠ y := fun h =&gt; by rw [h] at hj; exact hj.2 hy&#x27;
+        by_cases hju : j = u
+        · rw [hju]; exact huP
+        · rw [hOth&#x27; j hj0 hju hjy] at hj; exact hj
+      have hDrop1 : wingUnsolvedCount c&#x27; + 1 ≤ wingUnsolvedCount c :=
+        countProp24_drop1 _ _ y hMono (by unfold wingUnsolvedP; simp [hy&#x27;]) (by unfold wingUnsolvedP; simp [hy1, hwyNeY]) 24 (Nat.le_refl 24) y.isLt
+      have hMB2 : wingModeBonus c = 2 := by unfold wingModeBonus; simp [hw0]
+      have hMB&#x27; : wingModeBonus c&#x27; ≤ 1 := by
+        have hwyNe0 : wingIdAt c y ≠ 0 := fun h =&gt; wingIdAt_inj hCCS.1.1 y 0 hyNe0 (h.trans hw0.symm)
+        unfold wingModeBonus; rw [h0&#x27;]; simp [hwyNe0]; split &lt;;&gt; omega
+      exact hHelper u y huP.1 hy1 huy hwEq (by rw [hwEq, hc&#x27;]; omega) (by rw [hwEq, hc&#x27;]; exact hMono) (Or.inr ⟨by rw [hwEq, hc&#x27;]; exact hy&#x27;, hwyNeY⟩)
+
+theorem countProp24_ge1_of_mem (p : Fin 24 → Bool) (a : Fin 24) (hpa : p a = true) :
+    ∀ (n : Nat) (hn : n ≤ 24), a.val &lt; n → 1 ≤ countProp24 p n hn
+  | 0, _, ha =&gt; by omega
+  | n + 1, hn, ha =&gt; by
+    dsimp only [countProp24]
+    by_cases han : a.val = n
+    · have haEq : a = ⟨n, hn⟩ := Fin.ext han; rw [← haEq, hpa]; simp only [↓reduceIte]; omega
+    · have ih := countProp24_ge1_of_mem p a hpa n (by omega) (by omega); omega
+
+theorem solveWingsLoop_spec : ∀ (fuel : Nat) (c : Coloring),
+    CentersCornersSolved c → wingPot c ≤ 12 * fuel + 11 →
+    let w := solveWingsLoop fuel c
+    let c&#x27; := applyOBTMWord w c
+    w.length + wingPot c&#x27; ≤ wingPot c ∧
+    CentersCornersSolved c&#x27; ∧
+    wingLoopStep c&#x27; = none
+  | 0, c, hCCS, hPot =&gt; by
+    dsimp only [solveWingsLoop, applyOBTMWord, List.length]
+    refine ⟨by omega, hCCS, ?_⟩
+    cases hS : wingLoopStep c with
+    | none =&gt; rfl
+    | some w =&gt;
+      rcases wingLoopStep_some_spec hCCS hS with ⟨_, _, hDrop⟩
+      omega
+  | fuel + 1, c, hCCS, hPot =&gt; by
+    dsimp only [solveWingsLoop]
+    cases hS : wingLoopStep c with
+    | none =&gt;
+      dsimp only [applyOBTMWord, List.length]; exact ⟨by omega, hCCS, hS⟩
+    | some w =&gt;
+      rcases wingLoopStep_some_spec hCCS hS with ⟨hCCS1, hLen1, hDrop1⟩
+      rcases solveWingsLoop_spec fuel (applyOBTMWord w c) hCCS1 (by omega) with ⟨hLen2, hCCS2, hNone2⟩
+      rw [List.length_append, applyOBTMWord_append]
+      exact ⟨by omega, hCCS2, hNone2⟩
+
+def solveFastWings (c : Coloring) : List OBTMMove :=
+  let w1 := solveWingsLoop 18 c
+  let c1 := applyOBTMWord w1 c
+  let x := wingIdAt c1 0
+  let w2 := if x == 0 then [] else wingSwapWord x
+  w1 ++ w2
+
+theorem solvedColor_of_ccs_wings {c : Coloring} (hCCS : CentersCornersSolved c)
+    (hW : ∀ j : Fin 24, wingIdAt c j = j) : c = solvedColor := by
+  apply coloring_eq_of_fin96
+  intro idx
+  by_cases h24 : idx.val &lt; 24
+  · exact hCCS.2 ⟨idx.val, h24⟩
+  · by_cases h72 : idx.val &lt; 72
+    · let j : Fin 24 := ⟨(idx.val - 24) / 2, by omega⟩
+      let s : Fin 2 := ⟨(idx.val - 24) % 2, by omega⟩
+      have hIdxEq : idx96ToSticker idx = wingSticker j s := by
+        unfold wingSticker; congr 1; apply Fin.ext; dsimp [j, s]; omega
+      rw [hIdxEq]
+      have hPair := readWingPair_eq_solved_wingIdAt hCCS.1.1 j
+      rw [hW j] at hPair
+      unfold readWingPair at hPair
+      match s with
+      | ⟨0, _⟩ =&gt; exact congrArg Prod.fst hPair
+      | ⟨1, _⟩ =&gt; exact congrArg Prod.snd hPair
+    · let j : Fin 24 := ⟨idx.val - 72, by have := idx.isLt; omega⟩
+      have hIdxEq : idx96ToSticker idx = centerSticker j := by
+        unfold centerSticker; congr 1; apply Fin.ext; dsimp [j]; omega
+      rw [hIdxEq]
+      exact hCCS.1.2 j
+
+theorem solveFastWings_spec {c : Coloring} (hCCS : CentersCornersSolved c) :
+    let w := solveFastWings c
+    w.length ≤ 243 ∧ applyOBTMWord w c = solvedColor := by
+  have hPotInit : wingPot c ≤ 12 * 18 + 11 := by have := wingPot_le223 c; omega
+  rcases solveWingsLoop_spec 18 c hCCS hPotInit with ⟨hL1, hCCS1, hNone1⟩
+  dsimp only [solveFastWings]
+  generalize hw1 : solveWingsLoop 18 c = w1
+  rw [hw1] at hL1 hCCS1 hNone1
+  generalize hc1 : applyOBTMWord w1 c = c1
+  rw [hc1] at hL1 hCCS1 hNone1
+  have hPot223 := wingPot_le223 c
+  rcases wingLoopStep_none_spec hCCS1.1.1 hNone1 with hAll | ⟨x, hx1, hx0, hxx0, hOth⟩
+  · have h0 : wingIdAt c1 0 = 0 := hAll 0
+    have hEq0 : (wingIdAt c1 0 == 0) = true := by simp [h0]
+    simp only [hEq0, ↓reduceIte, List.append_nil, hc1]
+    exact ⟨by omega, solvedColor_of_ccs_wings hCCS1 hAll⟩
+  · have hxNe0 : wingIdAt c1 0 ≠ 0 := by rw [hx0]; intro h; have := congrArg Fin.val h; dsimp at this; omega
+    have hNe0 : (wingIdAt c1 0 == 0) = false := beq_eq_false_iff_ne.mpr hxNe0
+    have hxNe0B : (x == 0) = false := by rw [← hx0]; exact hNe0
+    simp only [hNe0, hxNe0B, Bool.false_eq_true, ↓reduceIte, List.length_append, applyOBTMWord_append, hc1, hx0]
+    have hSw := of_checkFin wingSwap_check x
+    unfold checkWingSwapEntry at hSw
+    rw [if_pos hx1] at hSw
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hSw
+    rcases hSw with ⟨⟨⟨hSwLen, hCorn⟩, hCent⟩, hWing⟩
+    have hU1 : 1 ≤ wingUnsolvedCount c1 := by
+      apply countProp24_ge1_of_mem (wingUnsolvedP c1) x _ 24 (Nat.le_refl 24) x.isLt
+      unfold wingUnsolvedP
+      have hwxNeX : wingIdAt c1 x ≠ x := by rw [hxx0]; intro h; have := congrArg Fin.val h; dsimp at this; omega
+      simp [hx1, hwxNeX]
+    have hMB1 : wingModeBonus c1 = 1 := by
+      unfold wingModeBonus
+      have hxNe0&#x27; : x ≠ 0 := fun h =&gt; by rw [h] at hx1; omega
+      simp [hx0, hxNe0&#x27;, hxx0]
+    have hLenTot : w1.length + (wingSwapWord x).length ≤ 243 := by
+      by_cases hBad : isBadWing x = true
+      · rw [if_pos hBad] at hSwLen
+        have hB1 : 1 ≤ wingBadCount c1 := by
+          apply countProp24_ge1_of_mem (wingBadP c1) x _ 24 (Nat.le_refl 24) x.isLt
+          unfold wingBadP
+          have hwxNeX : wingIdAt c1 x ≠ x := by rw [hxx0]; intro h; have := congrArg Fin.val h; dsimp at this; omega
+          simp [hBad, hwxNeX]
+        unfold wingPot at hL1 hPot223; omega
+      · rw [if_neg hBad] at hSwLen
+        unfold wingPot at hL1 hPot223; omega
+    refine ⟨hLenTot, ?_⟩
+    let cf := applyOBTMWord (wingSwapWord x) c1
+    have hCCS2 : CentersCornersSolved cf := by
+      refine ⟨⟨applyOBTMWord_validCube _ hCCS1.1.1, fun j =&gt; ?_⟩, fun k =&gt; ?_⟩
+      · have hj := of_checkFin hCent j
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hj
+        let dst := evalOBTM96 (wingSwapWord x) ⟨72 + j.val, by omega⟩
+        let src : Fin 24 := ⟨(dst.val - 72) % 24, by omega⟩
+        have h96 : evalOBTM96 (wingSwapWord x) ⟨72 + j.val, by omega⟩ = ⟨72 + src.val, by omega⟩ := by
+          apply Fin.ext; change dst.val = 72 + src.val; have hLt96 := dst.isLt; have hGe := hj.1; dsimp only [src, dst] at hGe hLt96 ⊢; omega
+        rw [readCenter_applyOBTMWord_of_96 h96 c1, hCCS1.1.2 src, hj.2]
+      · dsimp only [cf]; rw [applyOBTMWord_eq_invPerm]; dsimp only
+        rw [evalOBTMInvPerm_eq_of_96 (of_decide_eq_true (of_checkFin hCorn k))]; exact hCCS1.2 k
+    apply solvedColor_of_ccs_wings hCCS2
+    have hReadW : ∀ (j1 j2 : Fin 24),
+        (∀ s : Fin 2, evalOBTM96 (wingSwapWord x) ⟨24 + 2 * j1.val + s.val, by omega⟩ = ⟨24 + 2 * j2.val + s.val, by omega⟩) →
+        wingIdAt cf j1 = wingIdAt c1 j2 := by
+      intro j1 j2 h
+      unfold wingIdAt; congr 1
+      dsimp only [cf]; rw [applyOBTMWord_eq_invPerm]; unfold readWingPair wingSticker; dsimp only
+      rw [evalOBTMInvPerm_eq_of_96 (h 0), evalOBTMInvPerm_eq_of_96 (h 1)]
+    intro j
+    by_cases hj0 : j = 0
+    · rw [hj0]
+      have h0x := hReadW 0 x (fun s =&gt; by have hs := of_checkFin hWing s; simp only [Bool.and_eq_true, decide_eq_true_eq] at hs; exact hs.1.1)
+      rw [h0x, hxx0]
+    · by_cases hjx : j = x
+      · rw [hjx]
+        have hx0&#x27; := hReadW x 0 (fun s =&gt; by have hs := of_checkFin hWing s; simp only [Bool.and_eq_true, decide_eq_true_eq] at hs; exact hs.1.2)
+        rw [hx0&#x27;, hx0]
+      · have hjj := hReadW j j (fun s =&gt; by
+          have hs := of_checkFin hWing s; simp only [Bool.and_eq_true] at hs
+          have hj1 := of_checkFin hs.2 j
+          have hCondJ : (j.val == 0 || j.val == x.val) = false := by
+            simp only [Bool.or_eq_false_iff, beq_eq_false_iff_ne]
+            exact ⟨fun h =&gt; hj0 (Fin.ext h), fun h =&gt; hjx (Fin.ext h)⟩
+          rw [if_neg (by simp [hCondJ])] at hj1
+          exact of_decide_eq_true hj1)
+        rw [hjj, hOth j hj0 hjx]
+
+/-! ## Full Fast Solver &amp; OBTM Upper Bound (≤ 316 moves) -/
+
+def solveFastCube (c : Coloring) : List OBTMMove :=
+  let w1 := solveFastCenters c
+  let c1 := applyOBTMWord w1 c
+  let w2 := solveFastCorners c1
+  let c2 := applyOBTMWord w2 c1
+  let w3 := solveFastWings c2
+  w1 ++ w2 ++ w3
+
+theorem solveFastCube_spec {c : Coloring} (hV : ValidCube c) :
+    (solveFastCube c).length ≤ 316 ∧ applyOBTMWord (solveFastCube c) c = solvedColor := by
+  rcases solveFastCenters_spec hV with ⟨hL1, hCS1⟩
+  rcases solveFastCorners_spec hCS1 with ⟨hL2, hCCS2⟩
+  rcases solveFastWings_spec hCCS2 with ⟨hL3, hSol⟩
+  dsimp only [solveFastCube]
+  rw [List.length_append, List.length_append, applyOBTMWord_append, applyOBTMWord_append]
+  exact ⟨by omega, hSol⟩
+
+theorem validCube_imp_solvable316 {c : Coloring} (hV : ValidCube c) : SolvableOBTMIn 316 c := by
+  rcases solveFastCube_spec hV with ⟨hLen, hSol⟩
+  exact ⟨solveFastCube c, hLen, [], fun s =&gt; congrFun hSol s⟩
+
+theorem godsNumber_OBTM_le_316 : GodsNumberOBTMAtMost 316 :=
+  fun _ hR =&gt; validCube_imp_solvable316 (reachable_imp_validCube hR)
+
+end Cube4x4
+</code></pre></details><details><summary>Audit.lean</summary><pre><code>import Cube4x4.FastSolver
+#check Cube4x4.godsNumber_OBTM_le_316
+#print Cube4x4.GodsNumberOBTMAtMost
+#print Cube4x4.SolvableOBTMIn
+#print Cube4x4.OuterBlock
+#print Cube4x4.OBTMMove
+#print Cube4x4.Turn
+#print axioms Cube4x4.solveFastCube_spec
+#print axioms Cube4x4.godsNumber_OBTM_le_316
+</code></pre></details><details><summary>Cube4x4.lean</summary><pre><code>import Cube4x4.FastSolver
+</code></pre></details></section><footer>Mathematical Proofs</footer></main></html>

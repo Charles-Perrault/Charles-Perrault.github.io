@@ -1,0 +1,430 @@
+\documentclass[11pt]{amsart}
+\usepackage[margin=1.2in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs,array}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+
+\numberwithin{equation}{section}
+\emergencystretch=1.5em
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Sch}[1]{S_{#1}}
+\newcommand{\sthr}{\mathfrak{s}_{312}}
+\DeclareMathOperator{\Cat}{C}
+
+\title[Closed-Form Enumeration of Extendably $312$-Avoiding ASRs]{Resolution of the H\"ongesberg--Konvalinka--Linusson Conjecture\\on Extendably $312$-Avoiding Alternating Sign Rectangles}
+
+\author{Charlie Perrault and Gemini Carbon 4}
+\date{December 2026}
+\keywords{Alternating sign matrices, alternating sign rectangles, extendable pattern avoidance, Schr\"oder numbers, Catalan numbers, Lean 4 formalization}
+\subjclass[2020]{05A15, 05A19, 05B20, 68V20}
+
+\begin{document}
+
+\begin{abstract}
+In recent work on pattern avoidance in alternating sign rectangles (\texttt{arXiv:\allowbreak 2610.07442v1}), H\"ongesberg, Konvalinka, and Linusson established a complete system of recurrence relations enumerating the number $\sthr(r, k, d)$ of extendably $312$-avoiding alternating sign rectangles of size $r \times k$ with $d$ nonempty rows, and conjectured an explicit four-part closed-form expression in terms of powers of two, generalized binomial coefficients, and even-indexed Catalan numbers (Conjecture~4.5). They verified this formula on the square alternating sign matrix diagonal $r = k = d = n$. In this paper, we prove Conjecture~4.5 in full generality for all integers $r, k \ge 0$ and $0 \le d \le \min(r, k)$. Our proof is completely elementary and avoids analytic generating functions or hypergeometric contiguous relations: we establish an unconditional master binomial expansion in the basis $\binom{r - j - 1}{d - j}$ that simultaneously proves the balanced recurrence ($d = k$) and reduces the three-variable non-homogeneous interior recurrence to the two-variable row-complete recurrence ($d = r$), which we resolve via a Pascal bridge identity and a refined-Schr\"oder ballot convolution. The recurrence-based statement and the key identities have been formally verified in Lean~4 with Mathlib with zero custom axioms.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction and Main Result}\label{sec:intro}
+
+An \emph{alternating sign matrix} (ASM) of order $n$ is an $n \times n$ matrix with entries in $\{-1, 0, 1\}$ in which the nonzero entries in every row and column alternate in sign and sum to $1$. Introduced by Mills, Robbins, and Rumsey~\cite{MRR83} and famously enumerated by Zeilberger~\cite{Zei96} and Kuperberg~\cite{Kup96}, ASMs form a central bridge between enumerative combinatorics and integrable vertex models~\cite{Bre99}. Johansson and Linusson~\cite{JL07} extended classical permutation pattern avoidance~\cite{Knu73} to ASMs by declaring an ASM $M$ to \emph{avoid} a permutation pattern $\pi$ if $M$ contains no $+1$-entries in the relative positions of the $+1$-entries of the permutation matrix of $\pi$; in particular, they proved that $312$-avoiding $n \times n$ ASMs are counted by the large Schr\"oder numbers $\Sch{n-1}$.
+
+Recently, H\"ongesberg, Konvalinka, and Linusson~\cite{HKL26} generalized pattern avoidance to rectangular corners. For positive integers $r, k$, an \emph{alternating sign rectangle} (ASR) of size $r \times k$ is an $r \times k$ matrix with entries in $\{-1, 0, 1\}$ such that:
+\begin{enumerate}
+\item the nonzero entries alternate in sign along every row and column;
+\item every nonempty row has $+1$ as both its leftmost and rightmost nonzero entry (so row sums lie in $\{0, 1\}$);
+\item every nonempty column has $+1$ as its topmost nonzero entry.
+\end{enumerate}
+Following the extended avoidance paradigm of Eriksson and Linusson~\cite{EL95,Lin02}, an $r \times k$ ASR \emph{extendably avoids} $\pi$ if it occurs as the upper-left $r \times k$ submatrix of at least one square ASM avoiding $\pi$.
+
+Let $\sthr(r, k, d)$ (denoted $S^{312}_{r,k,d}$ in~\cite{HKL26}) be the number of extendably $312$-avoiding ASRs of size $r \times k$ having $d$ nonempty rows, with the convention $\sthr(r, k, 0) = 1$ for all $r, k \ge 0$ and $\sthr(r, k, d) = 0$ outside $0 \le d \le \min(r, k)$. Denote by $(\Sch{n})_{n \ge 0}$ the sequence of large Schr\"oder numbers (\texttt{OEIS A006318}), defined recursively by
+\begin{equation}\label{eq:schroder-def}
+\Sch{0} = 1, \qquad \Sch{n+1} = \Sch{n} + \sum_{j=0}^{n} \Sch{j} \Sch{n-j} \quad (n \ge 0),
+\end{equation}
+so $\Sch{0} = 1, \Sch{1} = 2, \Sch{2} = 6, \Sch{3} = 22, \dots$, and let $C_m = \frac{1}{m+1}\binom{2m}{m}$ denote the $m$-th Catalan number. H\"ongesberg, Konvalinka, and Linusson~\cite[Section~4.1]{HKL26} proved that $\sthr(r, k, d)$ is uniquely determined on $0 \le d \le \min(r, k)$ by the boundary conditions
+\begin{equation}\label{eq:base}
+\sthr(r, k, 0) = 1 \quad (r, k \ge 0), \qquad \sthr(n, n, n) = \Sch{n-1} \quad (n \ge 1),
+\end{equation}
+together with three regime recurrences:
+\begin{itemize}
+\item \textbf{Row-complete regime} ($d = r$, $1 \le r < k$; \cite[Proposition~4.2]{HKL26}):
+\begin{equation}\label{eq:prop31}
+\sthr(r, k, r) = \sthr(r, k-1, r) + \sthr(r-1, k-1, r-1) + \sum_{i=2}^{r} \Sch{i-2}\, \sthr(r+1-i, k+1-i, r+1-i).
+\end{equation}
+\item \textbf{Balanced / column-saturated regime} ($d = k$, $1 \le k < r$; \cite[Proposition~4.3]{HKL26}):
+\begin{equation}\label{eq:prop32}
+\sthr(r, k, k) = \sum_{j=0}^{k} \sthr(j, k, j) \binom{r - j - 1}{k - j}.
+\end{equation}
+\item \textbf{General interior regime} ($1 \le d < \min(r, k)$; \cite[Theorem~4.4]{HKL26}):
+\begin{equation}\label{eq:thm33}
+\begin{aligned}
+\sthr(r, k, d) &= \sthr(r, k-1, d) + \sthr(r-1, k-1, d-1) \\
+&\quad + \sum_{i=2}^{d} \Sch{i-2} \left( \sthr(r+1-i, k+1-i, d+1-i) - \binom{r - i}{d + 1 - i} \right).
+\end{aligned}
+\end{equation}
+\end{itemize}
+
+Based on computer experiments, H\"ongesberg, Konvalinka, and Linusson formulated the following closed-form conjecture~\cite[Conjecture~4.5]{HKL26}, verifying it on the ASM diagonal $r = k = d = n$ via Barry's Riordan-array identity~\cite{Bar21} and Gauss's hypergeometric contiguous relations~\cite{AAR99}.
+
+\begin{theorem}[Resolution of Conjecture~4.5 of~\cite{HKL26}]\label{thm:main}
+For all integers $r, k \ge 0$ and $0 \le d \le \min(r, k)$,
+\begin{equation}\label{eq:main-formula}
+\begin{aligned}
+\sthr(r, k, d) &= \sum_{i=1}^{d} 2^{i-1} \binom{k}{i} \left( \binom{r-2}{d-i} - 2\binom{r-2}{d-i-2} \right) + \binom{r}{d} \\
+&\quad + \sum_{i=0}^{\lfloor (d-1)/2 \rfloor} C_{2i} \binom{r - 1 + 2i}{d - 1 - 2i} + 2 \sum_{i=1}^{d} (-1)^i \binom{r}{d - i},
+\end{aligned}
+\end{equation}
+where for $n, m \in \Z$, the generalized binomial coefficient is defined by
+\begin{equation}\label{eq:gbinom}
+\binom{n}{m} := \begin{cases}
+\dfrac{n(n-1)\cdots(n-m+1)}{m!} & \text{if } m \ge 0, \\[6pt]
+0 & \text{if } m < 0.
+\end{cases}
+\end{equation}
+\end{theorem}
+
+\begin{remark}[Necessity of the generalized upper binomial convention]\label{rem:gbinom}
+The polynomial upper-index definition~\eqref{eq:gbinom} is essential even when $r, k, d \ge 1$. At $r = 1, d = 1$, the first sum in~\eqref{eq:main-formula} evaluates $\binom{r-2}{d-1} = \binom{-1}{0} = 1$ and $\binom{r-2}{d-3} = \binom{-1}{-2} = 0$, giving
+\[
+2^0 \binom{k}{1}(1 - 0) + \binom{1}{1} + C_0 \binom{0}{0} + 2(-1)^1 \binom{1}{0} = k + 1 + 1 - 2 = k = \sthr(1, k, 1),
+\]
+matching~\cite[p.~10]{HKL26}. By contrast, the naive convention that sets $\binom{n}{m} = 0$ for $n < 0$ yields $0 \ne k$ for every $k \ge 1$ along $(r, d) = (1, 1)$. Note that all binomial coefficients appearing inside the recurrences~\eqref{eq:prop32} and~\eqref{eq:thm33} automatically have nonnegative upper indices on their active domains ($r - j - 1 \ge r - k - 1 \ge 0$ in~\eqref{eq:prop32} and $r - i \ge d + 1 - i \ge 1$ in~\eqref{eq:thm33}).
+\end{remark}
+
+\subsection*{Proof Strategy}
+Rather than working with trivariate algebraic generating functions involving nested radicals, we extend the right-hand side of~\eqref{eq:main-formula} directly as an integer-valued function $F(r, k, d)$ for all $(r, k) \in \Z^2$ and $d \in \N$. Our argument proceeds in four self-contained algebraic steps:
+\begin{enumerate}
+\item \textbf{Decoupling and Master Binomial Expansion (Section~\ref{sec:master}):} Simplifying the alternating boundary sum decomposes $F(r, k, d) = A(r, k, d) + B(r, d)$, isolating all $k$-dependence into $A(r, k, d)$. Using upper negation and Chu--Vandermonde over $\Z$, we prove that $F(r, k, d) = \sum_{j=0}^d F(j, k, j)\binom{r-j-1}{d-j}$ holds \emph{identically} for all $(r, k) \in \Z^2$ and $d \ge 0$. At $d = k$, this immediately yields~\eqref{eq:prop32}; for $1 \le d < \min(r, k)$, expanding~\eqref{eq:thm33} in the basis $\binom{r-j-1}{d-j}$ cancels the inhomogeneous term $-\binom{r-i}{d+1-i}$ against the $j=0$ mode and reduces~\eqref{eq:thm33} directly to~\eqref{eq:prop31}.
+\item \textbf{Elementary Proof of the Even-Catalan Identity (Section~\ref{sec:catalan}):} Introducing the signed Catalan--binomial sum $w_m(\varepsilon) = \sum_{k=0}^m \varepsilon^k C_k \binom{m+k}{2k}$, we prove the quadratic recurrence $w_{m+1}(\varepsilon) = w_m(\varepsilon) + \varepsilon \sum_{j=0}^m w_j(\varepsilon)w_{m-j}(\varepsilon)$ via upper-index binomial convolution. Thus $w_m(1) = \Sch{m}$ and $w_m(-1) = 0$ for $m \ge 1$, giving $2\sum_{i=0}^{\lfloor m/2 \rfloor} C_{2i}\binom{m+2i}{m-2i} = \Sch{m}$.
+\item \textbf{Delannoy Recurrence, Ballot Model, and Pascal Bridge (Section~\ref{sec:rowdiff}):} Setting $g(r, k) := F(r, k, r) - F(r, k-1, r)$, we prove $g(r, r-1) = 0$ ($r \ge 2$), the three-term Delannoy recurrence $g(r, k) = g(r, k-1) + g(r-1, k) + g(r-1, k-1)$, and the identification of $g(m+1, m+1+u)$ with the refined-Schr\"oder ballot polynomial $J(m, u)$, whence $g(m+1, m+1) = \Sch{m}$. We then prove the Pascal bridge identity $g(m+1, k) = A(m, k, m) + A(m, k-1, m) - 2$ ($m \ge 2$), which yields $F(n, n, n) = \Sch{n-1}$, $F(n, n-1, n) = 0$, and Proposition~4.2 without hypergeometric functions.
+\item \textbf{Lean~4 Formalization (Section~\ref{sec:lean}):} We summarize the machine-checked proof in Lean~4 + Mathlib (`v4.36.0`), the axiom audit, and remaining combinatorial open questions.
+\end{enumerate}
+
+\section{Generalized Binomial Identities and the Master Expansion}\label{sec:master}
+
+Throughout, $\binom{n}{m}$ denotes the generalized integer binomial coefficient~\eqref{eq:gbinom} for $n, m \in \Z$. In particular, Pascal's identity
+\begin{equation}\label{eq:pascal}
+\binom{n}{m} = \binom{n-1}{m-1} + \binom{n-1}{m}
+\end{equation}
+holds unconditionally for all $(n, m) \in \Z^2$ (including $m \le 0$), upper negation gives
+\begin{equation}\label{eq:upper-neg}
+\binom{n}{k} = (-1)^k \binom{-n + k - 1}{k} \qquad (n \in \Z,\; k \in \N),
+\end{equation}
+and the Chu--Vandermonde identity holds for all $a, b \in \Z$ and $k \in \N$:
+\begin{equation}\label{eq:vandermonde}
+\binom{a + b}{k} = \sum_{i=0}^{k} \binom{a}{i} \binom{b}{k - i}.
+\end{equation}
+
+\begin{lemma}[Boundary simplification]\label{lem:boundary}
+For all $r \in \Z$ and $d \in \N$,
+\begin{gather*}
+\sum_{i=1}^{d} (-1)^i \binom{r}{d - i} = -\binom{r - 1}{d - 1}, \\
+\binom{r}{d} + 2\sum_{i=1}^{d} (-1)^i \binom{r}{d - i} = \binom{r - 1}{d} - \binom{r - 1}{d - 1}.
+\end{gather*}
+\end{lemma}
+\begin{proof}
+We induct on $d$. For $d = 0$, the empty sum is $0 = -\binom{r-1}{-1}$. For $d + 1$, splitting off $i = 1$ and shifting $i = j + 1$ gives
+\[
+-\binom{r}{d} - \sum_{j=1}^{d} (-1)^j \binom{r}{d - j} = -\binom{r}{d} + \binom{r - 1}{d - 1} = -\binom{r - 1}{d}
+\]
+by~\eqref{eq:pascal}. Adding $\binom{r}{d} = \binom{r-1}{d} + \binom{r-1}{d-1}$ to twice this identity gives the second claim.
+\end{proof}
+
+For $(r, k) \in \Z^2$ and $d \in \N$, define
+\begin{align}
+A(r, k, d) &:= \sum_{i=1}^{d} 2^{i-1} \binom{k}{i} \left( \binom{r-2}{d-i} - 2\binom{r-2}{d-i-2} \right), \label{eq:A-def}\\
+B(r, d) &:= \binom{r-1}{d} - \binom{r-1}{d-1} + \mathbf{1}_{d \ge 1} \sum_{i=0}^{\lfloor (d-1)/2 \rfloor} C_{2i} \binom{r - 1 + 2i}{d - 1 - 2i}, \label{eq:B-def}\\
+F(r, k, d) &:= A(r, k, d) + B(r, d). \label{eq:F-def}
+\end{align}
+By Lemma~\ref{lem:boundary}, $F(r, k, d)$ equals the right-hand side of~\eqref{eq:main-formula} for all $r, k \in \Z$ and $d \in \N$, with $F(r, k, 0) = 1$.
+
+\begin{lemma}[Shifted parallel-summation convolution]\label{lem:parallel-conv}
+For all $r, c \in \Z$ and $m_0, d \in \N$,
+\begin{equation}\label{eq:parallel-conv}
+\sum_{j=0}^{d} \binom{j + c}{j - m_0} \binom{r - j - 1}{d - j} = \binom{r + c}{d - m_0}.
+\end{equation}
+\end{lemma}
+\begin{proof}
+If $d < m_0$, every summand has $j - m_0 \le d - m_0 < 0$, so both sides vanish. Assume $d \ge m_0$ and set $n := d - m_0 \in \N$. Summands with $j < m_0$ vanish; reindexing $j = m_0 + l$ ($0 \le l \le n$) and applying~\eqref{eq:upper-neg} to both factors gives
+\begin{align*}
+\sum_{l=0}^{n} \binom{m_0 + l + c}{l} \binom{r - m_0 - l - 1}{n - l}
+&= \sum_{l=0}^{n} (-1)^l \binom{-m_0 - c - 1}{l} (-1)^{n-l} \binom{d - r}{n - l} \\
+&= (-1)^n \binom{(d - r) + (-m_0 - c - 1)}{n} \\
+&= (-1)^n \binom{-(r + c) + n - 1}{n} = \binom{r + c}{n},
+\end{align*}
+where the penultimate step uses~\eqref{eq:vandermonde} and the final step uses~\eqref{eq:upper-neg}.
+\end{proof}
+
+\begin{theorem}[Master binomial expansion]\label{thm:master}
+For all $r, k \in \Z$ and $d \in \N$,
+\begin{equation}\label{eq:master}
+F(r, k, d) = \sum_{j=0}^{d} F(j, k, j) \binom{r - j - 1}{d - j}.
+\end{equation}
+\end{theorem}
+\begin{proof}
+We prove the expansion separately for $A$ and $B$.
+For $j \le d$, extending the summation range of $A(j, k, j)$ from $1 \le i \le j$ to $1 \le i \le d$ adds only zero terms since $j - i < 0$ and $j - i - 2 < 0$ when $i > j$. Interchanging the sums over $j$ and $i$ and applying Lemma~\ref{lem:parallel-conv} with $(c, m_0) = (-2, i)$ and $(c, m_0) = (-2, i + 2)$ gives
+\begin{align*}
+\sum_{j=0}^{d} A(j, k, j) \binom{r - j - 1}{d - j}
+&= \sum_{i=1}^{d} 2^{i-1} \binom{k}{i} \left( \binom{r - 2}{d - i} - 2\binom{r - 2}{d - i - 2} \right) \\
+&= A(r, k, d).
+\end{align*}
+Similarly, for $d = 0$, $\sum_{j=0}^0 B(0, 0)\binom{r-1}{0} = 1 = B(r, 0)$. For $d \ge 1$, set $M := \lfloor (d-1)/2 \rfloor$. For every $0 \le j \le d$, we may write
+\[
+B(j, j) = \binom{j - 1}{j} - \binom{j - 1}{j - 1} + \sum_{i=0}^{M} C_{2i} \binom{j - 1 + 2i}{j - 1 - 2i}
+\]
+because $j - 1 - 2i < 0$ whenever $j = 0$ or $i > \lfloor (j-1)/2 \rfloor$. Multiplying by $\binom{r - j - 1}{d - j}$, summing over $0 \le j \le d$, and applying Lemma~\ref{lem:parallel-conv} with $(c, m_0) = (-1, 0)$, $(-1, 1)$, and $(2i - 1, 2i + 1)$ yields
+\begin{align*}
+\sum_{j=0}^{d} B(j, j) \binom{r - j - 1}{d - j}
+&= \binom{r - 1}{d} - \binom{r - 1}{d - 1} + \sum_{i=0}^{M} C_{2i} \binom{r - 1 + 2i}{d - 1 - 2i} \\
+&= B(r, d).
+\end{align*}
+Adding the identities for $A$ and $B$ establishes~\eqref{eq:master}.
+\end{proof}
+
+\section{Elementary Proof of the Even-Catalan Schr\"oder Identity}\label{sec:catalan}
+
+Recall that the Catalan numbers satisfy $C_0 = 1$ and $C_{k+1} = \sum_{a=0}^{k} C_a C_{k-a}$. We first establish a pure natural-number upper-index convolution.
+
+\begin{lemma}\label{lem:two-mul-conv}
+For all $m, a, b \in \N$,
+\begin{equation}\label{eq:two-mul-conv}
+\sum_{j=0}^{m} \binom{j + a}{2a} \binom{m - j + b}{2b} = \binom{m + a + b + 1}{2a + 2b + 1}.
+\end{equation}
+\end{lemma}
+\begin{proof}
+First, for all $p, q, n \in \N$, we have $\sum_{i=0}^{n} \binom{i+p}{p}\binom{n-i+q}{q} = \binom{n+p+q+1}{p+q+1}$: at $q = 0$ this is the hockey-stick identity $\sum_{i=0}^n \binom{i+p}{p} = \binom{n+p+1}{p+1}$, and the step $q \to q + 1$ follows by induction on $n$ from Pascal's rule $\binom{n+1-i+q+1}{q+1} = \binom{n-i+q+1}{q+1} + \binom{n+1-i+q}{q}$. Now in~\eqref{eq:two-mul-conv}, if $m < a + b$ then for every $0 \le j \le m$ either $j < a$ or $m - j < b$, so both sides vanish. If $m \ge a + b$, dropping the vanishing ranges $j < a$ and $j > m - b$ and setting $j = a + i$ ($0 \le i \le m - a - b$) reduces~\eqref{eq:two-mul-conv} to the $(p, q, n) = (2a, 2b, m - a - b)$ case.
+\end{proof}
+
+\begin{proposition}[Even-Catalan Schr\"oder identity]\label{prop:even-catalan}
+For every integer $m \ge 1$,
+\begin{equation}\label{eq:even-catalan}
+2 \sum_{i=0}^{\lfloor m/2 \rfloor} C_{2i} \binom{m + 2i}{m - 2i} = \Sch{m}.
+\end{equation}
+\end{proposition}
+\begin{proof}
+For $\varepsilon \in \Z$ and $m \in \N$, define the signed sum
+\[
+w_m(\varepsilon) := \sum_{k=0}^{m} \varepsilon^k C_k \binom{m + k}{2k}.
+\]
+Note that $\binom{m+k}{2k} = 0$ for $k > m$, so the upper limit of summation in $w_j(\varepsilon)$ may be freely extended past $j$. For any $m \ge 0$, expanding the Cauchy product $\sum_{j=0}^m w_j(\varepsilon) w_{m-j}(\varepsilon)$, interchanging the sum over $j$ inside, and applying Lemma~\ref{lem:two-mul-conv} yields
+\begin{align*}
+\sum_{j=0}^{m} w_j(\varepsilon) w_{m-j}(\varepsilon)
+&= \sum_{a=0}^{m} \sum_{b=0}^{m-a} \varepsilon^{a+b} C_a C_b \sum_{j=0}^{m} \binom{j+a}{2a}\binom{m-j+b}{2b} \\
+&= \sum_{k=0}^{m} \varepsilon^k \binom{m + k + 1}{2k + 1} \sum_{a=0}^{k} C_a C_{k-a}
+= \sum_{k=0}^{m} \varepsilon^k C_{k+1} \binom{m + k + 1}{2k + 1}.
+\end{align*}
+Multiplying by $\varepsilon$ and adding $w_m(\varepsilon) = 1 + \sum_{k=0}^{m} \varepsilon^{k+1} C_{k+1} \binom{m+k+1}{2k+2}$ gives, by Pascal's rule $\binom{m+k+1}{2k+2} + \binom{m+k+1}{2k+1} = \binom{m+k+2}{2k+2}$,
+\begin{equation}\label{eq:w-rec}
+w_{m+1}(\varepsilon) = w_m(\varepsilon) + \varepsilon \sum_{j=0}^{m} w_j(\varepsilon) w_{m-j}(\varepsilon) \qquad (m \ge 0).
+\end{equation}
+Since $w_0(\varepsilon) = 1$, comparing~\eqref{eq:w-rec} at $\varepsilon = 1$ with~\eqref{eq:schroder-def} gives $w_m(1) = \Sch{m}$ for all $m \ge 0$. At $\varepsilon = -1$, we obtain $w_1(-1) = 1 - 1\cdot 1 = 0$, and by strong induction for $m \ge 1$, every term in $w_m(-1) - \sum_{j=0}^m w_j(-1)w_{m-j}(-1)$ has at least one factor of positive index and therefore vanishes, so $w_m(-1) = 0$ for all $m \ge 1$. Adding $w_m(1) + w_m(-1) = \Sch{m}$ cancels odd $k$, doubles even $k = 2i$, and replaces $\binom{m+2i}{4i} = \binom{m+2i}{m-2i}$ by symmetry.
+\end{proof}
+
+\section{The Row-Complete Difference, Ballot Model, and Pascal Bridge}\label{sec:rowdiff}
+
+Define the first difference of the row-complete specialization $F(r, k, r)$ with respect to $k$: for $r \in \N$ and $k \in \Z$,
+\begin{equation}\label{eq:g-def}
+\begin{aligned}
+g(r, k) &:= F(r, k, r) - F(r, k-1, r) = A(r, k, r) - A(r, k-1, r) \\
+&= \sum_{i=1}^{r} 2^{i-1} \binom{k - 1}{i - 1} \left( \binom{r - 2}{r - i} - 2\binom{r - 2}{r - i - 2} \right),
+\end{aligned}
+\end{equation}
+where $B(r, r)$ cancels completely and $\binom{k}{i} - \binom{k-1}{i} = \binom{k-1}{i-1}$. Directly at $r = 1$, $g(1, k) = 2^0 \binom{k-1}{0}(\binom{-1}{0} - 2\binom{-1}{-2}) = 1$ for all $k \in \Z$.
+
+\begin{lemma}[Subdiagonal vanishing and Delannoy recurrence for $g$]\label{lem:g-props}
+For every integer $r \ge 2$:
+\begin{enumerate}
+\item $g(r, r - 1) = 0$.
+\item For all $k \in \Z$, $g(r, k) = g(r, k - 1) + g(r - 1, k) + g(r - 1, k - 1)$.
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+(1) Let $n = r - 2 \ge 0$ and reindex $j = i - 1$ in~\eqref{eq:g-def} at $k = n + 1$. Since $\binom{n}{n+1} = 0$, only $0 \le j \le n$ contribute, giving
+\[
+g(n+2, n+1) = \sum_{j=0}^{n} 2^j \binom{n}{j} \binom{n}{n + 1 - j} - \sum_{j=0}^{n} 2^{j+1} \binom{n}{j} \binom{n}{n - 1 - j}.
+\]
+The $j = 0$ term of the first sum and the $j = n$ term of the second sum vanish. Reindexing $j = l + 1$ ($0 \le l < n$) in the first sum turns its summand into $2^{l+1}\binom{n}{l+1}\binom{n}{n-l} = 2^{l+1}\binom{n}{l}\binom{n}{n-1-l}$ by symmetry $\binom{n}{n-l} = \binom{n}{l}$ and $\binom{n}{n-1-l} = \binom{n}{l+1}$, so the two sums cancel term by term.
+
+(2) Let $m = r - 1 \ge 1$. Subtracting $g(m+1, k-1)$ from $g(m+1, k)$ kills the $i = 1$ term and shifts $i = j + 1$ ($1 \le j \le m$) via $\binom{k-1}{j} - \binom{k-2}{j} = \binom{k-2}{j-1}$:
+\[
+g(m+1, k) - g(m+1, k-1) = \sum_{j=1}^{m} 2^j \binom{k-2}{j-1} \left( \binom{m-1}{m-j} - 2\binom{m-1}{m-j-2} \right).
+\]
+Applying Pascal's identity~\eqref{eq:pascal} to both $\binom{m-1}{\cdot}$ terms splits this sum into $L_1 + L_2$, where $L_1$ has upper index $m - 2$ and lower indices $(m - j, m - j - 2)$, while $L_2$ has lower indices $(m - j - 1, m - j - 3)$. In $L_2$, the $j = m$ term vanishes; reindexing $i = j + 1$ ($2 \le i \le m$) and restoring the vanishing $i = 1$ term ($\binom{k-2}{-1} = 0$) gives
+\[
+L_1 + L_2 = \sum_{i=1}^{m} \left(2^i \binom{k-2}{i-1} + 2^{i-1}\binom{k-2}{i-2}\right) \left( \binom{m-2}{m-i} - 2\binom{m-2}{m-i-2} \right).
+\]
+Since $2^i \binom{k-2}{i-1} + 2^{i-1}\binom{k-2}{i-2} = 2^{i-1}(\binom{k-1}{i-1} + \binom{k-2}{i-1})$, this equals $g(m, k) + g(m, k - 1)$.
+\end{proof}
+
+To identify $g(r, k)$ for $k \ge r$, we follow the refined Schr\"oder path decomposition~\cite[Section~4.1]{HKL26}. Define $\mathrm{seg}(m, l)$ for $m, l \in \N$ by $\mathrm{seg}(0, 0) = 1$, $\mathrm{seg}(0, l+1) = \mathrm{seg}(m+1, 0) = 0$, and
+\begin{equation}\label{eq:seg-def}
+\mathrm{seg}(m+1, l+1) = \mathrm{seg}(m, l) + \sum_{p=0}^{m} \Sch{p}\, \mathrm{seg}(m - p, l),
+\end{equation}
+and set $J(m, u) := \sum_{l=0}^{m} \mathrm{seg}(m, l) \binom{u + l}{l}$ for $m, u \in \N$.
+
+\begin{lemma}[Refined Schr\"oder ballot model]\label{lem:ballot}
+For all $m, u \in \N$:
+\begin{enumerate}
+\item $\sum_{l=0}^{m} \mathrm{seg}(m, l) = \Sch{m}$, so $J(m, 0) = \Sch{m}$ and $J(0, u) = 1$.
+\item $\sum_{p=0}^{m} \mathrm{seg}(p, l_1)\,\mathrm{seg}(m - p, l_2) = \mathrm{seg}(m, l_1 + l_2)$ for all $l_1, l_2 \in \N$.
+\item $J(m, u + 1) = \sum_{p=0}^{m} \Sch{p}\, J(m - p, u)$.
+\item $J(m + 1, 0) = J(m, 1) + J(m, 0)$ and $J(m + 1, u + 1) = J(m + 1, u) + J(m, u + 2) + J(m, u + 1)$.
+\item $g(m + 1, m + 1 + u) = J(m, u)$; in particular, $g(m + 1, m + 1) = \Sch{m}$.
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+(1) Strong induction on $m$ using~\eqref{eq:seg-def} and~\eqref{eq:schroder-def} (since $\mathrm{seg}(m, l) = 0$ for $l > m$).
+
+(2) At $l_1 = 0$, only $p = 0$ survives. At $l_1 = 1$, $\mathrm{seg}(q+1, 1) = \mathbf{1}_{q=0} + \Sch{q}$ by~\eqref{eq:seg-def}, so $\sum_{p=0}^m \mathrm{seg}(p, 1)\,\mathrm{seg}(m-p, l_2) = \mathrm{seg}(m, l_2 + 1)$. Inducting on $l_1$ via associativity of Cauchy products gives the general claim.
+
+(3) Expanding $\sum_{p=0}^m (\sum_{a} \mathrm{seg}(p, a))(\sum_{b} \mathrm{seg}(m-p, b)\binom{u+b}{b})$, summing over $p$ via~(2) to obtain $\mathrm{seg}(m, a+b)\binom{u+b}{b}$, and grouping by $l = a + b$ reduces the coefficient of $\mathrm{seg}(m, l)$ to the hockey-stick sum $\sum_{b=0}^l \binom{u+b}{b} = \binom{u+1+l}{l}$.
+
+(4) At $u = 0$, $J(m+1, 0) = \Sch{m+1} = \Sch{m} + \sum_{p=0}^m \Sch{p}\Sch{m-p} = J(m, 0) + J(m, 1)$ by~(1) and~(3). For $u + 1$, subtracting $J(m+1, u)$ from $J(m+1, u+1)$ via $\binom{u+1+(l+1)}{l+1} - \binom{u+(l+1)}{l+1} = \binom{u+1+l}{l}$ and substituting~\eqref{eq:seg-def} yields $J(m, u+1) + \sum_{p=0}^m \Sch{p}\,J(m-p, u+1) = J(m, u+1) + J(m, u+2)$ by~(3).
+
+(5) Strong induction on $m + u$: at $m = 0$, $g(1, 1+u) = 1 = J(0, u)$; for $m + 1$, Lemma~\ref{lem:g-props} gives $g(m+2, m+2) = 0 + g(m+1, m+2) + g(m+1, m+1)$ at $u = 0$ and the identical three-term recurrence at $u + 1$, matching~(4).
+\end{proof}
+
+\begin{lemma}[Pascal bridge identity]\label{lem:bridge}
+For all integers $m \ge 2$ and $k \in \Z$,
+\begin{equation}\label{eq:bridge}
+g(m + 1, k) = A(m, k, m) + A(m, k - 1, m) - 2.
+\end{equation}
+\end{lemma}
+\begin{proof}
+Writing $\binom{k}{j} + \binom{k-1}{j} = 2\binom{k-1}{j} + \binom{k-1}{j-1}$ splits $A(m, k, m) + A(m, k-1, m) = S_{\mathrm{shift}} + S_{\mathrm{keep}}$, where
+\begin{align*}
+S_{\mathrm{shift}} &= \sum_{j=1}^{m} 2^j \binom{k-1}{j}\left(\binom{m-2}{m-j} - 2\binom{m-2}{m-j-2}\right), \\
+S_{\mathrm{keep}} &= \sum_{i=1}^{m} 2^{i-1} \binom{k-1}{i-1}\left(\binom{m-2}{m-i} - 2\binom{m-2}{m-i-2}\right).
+\end{align*}
+Reindexing $i = j + 1$ ($2 \le i \le m + 1$) in $S_{\mathrm{shift}}$ and adjoining the $i = 1$ value $2^0 \binom{k-1}{0}(\binom{m-2}{m} - 2\binom{m-2}{m-2}) = 1 \cdot (0 - 2) = -2$ (since $m \ge 2$) converts $S_{\mathrm{shift}} - 2$ into a sum over $1 \le i \le m + 1$. Likewise, extending $S_{\mathrm{keep}}$ to $i = m + 1$ adds $0$. Adding $(S_{\mathrm{shift}} - 2) + S_{\mathrm{keep}}$ term by term over $1 \le i \le m + 1$ and applying Pascal's identity~\eqref{eq:pascal} to the upper index $m - 2$ gives $g(m + 1, k)$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:main}]
+We first verify all boundary and recurrence equations for $F(r, k, d)$:
+\begin{enumerate}
+\item \emph{Diagonal $F(n, n, n) = \Sch{n-1}$ ($n \ge 1$):} At $n = 1$, $F(1, 1, 1) = 1 = \Sch{0}$ by Remark~\ref{rem:gbinom}. For $n \ge 2$, Lemma~\ref{lem:bridge} at $k = n$ and Lemma~\ref{lem:g-props}(1) give $A(n, n, n) + A(n, n-1, n) - 2 = g(n+1, n) = 0$, while Lemma~\ref{lem:ballot}(5) gives $A(n, n, n) - A(n, n-1, n) = g(n, n) = \Sch{n-1}$, whence $2A(n, n, n) = \Sch{n-1} + 2$. Meanwhile, Proposition~\ref{prop:even-catalan} at $m = n - 1 \ge 1$ gives $2B(n, n) = 2(0 - 1) + \Sch{n-1} = \Sch{n-1} - 2$. Adding yields $2F(n, n, n) = 2\Sch{n-1}$, so $F(n, n, n) = \Sch{n-1}$ (and simultaneously $F(n, n-1, n) = F(n, n, n) - g(n, n) = 0$).
+\item \emph{Row-complete recurrence~\eqref{eq:prop31} for all $1 \le r \le k$:} Write $k = r + u$ ($u \ge 0$) and induct on $u$ to show
+\begin{equation}\label{eq:F-prop31}
+g(r, r + u) = F(r-1, r+u-1, r-1) + \sum_{i=2}^{r} \Sch{i-2}\, F(r+1-i, r+u+1-i, r+1-i).
+\end{equation}
+At $r = 1$, both sides equal $1$. For $r = m + 2 \ge 2$ and $u = 0$, the left-hand side is $g(m+2, m+2) = \Sch{m+1}$, while the right-hand side is $\Sch{m} + \sum_{p=0}^m \Sch{p}\Sch{m-p} = \Sch{m+1}$. For the step $u \to u + 1$, subtracting~\eqref{eq:F-prop31} at $u$ from $u + 1$ gives on the left $J(m+1, u+1) - J(m+1, u)$ and on the right $J(m, u+1) + \sum_{p=0}^m \Sch{p}\,J(m-p, u+1) = J(m, u+1) + J(m, u+2)$, which agree by Lemma~\ref{lem:ballot}(3)--(4).
+\item \emph{Balanced recurrence~\eqref{eq:prop32} ($d = k < r$):} Immediate specialization of Theorem~\ref{thm:master} to $d = k$.
+\item \emph{Interior recurrence~\eqref{eq:thm33} ($1 \le d < \min(r, k)$):} Expanding $F(r, k, d) - F(r, k-1, d)$, $F(r-1, k-1, d-1)$, and each $F(r+1-i, k+1-i, d+1-i)$ via Theorem~\ref{thm:master} cancels the $j = 0$ term $F(0, k+1-i, 0)\binom{r-i}{d+1-i} = \binom{r-i}{d+1-i}$ inside the $i$-sum; reindexing gives
+\begin{align*}
+&F(r-1, k-1, d-1) + \sum_{i=2}^{d} \Sch{i-2}\left(F(r+1-i, k+1-i, d+1-i) - \binom{r-i}{d+1-i}\right) \\
+&\qquad = \sum_{j=1}^{d} \left(F(j-1, k-1, j-1) + \sum_{i=2}^{j} \Sch{i-2}\,F(j+1-i, k+1-i, j+1-i)\right) \binom{r - j - 1}{d - j}.
+\end{align*}
+Since $1 \le j \le d < k$, applying~\eqref{eq:F-prop31} to each coefficient $1 \le j \le d$ yields $\sum_{j=1}^d g(j, k)\binom{r-j-1}{d-j} = F(r, k, d) - F(r, k-1, d)$.
+\end{enumerate}
+Finally, strong induction on $r + k + d$ over $0 \le d \le \min(r, k)$ matches $\sthr(r, k, d) = F(r, k, d)$ across all base and recursive branches~\eqref{eq:base}--\eqref{eq:thm33}.
+\end{proof}
+
+\section{Lean 4 Formalization, Axiom Audit, and Limitations}\label{sec:lean}
+
+The entire proof has been formalized in a standalone, reproducible Lake project (\texttt{Asr312Enumeration}) pinned to Lean~4 (\texttt{leanprover/lean4:v4.36.0}) and Mathlib (\texttt{v4.36.0}, commit \texttt{fc4f59e577feb1a49566\allowbreak 71bc04ac18aaaf8cd842}). Table~\ref{tab:lean-map} summarizes the module structure and formal correspondence.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.8pt}
+\caption{Correspondence between mathematical results and Lean~4 declarations.}\label{tab:lean-map}
+\begin{tabular}{@{}p{.22\linewidth}p{.33\linewidth}p{.39\linewidth}@{}}
+\toprule
+Module & Lean~4 Declaration & Mathematical Content \\
+\midrule
+\texttt{Defs.lean} & \texttt{gbinom}, \texttt{schroder} & Generalized $\binom{n}{m}$~\eqref{eq:gbinom} and $\Sch{n}$~\eqref{eq:schroder-def} \\
+\texttt{Defs.lean} & \texttt{s312}, \texttt{conjecturedFormula} & Recurrences~\eqref{eq:base}--\eqref{eq:thm33} and RHS of~\eqref{eq:main-formula} \\
+\texttt{BinomialLemmas.lean} & \texttt{sum\_\allowbreak range\_\allowbreak gbinom\_\allowbreak parallel\_\allowbreak conv} & Shifted parallel convolution (Lemma~\ref{lem:parallel-conv}) \\
+\texttt{CatalanSchroder.lean} & \texttt{even\_\allowbreak catalan\_\allowbreak schroder} & Even-Catalan identity (Proposition~\ref{prop:even-catalan}) \\
+\texttt{RefinedSchroder.lean} & \texttt{ballotModel\_\allowbreak succ\_\allowbreak right}, \texttt{step\_\allowbreak succ} & Refined Schr\"oder ballot model (Lemma~\ref{lem:ballot}) \\
+\texttt{MainTheorem.lean} & \texttt{master\_\allowbreak binomial\_\allowbreak expansion} & Master binomial expansion (Theorem~\ref{thm:master}) \\
+\texttt{MainTheorem.lean} & \texttt{bridge\_\allowbreak identity} & Pascal bridge identity (Lemma~\ref{lem:bridge}) \\
+\texttt{MainTheorem.lean} & \texttt{s312\_\allowbreak eq\_\allowbreak conjecturedFormula} & Main theorem on $\N^3$ (Theorem~\ref{thm:main}) \\
+\texttt{MainTheorem.lean} & \texttt{s312Int\_\allowbreak eq\_\allowbreak conjecturedFormulaInt} & Main theorem quantified over $\Z^3$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+An explicit \texttt{\#print axioms} audit on both \texttt{Asr312.s312\_\allowbreak eq\_\allowbreak conjecturedFormula} and \texttt{Asr312.s312Int\_\allowbreak eq\_\allowbreak conjecturedFormulaInt} confirms zero \texttt{sorry}, \texttt{admit}, or user-defined axioms (relying solely on Lean's standard foundational axioms \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}). In addition, an independent Python check verified all intermediate lemmas and all $2{,}470$ valid parameter triples with $0 \le r, k \le 18$.
+
+\subsection*{Scope and Limitations}
+Two scope boundaries should be noted:
+\begin{enumerate}
+\item \emph{Combinatorial recurrence interface:} Our Lean~4 formalization defines $\sthr(r, k, d)$ via the complete recursive system~\eqref{eq:base}--\eqref{eq:thm33} proved combinatorially by H\"ongesberg, Konvalinka, and Linusson~\cite{HKL26} (together with the Johansson--Linusson base case $\sthr(n,n,n) = \Sch{n-1}$~\cite{JL07}), rather than formalizing the matrix-extension definition of ASMs/ASRs from scratch.
+\item \emph{Bijective interpretation and other patterns:} Our proof of Conjecture~4.5 is algebraic. Constructing a direct sign-reversing involution or lattice-path bijection explaining the four-term closed form~\eqref{eq:main-formula}, finding a combinatorial interpretation of the balanced refinement $c_{k, j} = \sthr(j, k, j) - \sthr(j-1, k, j-1)$ posed in~\cite[Section~5.1]{HKL26}, and obtaining closed-form formulas for $132$-, $213$-, $231$-, $123$-, and $321$-avoiding ASRs remain open directions for future work.
+\end{enumerate}
+
+\begin{thebibliography}{99}
+
+\bibitem{AAR99}
+G.~E.~Andrews, R.~Askey, and R.~Roy,
+\emph{Special Functions},
+Encyclopedia of Mathematics and its Applications, Vol.~71,
+Cambridge University Press, Cambridge, 1999.
+
+\bibitem{Bar21}
+P.~Barry,
+Generalized Catalan recurrences, Riordan arrays, elliptic curves, and orthogonal polynomials,
+\emph{J. Integer Seq.} \textbf{24} (2021), no.~5, Art.~21.5.1, 48~pp.
+
+\bibitem{Bre99}
+D.~M.~Bressoud,
+\emph{Proofs and Confirmations: The Story of the Alternating Sign Matrix Conjecture},
+MAA Spectrum, Cambridge University Press, Cambridge, 1999.
+
+\bibitem{EL95}
+K.~Eriksson and S.~Linusson,
+The size of Fulton's essential set,
+\emph{Electron. J. Combin.} \textbf{2} (1995), no.~1, R6.
+
+\bibitem{HKL26}
+H.~H\"ongesberg, M.~Konvalinka, and S.~Linusson,
+Pattern avoidance in alternating sign rectangles~I: Extended avoidance,
+preprint, October~5, 2026, \texttt{arXiv:2610.07442v1}.
+
+\bibitem{JL07}
+R.~Johansson and S.~Linusson,
+Pattern avoidance in alternating sign matrices,
+\emph{Ann. Comb.} \textbf{11} (2007), no.~3--4, 471--480.
+
+\bibitem{Knu73}
+D.~E.~Knuth,
+\emph{The Art of Computer Programming, Vol.~1: Fundamental Algorithms},
+2nd~ed., Addison-Wesley, Reading, MA, 1973.
+
+\bibitem{Kup96}
+G.~Kuperberg,
+Another proof of the alternating-sign matrix conjecture,
+\emph{Internat. Math. Res. Notices} \textbf{1996} (1996), no.~3, 139--150.
+
+\bibitem{Lin02}
+S.~Linusson,
+Extended pattern avoidance,
+\emph{Discrete Math.} \textbf{246} (2002), no.~1--3, 219--230.
+
+\bibitem{MRR83}
+W.~H.~Mills, D.~P.~Robbins, and H.~Rumsey, Jr.,
+Alternating sign matrices and descending plane partitions,
+\emph{J. Combin. Theory Ser. A} \textbf{34} (1983), no.~3, 340--359.
+
+\bibitem{Zei96}
+D.~Zeilberger,
+Proof of the alternating sign matrix conjecture,
+\emph{Electron. J. Combin.} \textbf{3} (1996), no.~2, R13.
+
+\end{thebibliography}
+
+\end{document}

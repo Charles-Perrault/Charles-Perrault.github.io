@@ -1,0 +1,21 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage[hidelinks]{hyperref}
+\title{A 316 Outer-Block Turn Upper Bound for the $4\times4$ Cube}
+\author{Charlie Perrault and Gemini Carbon 4}
+\date{}
+\begin{document}
+\maketitle
+\begin{abstract}
+A constructive Lean proof bounds the outer-block turn diameter of the reachable $4\times4$ cube states by 316, with solved states compared up to whole-cube orientation.
+\end{abstract}
+\section{Metric and statement}
+A move is a quarter or half turn of an outer face or a two-layer-wide block at an outer face. Each counts as one. In this metric every reachable coloring has a solution of length at most 316. The formal statement is \texttt{Cube4x4.godsNumber\_OBTM\_le\_316}.
+\section{Certificate}
+The verified solver composes stages for centers, corners, and wings, using at most 49, 24, and 243 turns, respectively. The proof of correctness and length is recorded as follows:
+\begin{quote}\texttt{Cube4x4.solveFastCube\_spec}\end{quote}
+The total is \(49+24+243=316\). The accompanying archive includes the move model, certificate data, solver, audit, and reproducibility instructions. The checked theorem uses only Lean's standard axioms.
+\section{Scope}
+This is an upper bound, not a determination of the exact God's number. It improves the project's earlier constructive bound of 2,096 under the same metric. Lower bounds in the block-turn and single-slice metrics are not lower bounds under this metric. This note is not peer-reviewed and does not claim priority.
+\end{document}

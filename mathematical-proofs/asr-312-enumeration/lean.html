@@ -1,0 +1,1976 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="../icon.png"><title>Counting Extendably 312-Avoiding Alternating Sign Rectangles - Lean</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title">Lean proof</h1><nav class="bar"><a href="./">Back to paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><h2>Counting Extendably 312-Avoiding Alternating Sign Rectangles</h2><p class="byline">By Charlie Perrault and Gemini Carbon 4</p><p class="note">The download includes the complete Lean project.</p><details open><summary>Asr312Enumeration/MainTheorem.lean</summary><pre><code>import Asr312Enumeration.RefinedSchroder
+
+/-!
+# Proof of Conjecture 3.4 for Extendably 312-Avoiding Alternating Sign Rectangles
+
+This module completes the formal resolution of Conjecture 3.4 (`conj:312-formula`) of
+Höngesberg, Konvalinka, and Linusson (`arXiv:2610.07442v1`, October 5, 2026):
+for all integers `r, k ≥ 0` and `0 ≤ d ≤ min(r, k)`,
+`s312 r k d = conjecturedFormula r k d`.
+
+## Proof Architecture
+1. **Boundary simplification (`conjecturedFormulaInt_of_nat`)**: Combines `binom(r, d)` and
+   `2 ∑_{i=1}^d (-1)^i binom(r, d - i)` into `binom(r - 1, d) - binom(r - 1, d - 1)`.
+2. **Master Binomial Expansion (`master_binomial_expansion`)**: Proves unconditionally for all
+   `(r, k) ∈ ℤ²` and `d ∈ ℕ` that
+   `conjecturedFormulaInt r k d = ∑_{j=0}^d conjecturedFormulaInt j k j * gbinom (r - j - 1) (d - j)`.
+3. **Row-Complete First Difference (`rowDiff`)**: Establishes:
+   - `rowDiff_sub_one_self`: `rowDiff r (r - 1) = 0` for `r ≥ 2`,
+   - `rowDiff_delannoy`: `rowDiff r k = rowDiff r (k - 1) + rowDiff (r - 1) k + rowDiff (r - 1) (k - 1)`
+     for `r ≥ 2`,
+   - `rowDiff_eq_ballotModel`: `rowDiff (m + 1) (m + 1 + u) = ballotModel m u`, giving
+     `rowDiff (m + 1) (m + 1) = schroder m`,
+   - `bridge_identity`: `rowDiff (m + 1) k = aPart m k m + aPart m (k - 1) m - 2` for `m ≥ 2`.
+4. **Diagonal, Subdiagonal, Row-Complete, and Interior Identities**:
+   Combines `bridge_identity`, `rowDiff_diag`, and `even_catalan_schroder` to obtain
+   `conjecturedFormula n n n = schroder (n - 1)` and `conjecturedFormulaInt n (n - 1) n = 0`,
+   deduces Proposition 3.1 via `ballotModel`, and lifts Proposition 3.1 to Theorem 3.3 via
+   `master_binomial_expansion`.
+-/
+
+open scoped BigOperators
+open Finset
+
+namespace Asr312
+
+/-- The `k`-dependent binomial–power-of-two sum in Conjecture 3.4. -/
+def aPart (r k : ℤ) (d : ℕ) : ℤ :=
+  ∑ i ∈ Icc 1 d,
+    (2 : ℤ) ^ (i - 1) * gbinom k i *
+      (gbinom (r - 2) ((d : ℤ) - i) - 2 * gbinom (r - 2) ((d : ℤ) - i - 2))
+
+/-- The simplified `k`-independent boundary + even-Catalan sum in Conjecture 3.4. -/
+def bPart (r : ℤ) (d : ℕ) : ℤ :=
+  gbinom (r - 1) d - gbinom (r - 1) ((d : ℤ) - 1) +
+    (if d = 0 then 0 else
+      ∑ i ∈ range ((d - 1) / 2 + 1),
+        (catalan (2 * i) : ℤ) * gbinom (r - 1 + 2 * (i : ℤ)) ((d : ℤ) - 1 - 2 * (i : ℤ)))
+
+theorem conjecturedFormulaInt_of_nat (r k : ℤ) (d : ℕ) :
+    conjecturedFormulaInt r k d = aPart r k d + bPart r d := by
+  have hd_nonneg : ¬((d : ℤ) &lt; 0) := by omega
+  unfold conjecturedFormulaInt aPart bPart
+  simp only [hd_nonneg, ↓reduceIte, Int.toNat_natCast]
+  have hb := boundary_alternating_simplification r d
+  linarith
+
+@[simp]
+theorem conjecturedFormulaInt_zero_right (r k : ℤ) :
+    conjecturedFormulaInt r k (0 : ℕ) = 1 := by
+  rw [conjecturedFormulaInt_of_nat]
+  simp [aPart, bPart]
+
+@[simp]
+theorem conjecturedFormulaInt_zero (r k : ℤ) :
+    conjecturedFormulaInt r k 0 = 1 :=
+  conjecturedFormulaInt_zero_right r k
+
+@[simp]
+theorem conjecturedFormula_zero (r k : ℕ) : conjecturedFormula r k 0 = 1 := by
+  simp [conjecturedFormula]
+
+private lemma aPart_extend (k : ℤ) {j d : ℕ} (hjd : j ≤ d) :
+    aPart j k j =
+      ∑ i ∈ Icc 1 d,
+        (2 : ℤ) ^ (i - 1) * gbinom k i *
+          (gbinom ((j : ℤ) - 2) ((j : ℤ) - i) - 2 * gbinom ((j : ℤ) - 2) ((j : ℤ) - i - 2)) := by
+  unfold aPart
+  rw [← Ico_add_one_right_eq_Icc, ← Ico_add_one_right_eq_Icc,
+    ← sum_Ico_consecutive _ (by omega : 1 ≤ j + 1) (by omega : j + 1 ≤ d + 1)]
+  suffices hz :
+      (∑ i ∈ Ico (j + 1) (d + 1),
+        (2 : ℤ) ^ (i - 1) * gbinom k i *
+          (gbinom ((j : ℤ) - 2) ((j : ℤ) - i) - 2 * gbinom ((j : ℤ) - 2) ((j : ℤ) - i - 2))) = 0 by
+    omega
+  refine sum_eq_zero fun i hi =&gt; ?_
+  have hij : j + 1 ≤ i := (mem_Ico.mp hi).1
+  rw [gbinom_of_neg (by omega : (j : ℤ) - i &lt; 0),
+    gbinom_of_neg (by omega : (j : ℤ) - i - 2 &lt; 0)]
+  ring
+
+theorem aPart_master_expansion (r k : ℤ) (d : ℕ) :
+    aPart r k d =
+      ∑ j ∈ range (d + 1), aPart j k j * gbinom (r - j - 1) ((d : ℤ) - j) := by
+  trans ∑ j ∈ range (d + 1),
+      ∑ i ∈ Icc 1 d,
+        (2 : ℤ) ^ (i - 1) * gbinom k i *
+          (gbinom ((j : ℤ) - 2) ((j : ℤ) - i) - 2 * gbinom ((j : ℤ) - 2) ((j : ℤ) - i - 2)) *
+            gbinom (r - j - 1) ((d : ℤ) - j)
+  · rw [sum_comm, aPart]
+    refine sum_congr rfl fun i _ =&gt; ?_
+    have hfactor :
+        (∑ j ∈ range (d + 1),
+          (2 : ℤ) ^ (i - 1) * gbinom k i *
+            (gbinom ((j : ℤ) - 2) ((j : ℤ) - i) - 2 * gbinom ((j : ℤ) - 2) ((j : ℤ) - i - 2)) *
+              gbinom (r - j - 1) ((d : ℤ) - j)) =
+          ((2 : ℤ) ^ (i - 1) * gbinom k i) *
+            ((∑ j ∈ range (d + 1),
+                gbinom ((j : ℤ) + (-2)) ((j : ℤ) - i) * gbinom (r - j - 1) ((d : ℤ) - j)) -
+              2 * ∑ j ∈ range (d + 1),
+                gbinom ((j : ℤ) + (-2)) ((j : ℤ) - ((i + 2 : ℕ) : ℤ)) *
+                  gbinom (r - j - 1) ((d : ℤ) - j)) := by
+      rw [mul_sub, mul_sum, ← mul_assoc, mul_sum, ← sum_sub_distrib]
+      refine sum_congr rfl fun j _ =&gt; ?_
+      have hsub1 : (j : ℤ) + (-2) = (j : ℤ) - 2 := by ring
+      have hsub2 : (j : ℤ) - ((i + 2 : ℕ) : ℤ) = (j : ℤ) - i - 2 := by push_cast; ring
+      rw [hsub1, hsub2]
+      ring
+    rw [hfactor, sum_range_gbinom_parallel_conv r (-2) i d,
+      sum_range_gbinom_parallel_conv r (-2) (i + 2) d]
+    have hr2 : r + (-2) = r - 2 := by ring
+    have hd2 : (d : ℤ) - ((i + 2 : ℕ) : ℤ) = (d : ℤ) - i - 2 := by push_cast; ring
+    rw [hr2, hd2]
+  · refine sum_congr rfl fun j hj =&gt; ?_
+    have hjd : j ≤ d := Nat.lt_succ_iff.mp (mem_range.mp hj)
+    rw [aPart_extend k hjd, sum_mul]
+
+private lemma bPart_diag_extend (j M : ℕ) (hM : j = 0 ∨ (j - 1) / 2 + 1 ≤ M) :
+    bPart j j =
+      gbinom ((j : ℤ) - 1) j - gbinom ((j : ℤ) - 1) ((j : ℤ) - 1) +
+        ∑ i ∈ range M,
+          (catalan (2 * i) : ℤ) *
+            gbinom ((j : ℤ) - 1 + 2 * (i : ℤ)) ((j : ℤ) - 1 - 2 * (i : ℤ)) := by
+  unfold bPart
+  by_cases hj0 : j = 0
+  · subst hj0
+    simp only [↓reduceIte, add_zero]
+    suffices hz :
+        (∑ i ∈ range M,
+          (catalan (2 * i) : ℤ) *
+            gbinom (((0 : ℕ) : ℤ) - 1 + 2 * (i : ℤ)) (((0 : ℕ) : ℤ) - 1 - 2 * (i : ℤ))) = 0 by
+      linarith
+    refine sum_eq_zero fun i _ =&gt; ?_
+    rw [gbinom_of_neg (by omega : ((0 : ℕ) : ℤ) - 1 - 2 * (i : ℤ) &lt; 0), mul_zero]
+  · simp only [hj0, ↓reduceIte]
+    have hle : (j - 1) / 2 + 1 ≤ M := hM.resolve_left hj0
+    congr 1
+    rw [← sum_range_add_sum_Ico _ hle]
+    suffices hz :
+        (∑ i ∈ Ico ((j - 1) / 2 + 1) M,
+          (catalan (2 * i) : ℤ) *
+            gbinom ((j : ℤ) - 1 + 2 * (i : ℤ)) ((j : ℤ) - 1 - 2 * (i : ℤ))) = 0 by
+      omega
+    refine sum_eq_zero fun i hi =&gt; ?_
+    have hi_lb : (j - 1) / 2 + 1 ≤ i := (mem_Ico.mp hi).1
+    rw [gbinom_of_neg (by omega : (j : ℤ) - 1 - 2 * (i : ℤ) &lt; 0), mul_zero]
+
+theorem bPart_master_expansion (r : ℤ) (d : ℕ) :
+    bPart r d =
+      ∑ j ∈ range (d + 1), bPart j j * gbinom (r - j - 1) ((d : ℤ) - j) := by
+  cases d with
+  | zero =&gt;
+    simp [bPart]
+  | succ m =&gt;
+    set d := m + 1
+    set M := (d - 1) / 2 + 1
+    trans ∑ j ∈ range (d + 1),
+        (gbinom ((j : ℤ) - 1) j - gbinom ((j : ℤ) - 1) ((j : ℤ) - 1) +
+          ∑ i ∈ range M,
+            (catalan (2 * i) : ℤ) *
+              gbinom ((j : ℤ) - 1 + 2 * (i : ℤ)) ((j : ℤ) - 1 - 2 * (i : ℤ))) *
+          gbinom (r - j - 1) ((d : ℤ) - j)
+    · have h1 :=
+        sum_range_gbinom_parallel_conv r (-1) 0 d
+      have h2 :=
+        sum_range_gbinom_parallel_conv r (-1) 1 d
+      have hsplit :
+          (∑ j ∈ range (d + 1),
+            (gbinom ((j : ℤ) - 1) j - gbinom ((j : ℤ) - 1) ((j : ℤ) - 1) +
+              ∑ i ∈ range M,
+                (catalan (2 * i) : ℤ) *
+                  gbinom ((j : ℤ) - 1 + 2 * (i : ℤ)) ((j : ℤ) - 1 - 2 * (i : ℤ))) *
+              gbinom (r - j - 1) ((d : ℤ) - j)) =
+            (∑ j ∈ range (d + 1),
+                gbinom ((j : ℤ) + (-1)) ((j : ℤ) - (0 : ℕ)) * gbinom (r - j - 1) ((d : ℤ) - j)) -
+              (∑ j ∈ range (d + 1),
+                gbinom ((j : ℤ) + (-1)) ((j : ℤ) - (1 : ℕ)) * gbinom (r - j - 1) ((d : ℤ) - j)) +
+              ∑ j ∈ range (d + 1),
+                (∑ i ∈ range M,
+                  (catalan (2 * i) : ℤ) *
+                    gbinom ((j : ℤ) - 1 + 2 * (i : ℤ)) ((j : ℤ) - 1 - 2 * (i : ℤ))) *
+                  gbinom (r - j - 1) ((d : ℤ) - j) := by
+        rw [← sum_sub_distrib, ← sum_add_distrib]
+        refine sum_congr rfl fun j _ =&gt; ?_
+        have hj1 : (j : ℤ) + (-1) = (j : ℤ) - 1 := by ring
+        have hj0 : (j : ℤ) - ((0 : ℕ) : ℤ) = (j : ℤ) := by simp
+        have hj1&#x27; : (j : ℤ) - ((1 : ℕ) : ℤ) = (j : ℤ) - 1 := by simp
+        rw [hj1, hj0, hj1&#x27;]
+        ring
+      rw [hsplit, h1, h2]
+      have hr1 : r + (-1) = r - 1 := by ring
+      have hd0 : (d : ℤ) - ((0 : ℕ) : ℤ) = (d : ℤ) := by simp
+      have hd1 : (d : ℤ) - ((1 : ℕ) : ℤ) = (d : ℤ) - 1 := by simp
+      rw [hr1, hd0, hd1]
+      unfold bPart
+      have hd_ne : d ≠ 0 := Nat.succ_ne_zero m
+      simp only [hd_ne, ↓reduceIte]
+      congr 1
+      symm
+      calc
+        (∑ j ∈ range (d + 1),
+          (∑ i ∈ range M,
+            (catalan (2 * i) : ℤ) *
+              gbinom ((j : ℤ) - 1 + 2 * (i : ℤ)) ((j : ℤ) - 1 - 2 * (i : ℤ))) *
+            gbinom (r - j - 1) ((d : ℤ) - j))
+          = ∑ j ∈ range (d + 1), ∑ i ∈ range M,
+              (catalan (2 * i) : ℤ) *
+                (gbinom ((j : ℤ) + (2 * (i : ℤ) - 1)) ((j : ℤ) - ((2 * i + 1 : ℕ) : ℤ)) *
+                  gbinom (r - j - 1) ((d : ℤ) - j)) := by
+            refine sum_congr rfl fun j _ =&gt; ?_
+            rw [sum_mul]
+            refine sum_congr rfl fun i _ =&gt; ?_
+            have ha : (j : ℤ) - 1 + 2 * (i : ℤ) = (j : ℤ) + (2 * (i : ℤ) - 1) := by ring
+            have hb : (j : ℤ) - 1 - 2 * (i : ℤ) = (j : ℤ) - ((2 * i + 1 : ℕ) : ℤ) := by
+              push_cast; ring
+            rw [ha, hb, mul_assoc]
+        _ = ∑ i ∈ range M,
+              (catalan (2 * i) : ℤ) *
+                ∑ j ∈ range (d + 1),
+                  gbinom ((j : ℤ) + (2 * (i : ℤ) - 1)) ((j : ℤ) - ((2 * i + 1 : ℕ) : ℤ)) *
+                    gbinom (r - j - 1) ((d : ℤ) - j) := by
+            rw [sum_comm]
+            exact sum_congr rfl fun i _ =&gt; (mul_sum _ _ _).symm
+        _ = ∑ i ∈ range M,
+              (catalan (2 * i) : ℤ) *
+                gbinom (r - 1 + 2 * (i : ℤ)) ((d : ℤ) - 1 - 2 * (i : ℤ)) := by
+            refine sum_congr rfl fun i _ =&gt; ?_
+            rw [sum_range_gbinom_parallel_conv r (2 * (i : ℤ) - 1) (2 * i + 1) d]
+            congr 1
+            have ha : r + (2 * (i : ℤ) - 1) = r - 1 + 2 * (i : ℤ) := by ring
+            have hb : (d : ℤ) - ((2 * i + 1 : ℕ) : ℤ) = (d : ℤ) - 1 - 2 * (i : ℤ) := by
+              push_cast; ring
+            rw [ha, hb]
+    · refine sum_congr rfl fun j hj =&gt; ?_
+      have hjd : j ≤ d := Nat.lt_succ_iff.mp (mem_range.mp hj)
+      have hM : j = 0 ∨ (j - 1) / 2 + 1 ≤ M := by
+        rcases eq_or_ne j 0 with rfl | hj0
+        · exact Or.inl rfl
+        · right
+          have : j - 1 ≤ d - 1 := by omega
+          exact Nat.succ_le_succ (Nat.div_le_div_right this)
+      rw [bPart_diag_extend j M hM]
+
+/-- Master binomial expansion of `conjecturedFormulaInt r k d` in the basis
+`gbinom (r - j - 1) (d - j)`. -/
+theorem master_binomial_expansion (r k : ℤ) (d : ℕ) :
+    conjecturedFormulaInt r k d =
+      ∑ j ∈ range (d + 1),
+        conjecturedFormulaInt j k j * gbinom (r - j - 1) ((d : ℤ) - j) := by
+  rw [conjecturedFormulaInt_of_nat, aPart_master_expansion, bPart_master_expansion, ← sum_add_distrib]
+  refine sum_congr rfl fun j _ =&gt; ?_
+  rw [conjecturedFormulaInt_of_nat, add_mul]
+
+/-- First difference in `k` of the row-complete formula `conjecturedFormulaInt r k r`. -/
+def rowDiff (r : ℕ) (k : ℤ) : ℤ :=
+  conjecturedFormulaInt r k r - conjecturedFormulaInt r (k - 1) r
+
+theorem rowDiff_eq_aPart_sub (r : ℕ) (k : ℤ) :
+    rowDiff r k = aPart r k r - aPart r (k - 1) r := by
+  unfold rowDiff
+  rw [conjecturedFormulaInt_of_nat, conjecturedFormulaInt_of_nat]
+  ring
+
+theorem rowDiff_eq_sum (r : ℕ) (k : ℤ) :
+    rowDiff r k =
+      ∑ i ∈ Icc 1 r,
+        (2 : ℤ) ^ (i - 1) * gbinom (k - 1) ((i : ℤ) - 1) *
+          (gbinom ((r : ℤ) - 2) ((r : ℤ) - i) - 2 * gbinom ((r : ℤ) - 2) ((r : ℤ) - i - 2)) := by
+  rw [rowDiff_eq_aPart_sub, aPart, aPart, ← sum_sub_distrib]
+  refine sum_congr rfl fun i _ =&gt; ?_
+  have hsub : gbinom k i - gbinom (k - 1) i = gbinom (k - 1) ((i : ℤ) - 1) := by
+    have := gbinom_sub_one k i
+    linarith
+  calc
+    (2 : ℤ) ^ (i - 1) * gbinom k i *
+        (gbinom ((r : ℤ) - 2) ((r : ℤ) - i) - 2 * gbinom ((r : ℤ) - 2) ((r : ℤ) - i - 2)) -
+      (2 : ℤ) ^ (i - 1) * gbinom (k - 1) i *
+        (gbinom ((r : ℤ) - 2) ((r : ℤ) - i) - 2 * gbinom ((r : ℤ) - 2) ((r : ℤ) - i - 2))
+      = (2 : ℤ) ^ (i - 1) * (gbinom k i - gbinom (k - 1) i) *
+          (gbinom ((r : ℤ) - 2) ((r : ℤ) - i) - 2 * gbinom ((r : ℤ) - 2) ((r : ℤ) - i - 2)) := by ring
+    _ = (2 : ℤ) ^ (i - 1) * gbinom (k - 1) ((i : ℤ) - 1) *
+          (gbinom ((r : ℤ) - 2) ((r : ℤ) - i) - 2 * gbinom ((r : ℤ) - 2) ((r : ℤ) - i - 2)) := by
+        rw [hsub]
+
+@[simp]
+theorem rowDiff_one (k : ℤ) : rowDiff 1 k = 1 := by
+  rw [rowDiff_eq_sum]
+  simp
+
+/-- Subdiagonal vanishing `rowDiff r (r - 1) = 0` for all `r ≥ 2`. -/
+theorem rowDiff_sub_one_self {r : ℕ} (hr : 2 ≤ r) : rowDiff r ((r : ℤ) - 1) = 0 := by
+  set n : ℕ := r - 2
+  have hr_eq : r = n + 2 := by omega
+  rw [hr_eq, rowDiff_eq_sum, ← Ico_add_one_right_eq_Icc, sum_Ico_eq_sum_range]
+  have hlen : n + 2 + 1 - 1 = n + 2 := by omega
+  rw [hlen, sum_range_succ _ (n + 1)]
+  have htop :
+      (2 : ℤ) ^ (1 + (n + 1) - 1) *
+        gbinom (((n + 2 : ℕ) : ℤ) - 1 - 1) (((1 + (n + 1) : ℕ) : ℤ) - 1) *
+        (gbinom (((n + 2 : ℕ) : ℤ) - 2) (((n + 2 : ℕ) : ℤ) - (1 + (n + 1) : ℕ)) -
+          2 * gbinom (((n + 2 : ℕ) : ℤ) - 2) (((n + 2 : ℕ) : ℤ) - (1 + (n + 1) : ℕ) - 2)) = 0 := by
+    have h1 : (((n + 2 : ℕ) : ℤ) - 1 - 1) = (n : ℤ) := by push_cast; ring
+    have h2 : (((1 + (n + 1) : ℕ) : ℤ) - 1) = ((n + 1 : ℕ) : ℤ) := by push_cast; ring
+    rw [h1, h2, gbinom_natCast, Nat.choose_succ_self]
+    simp
+  rw [htop, add_zero]
+  trans (∑ j ∈ range (n + 1), (2 : ℤ) ^ j * (n.choose j : ℤ) * (n.choose (n + 1 - j) : ℤ)) -
+      ∑ j ∈ range (n + 1), (2 : ℤ) ^ j * (n.choose j : ℤ) * (2 * gbinom n ((n : ℤ) - 1 - j))
+  · rw [← sum_sub_distrib]
+    refine sum_congr rfl fun j hj =&gt; ?_
+    have hj_le : j ≤ n := Nat.lt_succ_iff.mp (mem_range.mp hj)
+    have e1 : 1 + j - 1 = j := by omega
+    have e2 : (((n + 2 : ℕ) : ℤ) - 1 - 1) = (n : ℤ) := by push_cast; ring
+    have e3 : (((1 + j : ℕ) : ℤ) - 1) = (j : ℤ) := by push_cast; ring
+    have e4 : (((n + 2 : ℕ) : ℤ) - 2) = (n : ℤ) := by push_cast; ring
+    have e5 : (((n + 2 : ℕ) : ℤ) - ((1 + j : ℕ) : ℤ)) = ((n + 1 - j : ℕ) : ℤ) := by omega
+    have e6 : ((n + 1 - j : ℕ) : ℤ) - 2 = (n : ℤ) - 1 - j := by omega
+    rw [e1, e2, e3, e4, e5, e6, gbinom_natCast, gbinom_natCast]
+    ring
+  · rw [sum_range_succ&#x27; _ n, sum_range_succ _ n]
+    have hz1 : (2 : ℤ) ^ 0 * (n.choose 0 : ℤ) * (n.choose (n + 1 - 0) : ℤ) = 0 := by
+      simp
+    have hz2 : (2 : ℤ) ^ n * (n.choose n : ℤ) * (2 * gbinom n ((n : ℤ) - 1 - n)) = 0 := by
+      rw [gbinom_of_neg (by omega : (n : ℤ) - 1 - n &lt; 0)]
+      simp
+    rw [hz1, add_zero, hz2, add_zero, sub_eq_zero]
+    refine sum_congr rfl fun l hl =&gt; ?_
+    have hl_lt : l &lt; n := mem_range.mp hl
+    have el1 : n + 1 - (l + 1) = n - l := by omega
+    have el2 : ((n : ℤ) - 1 - l) = ((n - 1 - l : ℕ) : ℤ) := by omega
+    rw [el1, el2, gbinom_natCast]
+    have hc1 : n.choose (n - l) = n.choose l := Nat.choose_symm (by omega)
+    have hc2 : n.choose (n - 1 - l) = n.choose (l + 1) := by
+      rw [show n - 1 - l = n - (l + 1) by omega]
+      exact Nat.choose_symm (by omega)
+    rw [hc1, hc2, pow_succ]
+    ring
+
+/-- Three-term Delannoy recurrence for `rowDiff` across all `r ≥ 2` and `k ∈ ℤ`. -/
+theorem rowDiff_delannoy {r : ℕ} (hr : 2 ≤ r) (k : ℤ) :
+    rowDiff r k = rowDiff r (k - 1) + rowDiff (r - 1) k + rowDiff (r - 1) (k - 1) := by
+  set m : ℕ := r - 1
+  have hm : 1 ≤ m := by omega
+  have hr_eq : r = m + 1 := by omega
+  rw [hr_eq]
+  suffices hdiff : rowDiff (m + 1) k - rowDiff (m + 1) (k - 1) = rowDiff m k + rowDiff m (k - 1) by
+    linarith
+  have hlhs :
+      rowDiff (m + 1) k - rowDiff (m + 1) (k - 1) =
+        ∑ j ∈ Icc 1 m,
+          (2 : ℤ) ^ j * gbinom (k - 2) ((j : ℤ) - 1) *
+            (gbinom ((m : ℤ) - 1) ((m : ℤ) - j) - 2 * gbinom ((m : ℤ) - 1) ((m : ℤ) - j - 2)) := by
+    rw [rowDiff_eq_sum, rowDiff_eq_sum, ← sum_sub_distrib]
+    rw [← Ico_add_one_right_eq_Icc, sum_eq_sum_Ico_succ_bot (by omega : 1 &lt; m + 1 + 1)]
+    have hbot :
+        (2 : ℤ) ^ (1 - 1) * gbinom (k - 1) (((1 : ℕ) : ℤ) - 1) *
+          (gbinom (((m + 1 : ℕ) : ℤ) - 2) (((m + 1 : ℕ) : ℤ) - (1 : ℕ)) -
+            2 * gbinom (((m + 1 : ℕ) : ℤ) - 2) (((m + 1 : ℕ) : ℤ) - (1 : ℕ) - 2)) -
+        (2 : ℤ) ^ (1 - 1) * gbinom (k - 1 - 1) (((1 : ℕ) : ℤ) - 1) *
+          (gbinom (((m + 1 : ℕ) : ℤ) - 2) (((m + 1 : ℕ) : ℤ) - (1 : ℕ)) -
+            2 * gbinom (((m + 1 : ℕ) : ℤ) - 2) (((m + 1 : ℕ) : ℤ) - (1 : ℕ) - 2)) = 0 := by
+      have h1 : (((1 : ℕ) : ℤ) - 1) = 0 := by simp
+      rw [h1, gbinom_zero_right, gbinom_zero_right]
+      ring
+    rw [hbot, zero_add, ← Ico_add_one_right_eq_Icc]
+    have hshift :=
+      (sum_Ico_add&#x27; (fun i : ℕ =&gt;
+        (2 : ℤ) ^ (i - 1) * gbinom (k - 1) ((i : ℤ) - 1) *
+          (gbinom (((m + 1 : ℕ) : ℤ) - 2) (((m + 1 : ℕ) : ℤ) - (i : ℤ)) -
+            2 * gbinom (((m + 1 : ℕ) : ℤ) - 2) (((m + 1 : ℕ) : ℤ) - (i : ℤ) - 2)) -
+        (2 : ℤ) ^ (i - 1) * gbinom (k - 1 - 1) ((i : ℤ) - 1) *
+          (gbinom (((m + 1 : ℕ) : ℤ) - 2) (((m + 1 : ℕ) : ℤ) - (i : ℤ)) -
+            2 * gbinom (((m + 1 : ℕ) : ℤ) - 2) (((m + 1 : ℕ) : ℤ) - (i : ℤ) - 2))) 1 (m + 1) 1).symm
+    rw [hshift]
+    refine sum_congr rfl fun j _ =&gt; ?_
+    have e1 : j + 1 - 1 = j := by omega
+    have e2 : (((j + 1 : ℕ) : ℤ) - 1) = (j : ℤ) := by push_cast; ring
+    have e3 : (((m + 1 : ℕ) : ℤ) - 2) = (m : ℤ) - 1 := by push_cast; ring
+    have e4 : (((m + 1 : ℕ) : ℤ) - ((j + 1 : ℕ) : ℤ)) = (m : ℤ) - j := by push_cast; ring
+    have ek : k - 1 - 1 = k - 2 := by ring
+    rw [e1, e2, e3, e4, ek]
+    have hg : gbinom (k - 1) j - gbinom (k - 2) j = gbinom (k - 2) ((j : ℤ) - 1) := by
+      have := gbinom_sub_one (k - 1) j
+      have hk2 : k - 1 - 1 = k - 2 := by ring
+      rw [hk2] at this
+      linarith
+    calc
+      (2 : ℤ) ^ j * gbinom (k - 1) j *
+          (gbinom ((m : ℤ) - 1) ((m : ℤ) - j) - 2 * gbinom ((m : ℤ) - 1) ((m : ℤ) - j - 2)) -
+        (2 : ℤ) ^ j * gbinom (k - 2) j *
+          (gbinom ((m : ℤ) - 1) ((m : ℤ) - j) - 2 * gbinom ((m : ℤ) - 1) ((m : ℤ) - j - 2))
+        = (2 : ℤ) ^ j * (gbinom (k - 1) j - gbinom (k - 2) j) *
+            (gbinom ((m : ℤ) - 1) ((m : ℤ) - j) - 2 * gbinom ((m : ℤ) - 1) ((m : ℤ) - j - 2)) := by ring
+      _ = (2 : ℤ) ^ j * gbinom (k - 2) ((j : ℤ) - 1) *
+            (gbinom ((m : ℤ) - 1) ((m : ℤ) - j) - 2 * gbinom ((m : ℤ) - 1) ((m : ℤ) - j - 2)) := by
+          rw [hg]
+  rw [hlhs]
+  have hsplit :
+      (∑ j ∈ Icc 1 m,
+        (2 : ℤ) ^ j * gbinom (k - 2) ((j : ℤ) - 1) *
+          (gbinom ((m : ℤ) - 1) ((m : ℤ) - j) - 2 * gbinom ((m : ℤ) - 1) ((m : ℤ) - j - 2))) =
+        (∑ j ∈ Icc 1 m,
+          (2 : ℤ) ^ j * gbinom (k - 2) ((j : ℤ) - 1) *
+            (gbinom ((m : ℤ) - 2) ((m : ℤ) - j) - 2 * gbinom ((m : ℤ) - 2) ((m : ℤ) - j - 2))) +
+        ∑ j ∈ Icc 1 m,
+          (2 : ℤ) ^ j * gbinom (k - 2) ((j : ℤ) - 1) *
+            (gbinom ((m : ℤ) - 2) ((m : ℤ) - j - 1) - 2 * gbinom ((m : ℤ) - 2) ((m : ℤ) - j - 3)) := by
+    rw [← sum_add_distrib]
+    refine sum_congr rfl fun j _ =&gt; ?_
+    have p1 := gbinom_sub_one ((m : ℤ) - 1) ((m : ℤ) - j)
+    have p2 := gbinom_sub_one ((m : ℤ) - 1) ((m : ℤ) - j - 2)
+    have hm2 : (m : ℤ) - 1 - 1 = (m : ℤ) - 2 := by ring
+    have hm3 : (m : ℤ) - j - 2 - 1 = (m : ℤ) - j - 3 := by ring
+    rw [hm2] at p1 p2
+    rw [hm3] at p2
+    rw [p1, p2]
+    ring
+  rw [hsplit]
+  have hL2 :
+      (∑ j ∈ Icc 1 m,
+        (2 : ℤ) ^ j * gbinom (k - 2) ((j : ℤ) - 1) *
+          (gbinom ((m : ℤ) - 2) ((m : ℤ) - j - 1) - 2 * gbinom ((m : ℤ) - 2) ((m : ℤ) - j - 3))) =
+        ∑ i ∈ Icc 1 m,
+          (2 : ℤ) ^ (i - 1) * gbinom (k - 2) ((i : ℤ) - 2) *
+            (gbinom ((m : ℤ) - 2) ((m : ℤ) - i) - 2 * gbinom ((m : ℤ) - 2) ((m : ℤ) - i - 2)) := by
+    rw [← Ico_add_one_right_eq_Icc, sum_Ico_succ_top hm]
+    have htop :
+        (2 : ℤ) ^ m * gbinom (k - 2) ((m : ℤ) - 1) *
+          (gbinom ((m : ℤ) - 2) ((m : ℤ) - m - 1) - 2 * gbinom ((m : ℤ) - 2) ((m : ℤ) - m - 3)) = 0 := by
+      rw [gbinom_of_neg (by omega : (m : ℤ) - m - 1 &lt; 0),
+        gbinom_of_neg (by omega : (m : ℤ) - m - 3 &lt; 0)]
+      ring
+    rw [htop, add_zero]
+    symm
+    rw [sum_eq_sum_Ico_succ_bot (by omega : 1 &lt; m + 1)]
+    have hbot :
+        (2 : ℤ) ^ (1 - 1) * gbinom (k - 2) (((1 : ℕ) : ℤ) - 2) *
+          (gbinom ((m : ℤ) - 2) ((m : ℤ) - (1 : ℕ)) - 2 * gbinom ((m : ℤ) - 2) ((m : ℤ) - (1 : ℕ) - 2)) = 0 := by
+      rw [gbinom_of_neg (by omega : ((1 : ℕ) : ℤ) - 2 &lt; 0)]
+      ring
+    rw [hbot, zero_add]
+    have hshift :=
+      (sum_Ico_add&#x27; (fun i : ℕ =&gt;
+        (2 : ℤ) ^ (i - 1) * gbinom (k - 2) ((i : ℤ) - 2) *
+          (gbinom ((m : ℤ) - 2) ((m : ℤ) - (i : ℤ)) - 2 * gbinom ((m : ℤ) - 2) ((m : ℤ) - (i : ℤ) - 2))) 1 m 1).symm
+    rw [hshift]
+    refine sum_congr rfl fun j _ =&gt; ?_
+    have e1 : j + 1 - 1 = j := by omega
+    have e2 : (((j + 1 : ℕ) : ℤ) - 2) = (j : ℤ) - 1 := by push_cast; ring
+    have e3 : ((m : ℤ) - ((j + 1 : ℕ) : ℤ)) = (m : ℤ) - j - 1 := by push_cast; ring
+    have e4 : (m : ℤ) - (j : ℤ) - 1 - 2 = (m : ℤ) - j - 3 := by ring
+    rw [e1, e2, e3, e4]
+  rw [hL2, ← sum_add_distrib, rowDiff_eq_sum, rowDiff_eq_sum, ← sum_add_distrib]
+  refine sum_congr rfl fun i hi =&gt; ?_
+  have hi1 : 1 ≤ i := (mem_Icc.mp hi).1
+  have hp : (2 : ℤ) ^ i = 2 * (2 : ℤ) ^ (i - 1) := by
+    conv_lhs =&gt; rw [show i = (i - 1) + 1 by omega, pow_succ&#x27;]
+  have hg : gbinom (k - 1) ((i : ℤ) - 1) = gbinom (k - 2) ((i : ℤ) - 2) + gbinom (k - 2) ((i : ℤ) - 1) := by
+    have := gbinom_sub_one (k - 1) ((i : ℤ) - 1)
+    have hk2 : k - 1 - 1 = k - 2 := by ring
+    have hi2 : (i : ℤ) - 1 - 1 = (i : ℤ) - 2 := by ring
+    rw [hk2, hi2] at this
+    exact this
+  have hk2 : k - 1 - 1 = k - 2 := by ring
+  rw [hp, hg, hk2]
+  ring
+
+/-- Identification of `rowDiff (m + 1) (m + 1 + u)` with the refined-Schröder ballot model. -/
+theorem rowDiff_eq_ballotModel (m u : ℕ) :
+    rowDiff (m + 1) ((m : ℤ) + 1 + u) = ballotModel m u := by
+  induction m generalizing u with
+  | zero =&gt;
+    simp
+  | succ m&#x27; ihm =&gt;
+    induction u with
+    | zero =&gt;
+      have hdel := rowDiff_delannoy (by omega : 2 ≤ m&#x27; + 2) (((m&#x27; + 1 : ℕ) : ℤ) + 1 + (0 : ℕ))
+      have hm1 : m&#x27; + 2 - 1 = m&#x27; + 1 := by omega
+      rw [hm1] at hdel
+      have hsub0 : rowDiff (m&#x27; + 2) (((m&#x27; + 1 : ℕ) : ℤ) + 1 + (0 : ℕ) - 1) = 0 := by
+        have harg0 : (((m&#x27; + 1 : ℕ) : ℤ) + 1 + (0 : ℕ) - 1) = ((m&#x27; + 2 : ℕ) : ℤ) - 1 := by
+          push_cast; ring
+        rw [harg0]
+        exact rowDiff_sub_one_self (by omega)
+      have r1 : rowDiff (m&#x27; + 1) (((m&#x27; + 1 : ℕ) : ℤ) + 1 + (0 : ℕ)) = ballotModel m&#x27; 1 := by
+        have harg1 : (((m&#x27; + 1 : ℕ) : ℤ) + 1 + (0 : ℕ)) = (m&#x27; : ℤ) + 1 + ((1 : ℕ) : ℤ) := by
+          push_cast; ring
+        rw [harg1]
+        exact ihm 1
+      have r2 : rowDiff (m&#x27; + 1) (((m&#x27; + 1 : ℕ) : ℤ) + 1 + (0 : ℕ) - 1) = ballotModel m&#x27; 0 := by
+        have harg2 : (((m&#x27; + 1 : ℕ) : ℤ) + 1 + (0 : ℕ) - 1) = (m&#x27; : ℤ) + 1 + ((0 : ℕ) : ℤ) := by
+          push_cast; ring
+        rw [harg2]
+        exact ihm 0
+      rw [hdel, hsub0, zero_add, r1, r2, ballotModel_step_zero]
+    | succ u&#x27; ihu =&gt;
+      have hdel := rowDiff_delannoy (by omega : 2 ≤ m&#x27; + 2)
+        (((m&#x27; + 1 : ℕ) : ℤ) + 1 + ((u&#x27; + 1 : ℕ) : ℤ))
+      have hm1 : m&#x27; + 2 - 1 = m&#x27; + 1 := by omega
+      rw [hm1] at hdel
+      have r1 :
+          rowDiff (m&#x27; + 2) (((m&#x27; + 1 : ℕ) : ℤ) + 1 + ((u&#x27; + 1 : ℕ) : ℤ) - 1) =
+            ballotModel (m&#x27; + 1) u&#x27; := by
+        have e1 : (((m&#x27; + 1 : ℕ) : ℤ) + 1 + ((u&#x27; + 1 : ℕ) : ℤ) - 1) =
+            (((m&#x27; + 1 : ℕ) : ℤ) + 1 + (u&#x27; : ℤ)) := by push_cast; ring
+        rw [e1]
+        exact ihu
+      have r2 :
+          rowDiff (m&#x27; + 1) (((m&#x27; + 1 : ℕ) : ℤ) + 1 + ((u&#x27; + 1 : ℕ) : ℤ)) =
+            ballotModel m&#x27; (u&#x27; + 2) := by
+        have e2 : (((m&#x27; + 1 : ℕ) : ℤ) + 1 + ((u&#x27; + 1 : ℕ) : ℤ)) =
+            ((m&#x27; : ℤ) + 1 + ((u&#x27; + 2 : ℕ) : ℤ)) := by push_cast; ring
+        rw [e2]
+        exact ihm (u&#x27; + 2)
+      have r3 :
+          rowDiff (m&#x27; + 1) (((m&#x27; + 1 : ℕ) : ℤ) + 1 + ((u&#x27; + 1 : ℕ) : ℤ) - 1) =
+            ballotModel m&#x27; (u&#x27; + 1) := by
+        have e3 : (((m&#x27; + 1 : ℕ) : ℤ) + 1 + ((u&#x27; + 1 : ℕ) : ℤ) - 1) =
+            ((m&#x27; : ℤ) + 1 + ((u&#x27; + 1 : ℕ) : ℤ)) := by push_cast; ring
+        rw [e3]
+        exact ihm (u&#x27; + 1)
+      rw [hdel, r1, r2, r3, ballotModel_step_succ]
+
+theorem rowDiff_diag (m : ℕ) : rowDiff (m + 1) ((m : ℤ) + 1) = (schroder m : ℤ) := by
+  have h := rowDiff_eq_ballotModel m 0
+  simpa [ballotModel_zero_right] using h
+
+/-- Pascal bridge identity: for all `m ≥ 2` and `k ∈ ℤ`,
+`rowDiff (m + 1) k = aPart m k m + aPart m (k - 1) m - 2`. -/
+theorem bridge_identity {m : ℕ} (hm : 2 ≤ m) (k : ℤ) :
+    rowDiff (m + 1) k = aPart m k m + aPart m (k - 1) m - 2 := by
+  have hsplit :
+      aPart m k m + aPart m (k - 1) m =
+        (∑ j ∈ Icc 1 m,
+          (2 : ℤ) ^ j * gbinom (k - 1) j *
+            (gbinom ((m : ℤ) - 2) ((m : ℤ) - j) - 2 * gbinom ((m : ℤ) - 2) ((m : ℤ) - j - 2))) +
+        ∑ i ∈ Icc 1 m,
+          (2 : ℤ) ^ (i - 1) * gbinom (k - 1) ((i : ℤ) - 1) *
+            (gbinom ((m : ℤ) - 2) ((m : ℤ) - i) - 2 * gbinom ((m : ℤ) - 2) ((m : ℤ) - i - 2)) := by
+    rw [aPart, aPart, ← sum_add_distrib, ← sum_add_distrib]
+    refine sum_congr rfl fun j hj =&gt; ?_
+    have hj1 : 1 ≤ j := (mem_Icc.mp hj).1
+    have hp : (2 : ℤ) ^ j = 2 * (2 : ℤ) ^ (j - 1) := by
+      conv_lhs =&gt; rw [show j = (j - 1) + 1 by omega, pow_succ&#x27;]
+    have hg := gbinom_sub_one k j
+    rw [hp, hg]
+    ring
+  have hshift :
+      (∑ j ∈ Icc 1 m,
+        (2 : ℤ) ^ j * gbinom (k - 1) j *
+          (gbinom ((m : ℤ) - 2) ((m : ℤ) - j) - 2 * gbinom ((m : ℤ) - 2) ((m : ℤ) - j - 2))) - 2 =
+        ∑ i ∈ Icc 1 (m + 1),
+          (2 : ℤ) ^ (i - 1) * gbinom (k - 1) ((i : ℤ) - 1) *
+            (gbinom ((m : ℤ) - 2) ((m : ℤ) + 1 - i) - 2 * gbinom ((m : ℤ) - 2) ((m : ℤ) - 1 - i)) := by
+    symm
+    rw [← Ico_add_one_right_eq_Icc, sum_eq_sum_Ico_succ_bot (by omega : 1 &lt; m + 1 + 1)]
+    have hbot :
+        (2 : ℤ) ^ (1 - 1) * gbinom (k - 1) (((1 : ℕ) : ℤ) - 1) *
+          (gbinom ((m : ℤ) - 2) ((m : ℤ) + 1 - (1 : ℕ)) -
+            2 * gbinom ((m : ℤ) - 2) ((m : ℤ) - 1 - (1 : ℕ))) = -2 := by
+      have e1 : (((1 : ℕ) : ℤ) - 1) = 0 := by simp
+      have e2 : ((m : ℤ) - 2) = ((m - 2 : ℕ) : ℤ) := by omega
+      have e3 : ((m : ℤ) + 1 - (1 : ℕ)) = (m : ℤ) := by push_cast; ring
+      have e4 : ((m : ℤ) - 1 - (1 : ℕ)) = ((m - 2 : ℕ) : ℤ) := by omega
+      rw [e1, e2, e3, e4, gbinom_zero_right, gbinom_natCast, gbinom_natCast,
+        Nat.choose_eq_zero_of_lt (by omega : m - 2 &lt; m), Nat.choose_self]
+      norm_num
+    rw [hbot, ← Ico_add_one_right_eq_Icc]
+    have hmap :=
+      (sum_Ico_add&#x27; (fun i : ℕ =&gt;
+        (2 : ℤ) ^ (i - 1) * gbinom (k - 1) ((i : ℤ) - 1) *
+          (gbinom ((m : ℤ) - 2) ((m : ℤ) + 1 - (i : ℤ)) -
+            2 * gbinom ((m : ℤ) - 2) ((m : ℤ) - 1 - (i : ℤ)))) 1 (m + 1) 1).symm
+    rw [hmap, Ico_add_one_right_eq_Icc]
+    have hcongr :
+        (∑ j ∈ Icc 1 m,
+          (2 : ℤ) ^ (j + 1 - 1) * gbinom (k - 1) (((j + 1 : ℕ) : ℤ) - 1) *
+            (gbinom ((m : ℤ) - 2) ((m : ℤ) + 1 - (j + 1 : ℕ)) -
+              2 * gbinom ((m : ℤ) - 2) ((m : ℤ) - 1 - (j + 1 : ℕ)))) =
+          ∑ j ∈ Icc 1 m,
+            (2 : ℤ) ^ j * gbinom (k - 1) j *
+              (gbinom ((m : ℤ) - 2) ((m : ℤ) - j) - 2 * gbinom ((m : ℤ) - 2) ((m : ℤ) - j - 2)) := by
+      refine sum_congr rfl fun j _ =&gt; ?_
+      have e1 : j + 1 - 1 = j := by omega
+      have e2 : (((j + 1 : ℕ) : ℤ) - 1) = (j : ℤ) := by push_cast; ring
+      have e3 : ((m : ℤ) + 1 - ((j + 1 : ℕ) : ℤ)) = (m : ℤ) - j := by push_cast; ring
+      have e4 : ((m : ℤ) - 1 - ((j + 1 : ℕ) : ℤ)) = (m : ℤ) - j - 2 := by push_cast; ring
+      rw [e1, e2, e3, e4]
+    rw [hcongr]
+    ring
+  have hkeep :
+      (∑ i ∈ Icc 1 m,
+        (2 : ℤ) ^ (i - 1) * gbinom (k - 1) ((i : ℤ) - 1) *
+          (gbinom ((m : ℤ) - 2) ((m : ℤ) - i) - 2 * gbinom ((m : ℤ) - 2) ((m : ℤ) - i - 2))) =
+        ∑ i ∈ Icc 1 (m + 1),
+          (2 : ℤ) ^ (i - 1) * gbinom (k - 1) ((i : ℤ) - 1) *
+            (gbinom ((m : ℤ) - 2) ((m : ℤ) - i) - 2 * gbinom ((m : ℤ) - 2) ((m : ℤ) - i - 2)) := by
+    symm
+    rw [← Ico_add_one_right_eq_Icc, sum_Ico_succ_top (by omega : 1 ≤ m + 1),
+      Ico_add_one_right_eq_Icc]
+    have htop :
+        (2 : ℤ) ^ (m + 1 - 1) * gbinom (k - 1) (((m + 1 : ℕ) : ℤ) - 1) *
+          (gbinom ((m : ℤ) - 2) ((m : ℤ) - (m + 1 : ℕ)) -
+            2 * gbinom ((m : ℤ) - 2) ((m : ℤ) - (m + 1 : ℕ) - 2)) = 0 := by
+      rw [gbinom_of_neg (by omega : (m : ℤ) - (m + 1 : ℕ) &lt; 0),
+        gbinom_of_neg (by omega : (m : ℤ) - (m + 1 : ℕ) - 2 &lt; 0)]
+      ring
+    rw [htop, add_zero]
+  have hrhs :
+      aPart m k m + aPart m (k - 1) m - 2 =
+        (∑ j ∈ Icc 1 m,
+          (2 : ℤ) ^ j * gbinom (k - 1) j *
+            (gbinom ((m : ℤ) - 2) ((m : ℤ) - j) - 2 * gbinom ((m : ℤ) - 2) ((m : ℤ) - j - 2)) - 2) +
+        ∑ i ∈ Icc 1 m,
+          (2 : ℤ) ^ (i - 1) * gbinom (k - 1) ((i : ℤ) - 1) *
+            (gbinom ((m : ℤ) - 2) ((m : ℤ) - i) - 2 * gbinom ((m : ℤ) - 2) ((m : ℤ) - i - 2)) := by
+    rw [hsplit]
+    ring
+  rw [hrhs, hshift, hkeep, ← sum_add_distrib, rowDiff_eq_sum]
+  refine sum_congr rfl fun i _ =&gt; ?_
+  have p1 := gbinom_sub_one ((m : ℤ) - 1) ((m : ℤ) + 1 - i)
+  have p2 := gbinom_sub_one ((m : ℤ) - 1) ((m : ℤ) - 1 - i)
+  have hm1 : (((m + 1 : ℕ) : ℤ) - 2) = (m : ℤ) - 1 := by push_cast; ring
+  have hm2 : (m : ℤ) - 1 - 1 = (m : ℤ) - 2 := by ring
+  have hi1 : (((m + 1 : ℕ) : ℤ) - i) = (m : ℤ) + 1 - i := by push_cast; ring
+  have hi2 : (m : ℤ) + 1 - (i : ℤ) - 2 = (m : ℤ) - 1 - i := by ring
+  have hi3 : (m : ℤ) + 1 - i - 1 = (m : ℤ) - i := by ring
+  have hi4 : (m : ℤ) - 1 - i - 1 = (m : ℤ) - i - 2 := by ring
+  rw [hm2, hi3] at p1
+  rw [hm2, hi4] at p2
+  rw [hm1, hi1, hi2, p1, p2]
+  ring
+
+/-- Diagonal identity `conjecturedFormulaInt n n n = schroder (n - 1)` for `n ≥ 1`. -/
+theorem conjecturedFormulaInt_diag {n : ℕ} (hn : 1 ≤ n) :
+    conjecturedFormulaInt n n n = (schroder (n - 1) : ℤ) := by
+  rcases eq_or_lt_of_le hn with rfl | hn2
+  · rw [conjecturedFormulaInt_of_nat]
+    simp [aPart, bPart]
+  · have hm : 2 ≤ n := hn2
+    have hbridge := bridge_identity hm n
+    have hzero : rowDiff (n + 1) n = 0 := by
+      have harg : (n : ℤ) = ((n + 1 : ℕ) : ℤ) - 1 := by push_cast; ring
+      rw [harg]
+      exact rowDiff_sub_one_self (by omega)
+    have hdiag : aPart n n n - aPart n ((n : ℤ) - 1) n = (schroder (n - 1) : ℤ) := by
+      rw [← rowDiff_eq_aPart_sub]
+      set m : ℕ := n - 1
+      have hn_eq : n = m + 1 := by omega
+      rw [hn_eq]
+      simpa [Nat.cast_add] using rowDiff_diag m
+    have hb : 2 * bPart n n = (schroder (n - 1) : ℤ) - 2 := by
+      unfold bPart
+      have hn0 : n ≠ 0 := by omega
+      simp only [hn0, ↓reduceIte]
+      have hg1 : gbinom ((n : ℤ) - 1) n = 0 := by
+        rw [show ((n : ℤ) - 1) = ((n - 1 : ℕ) : ℤ) by omega, gbinom_natCast,
+          Nat.choose_eq_zero_of_lt (by omega)]
+        rfl
+      have hg2 : gbinom ((n : ℤ) - 1) ((n : ℤ) - 1) = 1 := by
+        rw [show ((n : ℤ) - 1) = ((n - 1 : ℕ) : ℤ) by omega, gbinom_natCast, Nat.choose_self]
+        rfl
+      rw [hg1, hg2]
+      have hcat := even_catalan_schroder (by omega : 1 ≤ n - 1)
+      have hcat_eq :
+          (∑ i ∈ range ((n - 1) / 2 + 1),
+            (catalan (2 * i) : ℤ) * gbinom ((n : ℤ) - 1 + 2 * (i : ℤ)) ((n : ℤ) - 1 - 2 * (i : ℤ))) =
+          ∑ i ∈ range ((n - 1) / 2 + 1),
+            (catalan (2 * i) : ℤ) *
+              gbinom (((n - 1 : ℕ) : ℤ) + 2 * (i : ℤ)) (((n - 1 : ℕ) : ℤ) - 2 * (i : ℤ)) := by
+        refine sum_congr rfl fun i _ =&gt; ?_
+        have e1 : (n : ℤ) - 1 = ((n - 1 : ℕ) : ℤ) := by omega
+        rw [e1]
+      rw [hcat_eq]
+      linarith
+    rw [conjecturedFormulaInt_of_nat]
+    linarith
+
+/-- Subdiagonal vanishing `conjecturedFormulaInt n (n - 1) n = 0` for all `n ≥ 1`. -/
+theorem conjecturedFormulaInt_subdiag {n : ℕ} (hn : 1 ≤ n) :
+    conjecturedFormulaInt n ((n : ℤ) - 1) n = 0 := by
+  have hdiag := conjecturedFormulaInt_diag hn
+  have hrd : conjecturedFormulaInt n n n - conjecturedFormulaInt n ((n : ℤ) - 1) n = (schroder (n - 1) : ℤ) := by
+    change rowDiff n n = _
+    set m : ℕ := n - 1
+    have hn_eq : n = m + 1 := by omega
+    rw [hn_eq]
+    simpa [Nat.cast_add] using rowDiff_diag m
+  linarith
+
+/-- Row-complete recurrence (Proposition 3.1) for `conjecturedFormulaInt` across all `1 ≤ r ≤ k`. -/
+theorem conjecturedFormulaInt_row_complete {r k : ℕ} (hr : 1 ≤ r) (hrk : r ≤ k) :
+    conjecturedFormulaInt r k r =
+      conjecturedFormulaInt r ((k : ℤ) - 1) r +
+        conjecturedFormulaInt (r - 1 : ℕ) ((k : ℤ) - 1) (r - 1 : ℕ) +
+        ∑ i ∈ Icc 2 r,
+          (schroder (i - 2) : ℤ) *
+            conjecturedFormulaInt (r + 1 - i : ℕ) (k + 1 - i : ℕ) (r + 1 - i : ℕ) := by
+  set u : ℕ := k - r
+  have hk_eq : k = r + u := by omega
+  rw [hk_eq]
+  suffices h : ∀ u : ℕ,
+      rowDiff r ((r + u : ℕ) : ℤ) =
+        conjecturedFormulaInt (r - 1 : ℕ) (((r + u : ℕ) : ℤ) - 1) (r - 1 : ℕ) +
+          ∑ i ∈ Icc 2 r,
+            (schroder (i - 2) : ℤ) *
+              conjecturedFormulaInt (r + 1 - i : ℕ) (r + u + 1 - i : ℕ) (r + 1 - i : ℕ) by
+    have hu := h u
+    unfold rowDiff at hu
+    linarith
+  intro u
+  induction u with
+  | zero =&gt;
+    simp only [Nat.add_zero]
+    rcases eq_or_lt_of_le hr with rfl | hr2
+    · simp
+    · set m : ℕ := r - 2
+      have hr_eq : r = m + 2 := by omega
+      rw [hr_eq]
+      have hlhs : rowDiff (m + 2) ((m + 2 : ℕ) : ℤ) = (schroder (m + 1) : ℤ) := by
+        have e : ((m + 2 : ℕ) : ℤ) = ((m + 1 : ℕ) : ℤ) + 1 := by push_cast; ring
+        rw [e]
+        exact rowDiff_diag (m + 1)
+      have ht1 :
+          conjecturedFormulaInt (m + 2 - 1 : ℕ) (((m + 2 : ℕ) : ℤ) - 1) (m + 2 - 1 : ℕ) =
+            (schroder m : ℤ) := by
+        have e1 : m + 2 - 1 = m + 1 := by omega
+        have e2 : (((m + 2 : ℕ) : ℤ) - 1) = ((m + 1 : ℕ) : ℤ) := by push_cast; ring
+        rw [e1, e2, conjecturedFormulaInt_diag (by omega : 1 ≤ m + 1)]
+        simp
+      have hsum :
+          (∑ i ∈ Icc 2 (m + 2),
+            (schroder (i - 2) : ℤ) *
+              conjecturedFormulaInt (m + 2 + 1 - i : ℕ) (m + 2 + 1 - i : ℕ) (m + 2 + 1 - i : ℕ)) =
+          ∑ p ∈ range (m + 1), (schroder p : ℤ) * (schroder (m - p) : ℤ) := by
+        rw [← Ico_add_one_right_eq_Icc, sum_Ico_eq_sum_range]
+        have hlen : m + 2 + 1 - 2 = m + 1 := by omega
+        rw [hlen]
+        refine sum_congr rfl fun p hp =&gt; ?_
+        have hp_le : p ≤ m := Nat.lt_succ_iff.mp (mem_range.mp hp)
+        have e1 : 2 + p - 2 = p := by omega
+        have e2 : m + 2 + 1 - (2 + p) = m - p + 1 := by omega
+        rw [e1, e2, conjecturedFormulaInt_diag (by omega : 1 ≤ m - p + 1)]
+        simp
+      rw [hlhs, ht1, hsum, schroder_succ]
+      push_cast
+      rfl
+  | succ u ih =&gt;
+    rcases eq_or_lt_of_le hr with rfl | hr2
+    · simp
+    · set m : ℕ := r - 2
+      have hr_eq : r = m + 2 := by omega
+      rw [hr_eq] at ih ⊢
+      have hlhs_step :
+          rowDiff (m + 2) ((m + 2 + (u + 1) : ℕ) : ℤ) - rowDiff (m + 2) ((m + 2 + u : ℕ) : ℤ) =
+            ballotModel m (u + 2) + ballotModel m (u + 1) := by
+        have e1 : ((m + 2 + (u + 1) : ℕ) : ℤ) = ((m + 1 : ℕ) : ℤ) + 1 + ((u + 1 : ℕ) : ℤ) := by
+          push_cast; ring
+        have e2 : ((m + 2 + u : ℕ) : ℤ) = ((m + 1 : ℕ) : ℤ) + 1 + (u : ℤ) := by
+          push_cast; ring
+        rw [e1, e2, rowDiff_eq_ballotModel (m + 1) (u + 1), rowDiff_eq_ballotModel (m + 1) u,
+          ballotModel_step_succ]
+        ring
+      have ht1_diff :
+          conjecturedFormulaInt (m + 2 - 1 : ℕ) (((m + 2 + (u + 1) : ℕ) : ℤ) - 1) (m + 2 - 1 : ℕ) -
+            conjecturedFormulaInt (m + 2 - 1 : ℕ) (((m + 2 + u : ℕ) : ℤ) - 1) (m + 2 - 1 : ℕ) =
+          ballotModel m (u + 1) := by
+        have e1 : m + 2 - 1 = m + 1 := by omega
+        have e2 : (((m + 2 + (u + 1) : ℕ) : ℤ) - 1) = (m : ℤ) + 1 + ((u + 1 : ℕ) : ℤ) := by
+          push_cast; ring
+        have e3 : (((m + 2 + u : ℕ) : ℤ) - 1) = (m : ℤ) + 1 + ((u + 1 : ℕ) : ℤ) - 1 := by
+          push_cast; ring
+        rw [e1, e2, e3]
+        exact rowDiff_eq_ballotModel m (u + 1)
+      have hsum_diff :
+          (∑ i ∈ Icc 2 (m + 2),
+            (schroder (i - 2) : ℤ) *
+              conjecturedFormulaInt (m + 2 + 1 - i : ℕ) (m + 2 + (u + 1) + 1 - i : ℕ) (m + 2 + 1 - i : ℕ)) -
+          (∑ i ∈ Icc 2 (m + 2),
+            (schroder (i - 2) : ℤ) *
+              conjecturedFormulaInt (m + 2 + 1 - i : ℕ) (m + 2 + u + 1 - i : ℕ) (m + 2 + 1 - i : ℕ)) =
+          ballotModel m (u + 2) := by
+        rw [← sum_sub_distrib, ← Ico_add_one_right_eq_Icc, sum_Ico_eq_sum_range,
+          ballotModel_succ_right m (u + 1)]
+        have hlen : m + 2 + 1 - 2 = m + 1 := by omega
+        rw [hlen]
+        refine sum_congr rfl fun p hp =&gt; ?_
+        have hp_le : p ≤ m := Nat.lt_succ_iff.mp (mem_range.mp hp)
+        have e1 : 2 + p - 2 = p := by omega
+        have e2 : m + 2 + 1 - (2 + p) = (m - p) + 1 := by omega
+        have e3 : ((m + 2 + (u + 1) + 1 - (2 + p) : ℕ) : ℤ) =
+            (((m - p : ℕ) : ℤ) + 1 + ((u + 1 : ℕ) : ℤ)) := by omega
+        have e4 : ((m + 2 + u + 1 - (2 + p) : ℕ) : ℤ) =
+            (((m - p : ℕ) : ℤ) + 1 + ((u + 1 : ℕ) : ℤ) - 1) := by omega
+        rw [← mul_sub, e1, e2, e3, e4]
+        congr 1
+        exact rowDiff_eq_ballotModel (m - p) (u + 1)
+      linarith
+
+/-- Interior recurrence (Theorem 3.3) for `conjecturedFormulaInt` across all `1 ≤ d &lt; min(r, k)`. -/
+theorem conjecturedFormulaInt_interior {r k d : ℕ} (hd : 1 ≤ d) (_hdr : d &lt; r) (hdk : d &lt; k) :
+    conjecturedFormulaInt r k d =
+      conjecturedFormulaInt r ((k : ℤ) - 1) d +
+        conjecturedFormulaInt (r - 1 : ℕ) ((k : ℤ) - 1) (d - 1 : ℕ) +
+        ∑ i ∈ Icc 2 d,
+          (schroder (i - 2) : ℤ) *
+            (conjecturedFormulaInt (r + 1 - i : ℕ) (k + 1 - i : ℕ) (d + 1 - i : ℕ) -
+              gbinom ((r : ℤ) - i) ((d : ℤ) + 1 - i)) := by
+  have hlhs :
+      conjecturedFormulaInt r k d - conjecturedFormulaInt r ((k : ℤ) - 1) d =
+        ∑ j ∈ Icc 1 d,
+          (conjecturedFormulaInt j k j - conjecturedFormulaInt j ((k : ℤ) - 1) j) *
+            gbinom ((r : ℤ) - j - 1) ((d : ℤ) - j) := by
+    rw [master_binomial_expansion r k d, master_binomial_expansion r ((k : ℤ) - 1) d,
+      ← sum_sub_distrib, sum_range_eq_add_Ico _ (by omega : 0 &lt; d + 1),
+      Ico_add_one_right_eq_Icc]
+    have hz :
+        conjecturedFormulaInt (0 : ℕ) k (0 : ℕ) * gbinom ((r : ℤ) - (0 : ℕ) - 1) ((d : ℤ) - (0 : ℕ)) -
+          conjecturedFormulaInt (0 : ℕ) ((k : ℤ) - 1) (0 : ℕ) *
+            gbinom ((r : ℤ) - (0 : ℕ) - 1) ((d : ℤ) - (0 : ℕ)) = 0 := by
+      simp
+    rw [hz, zero_add]
+    exact sum_congr rfl fun j _ =&gt; (sub_mul _ _ _).symm
+  have ht1 :
+      conjecturedFormulaInt (r - 1 : ℕ) ((k : ℤ) - 1) (d - 1 : ℕ) =
+        ∑ j ∈ Icc 1 d,
+          conjecturedFormulaInt (j - 1 : ℕ) ((k : ℤ) - 1) (j - 1 : ℕ) *
+            gbinom ((r : ℤ) - j - 1) ((d : ℤ) - j) := by
+    have hr1 : ((r - 1 : ℕ) : ℤ) = (r : ℤ) - 1 := by omega
+    rw [hr1, master_binomial_expansion ((r : ℤ) - 1) ((k : ℤ) - 1) (d - 1)]
+    have hd1 : d - 1 + 1 = d := by omega
+    rw [hd1]
+    symm
+    rw [← Ico_add_one_right_eq_Icc, sum_Ico_eq_sum_range]
+    have hlen : d + 1 - 1 = d := by omega
+    rw [hlen]
+    refine sum_congr rfl fun l _ =&gt; ?_
+    have e1 : 1 + l - 1 = l := by omega
+    have e2 : (r : ℤ) - ((1 + l : ℕ) : ℤ) - 1 = (r : ℤ) - 1 - l - 1 := by push_cast; ring
+    have e3 : (d : ℤ) - ((1 + l : ℕ) : ℤ) = ((d - 1 : ℕ) : ℤ) - l := by omega
+    rw [e1, e2, e3]
+  have hconv :
+      (∑ i ∈ Icc 2 d,
+        (schroder (i - 2) : ℤ) *
+          (conjecturedFormulaInt (r + 1 - i : ℕ) (k + 1 - i : ℕ) (d + 1 - i : ℕ) -
+            gbinom ((r : ℤ) - i) ((d : ℤ) + 1 - i))) =
+      ∑ j ∈ Icc 1 d,
+        (∑ i ∈ Icc 2 j,
+          (schroder (i - 2) : ℤ) *
+            conjecturedFormulaInt (j + 1 - i : ℕ) (k + 1 - i : ℕ) (j + 1 - i : ℕ)) *
+          gbinom ((r : ℤ) - j - 1) ((d : ℤ) - j) := by
+    have hinner : ∀ i ∈ Icc 2 d,
+        conjecturedFormulaInt (r + 1 - i : ℕ) (k + 1 - i : ℕ) (d + 1 - i : ℕ) -
+            gbinom ((r : ℤ) - i) ((d : ℤ) + 1 - i) =
+          ∑ j ∈ Icc i d,
+            conjecturedFormulaInt (j + 1 - i : ℕ) (k + 1 - i : ℕ) (j + 1 - i : ℕ) *
+              gbinom ((r : ℤ) - j - 1) ((d : ℤ) - j) := by
+      intro i hi
+      have hi_mem := mem_Icc.mp hi
+      have hri : ((r + 1 - i : ℕ) : ℤ) = (r : ℤ) + 1 - i := by omega
+      rw [hri, master_binomial_expansion ((r : ℤ) + 1 - i) (k + 1 - i : ℕ) (d + 1 - i)]
+      rw [sum_range_eq_add_Ico _ (by omega : 0 &lt; d + 1 - i + 1)]
+      have hz0 :
+          conjecturedFormulaInt (0 : ℕ) (k + 1 - i : ℕ) (0 : ℕ) *
+            gbinom ((r : ℤ) + 1 - i - (0 : ℕ) - 1) (((d + 1 - i : ℕ) : ℤ) - (0 : ℕ)) =
+          gbinom ((r : ℤ) - i) ((d : ℤ) + 1 - i) := by
+        rw [conjecturedFormulaInt_zero_right, one_mul]
+        have e1 : (r : ℤ) + 1 - i - (0 : ℕ) - 1 = (r : ℤ) - i := by simp; ring
+        have e2 : (((d + 1 - i : ℕ) : ℤ) - (0 : ℕ)) = (d : ℤ) + 1 - i := by omega
+        rw [e1, e2]
+      rw [hz0, add_sub_cancel_left]
+      symm
+      rw [← Ico_add_one_right_eq_Icc, sum_Ico_eq_sum_range, sum_Ico_eq_sum_range]
+      have hlen1 : d + 1 - i + 1 - 1 = d + 1 - i := by omega
+      rw [hlen1]
+      refine sum_congr rfl fun l hl =&gt; ?_
+      have hl_lt : l &lt; d + 1 - i := by
+        have := mem_range.mp hl
+        omega
+      have e1 : i + l + 1 - i = 1 + l := by omega
+      have e2 : (r : ℤ) - ((i + l : ℕ) : ℤ) - 1 = (r : ℤ) + 1 - i - ((1 + l : ℕ) : ℤ) - 1 := by
+        push_cast; ring
+      have e3 : (d : ℤ) - ((i + l : ℕ) : ℤ) = ((d + 1 - i : ℕ) : ℤ) - ((1 + l : ℕ) : ℤ) := by
+        omega
+      rw [e1, e2, e3]
+    trans ∑ i ∈ Icc 2 d, ∑ j ∈ Icc i d,
+        (schroder (i - 2) : ℤ) *
+          conjecturedFormulaInt (j + 1 - i : ℕ) (k + 1 - i : ℕ) (j + 1 - i : ℕ) *
+            gbinom ((r : ℤ) - j - 1) ((d : ℤ) - j)
+    · refine sum_congr rfl fun i hi =&gt; ?_
+      rw [hinner i hi, mul_sum]
+      exact sum_congr rfl fun j _ =&gt; (mul_assoc _ _ _).symm
+    · symm
+      rw [← Ico_add_one_right_eq_Icc, sum_eq_sum_Ico_succ_bot (by omega : 1 &lt; d + 1)]
+      have hj1 :
+          (∑ i ∈ Icc 2 1,
+            (schroder (i - 2) : ℤ) *
+              conjecturedFormulaInt (1 + 1 - i : ℕ) (k + 1 - i : ℕ) (1 + 1 - i : ℕ)) *
+            gbinom ((r : ℤ) - (1 : ℕ) - 1) ((d : ℤ) - (1 : ℕ)) = 0 := by
+        simp
+      rw [hj1, zero_add]
+      simp_rw [show (1 + 1 : ℕ) = 2 from rfl, ← Ico_add_one_right_eq_Icc, sum_mul]
+      exact (sum_Ico_Ico_comm 2 (d + 1) (fun i j =&gt;
+        (schroder (i - 2) : ℤ) *
+          conjecturedFormulaInt (j + 1 - i : ℕ) (k + 1 - i : ℕ) (j + 1 - i : ℕ) *
+            gbinom ((r : ℤ) - j - 1) ((d : ℤ) - j))).symm
+  suffices heq :
+      conjecturedFormulaInt r k d - conjecturedFormulaInt r ((k : ℤ) - 1) d =
+        conjecturedFormulaInt (r - 1 : ℕ) ((k : ℤ) - 1) (d - 1 : ℕ) +
+          ∑ i ∈ Icc 2 d,
+            (schroder (i - 2) : ℤ) *
+              (conjecturedFormulaInt (r + 1 - i : ℕ) (k + 1 - i : ℕ) (d + 1 - i : ℕ) -
+                gbinom ((r : ℤ) - i) ((d : ℤ) + 1 - i)) by
+    linarith
+  rw [hlhs, ht1, hconv, ← sum_add_distrib]
+  refine sum_congr rfl fun j hj =&gt; ?_
+  have hj_mem := mem_Icc.mp hj
+  rw [← add_mul]
+  congr 1
+  have hrc := conjecturedFormulaInt_row_complete hj_mem.1 (by omega : j ≤ k)
+  linarith
+
+/-- **Main Theorem (Resolution of Conjecture 3.4 of Höngesberg, Konvalinka, and Linusson, 2026)**:
+For all integers `r, k ≥ 0` and `0 ≤ d ≤ min(r, k)`, the number `s312 r k d` of extendably
+`312`-avoiding alternating sign rectangles of size `r × k` with `d` nonempty rows equals the
+explicit closed-form binomial–Catalan sum `conjecturedFormula r k d`. -/
+theorem s312_eq_conjecturedFormula (r k d : ℕ) (hd : d ≤ min r k) :
+    s312 r k d = conjecturedFormula r k d := by
+  have hmain : ∀ s r k d : ℕ, r + k + d = s → d ≤ r → d ≤ k →
+      s312 r k d = conjecturedFormula r k d := by
+    intro s
+    induction s using Nat.strong_induction_on with
+    | ind s ih =&gt;
+      intro r k d hs hdr hdk
+      unfold conjecturedFormula
+      by_cases hd0 : d = 0
+      · subst hd0
+        simp
+      · have hd1 : 1 ≤ d := by omega
+        by_cases hdiag : r = d ∧ k = d
+        · rcases hdiag with ⟨rfl, rfl⟩
+          rw [s312_diag hd1, conjecturedFormulaInt_diag hd1]
+        · by_cases hdr_eq : d = r
+          · subst hdr_eq
+            have hrk : d &lt; k := by omega
+            rw [s312_row_complete hd1 hrk,
+              ih (d + (k - 1) + d) (by omega) d (k - 1) d rfl (le_refl d) (by omega),
+              ih ((d - 1) + (k - 1) + (d - 1)) (by omega) (d - 1) (k - 1) (d - 1) rfl (le_refl _) (by omega)]
+            have hk1 : ((k - 1 : ℕ) : ℤ) = (k : ℤ) - 1 := by omega
+            unfold conjecturedFormula
+            rw [hk1, conjecturedFormulaInt_row_complete hd1 (le_of_lt hrk)]
+            congr 1
+            refine sum_congr rfl fun i hi =&gt; ?_
+            have hi_mem := mem_Icc.mp hi
+            congr 1
+            exact ih ((d + 1 - i) + (k + 1 - i) + (d + 1 - i)) (by omega)
+              (d + 1 - i) (k + 1 - i) (d + 1 - i) rfl (le_refl _) (by omega)
+          · by_cases hdk_eq : d = k
+            · subst hdk_eq
+              have hkr : d &lt; r := by omega
+              rw [s312_col_saturated hd1 hkr, master_binomial_expansion r d d]
+              refine sum_congr rfl fun j hj =&gt; ?_
+              have hj_le : j ≤ d := Nat.lt_succ_iff.mp (mem_range.mp hj)
+              have ihj := ih (j + d + j) (by omega) j d j rfl (le_refl j) hj_le
+              unfold conjecturedFormula at ihj
+              rw [ihj]
+              congr 1
+              have e1 : ((r - j - 1 : ℕ) : ℤ) = (r : ℤ) - j - 1 := by omega
+              have e2 : ((d - j : ℕ) : ℤ) = (d : ℤ) - j := by omega
+              rw [← e1, ← e2, gbinom_natCast]
+            · have hdr_lt : d &lt; r := by omega
+              have hdk_lt : d &lt; k := by omega
+              rw [s312_interior hd1 hdr_lt hdk_lt,
+                ih (r + (k - 1) + d) (by omega) r (k - 1) d rfl hdr (by omega),
+                ih ((r - 1) + (k - 1) + (d - 1)) (by omega) (r - 1) (k - 1) (d - 1) rfl (by omega) (by omega)]
+              have hk1 : ((k - 1 : ℕ) : ℤ) = (k : ℤ) - 1 := by omega
+              unfold conjecturedFormula
+              rw [hk1, conjecturedFormulaInt_interior hd1 hdr_lt hdk_lt]
+              congr 1
+              refine sum_congr rfl fun i hi =&gt; ?_
+              have hi_mem := mem_Icc.mp hi
+              congr 1
+              have ihi := ih ((r + 1 - i) + (k + 1 - i) + (d + 1 - i)) (by omega)
+                (r + 1 - i) (k + 1 - i) (d + 1 - i) rfl (by omega) (by omega)
+              unfold conjecturedFormula at ihi
+              rw [ihi]
+              congr 1
+              have e1 : ((r - i : ℕ) : ℤ) = (r : ℤ) - i := by omega
+              have e2 : ((d + 1 - i : ℕ) : ℤ) = (d : ℤ) + 1 - i := by omega
+              rw [← e1, ← e2, gbinom_natCast]
+  exact hmain (r + k + d) r k d rfl (le_trans hd (min_le_left r k)) (le_trans hd (min_le_right r k))
+
+/-- Integer-quantified statement of Conjecture 3.4 matching the exact brief formulation:
+for all `r, k, d : ℤ` with `0 ≤ r`, `0 ≤ k`, and `0 ≤ d ≤ min(r, k)`,
+`s312Int r k d = conjecturedFormulaInt r k d`. -/
+theorem s312Int_eq_conjecturedFormulaInt {r k d : ℤ}
+    (hr : 0 ≤ r) (hk : 0 ≤ k) (hd0 : 0 ≤ d) (hd : d ≤ min r k) :
+    s312Int r k d = conjecturedFormulaInt r k d := by
+  obtain ⟨rn, rfl⟩ := Int.eq_ofNat_of_zero_le hr
+  obtain ⟨kn, rfl⟩ := Int.eq_ofNat_of_zero_le hk
+  obtain ⟨dn, rfl⟩ := Int.eq_ofNat_of_zero_le hd0
+  have hd_nat : dn ≤ min rn kn := by
+    have hdr : dn ≤ rn := by exact_mod_cast le_trans hd (min_le_left _ _)
+    have hdk : dn ≤ kn := by exact_mod_cast le_trans hd (min_le_right _ _)
+    exact le_min hdr hdk
+  unfold s312Int
+  have hneg : ¬((rn : ℤ) &lt; 0 ∨ (kn : ℤ) &lt; 0 ∨ (dn : ℤ) &lt; 0) := by omega
+  simp only [hneg, ↓reduceIte, Int.toNat_natCast]
+  exact s312_eq_conjecturedFormula rn kn dn hd_nat
+
+end Asr312
+</code></pre></details><details><summary>Asr312Enumeration.lean</summary><pre><code>import Asr312Enumeration.Defs
+import Asr312Enumeration.BinomialLemmas
+import Asr312Enumeration.CatalanSchroder
+import Asr312Enumeration.RefinedSchroder
+import Asr312Enumeration.MainTheorem
+</code></pre></details><details><summary>Asr312Enumeration/BinomialLemmas.lean</summary><pre><code>import Asr312Enumeration.Defs
+
+/-!
+# Generalized Binomial Identities over `ℤ`
+
+This module establishes the foundational algebraic identities for `gbinom n m`:
+* Unconditional Pascal recurrence `gbinom_add_one` and `gbinom_sub_one` on `ℤ × ℤ`.
+* Upper-negation reflection `rchoose_upper_neg`.
+* Chu–Vandermonde convolution `rchoose_add` over `Finset.range`.
+* Alternating binomial evaluation `sum_alternating_gbinom`.
+* Shifted parallel-summation convolution `sum_range_gbinom_parallel_conv`, which drives
+  the master binomial expansion of the closed-form formula.
+-/
+
+open scoped BigOperators
+open Finset
+
+namespace Asr312
+
+@[simp]
+theorem gbinom_of_neg {n m : ℤ} (hm : m &lt; 0) : gbinom n m = 0 := by
+  simp [gbinom, hm]
+
+theorem gbinom_of_nonneg {n m : ℤ} (hm : 0 ≤ m) : gbinom n m = Ring.choose n m.toNat := by
+  simp [gbinom, not_lt.mpr hm]
+
+@[simp]
+theorem gbinom_natCast_right (n : ℤ) (k : ℕ) : gbinom n k = Ring.choose n k := by
+  simp [gbinom]
+
+@[simp]
+theorem gbinom_natCast (n k : ℕ) : gbinom n k = (Nat.choose n k : ℤ) := by
+  simp [gbinom, Ring.choose_natCast]
+
+@[simp]
+theorem gbinom_zero_right (n : ℤ) : gbinom n 0 = 1 := by
+  simpa using gbinom_natCast_right n 0 |&gt;.trans (Ring.choose_zero_right n)
+
+@[simp]
+theorem gbinom_one_right (n : ℤ) : gbinom n 1 = n := by
+  simpa using gbinom_natCast_right n 1 |&gt;.trans (Ring.choose_one_right n)
+
+/-- Pascal&#x27;s identity holds unconditionally for `gbinom` on all `(n, m) ∈ ℤ × ℤ`. -/
+theorem gbinom_add_one (n m : ℤ) : gbinom (n + 1) (m + 1) = gbinom n m + gbinom n (m + 1) := by
+  rcases lt_trichotomy m (-1) with hm | rfl | hm
+  · have hm1 : m + 1 &lt; 0 := by omega
+    have hm0 : m &lt; 0 := by omega
+    simp [gbinom_of_neg hm1, gbinom_of_neg hm0]
+  · simp
+  · have hm_nonneg : 0 ≤ m := by omega
+    obtain ⟨k, rfl⟩ := Int.eq_ofNat_of_zero_le hm_nonneg
+    have hk1 : ((k : ℤ) + 1) = ((k + 1 : ℕ) : ℤ) := by push_cast; rfl
+    rw [hk1, gbinom_natCast_right, gbinom_natCast_right, gbinom_natCast_right,
+      Ring.choose_succ_succ, add_comm]
+
+theorem gbinom_sub_one (n m : ℤ) : gbinom n m = gbinom (n - 1) (m - 1) + gbinom (n - 1) m := by
+  have h := gbinom_add_one (n - 1) (m - 1)
+  simpa [sub_add_cancel] using h
+
+private lemma negOnePow_smul_int (k : ℕ) (x : ℤ) :
+    Int.negOnePow k • x = (-1 : ℤ) ^ k * x := by
+  induction k with
+  | zero =&gt; simp
+  | succ k ih =&gt;
+    rw [Nat.cast_add, Nat.cast_one, Int.negOnePow_succ, Units.neg_smul, ih, pow_succ]
+    ring
+
+/-- Upper negation for integer binomial coefficients. -/
+theorem rchoose_upper_neg (n : ℤ) (k : ℕ) :
+    Ring.choose n k = (-1 : ℤ) ^ k * Ring.choose (-n + (k : ℤ) - 1) k := by
+  have h := Ring.choose_neg (-n) k
+  rw [neg_neg, negOnePow_smul_int] at h
+  exact h
+
+/-- Integer Chu–Vandermonde identity summed over `Finset.range (k + 1)`. -/
+theorem rchoose_add (a b : ℤ) (k : ℕ) :
+    Ring.choose (a + b) k =
+      ∑ i ∈ range (k + 1), Ring.choose a i * Ring.choose b (k - i) := by
+  rw [Ring.add_choose_eq k (Commute.all a b),
+    Finset.Nat.sum_antidiagonal_eq_sum_range_succ (fun i j =&gt; Ring.choose a i * Ring.choose b j) k]
+
+/-- Alternating sum of generalized binomial coefficients:
+`∑_{i=1}^d (-1)^i binom(r, d - i) = -binom(r - 1, d - 1)` for all `r : ℤ` and `d : ℕ`. -/
+theorem sum_alternating_gbinom (r : ℤ) (d : ℕ) :
+    (∑ i ∈ Icc 1 d, (-1 : ℤ) ^ i * gbinom r ((d : ℤ) - i)) =
+      -gbinom (r - 1) ((d : ℤ) - 1) := by
+  induction d with
+  | zero =&gt;
+    simp
+  | succ d ih =&gt;
+    have hsplit :
+        (∑ i ∈ Icc 1 (d + 1), (-1 : ℤ) ^ i * gbinom r (((d + 1 : ℕ) : ℤ) - i)) =
+          (-1 : ℤ) ^ 1 * gbinom r (((d + 1 : ℕ) : ℤ) - 1) +
+            ∑ j ∈ Icc 1 d, (-1 : ℤ) ^ (j + 1) * gbinom r (((d + 1 : ℕ) : ℤ) - (j + 1 : ℕ)) := by
+      rw [← Ico_add_one_right_eq_Icc, sum_eq_sum_Ico_succ_bot (by omega : 1 &lt; d + 1 + 1)]
+      congr 1
+      rw [← Ico_add_one_right_eq_Icc]
+      exact (sum_Ico_add&#x27; (fun i : ℕ =&gt; (-1 : ℤ) ^ i *
+        gbinom r (((d + 1 : ℕ) : ℤ) - (i : ℤ))) 1 (d + 1) 1).symm
+    rw [hsplit]
+    have hsub :
+        (∑ j ∈ Icc 1 d, (-1 : ℤ) ^ (j + 1) * gbinom r (((d + 1 : ℕ) : ℤ) - (j + 1 : ℕ))) =
+          -∑ j ∈ Icc 1 d, (-1 : ℤ) ^ j * gbinom r ((d : ℤ) - j) := by
+      rw [← sum_neg_distrib]
+      refine sum_congr rfl fun j _ =&gt; ?_
+      have hd : (((d + 1 : ℕ) : ℤ) - ((j + 1 : ℕ) : ℤ)) = (d : ℤ) - j := by push_cast; ring
+      rw [hd, pow_succ]
+      ring
+    rw [hsub, ih]
+    have hd1 : (((d + 1 : ℕ) : ℤ) - 1) = (d : ℤ) := by push_cast; ring
+    rw [hd1, gbinom_sub_one r d]
+    ring
+
+/-- Combined boundary binomial identity simplifying the `binom(r, d) + 2 ∑ (-1)^i binom(r, d-i)`
+piece of Conjecture 3.4 to `binom(r - 1, d) - binom(r - 1, d - 1)`. -/
+theorem boundary_alternating_simplification (r : ℤ) (d : ℕ) :
+    gbinom r d + 2 * (∑ i ∈ Icc 1 d, (-1 : ℤ) ^ i * gbinom r ((d : ℤ) - i)) =
+      gbinom (r - 1) d - gbinom (r - 1) ((d : ℤ) - 1) := by
+  rw [sum_alternating_gbinom, gbinom_sub_one r d]
+  ring
+
+/-- Shifted parallel-summation convolution over `Finset.range (d + 1)`, unconditional in
+`r c : ℤ` and `m₀ d : ℕ`:
+`∑_{j=0}^d binom(j + c, j - m₀) * binom(r - j - 1, d - j) = binom(r + c, d - m₀)`. -/
+theorem sum_range_gbinom_parallel_conv (r c : ℤ) (m₀ d : ℕ) :
+    (∑ j ∈ range (d + 1),
+      gbinom ((j : ℤ) + c) ((j : ℤ) - m₀) * gbinom (r - j - 1) ((d : ℤ) - j)) =
+      gbinom (r + c) ((d : ℤ) - m₀) := by
+  rcases lt_or_ge d m₀ with hlt | hle
+  · have hrhs : gbinom (r + c) ((d : ℤ) - m₀) = 0 :=
+      gbinom_of_neg (by omega)
+    rw [hrhs]
+    refine sum_eq_zero fun j hj =&gt; ?_
+    have hj_lt : j &lt; m₀ := lt_of_lt_of_le (mem_range.mp hj) hlt
+    rw [gbinom_of_neg (by omega : (j : ℤ) - m₀ &lt; 0), zero_mul]
+  · set n : ℕ := d - m₀
+    have hd_eq : d = m₀ + n := (Nat.add_sub_of_le hle).symm
+    rw [← sum_range_add_sum_Ico _ (by omega : m₀ ≤ d + 1)]
+    have hbot : (∑ j ∈ range m₀,
+        gbinom ((j : ℤ) + c) ((j : ℤ) - m₀) * gbinom (r - j - 1) ((d : ℤ) - j)) = 0 := by
+      refine sum_eq_zero fun j hj =&gt; ?_
+      have hj_lt : j &lt; m₀ := mem_range.mp hj
+      rw [gbinom_of_neg (by omega : (j : ℤ) - m₀ &lt; 0), zero_mul]
+    rw [hbot, zero_add, sum_Ico_eq_sum_range]
+    have hlen : d + 1 - m₀ = n + 1 := by omega
+    rw [hlen]
+    have h_rhs : ((d : ℤ) - m₀) = (n : ℤ) := by omega
+    rw [h_rhs, gbinom_natCast_right]
+    trans ∑ l ∈ range (n + 1),
+        ((-1 : ℤ) ^ n * (Ring.choose (-(m₀ : ℤ) - c - 1) l * Ring.choose ((d : ℤ) - r) (n - l)))
+    · refine sum_congr rfl fun l hl =&gt; ?_
+      have hl_le : l ≤ n := Nat.lt_succ_iff.mp (mem_range.mp hl)
+      have h1 : (((m₀ + l : ℕ) : ℤ) - m₀) = (l : ℤ) := by push_cast; ring
+      have h2 : ((d : ℤ) - ((m₀ + l : ℕ) : ℤ)) = ((n - l : ℕ) : ℤ) := by omega
+      rw [h1, h2, gbinom_natCast_right, gbinom_natCast_right,
+        rchoose_upper_neg (((m₀ + l : ℕ) : ℤ) + c) l,
+        rchoose_upper_neg (r - ((m₀ + l : ℕ) : ℤ) - 1) (n - l)]
+      have ha : -(((m₀ + l : ℕ) : ℤ) + c) + (l : ℤ) - 1 = -(m₀ : ℤ) - c - 1 := by
+        push_cast; ring
+      have hb : -(r - ((m₀ + l : ℕ) : ℤ) - 1) + ((n - l : ℕ) : ℤ) - 1 = (d : ℤ) - r := by
+        omega
+      have hp : (-1 : ℤ) ^ l * (-1 : ℤ) ^ (n - l) = (-1 : ℤ) ^ n := by
+        rw [← pow_add, Nat.add_sub_of_le hl_le]
+      rw [ha, hb]
+      calc
+        ((-1 : ℤ) ^ l * Ring.choose (-(m₀ : ℤ) - c - 1) l) *
+            ((-1 : ℤ) ^ (n - l) * Ring.choose ((d : ℤ) - r) (n - l))
+          = ((-1 : ℤ) ^ l * (-1 : ℤ) ^ (n - l)) *
+              (Ring.choose (-(m₀ : ℤ) - c - 1) l * Ring.choose ((d : ℤ) - r) (n - l)) := by ring
+        _ = (-1 : ℤ) ^ n *
+              (Ring.choose (-(m₀ : ℤ) - c - 1) l * Ring.choose ((d : ℤ) - r) (n - l)) := by rw [hp]
+    · rw [← mul_sum, ← rchoose_add, rchoose_upper_neg (r + c) n]
+      congr 2
+      omega
+
+end Asr312
+</code></pre></details><details><summary>Asr312Enumeration/CatalanSchroder.lean</summary><pre><code>import Asr312Enumeration.BinomialLemmas
+
+/-!
+# Signed Catalan–Binomial Sum and the Even-Catalan Schröder Identity
+
+This module gives an elementary, self-contained proof (free of analytic generating functions
+or Riordan-array machinery) of the identity
+`2 * ∑_{i=0}^{⌊m/2⌋} C_{2i} binom(m + 2i, m - 2i) = S_m` for all `m ≥ 1`.
+
+We introduce the one-parameter signed sum
+`signedCatSum ε m = ∑_{k=0}^m ε^k C_k binom(m + k, 2k)`
+and prove the quadratic recurrence
+`signedCatSum ε (m + 1) = signedCatSum ε m + ε * ∑_{j=0}^m signedCatSum ε j * signedCatSum ε (m - j)`.
+Evaluating at `ε = 1` gives `signedCatSum 1 m = schroder m`, and evaluating at `ε = -1` gives
+`signedCatSum (-1) m = 0` for `m ≥ 1`. Adding the two yields the even-Catalan identity.
+-/
+
+open scoped BigOperators
+open Finset
+
+namespace Asr312
+
+/-- Upper-index Chu–Vandermonde convolution on `ℕ`:
+`∑_{i=0}^n binom(i + p, p) * binom(n - i + q, q) = binom(n + p + q + 1, p + q + 1)`. -/
+theorem sum_range_add_choose_mul (p q n : ℕ) :
+    (∑ i ∈ range (n + 1), (i + p).choose p * (n - i + q).choose q) =
+      (n + p + q + 1).choose (p + q + 1) := by
+  induction q generalizing n with
+  | zero =&gt;
+    simpa using Nat.sum_range_add_choose n p
+  | succ q ihq =&gt;
+    induction n with
+    | zero =&gt;
+      simp
+    | succ n ihn =&gt;
+      have hsplit :
+          (∑ i ∈ range (n + 2), (i + p).choose p * (n + 1 - i + (q + 1)).choose (q + 1)) =
+            (∑ i ∈ range (n + 1), (i + p).choose p * (n - i + (q + 1)).choose (q + 1)) +
+              ∑ i ∈ range (n + 2), (i + p).choose p * (n + 1 - i + q).choose q := by
+        rw [sum_range_succ _ (n + 1),
+          sum_range_succ (fun i =&gt; (i + p).choose p * (n + 1 - i + q).choose q) (n + 1)]
+        have htop :
+            (n + 1 + p).choose p * (n + 1 - (n + 1) + (q + 1)).choose (q + 1) =
+              (n + 1 + p).choose p * (n + 1 - (n + 1) + q).choose q := by
+          simp
+        rw [htop, ← add_assoc, ← sum_add_distrib]
+        congr 1
+        refine sum_congr rfl fun i hi =&gt; ?_
+        have hi_le : i ≤ n := Nat.lt_succ_iff.mp (mem_range.mp hi)
+        calc
+          (i + p).choose p * (n + 1 - i + (q + 1)).choose (q + 1)
+            = (i + p).choose p *
+                ((n - i + q + 1).choose q + (n - i + q + 1).choose (q + 1)) := by
+              rw [show n + 1 - i + (q + 1) = (n - i + q + 1) + 1 by omega,
+                Nat.choose_succ_succ&#x27;]
+          _ = (i + p).choose p * (n - i + (q + 1)).choose (q + 1) +
+                (i + p).choose p * (n + 1 - i + q).choose q := by
+              have h1 : n - i + q + 1 = n + 1 - i + q := by omega
+              have h2 : (n - i + q + 1).choose (q + 1) = (n - i + (q + 1)).choose (q + 1) := rfl
+              rw [h2, h1]
+              ring
+      rw [hsplit, ihn, ihq (n + 1)]
+      have ha : n + p + (q + 1) + 1 = n + p + q + 2 := by omega
+      have hb : p + (q + 1) + 1 = p + q + 2 := by omega
+      have hc : n + 1 + p + q + 1 = n + p + q + 2 := by omega
+      have hd : n + 1 + p + (q + 1) + 1 = n + p + q + 3 := by omega
+      rw [ha, hb, hc, hd, add_comm]
+      exact (Nat.choose_succ_succ&#x27; (n + p + q + 2) (p + q + 1)).symm
+
+/-- Shifted `2a, 2b` binomial convolution over `range (m + 1)`:
+`∑_{j=0}^m binom(j + a, 2a) * binom(m - j + b, 2b) = binom(m + a + b + 1, 2a + 2b + 1)`. -/
+theorem sum_range_choose_two_mul_conv (m a b : ℕ) :
+    (∑ j ∈ range (m + 1), (j + a).choose (2 * a) * (m - j + b).choose (2 * b)) =
+      (m + a + b + 1).choose (2 * a + 2 * b + 1) := by
+  rcases lt_or_ge m (a + b) with hlt | hle
+  · have hrhs : (m + a + b + 1).choose (2 * a + 2 * b + 1) = 0 :=
+      Nat.choose_eq_zero_of_lt (by omega)
+    rw [hrhs]
+    refine sum_eq_zero fun j hj =&gt; ?_
+    have hj_le : j ≤ m := Nat.lt_succ_iff.mp (mem_range.mp hj)
+    rcases lt_or_ge j a with hja | hja
+    · rw [Nat.choose_eq_zero_of_lt (by omega : j + a &lt; 2 * a), zero_mul]
+    · rw [Nat.choose_eq_zero_of_lt (by omega : m - j + b &lt; 2 * b), mul_zero]
+  · set n : ℕ := m - (a + b)
+    rw [← sum_range_add_sum_Ico _ (by omega : a ≤ m + 1)]
+    have hbot : (∑ j ∈ range a, (j + a).choose (2 * a) * (m - j + b).choose (2 * b)) = 0 := by
+      refine sum_eq_zero fun j hj =&gt; ?_
+      have hja : j &lt; a := mem_range.mp hj
+      rw [Nat.choose_eq_zero_of_lt (by omega : j + a &lt; 2 * a), zero_mul]
+    rw [hbot, zero_add,
+      ← sum_Ico_consecutive _ (by omega : a ≤ a + n + 1) (by omega : a + n + 1 ≤ m + 1)]
+    have htop :
+        (∑ j ∈ Ico (a + n + 1) (m + 1), (j + a).choose (2 * a) * (m - j + b).choose (2 * b)) = 0 := by
+      refine sum_eq_zero fun j hj =&gt; ?_
+      have hj_mem := mem_Ico.mp hj
+      rw [Nat.choose_eq_zero_of_lt (by omega : m - j + b &lt; 2 * b), mul_zero]
+    rw [htop, add_zero, sum_Ico_eq_sum_range]
+    have hlen : a + n + 1 - a = n + 1 := by omega
+    rw [hlen]
+    have hcongr :
+        (∑ k ∈ range (n + 1), (a + k + a).choose (2 * a) * (m - (a + k) + b).choose (2 * b)) =
+          ∑ k ∈ range (n + 1), (k + 2 * a).choose (2 * a) * (n - k + 2 * b).choose (2 * b) := by
+      refine sum_congr rfl fun k hk =&gt; ?_
+      have hk_le : k ≤ n := Nat.lt_succ_iff.mp (mem_range.mp hk)
+      have e1 : a + k + a = k + 2 * a := by omega
+      have e2 : m - (a + k) + b = n - k + 2 * b := by omega
+      rw [e1, e2]
+    rw [hcongr, sum_range_add_choose_mul (2 * a) (2 * b) n]
+    congr 1; omega
+
+/-- Signed Catalan–binomial sequence:
+`signedCatSum ε m = ∑_{k=0}^m ε^k C_k binom(m + k, 2k)`. -/
+def signedCatSum (ε : ℤ) (m : ℕ) : ℤ :=
+  ∑ k ∈ range (m + 1), ε ^ k * (catalan k : ℤ) * ((m + k).choose (2 * k) : ℤ)
+
+@[simp]
+theorem signedCatSum_zero (ε : ℤ) : signedCatSum ε 0 = 1 := by
+  simp [signedCatSum]
+
+/-- Extending the upper limit of `signedCatSum ε m` past `m + 1` adds only zero terms. -/
+theorem signedCatSum_eq_sum_range (ε : ℤ) {m N : ℕ} (hN : m + 1 ≤ N) :
+    signedCatSum ε m =
+      ∑ k ∈ range N, ε ^ k * (catalan k : ℤ) * ((m + k).choose (2 * k) : ℤ) := by
+  rw [signedCatSum, ← sum_range_add_sum_Ico _ hN]
+  suffices hzero :
+      (∑ k ∈ Ico (m + 1) N, ε ^ k * (catalan k : ℤ) * ((m + k).choose (2 * k) : ℤ)) = 0 by
+    omega
+  refine sum_eq_zero fun k hk =&gt; ?_
+  have hk_gt : m &lt; k := Nat.lt_of_succ_le (mem_Ico.mp hk).1
+  rw [Nat.choose_eq_zero_of_lt (by omega : m + k &lt; 2 * k)]
+  simp
+
+private lemma catalan_succ_range (k : ℕ) :
+    catalan (k + 1) = ∑ a ∈ range (k + 1), catalan a * catalan (k - a) := by
+  rw [catalan_succ&#x27;, Finset.Nat.sum_antidiagonal_eq_sum_range_succ (fun a b =&gt; catalan a * catalan b) k]
+
+/-- Quadratic Schröder-type recurrence for `signedCatSum ε`:
+`signedCatSum ε (m + 1) = signedCatSum ε m + ε * ∑_{j=0}^m signedCatSum ε j * signedCatSum ε (m - j)`. -/
+theorem signedCatSum_succ (ε : ℤ) (m : ℕ) :
+    signedCatSum ε (m + 1) =
+      signedCatSum ε m + ε * ∑ j ∈ range (m + 1), signedCatSum ε j * signedCatSum ε (m - j) := by
+  have hconv :
+      (∑ j ∈ range (m + 1), signedCatSum ε j * signedCatSum ε (m - j)) =
+        ∑ k ∈ range (m + 1),
+          ε ^ k * (catalan (k + 1) : ℤ) * ((m + k + 1).choose (2 * k + 1) : ℤ) := by
+    trans ∑ j ∈ range (m + 1),
+        ∑ a ∈ range (m + 1), ∑ b ∈ range (m + 1 - a),
+          (ε ^ a * (catalan a : ℤ) * ((j + a).choose (2 * a) : ℤ)) *
+            (ε ^ b * (catalan b : ℤ) * ((m - j + b).choose (2 * b) : ℤ))
+    · refine sum_congr rfl fun j hj =&gt; ?_
+      have hj_le : j ≤ m := Nat.lt_succ_iff.mp (mem_range.mp hj)
+      rw [signedCatSum_eq_sum_range ε (by omega : j + 1 ≤ m + 1), sum_mul]
+      refine sum_congr rfl fun a ha =&gt; ?_
+      rcases le_or_gt a j with haj | haj
+      · rw [signedCatSum_eq_sum_range ε (by omega : m - j + 1 ≤ m + 1 - a), mul_sum]
+      · have hzero : (j + a).choose (2 * a) = 0 := Nat.choose_eq_zero_of_lt (by omega)
+        simp [hzero]
+    · rw [sum_comm]
+      have hswap :
+          (∑ a ∈ range (m + 1), ∑ j ∈ range (m + 1), ∑ b ∈ range (m + 1 - a),
+            (ε ^ a * (catalan a : ℤ) * ((j + a).choose (2 * a) : ℤ)) *
+              (ε ^ b * (catalan b : ℤ) * ((m - j + b).choose (2 * b) : ℤ))) =
+            ∑ a ∈ range (m + 1), ∑ b ∈ range (m + 1 - a),
+              ε ^ (a + b) * ((catalan a * catalan b : ℕ) : ℤ) *
+                (((m + a + b + 1).choose (2 * a + 2 * b + 1) : ℕ) : ℤ) := by
+        refine sum_congr rfl fun a _ =&gt; ?_
+        rw [sum_comm]
+        refine sum_congr rfl fun b _ =&gt; ?_
+        have hinner :
+            (∑ j ∈ range (m + 1),
+              (ε ^ a * (catalan a : ℤ) * ((j + a).choose (2 * a) : ℤ)) *
+                (ε ^ b * (catalan b : ℤ) * ((m - j + b).choose (2 * b) : ℤ))) =
+              (ε ^ (a + b) * ((catalan a * catalan b : ℕ) : ℤ)) *
+                ∑ j ∈ range (m + 1),
+                  (((j + a).choose (2 * a) * (m - j + b).choose (2 * b) : ℕ) : ℤ) := by
+          rw [mul_sum]
+          refine sum_congr rfl fun j _ =&gt; ?_
+          push_cast [pow_add]
+          ring
+        rw [hinner, ← Nat.cast_sum, sum_range_choose_two_mul_conv]
+      rw [hswap]
+      rw [(sum_range_diag_flip (m + 1) (fun a b =&gt;
+        ε ^ (a + b) * ((catalan a * catalan b : ℕ) : ℤ) *
+          (((m + a + b + 1).choose (2 * a + 2 * b + 1) : ℕ) : ℤ))).symm]
+      refine sum_congr rfl fun k _ =&gt; ?_
+      have hk_simp :
+          (∑ a ∈ range (k + 1),
+            ε ^ (a + (k - a)) * ((catalan a * catalan (k - a) : ℕ) : ℤ) *
+              (((m + a + (k - a) + 1).choose (2 * a + 2 * (k - a) + 1) : ℕ) : ℤ)) =
+            ∑ a ∈ range (k + 1),
+              ((catalan a * catalan (k - a) : ℕ) : ℤ) *
+                (ε ^ k * ((m + k + 1).choose (2 * k + 1) : ℤ)) := by
+        refine sum_congr rfl fun a ha =&gt; ?_
+        have ha_le : a ≤ k := Nat.lt_succ_iff.mp (mem_range.mp ha)
+        have e1 : a + (k - a) = k := by omega
+        have e2 : m + a + (k - a) + 1 = m + k + 1 := by omega
+        have e3 : 2 * a + 2 * (k - a) + 1 = 2 * k + 1 := by omega
+        rw [e1, e2, e3]
+        ring
+      rw [hk_simp, ← sum_mul, ← Nat.cast_sum, ← catalan_succ_range]
+      ring
+  rw [hconv, mul_sum]
+  rw [signedCatSum, signedCatSum_eq_sum_range ε (by omega : m + 1 ≤ m + 2)]
+  rw [sum_range_succ&#x27; _ (m + 1), sum_range_succ&#x27; _ (m + 1)]
+  simp only [pow_zero, catalan_zero, Nat.cast_one, mul_one, add_zero, mul_zero,
+    Nat.choose_zero_right]
+  rw [add_right_comm, ← sum_add_distrib]
+  congr 1
+  refine sum_congr rfl fun k _ =&gt; ?_
+  have hidx1 : m + 1 + (k + 1) = (m + k + 1) + 1 := by omega
+  have hidx2 : 2 * (k + 1) = (2 * k + 1) + 1 := by omega
+  have hidx3 : m + (k + 1) = m + k + 1 := by omega
+  rw [hidx1, hidx2, hidx3, Nat.choose_succ_succ&#x27; (m + k + 1) (2 * k + 1)]
+  push_cast [pow_succ]
+  ring
+
+/-- At `ε = 1`, `signedCatSum 1 m` equals the `m`-th large Schröder number `schroder m`. -/
+theorem signedCatSum_one (m : ℕ) : signedCatSum 1 m = (schroder m : ℤ) := by
+  induction m using Nat.strong_induction_on with
+  | ind m ih =&gt;
+    cases m with
+    | zero =&gt; simp
+    | succ m =&gt;
+      rw [signedCatSum_succ, schroder_succ, one_mul, ih m (Nat.lt_succ_self m)]
+      push_cast
+      congr 1
+      refine sum_congr rfl fun j hj =&gt; ?_
+      have hj_le : j ≤ m := Nat.lt_succ_iff.mp (mem_range.mp hj)
+      rw [ih j (by omega), ih (m - j) (by omega)]
+
+/-- At `ε = -1`, `signedCatSum (-1) m` vanishes identically for all `m ≥ 1`. -/
+theorem signedCatSum_neg_one {m : ℕ} (hm : 1 ≤ m) : signedCatSum (-1) m = 0 := by
+  induction m using Nat.strong_induction_on with
+  | ind m ih =&gt;
+    obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le&#x27; hm
+    cases n with
+    | zero =&gt;
+      simp [signedCatSum_succ]
+    | succ n =&gt;
+      rw [signedCatSum_succ]
+      have h1 : signedCatSum (-1) (n + 1) = 0 := ih (n + 1) (by omega) (by omega)
+      have hsum : (∑ j ∈ range (n + 2), signedCatSum (-1) j * signedCatSum (-1) (n + 1 - j)) = 0 := by
+        refine sum_eq_zero fun j hj =&gt; ?_
+        have hj_le : j ≤ n + 1 := Nat.lt_succ_iff.mp (mem_range.mp hj)
+        rcases eq_or_ne j 0 with rfl | hj0
+        · rw [Nat.sub_zero, ih (n + 1) (by omega) (by omega), mul_zero]
+        · rw [ih j (by omega) (by omega), zero_mul]
+      rw [h1, hsum]
+      ring
+
+private lemma sum_even_parity (M : ℕ) (f : ℕ → ℤ) :
+    (∑ k ∈ range (M + 1), (1 + (-1 : ℤ) ^ k) * f k) =
+      2 * ∑ i ∈ range (M / 2 + 1), f (2 * i) := by
+  induction M with
+  | zero =&gt;
+    simp
+  | succ M ih =&gt;
+    rw [sum_range_succ, ih]
+    rcases Nat.even_or_odd M with ⟨q, rfl⟩ | ⟨q, rfl⟩
+    · have hq1 : (q + q + 1) / 2 = q := by omega
+      have hq0 : (q + q) / 2 = q := by omega
+      have hodd : (-1 : ℤ) ^ (q + q + 1) = -1 := by
+        rw [show q + q + 1 = 2 * q + 1 by omega, pow_add, pow_mul]
+        simp
+      rw [hq1, hq0, hodd]
+      ring
+    · have hq1 : (2 * q + 1 + 1) / 2 = q + 1 := by omega
+      have hq0 : (2 * q + 1) / 2 = q := by omega
+      have heven : (-1 : ℤ) ^ (2 * q + 1 + 1) = 1 := by
+        rw [show 2 * q + 1 + 1 = 2 * (q + 1) by omega, pow_mul]
+        simp
+      rw [hq1, hq0, heven, sum_range_succ (fun i =&gt; f (2 * i)) (q + 1),
+        show 2 * q + 1 + 1 = 2 * (q + 1) by omega]
+      ring
+
+/-- Even-Catalan Schröder identity:
+`2 * ∑_{i=0}^{⌊m/2⌋} C_{2i} binom(m + 2i, m - 2i) = S_m` for all `m ≥ 1`. -/
+theorem even_catalan_schroder {m : ℕ} (hm : 1 ≤ m) :
+    2 * (∑ i ∈ range (m / 2 + 1),
+      (catalan (2 * i) : ℤ) * gbinom ((m : ℤ) + 2 * (i : ℤ)) ((m : ℤ) - 2 * (i : ℤ))) =
+      (schroder m : ℤ) := by
+  have hsum :
+      signedCatSum 1 m + signedCatSum (-1) m =
+        ∑ k ∈ range (m + 1),
+          (1 + (-1 : ℤ) ^ k) * ((catalan k : ℤ) * ((m + k).choose (2 * k) : ℤ)) := by
+    rw [signedCatSum, signedCatSum, ← sum_add_distrib]
+    refine sum_congr rfl fun k _ =&gt; ?_
+    simp [one_pow]
+    ring
+  rw [signedCatSum_one, signedCatSum_neg_one hm, add_zero, sum_even_parity] at hsum
+  rw [hsum]
+  congr 1
+  refine sum_congr rfl fun i hi =&gt; ?_
+  have hi_le : 2 * i ≤ m := by
+    have := mem_range.mp hi
+    omega
+  have h1 : ((m : ℤ) + 2 * (i : ℤ)) = ((m + 2 * i : ℕ) : ℤ) := by push_cast; ring
+  have h2 : ((m : ℤ) - 2 * (i : ℤ)) = ((m - 2 * i : ℕ) : ℤ) := by omega
+  rw [h1, h2, gbinom_natCast]
+  congr 1
+  exact_mod_cast (Nat.choose_symm_of_eq_add (show m + 2 * i = 2 * (2 * i) + (m - 2 * i) by omega)).symm
+
+end Asr312
+</code></pre></details><details><summary>Asr312Enumeration/Defs.lean</summary><pre><code>import Mathlib.Combinatorics.Enumerative.Catalan.Basic
+import Mathlib.RingTheory.Binomial
+import Mathlib.Data.Nat.Choose.Vandermonde
+import Mathlib.Data.Nat.Choose.Sum
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Ring
+
+/-!
+# Definitions for Extendably 312-Avoiding Alternating Sign Rectangles
+
+This module defines:
+* `gbinom n m`: the generalized integer binomial coefficient `binom(n, m)` for `n, m : ℤ`,
+  equal to `n(n-1)⋯(n-m+1) / m!` for `m ≥ 0` and `0` for `m &lt; 0`.
+* `schroder n`: the `n`-th large Schröder number (`S_0 = 1, S_1 = 2, S_2 = 6, S_3 = 22, ...`).
+* `s312 r k d`: the recursive enumeration `𝔰_{312}(r, k, d)` of extendably `312`-avoiding
+  alternating sign rectangles of size `r × k` with `d` nonempty rows, as established by
+  Höngesberg, Konvalinka, and Linusson (`arXiv:2610.07442v1`, Propositions 3.1–3.2 and Theorem 3.3).
+* `conjecturedFormula r k d`: the explicit closed-form binomial–Catalan sum from Conjecture 3.4
+  of Höngesberg, Konvalinka, and Linusson (`arXiv:2610.07442v1`).
+-/
+
+open scoped BigOperators
+
+namespace Asr312
+
+/-- Generalized binomial coefficient `binom(n, m)` for `n, m : ℤ`:
+for `m &lt; 0` it vanishes, and for `m ≥ 0` it agrees with `Ring.choose n m.toNat`,
+i.e. the falling factorial `n(n - 1)⋯(n - m + 1)` divided by `m!`. -/
+def gbinom (n m : ℤ) : ℤ :=
+  if m &lt; 0 then 0 else Ring.choose n m.toNat
+
+/-- Large Schröder numbers `S_n` (`OEIS A006318`), defined by `S_0 = 1` and
+`S_{n+1} = S_n + ∑_{j=0}^n S_j S_{n-j}`. -/
+def schroder : ℕ → ℕ
+  | 0 =&gt; 1
+  | n + 1 =&gt;
+    schroder n + (Finset.range (n + 1)).attach.sum fun j =&gt;
+      schroder j.1 * schroder (n - j.1)
+termination_by n =&gt; n
+decreasing_by
+  · omega
+  · have := Finset.mem_range.mp j.2; omega
+  · omega
+
+@[simp]
+theorem schroder_zero : schroder 0 = 1 := by
+  rw [schroder]
+
+theorem schroder_succ (n : ℕ) :
+    schroder (n + 1) = schroder n + ∑ j ∈ Finset.range (n + 1), schroder j * schroder (n - j) := by
+  rw [schroder, Finset.sum_attach (Finset.range (n + 1)) (fun j =&gt; schroder j * schroder (n - j))]
+
+/-- Recursive enumeration `𝔰_{312}(r, k, d)` of extendably `312`-avoiding alternating sign
+rectangles of size `r × k` with `d` nonempty rows (Höngesberg–Konvalinka–Linusson 2026,
+Section 3.1: base cases, Proposition 3.1, Proposition 3.2, and Theorem 3.3). -/
+def s312 (r k d : ℕ) : ℤ :=
+  if d = 0 then
+    1
+  else if r &lt; d ∨ k &lt; d then
+    0
+  else if r = d ∧ k = d then
+    (schroder (d - 1) : ℤ)
+  else if d = r then
+    s312 r (k - 1) r + s312 (r - 1) (k - 1) (r - 1) +
+      (Finset.Icc 2 r).attach.sum fun i =&gt;
+        (schroder (i.1 - 2) : ℤ) * s312 (r + 1 - i.1) (k + 1 - i.1) (r + 1 - i.1)
+  else if d = k then
+    (Finset.range (k + 1)).attach.sum fun j =&gt;
+      s312 j.1 k j.1 * (Nat.choose (r - j.1 - 1) (k - j.1) : ℤ)
+  else
+    s312 r (k - 1) d + s312 (r - 1) (k - 1) (d - 1) +
+      (Finset.Icc 2 d).attach.sum fun i =&gt;
+        (schroder (i.1 - 2) : ℤ) *
+          (s312 (r + 1 - i.1) (k + 1 - i.1) (d + 1 - i.1) -
+            (Nat.choose (r - i.1) (d + 1 - i.1) : ℤ))
+termination_by r + k + d
+decreasing_by
+  · omega
+  · omega
+  · have := Finset.mem_Icc.mp i.2; omega
+  · have := Finset.mem_range.mp j.2; omega
+  · omega
+  · omega
+  · have := Finset.mem_Icc.mp i.2; omega
+
+@[simp]
+theorem s312_zero (r k : ℕ) : s312 r k 0 = 1 := by
+  rw [s312]; simp
+
+theorem s312_of_gt {r k d : ℕ} (h : r &lt; d ∨ k &lt; d) : s312 r k d = 0 := by
+  rw [s312]
+  split_ifs &lt;;&gt; omega
+
+theorem s312_diag {n : ℕ} (hn : 1 ≤ n) : s312 n n n = (schroder (n - 1) : ℤ) := by
+  rw [s312]
+  split_ifs &lt;;&gt; omega
+
+theorem s312_row_complete {r k : ℕ} (hr : 1 ≤ r) (hrk : r &lt; k) :
+    s312 r k r =
+      s312 r (k - 1) r + s312 (r - 1) (k - 1) (r - 1) +
+        ∑ i ∈ Finset.Icc 2 r,
+          (schroder (i - 2) : ℤ) * s312 (r + 1 - i) (k + 1 - i) (r + 1 - i) := by
+  rw [s312]
+  split_ifs &lt;;&gt; try omega
+  rw [Finset.sum_attach (Finset.Icc 2 r) (fun i =&gt;
+    (schroder (i - 2) : ℤ) * s312 (r + 1 - i) (k + 1 - i) (r + 1 - i))]
+
+theorem s312_col_saturated {r k : ℕ} (hk : 1 ≤ k) (hkr : k &lt; r) :
+    s312 r k k =
+      ∑ j ∈ Finset.range (k + 1),
+        s312 j k j * (Nat.choose (r - j - 1) (k - j) : ℤ) := by
+  rw [s312]
+  split_ifs &lt;;&gt; try omega
+  rw [Finset.sum_attach (Finset.range (k + 1)) (fun j =&gt;
+    s312 j k j * (Nat.choose (r - j - 1) (k - j) : ℤ))]
+
+theorem s312_interior {r k d : ℕ} (hd : 1 ≤ d) (hdr : d &lt; r) (hdk : d &lt; k) :
+    s312 r k d =
+      s312 r (k - 1) d + s312 (r - 1) (k - 1) (d - 1) +
+        ∑ i ∈ Finset.Icc 2 d,
+          (schroder (i - 2) : ℤ) *
+            (s312 (r + 1 - i) (k + 1 - i) (d + 1 - i) -
+              (Nat.choose (r - i) (d + 1 - i) : ℤ)) := by
+  rw [s312]
+  split_ifs &lt;;&gt; try omega
+  rw [Finset.sum_attach (Finset.Icc 2 d) (fun i =&gt;
+    (schroder (i - 2) : ℤ) *
+      (s312 (r + 1 - i) (k + 1 - i) (d + 1 - i) - (Nat.choose (r - i) (d + 1 - i) : ℤ)))]
+
+/-- Integer-indexed wrapper for `𝔰_{312}(r, k, d)` returning `0` outside
+`0 ≤ d ≤ min(r, k)` with `r, k ≥ 0`. -/
+def s312Int (r k d : ℤ) : ℤ :=
+  if r &lt; 0 ∨ k &lt; 0 ∨ d &lt; 0 then 0 else s312 r.toNat k.toNat d.toNat
+
+/-- Exact closed-form binomial–Catalan sum from Conjecture 3.4 (`conj:312-formula`) of
+Höngesberg, Konvalinka, and Linusson (`arXiv:2610.07442v1`), evaluated at `(r, k, d) : ℤ³`. -/
+def conjecturedFormulaInt (r k d : ℤ) : ℤ :=
+  if d &lt; 0 then
+    0
+  else
+    let dn : ℕ := d.toNat
+    (∑ i ∈ Finset.Icc 1 dn,
+      (2 : ℤ) ^ (i - 1) * gbinom k i *
+        (gbinom (r - 2) (d - i) - 2 * gbinom (r - 2) (d - i - 2))) +
+    gbinom r d +
+    (if dn = 0 then 0 else
+      ∑ i ∈ Finset.range ((dn - 1) / 2 + 1),
+        (catalan (2 * i) : ℤ) * gbinom (r - 1 + 2 * (i : ℤ)) (d - 1 - 2 * (i : ℤ))) +
+    2 * ∑ i ∈ Finset.Icc 1 dn,
+      (-1 : ℤ) ^ i * gbinom r (d - i)
+
+/-- Exact closed-form binomial–Catalan sum for nonnegative integer parameters `(r, k, d) : ℕ³`:
+`∑_{i=1}^d 2^{i-1} binom(k, i) (binom(r-2, d-i) - 2 binom(r-2, d-i-2)) + binom(r, d)`
+`+ ∑_{i=0}^{⌊(d-1)/2⌋} C_{2i} binom(r - 1 + 2i, d - 1 - 2i) + 2 ∑_{i=1}^d (-1)^i binom(r, d - i)`. -/
+def conjecturedFormula (r k d : ℕ) : ℤ :=
+  conjecturedFormulaInt r k d
+
+end Asr312
+</code></pre></details><details><summary>Asr312Enumeration/RefinedSchroder.lean</summary><pre><code>import Asr312Enumeration.CatalanSchroder
+
+/-!
+# Refined Schröder Segment Triangle and the Schröder Ballot Recurrence
+
+Following Section 4.1 of Höngesberg, Konvalinka, and Linusson (`arXiv:2610.07442v1`,
+equation `(4.1)` and Theorems 4.1–4.2), we define `seg m l` (corresponding to `a_{m, l+1}`,
+the number of large Schröder paths from `(0, 0)` to `(m, m)` decomposed into `l` primitive
+diagonal segments) and the Schröder ballot model
+`ballotModel m u = ∑_{l=0}^m seg m l * binom(u + l, l)`.
+
+We prove:
+1. `sum_seg_eq_schroder`: row sums of `seg m l` equal `schroder m`.
+2. `seg_conv`: Cauchy convolution `∑_{p=0}^m seg p l₁ * seg (m - p) l₂ = seg m (l₁ + l₂)`.
+3. `ballotModel_succ_right`: `ballotModel m (u + 1) = ∑_{p=0}^m S_p * ballotModel (m - p) u`.
+4. `ballotModel_step_zero` and `ballotModel_step_succ`: the three-term Delannoy/ballot
+   recurrence uniquely characterizing `ballotModel`, with diagonal `ballotModel m 0 = S_m`.
+-/
+
+open scoped BigOperators
+open Finset
+
+namespace Asr312
+
+/-- Refined Schröder segment numbers `seg m l` (`= a_{m, l+1}` for `m ≥ 1`), counting
+large Schröder paths of semilength `m` with `l` primitive diagonal segments. -/
+def seg : ℕ → ℕ → ℤ
+  | 0, 0 =&gt; 1
+  | 0, _ + 1 =&gt; 0
+  | _ + 1, 0 =&gt; 0
+  | m + 1, l + 1 =&gt;
+    seg m l + (Finset.range (m + 1)).attach.sum fun p =&gt;
+      (schroder p.1 : ℤ) * seg (m - p.1) l
+termination_by m _ =&gt; m
+decreasing_by
+  · omega
+  · have := Finset.mem_range.mp p.2; omega
+
+@[simp]
+theorem seg_zero_zero : seg 0 0 = 1 := by rw [seg]
+
+@[simp]
+theorem seg_zero_succ (l : ℕ) : seg 0 (l + 1) = 0 := by rw [seg]
+
+@[simp]
+theorem seg_succ_zero (m : ℕ) : seg (m + 1) 0 = 0 := by rw [seg]
+
+theorem seg_succ_succ (m l : ℕ) :
+    seg (m + 1) (l + 1) =
+      seg m l + ∑ p ∈ range (m + 1), (schroder p : ℤ) * seg (m - p) l := by
+  rw [seg, sum_attach (range (m + 1)) (fun p =&gt; (schroder p : ℤ) * seg (m - p) l)]
+
+theorem seg_eq_zero_of_gt {m l : ℕ} (h : m &lt; l) : seg m l = 0 := by
+  induction m using Nat.strong_induction_on generalizing l with
+  | ind m ih =&gt;
+    cases m with
+    | zero =&gt;
+      obtain ⟨l&#x27;, rfl⟩ := Nat.exists_eq_add_of_le&#x27; h
+      simp
+    | succ m =&gt;
+      obtain ⟨l&#x27;, rfl⟩ := Nat.exists_eq_add_of_le&#x27; (by omega : 1 ≤ l)
+      rw [seg_succ_succ, ih m (by omega) (by omega), zero_add]
+      refine sum_eq_zero fun p hp =&gt; ?_
+      have hp_le : p ≤ m := Nat.lt_succ_iff.mp (mem_range.mp hp)
+      rw [ih (m - p) (by omega) (by omega), mul_zero]
+
+theorem sum_seg_eq_sum_range {m N : ℕ} (hN : m + 1 ≤ N) :
+    (∑ l ∈ range (m + 1), seg m l) = ∑ l ∈ range N, seg m l := by
+  rw [← sum_range_add_sum_Ico _ hN]
+  suffices hzero : (∑ l ∈ Ico (m + 1) N, seg m l) = 0 by omega
+  refine sum_eq_zero fun l hl =&gt; ?_
+  exact seg_eq_zero_of_gt (Nat.lt_of_succ_le (mem_Ico.mp hl).1)
+
+/-- Row sums of `seg m l` equal the large Schröder numbers `schroder m`. -/
+theorem sum_seg_eq_schroder (m : ℕ) :
+    (∑ l ∈ range (m + 1), seg m l) = (schroder m : ℤ) := by
+  induction m using Nat.strong_induction_on with
+  | ind m ih =&gt;
+    cases m with
+    | zero =&gt; simp
+    | succ m =&gt;
+      rw [sum_range_succ&#x27; _ (m + 1), seg_succ_zero, add_zero]
+      have hexp :
+          (∑ l ∈ range (m + 1), seg (m + 1) (l + 1)) =
+            (∑ l ∈ range (m + 1), seg m l) +
+              ∑ l ∈ range (m + 1), ∑ p ∈ range (m + 1), (schroder p : ℤ) * seg (m - p) l := by
+        rw [← sum_add_distrib]
+        exact sum_congr rfl fun l _ =&gt; seg_succ_succ m l
+      rw [hexp, ih m (Nat.lt_succ_self m), sum_comm, schroder_succ]
+      push_cast
+      congr 1
+      refine sum_congr rfl fun p hp =&gt; ?_
+      have hp_le : p ≤ m := Nat.lt_succ_iff.mp (mem_range.mp hp)
+      rw [← mul_sum, ← sum_seg_eq_sum_range (by omega : m - p + 1 ≤ m + 1),
+        ih (m - p) (by omega)]
+
+theorem seg_one_succ (q : ℕ) :
+    seg (q + 1) 1 = (if q = 0 then 1 else 0) + (schroder q : ℤ) := by
+  rw [seg_succ_succ]
+  cases q with
+  | zero =&gt; simp
+  | succ q =&gt;
+    simp only [Nat.succ_ne_zero, ↓reduceIte, seg_succ_zero, zero_add]
+    rw [sum_range_succ _ (q + 1)]
+    have hbot : (∑ p ∈ range (q + 1), (schroder p : ℤ) * seg (q + 1 - p) 0) = 0 := by
+      refine sum_eq_zero fun p hp =&gt; ?_
+      have hp_le : p ≤ q := Nat.lt_succ_iff.mp (mem_range.mp hp)
+      rw [show q + 1 - p = (q - p) + 1 by omega, seg_succ_zero, mul_zero]
+    rw [hbot, zero_add, Nat.sub_self, seg_zero_zero, mul_one]
+
+theorem seg_conv_one (m l₂ : ℕ) :
+    (∑ p ∈ range (m + 1), seg p 1 * seg (m - p) l₂) = seg m (l₂ + 1) := by
+  cases m with
+  | zero =&gt; simp
+  | succ n =&gt;
+    rw [sum_range_succ&#x27; _ (n + 1), seg_zero_succ, zero_mul, add_zero, seg_succ_succ]
+    trans (∑ q ∈ range (n + 1), (if q = 0 then 1 else 0) * seg (n - q) l₂) +
+        ∑ q ∈ range (n + 1), (schroder q : ℤ) * seg (n - q) l₂
+    · rw [← sum_add_distrib]
+      refine sum_congr rfl fun q hq =&gt; ?_
+      have hsub : n + 1 - (q + 1) = n - q := by omega
+      rw [hsub, seg_one_succ, add_mul]
+    · congr 1
+      rw [sum_range_succ&#x27; _ n]
+      simp
+
+/-- Cauchy convolution of refined Schröder segment numbers. -/
+theorem seg_conv (l₁ m l₂ : ℕ) :
+    (∑ p ∈ range (m + 1), seg p l₁ * seg (m - p) l₂) = seg m (l₁ + l₂) := by
+  induction l₁ generalizing m l₂ with
+  | zero =&gt;
+    rw [sum_range_succ&#x27; _ m]
+    simp
+  | succ l₁ ih =&gt;
+    have hexp :
+        (∑ p ∈ range (m + 1), seg p (l₁ + 1) * seg (m - p) l₂) =
+          ∑ p ∈ range (m + 1),
+            ∑ a ∈ range (p + 1), seg a 1 * seg (p - a) l₁ * seg (m - p) l₂ := by
+      refine sum_congr rfl fun p _ =&gt; ?_
+      rw [← seg_conv_one p l₁, sum_mul]
+    rw [hexp]
+    have hflip :=
+      sum_range_diag_flip (m + 1) (fun a b =&gt; seg a 1 * seg b l₁ * seg (m - (a + b)) l₂)
+    have hlhs :
+        (∑ p ∈ range (m + 1), ∑ a ∈ range (p + 1), seg a 1 * seg (p - a) l₁ * seg (m - p) l₂) =
+          ∑ p ∈ range (m + 1), ∑ a ∈ range (p + 1),
+            seg a 1 * seg (p - a) l₁ * seg (m - (a + (p - a))) l₂ := by
+      refine sum_congr rfl fun p _ =&gt; sum_congr rfl fun a ha =&gt; ?_
+      have ha_le : a ≤ p := Nat.lt_succ_iff.mp (mem_range.mp ha)
+      rw [Nat.add_sub_of_le ha_le]
+    rw [hlhs, hflip]
+    have hrhs :
+        (∑ a ∈ range (m + 1), ∑ b ∈ range (m + 1 - a),
+          seg a 1 * seg b l₁ * seg (m - (a + b)) l₂) =
+          ∑ a ∈ range (m + 1), seg a 1 * seg (m - a) (l₁ + l₂) := by
+      refine sum_congr rfl fun a ha =&gt; ?_
+      have ha_le : a ≤ m := Nat.lt_succ_iff.mp (mem_range.mp ha)
+      have hlen : m + 1 - a = (m - a) + 1 := by omega
+      rw [hlen, ← ih (m - a) l₂, mul_sum]
+      refine sum_congr rfl fun b _ =&gt; ?_
+      have hsub : m - (a + b) = m - a - b := by omega
+      rw [hsub, mul_assoc]
+    rw [hrhs, seg_conv_one, show l₁ + l₂ + 1 = l₁ + 1 + l₂ by omega]
+
+/-- Explicit Schröder ballot model `ballotModel m u = ∑_{l=0}^m seg m l * binom(u + l, l)`
+representing `𝔰_{312}(m + 1, m + 1 + u, m + 1) - 𝔰_{312}(m + 1, m + u, m + 1)`. -/
+def ballotModel (m u : ℕ) : ℤ :=
+  ∑ l ∈ range (m + 1), seg m l * ((u + l).choose l : ℤ)
+
+@[simp]
+theorem ballotModel_zero_left (u : ℕ) : ballotModel 0 u = 1 := by
+  simp [ballotModel]
+
+theorem ballotModel_zero_right (m : ℕ) : ballotModel m 0 = (schroder m : ℤ) := by
+  simp [ballotModel, sum_seg_eq_schroder]
+
+private lemma sum_range_choose_hockey (l u : ℕ) :
+    (∑ b ∈ range (l + 1), ((u + b).choose b : ℤ)) = ((u + 1 + l).choose l : ℤ) := by
+  rw [← Nat.cast_sum]
+  congr 1
+  have h1 : (∑ b ∈ range (l + 1), (u + b).choose b) = ∑ b ∈ range (l + 1), (b + u).choose u := by
+    refine sum_congr rfl fun b _ =&gt; ?_
+    rw [add_comm u b, Nat.choose_symm_add]
+  rw [h1, Nat.sum_range_add_choose l u, Nat.choose_symm_of_eq_add (show l + u + 1 = (u + 1) + l by omega)]
+  congr 1
+  omega
+
+/-- Schröder convolution identity for `ballotModel`. -/
+theorem ballotModel_succ_right (m u : ℕ) :
+    ballotModel m (u + 1) =
+      ∑ p ∈ range (m + 1), (schroder p : ℤ) * ballotModel (m - p) u := by
+  have hprod :
+      (∑ p ∈ range (m + 1), (schroder p : ℤ) * ballotModel (m - p) u) =
+        ∑ p ∈ range (m + 1),
+          ∑ a ∈ range (m + 1), ∑ b ∈ range (m + 1 - a),
+            seg p a * (seg (m - p) b * ((u + b).choose b : ℤ)) := by
+    refine sum_congr rfl fun p hp =&gt; ?_
+    have hp_le : p ≤ m := Nat.lt_succ_iff.mp (mem_range.mp hp)
+    rw [← sum_seg_eq_schroder p, sum_seg_eq_sum_range (by omega : p + 1 ≤ m + 1), sum_mul]
+    refine sum_congr rfl fun a ha =&gt; ?_
+    rcases le_or_gt a p with hap | hap
+    · rw [ballotModel]
+      have hext :
+          (∑ b ∈ range (m - p + 1), seg (m - p) b * ((u + b).choose b : ℤ)) =
+            ∑ b ∈ range (m + 1 - a), seg (m - p) b * ((u + b).choose b : ℤ) := by
+        rw [← sum_range_add_sum_Ico _ (by omega : m - p + 1 ≤ m + 1 - a)]
+        suffices hz :
+            (∑ b ∈ Ico (m - p + 1) (m + 1 - a), seg (m - p) b * ((u + b).choose b : ℤ)) = 0 by
+          omega
+        refine sum_eq_zero fun b hb =&gt; ?_
+        rw [seg_eq_zero_of_gt (Nat.lt_of_succ_le (mem_Ico.mp hb).1), zero_mul]
+      rw [hext, mul_sum]
+    · rw [seg_eq_zero_of_gt hap]
+      simp
+  rw [hprod, sum_comm]
+  have hswap :
+      (∑ a ∈ range (m + 1), ∑ p ∈ range (m + 1), ∑ b ∈ range (m + 1 - a),
+        seg p a * (seg (m - p) b * ((u + b).choose b : ℤ))) =
+        ∑ a ∈ range (m + 1), ∑ b ∈ range (m + 1 - a),
+          seg m (a + b) * ((u + b).choose b : ℤ) := by
+    refine sum_congr rfl fun a _ =&gt; ?_
+    rw [sum_comm]
+    refine sum_congr rfl fun b _ =&gt; ?_
+    have hinner :
+        (∑ p ∈ range (m + 1), seg p a * (seg (m - p) b * ((u + b).choose b : ℤ))) =
+          (∑ p ∈ range (m + 1), seg p a * seg (m - p) b) * ((u + b).choose b : ℤ) := by
+      rw [sum_mul]
+      exact sum_congr rfl fun _ _ =&gt; (mul_assoc _ _ _).symm
+    rw [hinner, seg_conv]
+  rw [hswap]
+  rw [(sum_range_diag_flip (m + 1) (fun a b =&gt; seg m (a + b) * ((u + b).choose b : ℤ))).symm]
+  rw [ballotModel]
+  refine sum_congr rfl fun l _ =&gt; ?_
+  have hl_simp :
+      (∑ a ∈ range (l + 1), seg m (a + (l - a)) * ((u + (l - a)).choose (l - a) : ℤ)) =
+        seg m l * ∑ a ∈ range (l + 1), ((u + (l - a)).choose (l - a) : ℤ) := by
+    rw [mul_sum]
+    refine sum_congr rfl fun a ha =&gt; ?_
+    have ha_le : a ≤ l := Nat.lt_succ_iff.mp (mem_range.mp ha)
+    rw [Nat.add_sub_of_le ha_le]
+  rw [hl_simp]
+  congr 1
+  have hrefl :=
+    sum_range_reflect (fun b =&gt; ((u + b).choose b : ℤ)) (l + 1)
+  simp only [Nat.add_sub_cancel] at hrefl
+  rw [hrefl, sum_range_choose_hockey]
+
+theorem ballotModel_step_zero (m : ℕ) :
+    ballotModel (m + 1) 0 = ballotModel m 1 + ballotModel m 0 := by
+  rw [ballotModel_zero_right, ballotModel_zero_right, ballotModel_succ_right m 0, schroder_succ]
+  push_cast
+  have hsum :
+      (∑ p ∈ range (m + 1), (schroder p : ℤ) * ballotModel (m - p) 0) =
+        ∑ p ∈ range (m + 1), (schroder p : ℤ) * (schroder (m - p) : ℤ) :=
+    sum_congr rfl fun p _ =&gt; by rw [ballotModel_zero_right]
+  rw [hsum, add_comm]
+
+theorem ballotModel_step_succ (m u : ℕ) :
+    ballotModel (m + 1) (u + 1) =
+      ballotModel (m + 1) u + ballotModel m (u + 2) + ballotModel m (u + 1) := by
+  have hdiff :
+      ballotModel (m + 1) (u + 1) - ballotModel (m + 1) u =
+        ∑ l ∈ range (m + 1), seg (m + 1) (l + 1) * ((u + 1 + l).choose l : ℤ) := by
+    rw [ballotModel, ballotModel, sum_range_succ&#x27; _ (m + 1), sum_range_succ&#x27; _ (m + 1)]
+    simp only [seg_succ_zero, zero_mul, add_zero, ← sum_sub_distrib]
+    refine sum_congr rfl fun l _ =&gt; ?_
+    rw [← mul_sub]
+    congr 1
+    have hidx : u + 1 + (l + 1) = (u + (l + 1)) + 1 := by omega
+    have hidx2 : u + (l + 1) = u + 1 + l := by omega
+    rw [hidx, Nat.choose_succ_succ&#x27; (u + (l + 1)) l]
+    push_cast
+    rw [hidx2]
+    ring
+  have hexp :
+      (∑ l ∈ range (m + 1), seg (m + 1) (l + 1) * ((u + 1 + l).choose l : ℤ)) =
+        ballotModel m (u + 1) +
+          ∑ p ∈ range (m + 1), (schroder p : ℤ) * ballotModel (m - p) (u + 1) := by
+    trans (∑ l ∈ range (m + 1), seg m l * ((u + 1 + l).choose l : ℤ)) +
+        ∑ l ∈ range (m + 1), ∑ p ∈ range (m + 1),
+          (schroder p : ℤ) * seg (m - p) l * ((u + 1 + l).choose l : ℤ)
+    · rw [← sum_add_distrib]
+      refine sum_congr rfl fun l _ =&gt; ?_
+      rw [seg_succ_succ, add_mul, sum_mul]
+    · congr 1
+      rw [sum_comm]
+      refine sum_congr rfl fun p hp =&gt; ?_
+      have hp_le : p ≤ m := Nat.lt_succ_iff.mp (mem_range.mp hp)
+      rw [ballotModel]
+      have hext :
+          (∑ l ∈ range (m - p + 1), seg (m - p) l * ((u + 1 + l).choose l : ℤ)) =
+            ∑ l ∈ range (m + 1), seg (m - p) l * ((u + 1 + l).choose l : ℤ) := by
+        rw [← sum_range_add_sum_Ico _ (by omega : m - p + 1 ≤ m + 1)]
+        suffices hz :
+            (∑ l ∈ Ico (m - p + 1) (m + 1), seg (m - p) l * ((u + 1 + l).choose l : ℤ)) = 0 by
+          omega
+        refine sum_eq_zero fun l hl =&gt; ?_
+        rw [seg_eq_zero_of_gt (Nat.lt_of_succ_le (mem_Ico.mp hl).1), zero_mul]
+      rw [hext, mul_sum]
+      exact sum_congr rfl fun _ _ =&gt; mul_assoc _ _ _
+  rw [← ballotModel_succ_right m (u + 1)] at hexp
+  linarith
+
+end Asr312
+</code></pre></details><details><summary>scripts/axiom_audit.lean</summary><pre><code>import Asr312Enumeration
+
+#check @Asr312.s312_eq_conjecturedFormula
+#check @Asr312.s312Int_eq_conjecturedFormulaInt
+#print axioms Asr312.s312_eq_conjecturedFormula
+#print axioms Asr312.s312Int_eq_conjecturedFormulaInt
+#print axioms Asr312.master_binomial_expansion
+#print axioms Asr312.even_catalan_schroder
+#print axioms Asr312.bridge_identity
+</code></pre></details></section><footer>Mathematical Proofs</footer></main></html>

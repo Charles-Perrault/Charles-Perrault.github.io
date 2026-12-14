@@ -1,0 +1,257 @@
+\documentclass[11pt,reqno]{amsart}
+
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs,array,graphicx}
+\usepackage[margin=1in]{geometry}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\F}{\mathbb{F}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\BOT}{\mathrm{BOT}}
+\newcommand{\OT}{\mathrm{OT}}
+\newcommand{\PS}{\mathrm{PS}}
+\newcommand{\indodd}{\mathrm{ind}_{\mathrm{odd}}}
+
+\title[State Invariants and Orientation Rigidity of Signed Oval Track Puzzles]{Exact State-Solvability Invariants, Orientation Rigidity, and\\Cohomological Order Conservation in Signed Oval Track Puzzles}
+
+\author{Charlie Perrault and Gemini Carbon 4}
+\date{December 2026}
+\subjclass[2020]{Primary 20B35, 20E22; Secondary 05E18, 20J06, 68V20}
+\keywords{Oval track puzzle, TopSpin, burnt pancake problem, wreath product, hyperoctahedral group, 1-cocycle, orientation rigidity, Lean 4 formalization}
+
+\begin{document}
+
+\begin{abstract}
+Consider the physical \emph{Signed Oval Track} (or \emph{Burnt TopSpin}) puzzle with $n \ge 3$ two-sided numbered tiles on a circular track and a $180^\circ$ physical turntable of width $1 \le k \le n$ that reverses the order of $k$ consecutive tiles while simultaneously flipping each reversed tile's face orientation. Its reachable configurations form a subgroup $\BOT_{n,k} = \langle \tilde{\tau}, \tilde{\phi}_k \rangle$ of the hyperoctahedral wreath product $B_n = \Z_2 \wr S_n = \F_2^n \rtimes S_n$, projecting onto the classical unoriented oval-track permutation group $\OT_{n,k} = \langle \tau, r_k \rangle \le S_n$ classified by Nash and Randall (2018). We establish the complete classification of the pure-orientation kernel $K_{n,k} = \ker(\BOT_{n,k} \twoheadrightarrow \OT_{n,k})$, the exact group order $|\BOT_{n,k}|$, and decidable necessary-and-sufficient state-solvability invariants across \emph{all} $n \ge 3$ and $1 \le k \le n$. Most strikingly, when $n \ge 4$ is even and $k \equiv 0 \pmod 4$ ($2 \le k \le n-2$)---including the standard commercial $\mathrm{TopSpin}(20,4)$ geometry---the puzzle exhibits \emph{Total Orientation Rigidity}: all $n!$ permutations are reachable, yet $|K_{n,k}| = 1$, because $\BOT_{n,k}$ is the graph of an exact 1-cocycle $c(\sigma)_i = (\sigma(i) - i \bmod 2) + \indodd(\sigma)$. Expanding the turntable to $k = n - 1$ collapses $|\OT_{n,n-1}|$ to $2n$ while triggering a boundary jump $|K_{n,n-1}| = 2^{n-1}$. In the parity-subgroup regime ($n \ge 6$ even, $k$ odd, $3 \le k \le n-3$), we construct a surjective homomorphism onto a $32$-element group $Q_{2C} = \F_2^4 \rtimes \Z_2$ that reveals a  $k \bmod 8$ split within $n \equiv 2 \pmod 4, k \equiv 1 \pmod 4$ (first appearing at $(n,k)=(14,9)$) alongside an exact \emph{order conservation law}: as $k \bmod 8$ varies, $|\OT_{n,k}|$ and $|K_{n,k}|$ trade factors of $2$ so that $|\BOT_{n,k}|$ depends only on $n \bmod 4$. Every theorem in this paper has been machine-checked in Lean~4 (v4.36.0) with Mathlib with zero \texttt{sorry}, zero \texttt{native\_decide}, and no custom axioms.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}\label{sec:intro}
+
+The classical \emph{Oval Track} puzzle---marketed commercially by Binary Arts (now ThinkFun) in 1989 as $\mathrm{TopSpin}$ with $n = 20$ numbered disks and a turntable of width $k = 4$---consists of $n$ tiles arranged around a closed loop that can be shifted cyclically by $\tau = (0\;1\;\dots\;n-1) \in S_n$ and reversed within a window of $k$ consecutive slots by $r_k : i \mapsto k - 1 - i$ ($0 \le i < k$). In an influential paper, Nash and Randall~\cite{NashRandall2018} classified the unoriented permutation group $\OT_{n,k} = \langle \tau, r_k \rangle \le S_n$ for all $n$ and $k$, showing in particular that when $k$ is even and $2 \le k \le n-2$, $\OT_{n,k}$ is $S_n$ (for $n$ even, or $n$ odd with $k \equiv 2 \pmod 4$) or $A_n$ (for $n$ odd with $k \equiv 0 \pmod 4$), whereas when $n$ is even and $k$ is odd ($3 \le k \le n-3$), $\OT_{n,k}$ lies inside the parity wreath subgroup $\PS_n \cong S_{n/2} \wr \Z_2$ of order $2((n/2)!)^2$.
+
+In physical three-dimensional realizations of the oval-track mechanism---just as in the passage from the classical pancake problem to the \emph{Burnt Pancake Problem} of Gates and Papadimitriou~\cite{GatesPapadimitriou1979}---each tile has two distinguishable faces (face-up $= 0$, flipped/burnt $= 1$ in $\F_2$). Because the turntable performs a physical $180^\circ$ rotation in three-space (or a half-turn out of the plane for two-sided tiles), reversing the $k$ tiles in the turntable simultaneously flips the orientation bit of each of those $k$ tiles, while sliding tiles along the track preserves all orientations.
+
+\subsection*{Mathematical Contribution vs.\ Algorithmic Solvers}
+Recent computational work on oval-track puzzles, such as Baramykov's \texttt{CayleyR} cycle-intersection solver~\cite{Baramykov2026}, focuses on heuristic or bidirectional search algorithms for finding move sequences in the unoriented symmetric group $S_n$ on fixed instances such as $(n,k) = (20,4)$. A search solver on a single finite graph cannot determine structural invariants across an infinite two-parameter family $(n,k)$, nor can it explain why certain signed states are algebraically unreachable. Wreath-product orientation invariants have been studied for Rubik-type abstract polytopes (see, e.g., Marchetti~\cite{Marchetti2025}), where generator moves preserve a global modular sum of corner or edge orientations, yielding constant-codimension orientation kernels.
+
+In sharp contrast, the Signed Oval Track group $\BOT_{n,k} \le \Z_2 \wr S_n$ exhibits dramatic arithmetic phase transitions driven by $1$-cohomology:
+\begin{enumerate}
+  \item \textbf{Total and Antipodal Orientation Rigidity ($n$ even, $k$ even, $2 \le k \le n-2$).} When $k \equiv 0 \pmod 4$---including commercial $\mathrm{TopSpin}(20,4)$---the pure-orientation kernel $K_{n,k}$ is \emph{trivial} ($|K_{n,k}| = 1$, codimension $n$). Not a single tile, pair of tiles, or subset of tiles can be flipped in place while restoring all tile positions: each of the $n!$ permutations admits \emph{one and only one} solvable orientation vector, given in closed form by
+  \begin{equation}\label{eq:rigidity-intro}
+    \epsilon_i \equiv (\sigma(i) - i) + \indodd(\sigma) \pmod 2 \qquad (0 \le i < n).
+  \end{equation}
+  When $k \equiv 2 \pmod 4$, $|K_{n,k}| = 2$ ($K_{n,k} = \{\mathbf{0}, \mathbf{1}\}$), so orientations are rigid up to simultaneous global inversion of all $n$ tiles.
+  \item \textbf{The $k = n - 1$ Boundary Jump.} Expanding the turntable of $n = 20$ from $k = 4$ to $k = 19$ collapses the reachable permutations from $20!$ down to the dihedral order $|\OT_{20,19}| = 40$, yet causes the pure-orientation kernel to jump by nineteen orders of magnitude in base $2$, from $|K_{20,4}| = 1$ to $|K_{20,19}| = 2^{19}$ ($|\BOT_{n,n-1}| = 2^n n$ for all $n \ge 3$).
+  \item \textbf{Modulo-$8$ Splitting and Cohomological Order Conservation ($n$ even, $k$ odd, $3 \le k \le n-3$).} By constructing an explicit surjective group homomorphism $\Psi : \F_2^n \rtimes \PS_n \twoheadrightarrow Q_{2C} = \F_2^4 \rtimes \Z_2$ ($|Q_{2C}| = 32$) whose kernel always lies inside $\BOT_{n,k}$, we classify all sub-regimes modulo $4$ and modulo $8$. In particular, we uncover a split inside $n \equiv 2 \pmod 4, k \equiv 1 \pmod 4$ whose two branches first both occur by $n=14$: for $k \equiv 5 \pmod 8$ (such as $(10,5)$), $\dim_{\F_2} K_{n,k} = n - 1$ and $[\PS_n : \OT_{n,k}] = 2$, whereas for $k \equiv 1 \pmod 8$ (first occurring at $(14,9)$), $\dim_{\F_2} K_{n,k} = n$ and $[\PS_n : \OT_{n,k}] = 4$. Across \emph{all} odd $3 \le k \le n-3$, these trades cancel identically, yielding the $k$-independent order law $|\BOT_{n,k}| = 2^n((n/2)!)^2$ for $n \equiv 0 \pmod 4$ and $2^{n-1}((n/2)!)^2$ for $n \equiv 2 \pmod 4$.
+\end{enumerate}
+
+All definitions, lemmas, and classification theorems have been formalized from first principles in Lean~4~\cite{MouraUllrich2021} on top of Mathlib~\cite{Mathlib2020}, verified to compile cleanly with zero \texttt{sorry}, zero \texttt{native\_decide}, and only the standard Lean foundational axioms (\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}).
+
+\section{Wreath-Product Conventions and Statement of the Main Theorem}\label{sec:model}
+
+Let $n \ge 3$ and identify the $n$ tiles and $n$ circular track slots with $\mathrm{Fin}\,n = \{0, 1, \dots, n-1\}$.
+
+\begin{definition}[Tile-Indexed vs.\ Slot-Indexed Wreath Models]\label{def:wreath}
+In the \emph{tile-indexed} hyperoctahedral group $B_n = \F_2^n \rtimes S_n$ (\texttt{SignedPerm n}), a state $(\epsilon, \sigma) \in \F_2^n \times S_n$ records that tile $i$ currently occupies track slot $\sigma(i)$ with orientation bit $\epsilon_i \in \F_2$. Applying a physical move $(\delta, \mu)$ that moves whatever tile sits in slot $j$ to slot $\mu(j)$ while adding $\delta_j \in \F_2$ to its orientation updates $(\epsilon, \sigma)$ to
+\begin{equation}\label{eq:mul-tile}
+  (\delta, \mu) \cdot (\epsilon, \sigma) \;=\; (\epsilon + (\delta \circ \sigma),\; \mu \sigma), \qquad (\epsilon, \sigma)^{-1} \;=\; (\epsilon \circ \sigma^{-1},\; \sigma^{-1}).
+\end{equation}
+Equivalently, in the \emph{slot-indexed} group $B_n^{\mathrm{slot}}$ (\texttt{SlotSignedPerm n}) with left semidirect product $(x, \mu) \cdot (y, \sigma) = (x + y \circ \mu^{-1}, \mu \sigma)$, the map $\Phi(\epsilon, \sigma) = (\epsilon \circ \sigma^{-1}, \sigma)$ is a canonical group isomorphism $B_n \xrightarrow{\sim} B_n^{\mathrm{slot}}$ (\texttt{SlotSignedPerm.ofTile}) that acts as the identity on pure orientation flips $(\epsilon, \mathrm{id})$.
+\end{definition}
+
+The physical Signed Oval Track puzzle with track length $n \ge 3$ and turntable width $1 \le k \le n$ is generated in $B_n$ by:
+\begin{align*}
+  \tilde{\tau} &= (\mathbf{0}, \tau), & \tau(i) &= (i + 1) \bmod n,\\
+  \tilde{\phi}_k &= (\mathbf{e}_{< k}, r_k), & r_k(i) &= \begin{cases} k - 1 - i & \text{if } 0 \le i < k,\\ i & \text{if } k \le i < n,\end{cases} \quad (\mathbf{e}_{< k})_i = \begin{cases} 1 & \text{if } 0 \le i < k,\\ 0 & \text{if } k \le i < n.\end{cases}
+\end{align*}
+Let $\BOT_{n,k} = \langle \tilde{\tau}, \tilde{\phi}_k \rangle \le B_n$, let $\pi : B_n \to S_n$ be $\pi(\epsilon, \sigma) = \sigma$ with image $\OT_{n,k} = \langle \tau, r_k \rangle$, and let $K_{n,k} = \{v \in \F_2^n : (v, \mathrm{id}) \in \BOT_{n,k}\} \cong \ker(\pi|_{\BOT_{n,k}})$ be the \emph{pure-orientation kernel}, so $|\BOT_{n,k}| = |K_{n,k}| \cdot |\OT_{n,k}|$.
+
+To state the complete classification, write $\indodd(\sigma) \in \F_2$ for the sign character ($0$ on $A_n$, $1$ on $S_n \setminus A_n$), $\mathbf{1} = (1,\dots,1) \in \F_2^n$, and $|\epsilon| = \sum_{i=0}^{n-1} \epsilon_i \in \F_2$. When $n$ is even, let $\PS_n = \{\sigma \in S_n : \forall i,\, \sigma(i) - i \equiv b(\sigma) \pmod 2\}$ where $b(\sigma) = \sigma(0) \bmod 2 \in \F_2$. Each $\sigma \in \PS_n$ induces half-permutations $q_0(\sigma), q_1(\sigma) \in S_{n/2}$ given by $q_0(\sigma)(j) = \lfloor \sigma(2j)/2 \rfloor$ and $q_1(\sigma)(j) = \lfloor \sigma(2j+1)/2 \rfloor$ with parities $s_0(\sigma) = \indodd(q_0(\sigma))$ and $s_1(\sigma) = \indodd(q_1(\sigma))$, while $\epsilon \in \F_2^n$ splits into even/odd slot sums $e_0(\epsilon) = \sum_{j=0}^{n/2-1} \epsilon_{2j}$ and $e_1(\epsilon) = \sum_{j=0}^{n/2-1} \epsilon_{2j+1}$ in $\F_2$.
+
+\begin{theorem}[Complete Classification of Signed Oval Track Puzzles]\label{thm:main}
+Let $n \ge 3$ and $1 \le k \le n$. Then $\dim_{\F_2} K_{n,k}$, $|\OT_{n,k}|$, $|\BOT_{n,k}|$, and necessary-and-sufficient solvability conditions for $(\epsilon, \sigma) \in \BOT_{n,k}$ are given exhaustively by Table~\ref{tab:master}.
+\end{theorem}
+
+\begin{table}[htbp]
+\centering
+\caption{Exhaustive classification of $\BOT_{n,k} \le \Z_2 \wr S_n$ across all $n \ge 3$ and $1 \le k \le n$. Here $D_n$ consists of track rotations $\sigma(i) \equiv i + d \pmod n$ and reflections $\sigma(i) \equiv d - i \pmod n$.}\label{tab:master}
+\small
+\renewcommand{\arraystretch}{1.22}
+\resizebox{\textwidth}{!}{\begin{tabular}{@{}llllll@{}}
+\toprule
+Regime & Arithmetic Condition & $\dim K_{n,k}$ & $|\OT_{n,k}|$ & $|\BOT_{n,k}|$ & Solvability Invariant $(\epsilon, \sigma) \in \BOT_{n,k}$ \\
+\midrule
+1(a) & $k = 1$ & $n$ & $n$ & $2^n n$ & $\sigma$ is a rotation \\
+1(b) & $k = n$ & $0$ & $2n$ & $2n$ & $(\text{rot} \wedge \epsilon = \mathbf{0}) \vee (\text{ref} \wedge \epsilon = \mathbf{1})$ \\
+1(c) & $k = n - 1$ & $n - 1$ & $2n$ & $2^n n$ & $(\text{rot} \wedge |\epsilon|=0) \vee (\text{ref} \wedge |\epsilon| \equiv n-1)$ \\
+\midrule
+2A(i) & $n$ even, $k \equiv 0 \pmod 4$ & $0$ & $n!$ & $n!$ & $\forall i,\; \epsilon_i = (\sigma(i)-i \bmod 2) + \indodd(\sigma)$ \\
+2A(ii) & $n$ even, $k \equiv 2 \pmod 4$ & $1$ & $n!$ & $2 \cdot n!$ & $\epsilon_i + (\sigma(i)-i \bmod 2)$ constant in $i$ \\
+\midrule
+2B(i) & $n$ odd, $k \equiv 0 \pmod 4$ & $n - 1$ & $n!/2$ & $2^{n-2} n!$ & $\indodd(\sigma) = 0 \;\wedge\; |\epsilon| = 0$ \\
+2B(ii) & $n$ odd, $k \equiv 2 \pmod 4$ & $n - 1$ & $n!$ & $2^{n-1} n!$ & $|\epsilon| = 0$ \\
+2B(iii) & $n$ odd, $k \equiv 3 \pmod 4$ & $n - 1$ & $n!$ & $2^{n-1} n!$ & $|\epsilon| = \indodd(\sigma)$ \\
+2B(iv) & $n$ odd, $k \equiv 1 \pmod 4$ & $n$ & $n!/2$ & $2^{n-1} n!$ & $\indodd(\sigma) = 0$ \\
+\midrule
+2C(i) & $n \equiv 0\,(4),\; k \equiv 1\,(4)$ & $n$ & $((n/2)!)^2$ & $2^n((n/2)!)^2$ & $\sigma \in \PS_n \wedge s_0 + s_1 + b = 0$ \\
+2C(ii) & $n \equiv 0\,(4),\; k \equiv 3\,(4)$ & $n - 1$ & $2((n/2)!)^2$ & $2^n((n/2)!)^2$ & $\sigma \in \PS_n \wedge |\epsilon| = s_0 + s_1 + b$ \\
+2C(iii) & $n \equiv 2\,(4),\; k \equiv 1\,(8)$ & $n$ & $\frac{1}{2}((n/2)!)^2$ & $2^{n-1}((n/2)!)^2$ & $\sigma \in \PS_n \wedge s_0 = 0 \wedge s_1 = 0$ \\
+2C(iv) & $n \equiv 2\,(4),\; k \equiv 5\,(8)$ & $n - 1$ & $((n/2)!)^2$ & $2^{n-1}((n/2)!)^2$ & $\sigma \in \PS_n \wedge s_0 = s_1 \wedge |\epsilon| = s_0$ \\
+2C(v) & $n \equiv 2\,(4),\; k \equiv 3\,(8)$ & $n - 2$ & $2((n/2)!)^2$ & $2^{n-1}((n/2)!)^2$ & $\sigma \in \PS_n \wedge e_0 = s_1 \wedge e_1 = s_0$ \\
+2C(vi) & $n \equiv 2\,(4),\; k \equiv 7\,(8)$ & $n - 2$ & $2((n/2)!)^2$ & $2^{n-1}((n/2)!)^2$ & $\sigma \in \PS_n \wedge e_0 = s_0 \wedge e_1 = s_1$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Note that rows 2A--2C cover all $1 < k < n - 1$: when $n$ is even and $k$ is odd with $1 < k < n - 1$, $n - 2$ is even, so $3 \le k \le n - 3$ and $n \ge 6$ hold automatically.
+
+\section{Proof Method and Key Algebraic Mechanisms}\label{sec:proofs}
+
+\subsection{Universal Lifted $3$-Cycles and Bounded-Exponent Kernel Identities}
+Rather than relying on computer-algebra Schreier tables, our Lean formalization builds all lower bounds from three uniform algebraic identities valid across infinite families:
+
+\begin{lemma}[Universal Lifted $3$-Cycle; \texttt{gammaMove\_eq}]\label{lem:gamma}
+For all $n \ge 4$ and $2 \le k \le n - 2$, let $\tilde{\alpha}_k = [\tilde{\phi}_k, \tilde{\tau}]$. Then $\tilde{\alpha}_k$ has orientation vector $\mathbf{e}_0 + \mathbf{e}_1$, and
+\begin{equation}\label{eq:gamma}
+  \tilde{\gamma}_k \;:=\; \tilde{\alpha}_k^{-1} (\tilde{\tau} \tilde{\alpha}_k \tilde{\tau}^{-1}) \;=\; (\mathbf{e}_2 + \mathbf{e}_{k+1},\; (0\;2\;k+1)) \;\in\; \BOT_{n,k}.
+\end{equation}
+Moreover, for $n \ge 5$, the commutator of $\tilde{\gamma}_k^{-1}$ with $\tilde{\tau}^2 \tilde{\gamma}_k \tilde{\tau}^{-2}$ projects to the stride-$2$ $3$-cycle $(0\;2\;4) \in \OT_{n,k}$ (\texttt{strideTwoThreeCycle\_mem}).
+\end{lemma}
+
+\begin{proof}
+Direct evaluation shows $\alpha_k = [r_k, \tau]$ maps $0 \mapsto k-1$, $1 \mapsto k$, $i \mapsto i - 2$ for $2 \le i \le k$, and fixes $i > k$. Conjugating by $\tau$ shifts this support by $+1$ to $\{1, \dots, k+1\}$ (which does not wrap modulo $n$ because $k + 2 \le n$). On $\{3, \dots, k\}$, both $\alpha_k$ and $\tau \alpha_k \tau^{-1}$ subtract $2$, cancelling in $\alpha_k^{-1}(\tau \alpha_k \tau^{-1})$ to leave $(0\;2\;k+1)$. Tracking $\mathbf{e}_{< k}$ through the four factors cancels all interior bits, leaving $\mathbf{e}_0 + \mathbf{e}_1$ for $\tilde{\alpha}_k$ and $\mathbf{e}_2 + \mathbf{e}_{k+1}$ for $\tilde{\gamma}_k$.
+\end{proof}
+
+\begin{lemma}[Opposite-Parity Cycle-Involution Identity; \texttt{pow\_track\_mul\_turn\_mem\_kernel}]\label{lem:pow}
+Suppose $2 \le k < n$ and $n - k + 1$ is even (which holds whenever $n \not\equiv k \pmod 2$, and also for $k = n - 1$). Let $\tilde{w} = \tilde{\tau} \tilde{\phi}_k$ and $L = n - k + 1$. Then $\tilde{w}^L = (v, \mathrm{id}) \in \BOT_{n,k}$ with $v_0 = 1$ and $v_m = 0$ for every $1 \le m < k$.
+\end{lemma}
+
+\begin{proof}
+The permutation $p = \tau r_k$ decomposes into the outer $L$-cycle $(0\;k\;k+1\;\dots\;n-1)$ and the inner involution $m \leftrightarrow k - m$ on $\{1, \dots, k-1\}$. Since $L$ is even, $p^L = \mathrm{id}$. Along the outer $L$-cycle starting at $0$, only slot $0$ satisfies $i < k$, so $\sum_{t=0}^{L-1} (\mathbf{e}_{< k})_{p^t(0)} = 1$. Along any inner orbit $\{m, k-m\} \subset \{1, \dots, k-1\}$, every iterate lies in $\{0, \dots, k-1\}$, contributing $L \equiv 0 \pmod 2$.
+\end{proof}
+
+For $k = n - 1$ ($L = 2$), Lemma~\ref{lem:pow} specializes to $(\tilde{\tau}\tilde{\phi}_{n-1})^2 = (\mathbf{e}_0 + \mathbf{e}_{n-1}, \mathrm{id})$, whose $\tau$-shifts telescoping-sum to $\mathbf{e}_0 + \mathbf{e}_i$ for all $i$ and span $\mathbf{1}^\perp$ ($|K_{n,n-1}| = 2^{n-1}$). Combined with the dihedral relation $\tau = r_n r_{n-1}$ ($|\OT_{n,n-1}| = |\OT_{n,n}| = 2n$), this yields $|\BOT_{n,n-1}| = 2^n n$.
+
+\subsection{The Orientation Rigidity Cocycle (Regime 2A)}
+Define $c : S_n \to \F_2^n$ by $c(\sigma)_i = (\sigma(i) - i \bmod 2) + \indodd(\sigma)$. For any $\mu, \sigma \in S_n$ and $i \in \mathrm{Fin}\,n$, telescoping $(\mu(\sigma(i)) - \sigma(i)) + (\sigma(i) - i) = \mu(\sigma(i)) - i$ modulo $2$ and using $\indodd(\mu\sigma) = \indodd(\mu) + \indodd(\sigma)$ gives the exact crossed-homomorphism (1-cocycle) law
+\begin{equation}\label{eq:cocycle}
+  c(\mu\sigma)_i \;=\; c(\sigma)_i + c(\mu)_{\sigma(i)},
+\end{equation}
+matching~\eqref{eq:mul-tile} so that $s(\sigma) = (c(\sigma), \sigma)$ is a group section $S_n \hookrightarrow B_n$ (\texttt{rigiditySection}), and the defect $\delta(\epsilon, \sigma) = \epsilon + c(\sigma)$ satisfies $\delta(a \cdot b)_i = \delta(b)_i + \delta(a)_{b.\mathrm{perm}(i)}$.
+
+When $n$ is even, $\tau$ has length $n$ so $\indodd(\tau) = 1$, while $\tau(i) - i \equiv 1 \pmod 2$ for every $i$ (since $n - 1$ is odd at wrap-around!), giving $c(\tau) = \mathbf{0}$ and $\delta(\tilde{\tau}) = \mathbf{0}$. When $k$ is even, $r_k$ reverses $k/2$ disjoint pairs, so $\indodd(r_k) \equiv k/2 \pmod 2$, while $r_k(i) - i = k - 1 - 2i \equiv 1 \pmod 2$ on $\{0,\dots,k-1\}$ and $0$ outside; hence $\delta(\tilde{\phi}_k) = (k/2 \bmod 2)\mathbf{1}$.
+
+Crucially, for the universal lifted $3$-cycle $\tilde{\gamma}_k = (\mathbf{e}_2 + \mathbf{e}_{k+1}, (0\;2\;k+1))$ with $k$ even, $\indodd((0\;2\;k+1)) = 0$ and the parity changes of $(0\;2\;k+1)$ occur precisely at $2 \mapsto k+1$ and $k+1 \mapsto 0$ (since $k+1$ is odd), so $\delta(\tilde{\gamma}_k) = \mathbf{0}$ for \emph{all} even $k$! Since $\langle \tau, (0\;2\;k+1) \rangle = S_n$ for $n, k$ even ($2 \le k \le n-2$), the subgroup $L = \langle \tilde{\tau}, \tilde{\gamma}_k \rangle \le \BOT_{n,k}$ projects onto $S_n$ with zero defect, proving $s(S_n) \le \BOT_{n,k}$.
+\begin{itemize}
+  \item If $k \equiv 0 \pmod 4$, $\delta(\tilde{\phi}_k) = \mathbf{0}$, so $\BOT_{n,k} = s(S_n)$ and $K_{n,k} = \{\mathbf{0}\}$.
+  \item If $k \equiv 2 \pmod 4$, $\delta(\tilde{\phi}_k) = \mathbf{1}$, so $s(r_k)^{-1}\tilde{\phi}_k = (\mathbf{1}, \mathrm{id}) \in K_{n,k}$ and $K_{n,k} = \{\mathbf{0}, \mathbf{1}\}$.
+\end{itemize}
+
+\subsection{$A_m$-Irreducibility and Odd Track Length (Regime 2B)}
+We prove an elementary $A_m$-irreducibility lemma valid for all $m \ge 3$ (\texttt{evenOrient\_le\_of\_nonconst\_of\_alternating}): any $A_m$-invariant subgroup $K \le \F_2^m$ containing at least one non-constant vector $v$ ($v_p = 1, v_q = 0$) contains $\mathbf{1}^\perp$. Indeed, choosing any third index $c \notin \{p, q\}$, $v + v \circ (p\;q\;c)^{-1} \in K$ equals $\mathbf{e}_p + \mathbf{e}_q$ (if $v_c = 0$) or $\mathbf{e}_q + \mathbf{e}_c$ (if $v_c = 1$), and for any $i \notin \{r, s\}$, $(\mathbf{e}_r + \mathbf{e}_s) + (\mathbf{e}_r + \mathbf{e}_s) \circ (r\;s\;i)^{-1} = \mathbf{e}_r + \mathbf{e}_i \in K$.
+
+When $n \ge 5$ is odd and $2 \le k \le n - 2$, conjugating consecutive $3$-cycles by the doubling bijection $j \mapsto 2j \bmod n$ shows $\langle \tau, (0\;2\;k+1) \rangle = A_n$. For even $k$, Lemma~\ref{lem:pow} supplies a non-constant kernel vector; for odd $k$, the middle slot $m_0 = (k-1)/2$ is fixed by $r_k$, so the $3$-cycle $\pi = (m_0\;k\;k+1) \in A_n \le \OT_{n,k}$ commutes with $r_k$, and for any lift $(\epsilon, \pi) \in \BOT_{n,k}$ the commutator difference $[\tilde{\phi}_k, (\epsilon, \pi)]$ lies in $K_{n,k}$ with value $1$ at $m_0$ and $0$ at $k$. Thus $\mathbf{1}^\perp \le K_{n,k}$ in all of Regime~2B. When $k \equiv 1 \pmod 4$, $r_k \in A_n$ lifts into $L = \langle \tilde{\tau}, \tilde{\gamma}_k \rangle \le \{|\epsilon| = 0\}$ as $(h, r_k)$ with $|h| = 0$, so $h + \mathbf{e}_{< k} \in K_{n,k}$ has odd weight $1$, giving $K_{n,k} = \F_2^n$.
+
+\subsection{The $32$-Element Quotient $Q_{2C}$ and Order Conservation (Regime 2C)}
+When $n \ge 6$ is even and $k$ is odd ($3 \le k \le n - 3$), $\OT_{n,k} \le \PS_n$. On $\F_2^n \rtimes \PS_n$, the half-permutations $(q_0, q_1)$ and half-sums $(e_0, e_1)$ obey identical twisted semidirect laws controlled by $b(\sigma) \in \F_2$. Consequently, the map
+\begin{equation}\label{eq:psi}
+  \Psi(\epsilon, \sigma) \;=\; (s_0(\sigma),\; s_1(\sigma),\; e_0(\epsilon),\; e_1(\epsilon),\; b(\sigma)) \;\in\; Q_{2C} := \F_2^4 \rtimes \Z_2
+\end{equation}
+is a surjective group homomorphism onto a fixed finite group $Q_{2C}$ of order $32$ (\texttt{psiHom}), where $b = 1$ acts by swapping $s_0 \leftrightarrow s_1$ and $e_0 \leftrightarrow e_1$.
+
+Using Lemma~\ref{lem:pow} at $m = 2 < k$ ($v_0 = 1, v_2 = 0$), forming $u = v + v \circ (0\;2\;4)^{-1} \in K_{n,k}$ annihilates all odd coordinates while remaining non-constant on even coordinates, so $A_{n/2}$-irreducibility on $\mathrm{Fin}(n/2)$ plus $\tau$-conjugation yields $K_{00} := \{w : e_0(w)=0 \wedge e_1(w)=0\} \le K_{n,k}$. Meanwhile $L = \langle \tilde{\tau}, \tilde{\gamma}_k \rangle$ satisfies $e_0 = e_1 = 0$ (since $2$ and $k+1$ are both even!) and surjects onto $A_{n/2} \times A_{n/2}$. Hence $\ker \Psi = K_{00} \rtimes (A_{n/2} \times A_{n/2}) \le \BOT_{n,k}$ \emph{uniformly} across all $(n, k)$ in Regime~2C.
+
+By the correspondence theorem, $\BOT_{n,k} = \Psi^{-1}(\langle \Psi(\tilde{\tau}), \Psi(\tilde{\phi}_k) \rangle)$. In $Q_{2C}$, $\Psi(\tilde{\tau})$ equals $(0,1,0,0;1)$ of order $4$ when $n \equiv 0 \pmod 4$ and $(0,0,0,0;1)$ of order $2$ when $n \equiv 2 \pmod 4$, while $\Psi(\tilde{\phi}_k)$ has $b = 0$ and takes four distinct values according to $k \bmod 8 \in \{1, 3, 5, 7\}$. In every case with $n \equiv 0 \pmod 4$, $|\langle \Psi(\tilde{\tau}), \Psi(\tilde{\phi}_k) \rangle| = 16$ (index $2$ in $Q_{2C}$), whereas in every case with $n \equiv 2 \pmod 4$, $\Psi(\tilde{\tau})$ and $\Psi(\tilde{\phi}_k)$ are non-commuting involutions whose product has order $4$, generating a dihedral subgroup $D_4 \le Q_{2C}$ of order $8$ (index $4$ in $Q_{2C}$). Pulling back these six subgroups of $Q_{2C}$ yields rows 2C(i)--2C(vi) of Table~\ref{tab:master} and proves the order conservation law.
+
+\section{Lean 4 Formalization Correspondence and Audit}\label{sec:lean}
+
+The formalization is organized as a standalone Lake package pinned to \texttt{leanprover/}\allowbreak\texttt{lean4:v4.36.0} and Mathlib \texttt{v4.36.0}. Table~\ref{tab:lean} maps each mathematical result to its Lean declaration.
+
+\begin{table}[htbp]
+\centering
+\caption{Correspondence between mathematical results and Lean~4 declarations.}\label{tab:lean}
+\small
+\renewcommand{\arraystretch}{1.18}
+\resizebox{\textwidth}{!}{\begin{tabular}{@{}lll@{}}
+\toprule
+Mathematical Object / Theorem & Module & Lean~4 Declaration \\
+\midrule
+Tile/slot wreath isomorphism $\Phi$ & \texttt{Basic.lean} & \texttt{SlotSignedPerm.ofTile} \\
+Order factorization $|\BOT| = |K|\cdot|\OT|$ & \texttt{Basic.lean} & \texttt{card\_signedOvalTrackGroup\_eq\_mul} \\
+Rigidity section $s : S_n \hookrightarrow B_n$ & \texttt{Cocycles.lean} & \texttt{rigiditySection} \\
+Boundary $k=1, n, n-1$ theorems & \texttt{Boundary.lean} & \texttt{mem\_signedOvalTrackGroup\_\{one,full,sub\_one\}\_iff} \\
+Universal lifted $3$-cycle $\tilde{\gamma}_k$ & \texttt{ThreeCycles.lean} & \texttt{gammaMove\_eq} \\
+Regime 2A Total Rigidity ($k \equiv 0\,(4)$) & \texttt{Interior2A.lean} & \texttt{signedOvalTrackGroup\_eq\_zeroDefectSubgroup} \\
+Commercial $\mathrm{TopSpin}(20,4)$ rigidity & \texttt{Interior2A.lean} & \texttt{topSpin\_20\_4\_rigidity} \\
+Regime 2A Antipodal Rigidity ($k \equiv 2\,(4)$) & \texttt{Interior2A.lean} & \texttt{signedOvalTrackGroup\_eq\_constDefectSubgroup} \\
+Opposite-parity power identity $\tilde{w}^{n-k+1}$ & \texttt{Interior2B.lean} & \texttt{pow\_track\_mul\_turn\_mem\_kernel} \\
+$A_m$-irreducibility on $\F_2^m$ ($m \ge 3$) & \texttt{Interior2B.lean} & \texttt{evenOrient\_le\_of\_nonconst\_of\_alternating} \\
+Regime 2B odd-$n$ classification & \texttt{Interior2B.lean} & \texttt{mem\_signedOvalTrackGroup\_iff\_of\_odd\_*} \\
+Surjective quotient $\Psi : \F_2^n \rtimes \PS_n \twoheadrightarrow Q_{2C}$ & \texttt{Interior2C.lean} & \texttt{psiHom}, \texttt{psiHom\_surjective} \\
+Regime 2C order conservation & \texttt{Interior2C.lean} & \texttt{card\_signedOvalTrackGroup\_of\_even\_odd} \\
+Master classification ($\forall n \ge 3, 1 \le k \le n$) & \texttt{MainTheorem.lean} & \texttt{card\_pureOrientKernel\_eq\_expected}, \\
+ & & \texttt{card\_signedOvalTrackGroup\_eq\_expected}, \\
+ & & \texttt{mem\_signedOvalTrackGroup\_iff\_isSolvable} \\
+Executable $O(n)$ solvability decision & \texttt{MainTheorem.lean} & \texttt{instDecidablePredIsSolvableSignedState}, \\
+ & & \texttt{decideSolvableSignedState\_eq\_true\_iff} \\
+$(20,4)$ vs.\ $(20,19)$ boundary jump & \texttt{MainTheorem.lean} & \texttt{topSpin\_20\_4\_vs\_20\_19} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Running \texttt{\#print axioms} in \texttt{AxiomAudit.lean} confirms that every theorem depends solely on Lean's standard foundational axioms (\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}), with zero \texttt{sorry}, zero \texttt{admit}, zero \texttt{Lean.ofReduceBool}/\texttt{native\_decide}, and zero custom axioms.
+
+\section{Scope and Limitations}\label{sec:limitations}
+
+\begin{enumerate}
+  \item \textbf{Binary vs.\ Cyclic Tile Symmetries.} Our model treats two-sided ($\Z_2$) tile orientations induced by a $180^\circ$ physical flip. Generalizations to $m$-fold rotational stickers ($\Z_m \wr S_n$, $m \ge 3$) require non-involutive turntable actions and lead to $\Z_m$-valued cocycles.
+  \item \textbf{Decision vs.\ Diameter.} Theorem~\ref{thm:main} provides $O(n)$-time algebraic solvability criteria (testing membership in $\BOT_{n,k}$ without search), but does not bound the Cayley graph diameter (God's number) of $\BOT_{n,k}$ with respect to $\{\tilde{\tau}^{\pm 1}, \tilde{\phi}_k\}$; our universal kernel generators have word length $O(n)$, leaving optimal synthesis lengths open.
+  \item \textbf{Single-Turntable Geometry.} We analyze a single contiguous turntable of width $k$ on a single loop of length $n$; multi-turntable or intersecting-loop tracks remain open.
+\end{enumerate}
+
+\begin{thebibliography}{9}
+
+\bibitem{Baramykov2026}
+Y.~Baramykov,
+\emph{CayleyR: Solving the TopSpin puzzle via cycle intersection},
+preprint (2026), arXiv:\href{https://arxiv.org/abs/2607.13219}{2607.13219}.
+
+\bibitem{GatesPapadimitriou1979}
+W.~H.~Gates and C.~H.~Papadimitriou,
+\emph{Bounds for sorting by prefix reversal},
+Discrete Math.\ \textbf{27} (1979), no.~1, 47--57.
+
+\bibitem{Marchetti2025}
+G.~L.~Marchetti,
+\emph{Rubik's Abstract Polytopes},
+preprint (2025), arXiv:\href{https://arxiv.org/abs/2502.13518}{2502.13518}.
+
+\bibitem{Mathlib2020}
+The mathlib Community,
+\emph{The Lean Mathematical Library},
+Proc.\ 9th ACM SIGPLAN Int.\ Conf.\ on Certified Programs and Proofs (CPP 2020), ACM, 2020, pp.~367--381.
+
+\bibitem{MouraUllrich2021}
+L.~de~Moura and S.~Ullrich,
+\emph{The Lean 4 Theorem Prover and Programming Language},
+Automated Deduction---CADE 28, Lecture Notes in Comput.\ Sci., vol.~12699, Springer, 2021, pp.~625--635.
+
+\bibitem{NashRandall2018}
+D.~A.~Nash and S.~Randall,
+\emph{How do you fix an Oval Track Puzzle?},
+Math.\ Mag.\ \textbf{91} (2018), no.~4, 259--269;
+preprint arXiv:\href{https://arxiv.org/abs/1612.04476}{1612.04476}.
+
+\end{thebibliography}
+
+\end{document}
