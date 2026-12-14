@@ -24,7 +24,7 @@
 
 \title[Exact Extremal Triameter under Minimum Degree]{The Exact Extremal Triameter of Connected Graphs\\with Prescribed Order and Minimum Degree}
 
-\author{Charlie Perrault and Gemini Carbon 4}
+\author{Charlie Perrault}
 \date{December 13, 2026}
 \subjclass[2020]{Primary: 05C12; Secondary: 05C35, 05C69, 68V20}
 \keywords{triameter, minimum degree, distance packing, canonical metric projection, clique blow-up, Lean 4 formalization}
@@ -410,6 +410,10 @@ with zero \texttt{sorry}, \texttt{admit}, or custom axioms.
 \subsection{Limitations and Open Directions}
 
 Theorem~\ref{thm:main} completely determines the extremal value $f(n,\delta)$ and provides explicit extremal clique-blowups for every $(\delta,n)$ with $\delta\ge 2$ and $n\ge \delta+2$ (while $f(\delta+1,\delta)=3$ trivially on $K_{\delta+1}$ and $f(n,1)=2n-2$ on $P_n$). We do not, however, classify \emph{all} connected graphs attaining $\tr(G)=f(n,\delta)$: because deleting edges between interior bags need not violate $\delta(G)=\delta$ or decrease distances, spanning subgraphs of the extremal clique-blowups---as well as alternative partitions $(3q_1+1,3q_2+1,3q_3+1)$ of $3q-2$ in the plateau $3\le r\le \delta$---also achieve equality. Characterizing the full extremal family for each residue class $r\in\{0,\dots,\delta\}$ is a natural companion to Question~1 of Hak and Kozerenko~\cite{HakKoz:26}.
+
+
+\subsection*{Acknowledgements}
+AI assistance from Gemini Carbon 4 was used in proof exploration, Lean~4 formalization, and manuscript preparation.
 
 \begin{thebibliography}{99}
 

@@ -1,4 +1,20 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" href="../icon.png"><title>Lean proof: WOW II #418b: Independent Domination</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title"><img src="../icon.png" width="20" height="20" alt=""> Lean proof: WOW II #418b: Independent Domination</h1><nav class="bar" aria-label="File actions"><a href="../">← File list</a><a href="./">Read paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><details open><summary>Solution.lean</summary><pre><code>module
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" href="../icon.png"><title>Lean proof: WOW II #418b: One-Edge Minimum-Degree Strengthening</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title"><img src="../icon.png" width="20" height="20" alt=""> Lean proof: WOW II #418b: One-Edge Minimum-Degree Strengthening</h1><nav class="bar" aria-label="File actions"><a href="../">← File list</a><a href="./">Read paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><details open><summary>Solution.lean</summary><pre>/-
+Copyright 2026 The Formal Conjectures Authors.
+Copyright 2026 Charlie Perrault.
+
+Licensed under the Apache License, Version 2.0 (the &quot;License&quot;);
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an &quot;AS IS&quot; BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-/
+module
 
 public import Mathlib.Combinatorics.SimpleGraph.Clique
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
@@ -1186,7 +1202,261 @@ theorem conjecture418b (G : SimpleGraph α) [DecidableRel G.Adj] (h : G.Connecte
       rw [hE_split, Nat.add_mul]
     omega
 
+/-- Stronger upper bound when `δ(G) ≥ 2` and `|E(G[N(A)])| ≤ 1`:
+`i(G) ≤ α(G[V - A])` (dropping the `+ |E(G[N(A)])| * p(G)` term entirely). -/
+theorem indepDominationNumber_le_of_internalEdges_le_one_of_two_le_minDegree
+    (G : SimpleGraph α) [DecidableRel G.Adj] (h : G.Connected)
+    (hn : 3 &lt; Fintype.card α) (hmin2 : 2 ≤ G.minDegree)
+    (he :
+      let A := Finset.univ.filter fun v =&gt; G.degree v = G.minDegree
+      let N : Finset α → Finset α := fun S =&gt; Finset.univ.filter fun v =&gt; ∃ u ∈ S, G.Adj u v
+      (internalEdges G (N A)).card ≤ 1) :
+    let A := Finset.univ.filter fun v =&gt; G.degree v = G.minDegree
+    G.indepDominationNumber ≤ (G.induce (↑Aᶜ : Set α)).indepNum := by
+  intro A
+  let N : Finset α → Finset α := fun S =&gt; Finset.univ.filter fun v =&gt; ∃ u ∈ S, G.Adj u v
+  have hA_def : A = Finset.univ.filter fun v =&gt; G.degree v = G.minDegree := rfl
+  have hNA_def : N A = Finset.univ.filter fun v =&gt; ∃ u ∈ A, G.Adj u v := rfl
+  have he&#x27; : (internalEdges G (N A)).card ≤ 1 := he
+  have hdisj : Disjoint A (N A) := disjoint_A_NA_of_card_le_one G h hn A (N A) hNA_def he&#x27;
+  have hB_emp : A ∩ N A = ∅ := Finset.disjoint_iff_inter_eq_empty.mp hdisj
+  have hNA_sub : N A ⊆ Aᶜ := fun z hz =&gt; Finset.mem_compl.mpr (Finset.disjoint_right.mp hdisj hz)
+  obtain ⟨C, _, hCcard, hCcov⟩ :=
+    exists_edge_cover_le G (N A) (internalEdges G (N A)) (fun _ hmem =&gt; (Finset.mem_filter.mp hmem).2)
+  set S := N A \ C
+  have hSAc : S ⊆ Aᶜ := Finset.sdiff_subset.trans hNA_sub
+  have hSInd : G.IsIndepSet (S : Set α) := indep_sdiff_of_edge_cover G (N A) C hCcov
+  obtain ⟨D, hDInd, hDDom, hDcard⟩ :=
+    extend_from_indep_Nprime G A (N A) (A \ N A) (A ∩ N A) S hNA_def rfl rfl hSAc hSInd
+  have hU_emp : ((A \ N A).filter fun a =&gt; ∀ z ∈ S, ¬ G.Adj a z) = ∅ := by
+    ext a
+    simp only [Finset.mem_filter]
+    constructor
+    · rintro ⟨ha, hnoS⟩
+      have haA : a ∈ A := (Finset.mem_sdiff.mp ha).1
+      have hdeg_eq : G.degree a = G.minDegree := by
+        rw [hA_def] at haA
+        exact (Finset.mem_filter.mp haA).2
+      have hn_sub : G.neighborFinset a ⊆ C := by
+        intro w hw
+        have hadj : G.Adj a w := (G.mem_neighborFinset a w).mp hw
+        have hwNA : w ∈ N A := by
+          rw [hNA_def]; exact Finset.mem_filter.mpr ⟨Finset.mem_univ w, a, haA, hadj⟩
+        by_contra hwnotC
+        exact hnoS w (Finset.mem_sdiff.mpr ⟨hwNA, hwnotC⟩) hadj
+      have hle := Finset.card_le_card hn_sub
+      change G.degree a ≤ C.card at hle
+      omega
+    · intro ha; simp at ha
+  have hDomLe := indepDominationNumber_le_card G D hDInd hDDom
+  rw [hB_emp, Finset.inter_empty, Finset.card_empty, hU_emp, Finset.card_empty] at hDcard
+  omega
+
+/-- Corollary (one-edge, minimum-degree `≥ 2` strengthening):
+If `G` is connected on `n &gt; 3` vertices with `|E(G[N(A)])| = 1` and `δ(G) ≥ 2`,
+then `i(G) ≤ α(G[V - A])`. -/
+theorem conjecture418b_one_edge_minDegree_ge_two
+    (G : SimpleGraph α) [DecidableRel G.Adj] (h : G.Connected)
+    (hn : 3 &lt; Fintype.card α) (hmin2 : 2 ≤ G.minDegree)
+    (he1 :
+      let A := Finset.univ.filter fun v =&gt; G.degree v = G.minDegree
+      let N : Finset α → Finset α := fun S =&gt; Finset.univ.filter fun v =&gt; ∃ u ∈ S, G.Adj u v
+      (internalEdges G (N A)).card = 1) :
+    let A := Finset.univ.filter fun v =&gt; G.degree v = G.minDegree
+    G.indepDominationNumber ≤ (G.induce (↑Aᶜ : Set α)).indepNum :=
+  indepDominationNumber_le_of_internalEdges_le_one_of_two_le_minDegree G h hn hmin2
+    (by dsimp only at he1 ⊢; omega)
+
+/-- Corollary (unreduced one-edge traceable regime):
+If `G` is connected on `n &gt; 3` vertices with `|E(G[N(A)])| = 1`, `p(G) = 1`, and `|A| ≥ 3`,
+then `δ(G) ≥ 2` and `i(G) ≤ α(G[V - A])`. -/
+theorem conjecture418b_one_edge_traceable
+    (G : SimpleGraph α) [DecidableRel G.Adj] (h : G.Connected)
+    (hn : 3 &lt; Fintype.card α)
+    (he1 :
+      let A := Finset.univ.filter fun v =&gt; G.degree v = G.minDegree
+      let N : Finset α → Finset α := fun S =&gt; Finset.univ.filter fun v =&gt; ∃ u ∈ S, G.Adj u v
+      (internalEdges G (N A)).card = 1)
+    (hp1 : G.pathCoverNumber = 1)
+    (hA3 : 3 ≤ (Finset.univ.filter fun v =&gt; G.degree v = G.minDegree).card) :
+    2 ≤ G.minDegree ∧
+      (let A := Finset.univ.filter fun v =&gt; G.degree v = G.minDegree
+       G.indepDominationNumber ≤ (G.induce (↑Aᶜ : Set α)).indepNum) := by
+  obtain ⟨hmin1, _⟩ := minDegree_pos_and_A_nonempty G h hn
+  have hmin2 : 2 ≤ G.minDegree := by
+    by_contra hlt
+    have hmin_eq1 : G.minDegree = 1 := by omega
+    have hAeqL : (Finset.univ.filter fun v =&gt; G.degree v = G.minDegree) =
+        Finset.univ.filter (fun v =&gt; G.degree v = 1) := by
+      ext v; simp [hmin_eq1]
+    have hL := leaves_card_le_two_mul_pathCoverNumber G hn
+    rw [← hAeqL, hp1] at hL
+    omega
+  exact ⟨hmin2, conjecture418b_one_edge_minDegree_ge_two G h hn hmin2 he1⟩
+
 end WrittenOnTheWallII.GraphConjecture418b
 
 #print axioms WrittenOnTheWallII.GraphConjecture418b.conjecture418b
-</code></pre></details></section><footer>Mathematical Proofs</footer></main></html>
+#print axioms WrittenOnTheWallII.GraphConjecture418b.indepDominationNumber_le_of_internalEdges_le_one_of_two_le_minDegree
+#print axioms WrittenOnTheWallII.GraphConjecture418b.conjecture418b_one_edge_minDegree_ge_two
+#print axioms WrittenOnTheWallII.GraphConjecture418b.conjecture418b_one_edge_traceable
+</pre></details><details><summary>Challenge.lean</summary><pre>/-
+Copyright 2026 The Formal Conjectures Authors.
+Copyright 2026 Charlie Perrault.
+
+Licensed under the Apache License, Version 2.0 (the &quot;License&quot;);
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an &quot;AS IS&quot; BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-/
+module
+
+public import Mathlib.Combinatorics.SimpleGraph.Clique
+public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
+public import Mathlib.Combinatorics.SimpleGraph.Finite
+public import Mathlib.Combinatorics.SimpleGraph.Paths
+public import Mathlib.Order.Lattice.Nat
+public import Mathlib.Tactic
+
+@[expose] public section
+
+namespace SimpleGraph
+
+section Domination
+
+variable {α : Type*} {G : SimpleGraph α} [Fintype α] [DecidableEq α]
+
+def IsDominating (G : SimpleGraph α) (D : Set α) : Prop :=
+  ∀ v, v ∈ D ∨ ∃ w ∈ D, G.Adj v w
+
+def IsIndepDominating (G : SimpleGraph α) (D : Set α) : Prop :=
+  G.IsIndepSet D ∧ G.IsDominating D
+
+@[mk_iff]
+structure IsNIndepDominatingSet (n : ℕ) (D : Finset α) : Prop where
+  isIndep : G.IsIndepSet D
+  isDominating : G.IsDominating D
+  card_eq : D.card = n
+
+noncomputable def indepDominationNumber (G : SimpleGraph α) : ℕ :=
+  sInf {n | ∃ D : Finset α, G.IsNIndepDominatingSet n D}
+
+end Domination
+
+section IndependenceAndPathCover
+
+variable {α : Type*} [Fintype α] [DecidableEq α]
+
+def internalEdges (G : SimpleGraph α) [DecidableRel G.Adj] (S : Finset α) :
+    Finset (Sym2 α) :=
+  G.edgeFinset.filter fun e =&gt; e.toFinset ⊆ S
+
+def IsPathCover (G : SimpleGraph α) (P : Finset (Finset α)) : Prop :=
+  (∀ s1 ∈ P, ∀ s2 ∈ P, s1 ≠ s2 → Disjoint s1 s2) ∧
+  (Finset.univ ⊆ P.biUnion id) ∧
+  (∀ s ∈ P, ∃ (u v : α) (p : G.Walk u v), p.IsPath ∧ s = p.support.toFinset)
+
+noncomputable def pathCoverNumber (G : SimpleGraph α) : ℕ :=
+  sInf { k | ∃ P : Finset (Finset α), P.card = k ∧ IsPathCover G P }
+
+end IndependenceAndPathCover
+
+end SimpleGraph
+
+namespace WrittenOnTheWallII.GraphConjecture418b
+
+open SimpleGraph
+
+variable {α : Type*} [Fintype α] [DecidableEq α]
+
+theorem conjecture418b (G : SimpleGraph α) [DecidableRel G.Adj] (h : G.Connected)
+    (hn : 3 &lt; Fintype.card α) :
+    let A := Finset.univ.filter fun v =&gt; G.degree v = G.minDegree
+    let N : Finset α → Finset α := fun S =&gt; Finset.univ.filter fun v =&gt; ∃ u ∈ S, G.Adj u v
+    G.indepDominationNumber ≤
+      (G.induce (↑Aᶜ : Set α)).indepNum + (internalEdges G (N A)).card * G.pathCoverNumber := by
+  sorry
+
+theorem conjecture418b_one_edge_minDegree_ge_two
+    (G : SimpleGraph α) [DecidableRel G.Adj] (h : G.Connected)
+    (hn : 3 &lt; Fintype.card α) (hmin2 : 2 ≤ G.minDegree)
+    (he1 :
+      let A := Finset.univ.filter fun v =&gt; G.degree v = G.minDegree
+      let N : Finset α → Finset α := fun S =&gt; Finset.univ.filter fun v =&gt; ∃ u ∈ S, G.Adj u v
+      (internalEdges G (N A)).card = 1) :
+    let A := Finset.univ.filter fun v =&gt; G.degree v = G.minDegree
+    G.indepDominationNumber ≤ (G.induce (↑Aᶜ : Set α)).indepNum := by
+  sorry
+
+end WrittenOnTheWallII.GraphConjecture418b
+</pre></details><details><summary>OneEdgeCorollary.lean</summary><pre>/-
+Copyright (c) 2026 Charlie Perrault. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Charlie Perrault
+-/
+import Solution
+
+namespace WrittenOnTheWallII.GraphConjecture418b
+open SimpleGraph
+
+variable {α : Type*} [Fintype α] [DecidableEq α]
+
+/-- With minimum degree at least two, at most one internal edge in the open
+neighborhood of the minimum-degree set needs no path-cover correction. -/
+theorem indepDomination_le_indepNum_compl_of_atMostOneNeighborhoodEdge
+    (G : SimpleGraph α) [DecidableRel G.Adj] (hconn : G.Connected)
+    (hn : 3 &lt; Fintype.card α) (hmin : 2 ≤ G.minDegree)
+    (hEdge : let A := Finset.univ.filter fun v =&gt; G.degree v = G.minDegree
+             let N := Finset.univ.filter fun v =&gt; ∃ a ∈ A, G.Adj a v
+             (internalEdges G N).card ≤ 1) :
+    let A := Finset.univ.filter fun v =&gt; G.degree v = G.minDegree
+    G.indepDominationNumber ≤ (G.induce (↑Aᶜ : Set α)).indepNum := by
+  classical
+  intro A
+  let N := Finset.univ.filter fun v =&gt; ∃ a ∈ A, G.Adj a v
+  change (internalEdges G N).card ≤ 1 at hEdge
+  have hdisj : Disjoint A N := disjoint_A_NA_of_card_le_one G hconn hn A N rfl hEdge
+  have hNAc : N ⊆ Aᶜ := fun z hz =&gt; Finset.mem_compl.mpr
+    (fun ha =&gt; (Finset.disjoint_left.mp hdisj) ha hz)
+  obtain ⟨C, _, hCc, hcov⟩ := exists_edge_cover_le G N (internalEdges G N)
+    (fun _ he =&gt; (Finset.mem_filter.mp he).2)
+  have hC1 : C.card ≤ 1 := hCc.trans hEdge
+  let S := N \ C
+  have hSI : G.IsIndepSet (S : Set α) := indep_sdiff_of_edge_cover G N C hcov
+  have hSAc : S ⊆ Aᶜ := Finset.sdiff_subset.trans hNAc
+  have hNoU : ((A \ N).filter fun a =&gt; ∀ z ∈ S, ¬ G.Adj a z) = ∅ := by
+    ext a
+    simp only [Finset.mem_filter]
+    constructor
+    · rintro ⟨ha, hno⟩
+      have haA : a ∈ A := (Finset.mem_sdiff.mp ha).1
+      have hdeg : G.degree a = G.minDegree := (Finset.mem_filter.mp haA).2
+      have hsub : G.neighborFinset a ⊆ C := by
+        intro z hz
+        have haj : G.Adj a z := (G.mem_neighborFinset a z).mp hz
+        have hzN : z ∈ N := Finset.mem_filter.mpr ⟨Finset.mem_univ z, a, haA, haj⟩
+        by_contra hnotC
+        exact hno z (Finset.mem_sdiff.mpr ⟨hzN, hnotC⟩) haj
+      have hle := Finset.card_le_card hsub
+      change G.degree a ≤ C.card at hle
+      omega
+    · intro h
+      simp at h
+  obtain ⟨D, hDI, hDDom, hDc⟩ :=
+    extend_from_indep_Nprime G A N (A \ N) (A ∩ N) S rfl rfl rfl hSAc hSI
+  have hB : A ∩ N = ∅ := Finset.disjoint_iff_inter_eq_empty.mp hdisj
+  rw [hNoU, hB, Finset.inter_empty, Finset.card_empty] at hDc
+  exact (indepDominationNumber_le_card G D hDI hDDom).trans (by simpa using hDc)
+
+end WrittenOnTheWallII.GraphConjecture418b
+
+set_option linter.hashCommand false in
+#print axioms WrittenOnTheWallII.GraphConjecture418b.indepDomination_le_indepNum_compl_of_atMostOneNeighborhoodEdge
+</pre></details></section><footer>Mathematical Proofs — Author: Charlie Perrault | AI assistance: Gemini Carbon 4</footer></main></html>

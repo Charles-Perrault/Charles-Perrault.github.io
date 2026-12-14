@@ -20,7 +20,7 @@
 \newcommand{\N}{\mathbb{N}}
 
 \title{Universal Arithmetic Gaps and Two-Band Local Classification\\in Four-Element Multiple Sumsets}
-\author{Charlie Perrault and Gemini Carbon 4}
+\author{Charlie Perrault}
 \date{December 2026}
 
 \begin{document}
@@ -365,7 +365,7 @@ To ensure complete transparency between the mathematical prose and the formal ar
 \appendix
 \section{Reproducibility and Lean 4 Verification Appendix}\label{app:repro}
 
-All results in this paper are certified in an isolated, standalone Lean~4 Lake package located in \path{proof-2.3-four-element-multiple-sumsets}.
+All results in this paper are certified in an isolated, standalone Lean~4 Lake package located in \path{Lean/}.
 
 \subsection*{Pinned Toolchain and Dependencies}
 \begin{itemize}
@@ -376,7 +376,7 @@ All results in this paper are certified in an isolated, standalone Lean~4 Lake p
 \end{itemize}
 
 \subsection*{Build and Axiom-Audit Commands}
-From the isolated project directory \texttt{proof-2.3-four-element-multiple-sumsets}, run:
+From the \texttt{Lean/} directory of the companion archive, run:
 \begin{verbatim}
 lake build
 lake env lean FourElementSumsets/Audit.lean
@@ -420,6 +420,10 @@ depends on axioms: [propext, Classical.choice, Quot.sound]
 \end{verbatim}
 confirming that no custom axioms, \texttt{Lean.ofReduceBool} / \texttt{native\_decide} trust assumptions, or incomplete proofs appear anywhere in the dependency cone.
 
+
+\subsection*{Acknowledgements}
+AI assistance from Gemini Carbon 4 was used in proof exploration, Lean~4 formalization, and manuscript preparation.
+
 \begin{thebibliography}{9}
 
 \bibitem{ErdosSzemeredi1983}
@@ -443,9 +447,9 @@ M.~B.~Nathanson,
 work on the range of iterated sumset sizes $\Rspec(h,k)$, 2025.
 
 \bibitem{Rajagopal2026}
-P.~Rajagopal,
+I.~Rajagopal,
 \emph{Possible Sizes of Sumsets},
-Discrete Analysis (2026), Paper No.~2, \texttt{arXiv:2510.23022}.
+Discrete Analysis (2026), Paper No.~2, \texttt{arXiv:2510.23022v3}.
 
 \bibitem{Schinina2026}
 S.~Schinin\`a,
@@ -453,7 +457,7 @@ S.~Schinin\`a,
 work on iterated-sumset spectra following Nathanson, 2025--2026.
 
 \bibitem{Shin2026}
-Shin,
+H.~Shin,
 \emph{Iterated-sumset spectra: The complete exponent law and its rank geometry},
 preprint, September 2026, \texttt{arXiv:2609.01690v1}.
 

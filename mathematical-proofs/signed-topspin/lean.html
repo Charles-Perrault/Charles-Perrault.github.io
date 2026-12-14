@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="../icon.png"><title>Signed TopSpin: Reachable Arrangements and Orientations - Lean</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title">Lean proof</h1><nav class="bar"><a href="./">Back to paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><h2>Signed TopSpin: Reachable Arrangements and Orientations</h2><p class="byline">By Charlie Perrault and Gemini Carbon 4</p><p class="note">The download includes the complete Lean project.</p><details open><summary>SignedOvalTrackInvariants/MainTheorem.lean</summary><pre><code>module
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" href="../icon.png"><title>Lean proof: Signed TopSpin: Reachable Arrangements and Orientations</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title"><img src="../icon.png" width="20" height="20" alt=""> Lean proof: Signed TopSpin: Reachable Arrangements and Orientations</h1><nav class="bar" aria-label="File actions"><a href="../">← File list</a><a href="./">Read paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><details open><summary>SignedOvalTrackInvariants/MainTheorem.lean</summary><pre>module
 
 public import SignedOvalTrackInvariants.Interior2C
 
@@ -325,7 +325,7 @@ theorem topSpin_20_4_vs_20_19 :
    card_signedOvalTrackGroup_sub_one 20 (by omega)⟩
 
 end SignedOvalTrack
-</code></pre></details><details><summary>Audit.lean</summary><pre><code>import SignedOvalTrackInvariants
+</pre></details><details><summary>Audit.lean</summary><pre>import SignedOvalTrackInvariants
 #check SignedOvalTrack.card_pureOrientKernel_eq_expected
 #print axioms SignedOvalTrack.card_pureOrientKernel_eq_expected
 #check SignedOvalTrack.card_signedOvalTrackGroup_eq_expected
@@ -337,7 +337,7 @@ end SignedOvalTrack
 #check SignedOvalTrack.topSpin_20_4_vs_20_19
 #print axioms SignedOvalTrack.topSpin_20_4_vs_20_19
 
-</code></pre></details><details><summary>SignedOvalTrackInvariants.lean</summary><pre><code>module
+</pre></details><details><summary>SignedOvalTrackInvariants.lean</summary><pre>module
 
 public import SignedOvalTrackInvariants.Basic
 public import SignedOvalTrackInvariants.Cocycles
@@ -347,7 +347,7 @@ public import SignedOvalTrackInvariants.Interior2A
 public import SignedOvalTrackInvariants.Interior2B
 public import SignedOvalTrackInvariants.Interior2C
 public import SignedOvalTrackInvariants.MainTheorem
-</code></pre></details><details><summary>SignedOvalTrackInvariants/AxiomAudit.lean</summary><pre><code>module
+</pre></details><details><summary>SignedOvalTrackInvariants/AxiomAudit.lean</summary><pre>module
 
 public import SignedOvalTrackInvariants.MainTheorem
 
@@ -406,7 +406,7 @@ namespace SignedOvalTrack.Audit
 #print axioms SignedOvalTrack.card_signedOvalTrackGroup_of_even_odd
 
 end SignedOvalTrack.Audit
-</code></pre></details><details><summary>SignedOvalTrackInvariants/Basic.lean</summary><pre><code>module
+</pre></details><details><summary>SignedOvalTrackInvariants/Basic.lean</summary><pre>module
 
 public import Mathlib.Algebra.Group.Subgroup.Finite
 public import Mathlib.Data.Fintype.BigOperators
@@ -822,7 +822,7 @@ theorem card_signedOvalTrackGroup_eq_mul (n k : ℕ) [NeZero n] (hk : k ≤ n) :
   exact hquot
 
 end SignedOvalTrack
-</code></pre></details><details><summary>SignedOvalTrackInvariants/Boundary.lean</summary><pre><code>module
+</pre></details><details><summary>SignedOvalTrackInvariants/Boundary.lean</summary><pre>module
 
 public import SignedOvalTrackInvariants.Cocycles
 
@@ -1696,7 +1696,7 @@ theorem mem_signedOvalTrackGroup_sub_one_iff (n : ℕ) [NeZero n] (hn3 : 3 ≤ n
     rwa [heq] at hadd
 
 end SignedOvalTrack
-</code></pre></details><details><summary>SignedOvalTrackInvariants/Cocycles.lean</summary><pre><code>module
+</pre></details><details><summary>SignedOvalTrackInvariants/Cocycles.lean</summary><pre>module
 
 public import SignedOvalTrackInvariants.Basic
 
@@ -2676,7 +2676,7 @@ theorem oddOrientSum_turnOrient (n k : ℕ) (hk : k ≤ n) (hn : n % 2 = 0) (hko
   rw [hrew, orientSum_turnOrient (n / 2) (k / 2) (by omega)]
 
 end SignedOvalTrack
-</code></pre></details><details><summary>SignedOvalTrackInvariants/Interior2A.lean</summary><pre><code>module
+</pre></details><details><summary>SignedOvalTrackInvariants/Interior2A.lean</summary><pre>module
 
 public import SignedOvalTrackInvariants.ThreeCycles
 
@@ -3268,7 +3268,7 @@ theorem mem_signedOvalTrackGroup_iff_of_mod_four_eq_two (n k : ℕ) [NeZero n] (
           rw [hi]
 
 end SignedOvalTrack
-</code></pre></details><details><summary>SignedOvalTrackInvariants/Interior2B.lean</summary><pre><code>module
+</pre></details><details><summary>SignedOvalTrackInvariants/Interior2B.lean</summary><pre>module
 
 public import SignedOvalTrackInvariants.Interior2A
 
@@ -4112,7 +4112,7 @@ theorem card_signedOvalTrackGroup_of_odd_mod_four_eq_one (n k : ℕ) [NeZero n] 
     card_alternatingGroup_fin n (by omega)]
 
 end SignedOvalTrack
-</code></pre></details><details><summary>SignedOvalTrackInvariants/Interior2C.lean</summary><pre><code>module
+</pre></details><details><summary>SignedOvalTrackInvariants/Interior2C.lean</summary><pre>module
 
 public import SignedOvalTrackInvariants.Interior2B
 
@@ -5686,7 +5686,7 @@ theorem card_signedOvalTrackGroup_of_even_odd (n k : ℕ) [NeZero n] (hk : k ≤
         rw [Nat.mul_assoc 2 (2 ^ (n - 1)) _, Nat.mul_left_comm (2 ^ (n - 1)) 2 _, ← Nat.mul_assoc]
 
 end SignedOvalTrack
-</code></pre></details><details><summary>SignedOvalTrackInvariants/ThreeCycles.lean</summary><pre><code>module
+</pre></details><details><summary>SignedOvalTrackInvariants/ThreeCycles.lean</summary><pre>module
 
 public import SignedOvalTrackInvariants.Boundary
 
@@ -6635,4 +6635,4 @@ theorem strideTwoThreeCycle_mem {n k : ℕ} [NeZero n] (hn5 : 5 ≤ n) (hk2 : 2 
       exact hinv204
 
 end SignedOvalTrack
-</code></pre></details></section><footer>Mathematical Proofs</footer></main></html>
+</pre></details></section><footer>Mathematical Proofs — Author: Charlie Perrault | AI assistance: Gemini Carbon 4</footer></main></html>

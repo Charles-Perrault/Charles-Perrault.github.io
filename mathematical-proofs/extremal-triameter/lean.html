@@ -1,1062 +1,21 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" href="../icon.png"><title>Lean proof: Exact Extremal Triameter</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title"><img src="../icon.png" width="20" height="20" alt=""> Lean proof: Exact Extremal Triameter</h1><nav class="bar" aria-label="File actions"><a href="../">← File list</a><a href="./">Read paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><details open><summary>TriameterMinDegree.lean</summary><pre><code>import TriameterMinDegree.Defs
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" href="../icon.png"><title>Lean proof: Exact Extremal Triameter</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title"><img src="../icon.png" width="20" height="20" alt=""> Lean proof: Exact Extremal Triameter</h1><nav class="bar" aria-label="File actions"><a href="../">← File list</a><a href="./">Read paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><details open><summary>TriameterMinDegree.lean</summary><pre>import TriameterMinDegree.Defs
 import TriameterMinDegree.Projection
 import TriameterMinDegree.ModelPackings
 import TriameterMinDegree.UpperBound
 import TriameterMinDegree.Constructions
 import TriameterMinDegree.SpiderConstructions
 import TriameterMinDegree.MainTheorem
-</code></pre></details><details><summary>TriameterMinDegree/Defs.lean</summary><pre><code>import Mathlib.Combinatorics.SimpleGraph.Metric
-import Mathlib.Combinatorics.SimpleGraph.Finite
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.Prod
-import Mathlib.Data.Fintype.Sum
-import Mathlib.Data.Fintype.Option
 
-/-!
-# Triameter and Extremal Function Definitions
-
-This file defines the perimeter of a vertex triple, the triameter of a finite simple graph,
-the closed-form extremal function `extremalTriameter n δ`, and basic metric lemmas on
-connected graphs (including geodesic intermediate vertices and 1-Lipschitz distance bounds).
--/
-
-namespace TriameterMinDegree
-
-/-- The closed-form extremal triameter `f(n, δ)` for `δ ≥ 2` and `n ≥ δ + 2`.
-Writing `n = q * (δ + 1) + r` with `0 ≤ r ≤ δ`:
-- for `q = 1`: `4` when `r = 1`, and `6` when `2 ≤ r ≤ δ`;
-- for `q ≥ 2`: `6 * q - 5 + 2 * r` when `r ∈ {0, 1, 2}`, and `6 * q` when `3 ≤ r ≤ δ`. -/
-def extremalTriameter (n δ : ℕ) : ℕ :=
-  let q := n / (δ + 1)
-  let r := n % (δ + 1)
-  if q ≤ 1 then
-    if r ≤ 1 then 4 else 6
-  else
-    if r ≤ 2 then 6 * q - 5 + 2 * r else 6 * q
-
-theorem extremalTriameter_delta_two {n : ℕ} (hn : 6 ≤ n) :
-    extremalTriameter n 2 = 2 * n - 5 := by
-  unfold extremalTriameter
-  dsimp only
-  split_ifs &lt;;&gt; omega
-
-section GraphMetric
-
-variable {V : Type*} (G : SimpleGraph V)
-
-/-- The perimeter `d(u,v) + d(u,w) + d(v,w)` of a triple of vertices in `G`. -/
-noncomputable def perimeter (u v w : V) : ℕ :=
-  G.dist u v + G.dist u w + G.dist v w
-
-/-- The triameter of a finite simple graph `G`: maximum perimeter over all vertex triples. -/
-noncomputable def triameter [Fintype V] : ℕ :=
-  (Finset.univ : Finset (V × V × V)).sup fun t =&gt; perimeter G t.1 t.2.1 t.2.2
-
-theorem perimeter_le_triameter [Fintype V] (u v w : V) :
-    perimeter G u v w ≤ triameter G :=
-  Finset.le_sup (f := fun t : V × V × V =&gt; perimeter G t.1 t.2.1 t.2.2)
-    (Finset.mem_univ (u, v, w))
-
-theorem triameter_le_iff [Fintype V] {B : ℕ} :
-    triameter G ≤ B ↔ ∀ u v w : V, perimeter G u v w ≤ B := by
-  constructor
-  · intro h u v w
-    exact (perimeter_le_triameter G u v w).trans h
-  · intro h
-    exact Finset.sup_le fun t _ =&gt; h t.1 t.2.1 t.2.2
-
-/-- Given `3 ≤ |V|` and `G.Connected`, any vertex triple can be replaced by three distinct
-vertices without decreasing perimeter, so the triameter is attained by a distinct triple. -/
-theorem exists_distinct_triple_ge [Fintype V]
-    (hconn : G.Connected) (hcard : 3 ≤ Fintype.card V) (u v w : V) :
-    ∃ a₁ a₂ a₃ : V, a₁ ≠ a₂ ∧ a₁ ≠ a₃ ∧ a₂ ≠ a₃ ∧
-      perimeter G u v w ≤ perimeter G a₁ a₂ a₃ := by
-  classical
-  have exists_not_mem₂ : ∀ x y : V, ∃ z : V, z ≠ x ∧ z ≠ y := by
-    intro x y
-    have hlt : ({x, y} : Finset V).card &lt; (Finset.univ : Finset V).card := by
-      have hle : ({x, y} : Finset V).card ≤ 2 := Finset.card_le_two
-      rw [Finset.card_univ]
-      omega
-    obtain ⟨z, _, hz⟩ := Finset.exists_mem_notMem_of_card_lt_card hlt
-    simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hz
-    exact ⟨z, hz.1, hz.2⟩
-  by_cases huv : u = v
-  · subst huv
-    by_cases huw : u = w
-    · subst huw
-      obtain ⟨y, hyu, _⟩ := exists_not_mem₂ u u
-      obtain ⟨z, hzu, hzy⟩ := exists_not_mem₂ u y
-      refine ⟨u, y, z, hyu.symm, hzu.symm, hzy.symm, ?_⟩
-      simp [perimeter]
-    · obtain ⟨z, hzu, hzw⟩ := exists_not_mem₂ u w
-      refine ⟨u, w, z, huw, hzu.symm, hzw.symm, ?_⟩
-      have htri : G.dist u w ≤ G.dist u z + G.dist z w := hconn.dist_triangle
-      have hsym : G.dist z w = G.dist w z := SimpleGraph.dist_comm
-      simp only [perimeter, SimpleGraph.dist_self]
-      omega
-  · by_cases huw : u = w
-    · subst huw
-      obtain ⟨z, hzu, hzv⟩ := exists_not_mem₂ u v
-      refine ⟨u, v, z, huv, hzu.symm, hzv.symm, ?_⟩
-      have htri : G.dist u v ≤ G.dist u z + G.dist z v := hconn.dist_triangle
-      have hsym1 : G.dist v u = G.dist u v := SimpleGraph.dist_comm
-      have hsym2 : G.dist z v = G.dist v z := SimpleGraph.dist_comm
-      simp only [perimeter, SimpleGraph.dist_self]
-      omega
-    · by_cases hvw : v = w
-      · subst hvw
-        obtain ⟨z, hzu, hzv⟩ := exists_not_mem₂ u v
-        refine ⟨u, v, z, huv, hzu.symm, hzv.symm, ?_⟩
-        have htri : G.dist u v ≤ G.dist u z + G.dist z v := hconn.dist_triangle
-        have hsym : G.dist z v = G.dist v z := SimpleGraph.dist_comm
-        simp only [perimeter, SimpleGraph.dist_self]
-        omega
-      · exact ⟨u, v, w, huv, huw, hvw, le_rfl⟩
-
-/-- Along any shortest walk in a connected graph, every intermediate distance `k ≤ G.dist u v`
-is realized by a vertex `z` satisfying `G.dist u z = k` and `G.dist z v = G.dist u v - k`. -/
-theorem exists_dist_eq_of_le {G : SimpleGraph V} (hconn : G.Connected)
-    {u v : V} {k : ℕ} (hk : k ≤ G.dist u v) :
-    ∃ z : V, G.dist u z = k ∧ G.dist z v = G.dist u v - k := by
-  obtain ⟨p, hp⟩ := hconn.exists_walk_length_eq_dist u v
-  suffices ∀ {x y : V} (w : G.Walk x y), w.length = G.dist x y →
-      ∀ m ≤ w.length, ∃ z : V, G.dist x z = m ∧ G.dist z y = w.length - m by
-    rw [← hp] at hk ⊢
-    exact this p hp k hk
-  intro x y w
-  induction w with
-  | nil =&gt;
-    intro _ m hm
-    have hm0 : m = 0 := by simpa using hm
-    subst hm0
-    exact ⟨_, SimpleGraph.dist_self, SimpleGraph.dist_self⟩
-  | @cons x u&#x27; y hadj q ih =&gt;
-    intro hlen m hm
-    cases m with
-    | zero =&gt;
-      refine ⟨x, SimpleGraph.dist_self, ?_⟩
-      simpa using hlen.symm
-    | succ m&#x27; =&gt;
-      have hlen&#x27; : q.length + 1 = G.dist x y := by simpa using hlen
-      have hxu&#x27; : G.dist x u&#x27; = 1 := SimpleGraph.dist_eq_one_iff_adj.mpr hadj
-      have htri1 : G.dist x y ≤ G.dist x u&#x27; + G.dist u&#x27; y := hconn.dist_triangle
-      have hq_le : G.dist u&#x27; y ≤ q.length := SimpleGraph.dist_le q
-      have hq_eq : q.length = G.dist u&#x27; y := by omega
-      have hm&#x27; : m&#x27; ≤ q.length := by
-        have : m&#x27; + 1 ≤ q.length + 1 := by simpa using hm
-        omega
-      obtain ⟨z, huz, hzy⟩ := ih hq_eq m&#x27; hm&#x27;
-      have htri2 : G.dist x z ≤ G.dist x u&#x27; + G.dist u&#x27; z := hconn.dist_triangle
-      have htri3 : G.dist x y ≤ G.dist x z + G.dist z y := hconn.dist_triangle
-      refine ⟨z, ?_, ?_⟩ &lt;;&gt; omega
-
-/-- Any `1`-Lipschitz `ℕ`-valued labeling bounds graph distances from below. -/
-theorem dist_ge_of_lipschitz {G : SimpleGraph V} (f : V → ℕ)
-    (hlip : ∀ x y : V, G.Adj x y → f y ≤ f x + 1)
-    (hconn : G.Connected) (u v : V) : f v - f u ≤ G.dist u v := by
-  obtain ⟨p, hp⟩ := hconn.exists_walk_length_eq_dist u v
-  rw [← hp]
-  suffices ∀ {x y : V} (w : G.Walk x y), f y ≤ f x + w.length by
-    have := this p
-    omega
-  intro x y w
-  induction w with
-  | nil =&gt; simp
-  | @cons x u&#x27; y hadj q ih =&gt;
-    have hstep := hlip x u&#x27; hadj
-    simp only [SimpleGraph.Walk.length_cons]
-    omega
-
-end GraphMetric
-
-end TriameterMinDegree
-</code></pre></details><details><summary>TriameterMinDegree/Projection.lean</summary><pre><code>import TriameterMinDegree.Defs
-
-/-!
-# Canonical Metric Projections and Closed-Neighborhood Packing Bound
-
-This file formalizes:
-1. The general closed-neighborhood packing bound (`card_add_sum_ball_ge`) for any surjective
-   non-expanding map `φ : V → X` and any family `P : Finset X` with pairwise disjoint `1`-balls.
-2. The canonical spider model `SpiderPos l₁ l₂ l₃` (for even-perimeter triples) and its
-   surjective non-expanding projection `spiderProj`.
-3. The canonical unicyclic model `UnicyclicPos l₁ l₂ l₃` (for odd-perimeter triples) and its
-   surjective non-expanding projection `unicyclicProj`.
--/
-
-namespace TriameterMinDegree
-
-/-- Absolute difference of two natural numbers. -/
-def natDist (a b : ℕ) : ℕ :=
-  if a ≤ b then b - a else a - b
-
-/-- Closed `1`-ball `{y : X | distX x y ≤ 1}` in a finite pseudometric model `(X, distX)`. -/
-def ballX {X : Type*} [Fintype X] (distX : X → X → ℕ) (x : X) : Finset X :=
-  Finset.univ.filter fun y =&gt; distX x y ≤ 1
-
-/-- Closed neighborhood `insert u (G.neighborFinset u)` in a finite simple graph. -/
-def closedNbhd {V : Type*} [Fintype V] [DecidableEq V]
-    (G : SimpleGraph V) [DecidableRel G.Adj] (u : V) : Finset V :=
-  insert u (G.neighborFinset u)
-
-theorem card_closedNbhd {V : Type*} [Fintype V] [DecidableEq V]
-    (G : SimpleGraph V) [DecidableRel G.Adj] (u : V) :
-    (closedNbhd G u).card = G.degree u + 1 := by
-  rw [closedNbhd, Finset.card_insert_of_notMem (G.notMem_neighborFinset_self u),
-    G.card_neighborFinset_eq_degree]
-
-theorem dist_le_one_of_mem_closedNbhd {V : Type*} [Fintype V] [DecidableEq V]
-    {G : SimpleGraph V} [DecidableRel G.Adj] {u v : V} (hv : v ∈ closedNbhd G u) :
-    G.dist u v ≤ 1 := by
-  rw [closedNbhd, Finset.mem_insert, SimpleGraph.mem_neighborFinset] at hv
-  rcases hv with rfl | hadj
-  · simp
-  · rw [SimpleGraph.dist_eq_one_iff_adj.mpr hadj]
-
-/-- **Master Packing-Ball Inequality:**
-If `φ : V → X` is surjective and non-expanding, every vertex of `G` has degree `≥ δ`,
-and `P : Finset X` has pairwise disjoint `1`-balls in `(X, distX)`, then
-`|V| + ∑ x ∈ P, |B_X(x, 1)| ≥ |P| * (δ + 1) + |X|`. -/
-theorem card_add_sum_ball_ge {V X : Type*} [Fintype V] [Fintype X]
-    (G : SimpleGraph V) [DecidableRel G.Adj]
-    {δ : ℕ} (hdeg : ∀ v : V, δ ≤ G.degree v)
-    (distX : X → X → ℕ) (φ : V → X)
-    (hsurj : Function.Surjective φ)
-    (hlip : ∀ u v : V, distX (φ u) (φ v) ≤ G.dist u v)
-    (P : Finset X)
-    (hdisj : (P : Set X).PairwiseDisjoint (ballX distX)) :
-    P.card * (δ + 1) + Fintype.card X ≤
-      Fintype.card V + ∑ x ∈ P, (ballX distX x).card := by
-  classical
-  choose pre hpre using hsurj
-  let U : Finset X := P.biUnion (ballX distX)
-  let S : Finset X := Finset.univ \ U
-  let A : Finset V := P.biUnion fun x =&gt; closedNbhd G (pre x)
-  let B : Finset V := S.image pre
-  have h_nbhd_sub : ∀ x : X, ∀ v ∈ closedNbhd G (pre x), φ v ∈ ballX distX x := by
-    intro x v hv
-    simp only [ballX, Finset.mem_filter, Finset.mem_univ, true_and]
-    calc distX x (φ v)
-      _ = distX (φ (pre x)) (φ v) := by rw [hpre x]
-      _ ≤ G.dist (pre x) v := hlip (pre x) v
-      _ ≤ 1 := dist_le_one_of_mem_closedNbhd hv
-  have hA_disj : (P : Set X).PairwiseDisjoint (fun x =&gt; closedNbhd G (pre x)) := by
-    intro x hx y hy hxy
-    change Disjoint (closedNbhd G (pre x)) (closedNbhd G (pre y))
-    rw [Finset.disjoint_left]
-    intro v hvx hvy
-    have hdxy : Disjoint (ballX distX x) (ballX distX y) := hdisj hx hy hxy
-    exact Finset.disjoint_left.mp hdxy (h_nbhd_sub x v hvx) (h_nbhd_sub y v hvy)
-  have hA_card : P.card * (δ + 1) ≤ A.card := by
-    rw [Finset.card_biUnion hA_disj]
-    calc P.card * (δ + 1)
-      _ = ∑ _x ∈ P, (δ + 1) := by simp [Finset.sum_const, smul_eq_mul]
-      _ ≤ ∑ x ∈ P, (closedNbhd G (pre x)).card := by
-        refine Finset.sum_le_sum fun x _ =&gt; ?_
-        rw [card_closedNbhd]
-        exact Nat.add_le_add_right (hdeg (pre x)) 1
-  have hpre_inj : Function.Injective pre := fun x y hxy =&gt; by
-    rw [← hpre x, ← hpre y, hxy]
-  have hB_card : B.card = S.card := Finset.card_image_of_injective S hpre_inj
-  have hAB_disj : Disjoint A B := by
-    rw [Finset.disjoint_left]
-    intro v hvA hvB
-    rcases Finset.mem_biUnion.mp hvA with ⟨x, hxP, hvx⟩
-    rcases Finset.mem_image.mp hvB with ⟨z, hzS, rfl⟩
-    have hzU : φ (pre z) ∈ U := Finset.mem_biUnion.mpr ⟨x, hxP, h_nbhd_sub x (pre z) hvx⟩
-    rw [hpre z] at hzU
-    exact (Finset.mem_sdiff.mp hzS).2 hzU
-  have hAB_le : A.card + B.card ≤ Fintype.card V := by
-    rw [← Finset.card_union_of_disjoint hAB_disj, ← Finset.card_univ]
-    exact Finset.card_le_card (Finset.subset_univ _)
-  have hU_card : U.card = ∑ x ∈ P, (ballX distX x).card := Finset.card_biUnion hdisj
-  have hSU_card : S.card + U.card = Fintype.card X := by
-    simpa [S, Finset.card_univ] using Finset.card_sdiff_add_card_eq_card (Finset.subset_univ U)
-  omega
-
-/-! ## Canonical Spider Model (Even Perimeter) -/
-
-/-- Vertices of the canonical spider `S(l₁, l₂, l₃)`: `none` is the center `R`,
-and `some (inl d)`, `some (inr (inl d))`, `some (inr (inr d))` have depth `d.val + 1`
-on legs `1, 2, 3`, respectively. -/
-abbrev SpiderPos (l₁ l₂ l₃ : ℕ) : Type :=
-  Option (Fin l₁ ⊕ Fin l₂ ⊕ Fin l₃)
-
-theorem card_spiderPos (l₁ l₂ l₃ : ℕ) :
-    Fintype.card (SpiderPos l₁ l₂ l₃) = l₁ + l₂ + l₃ + 1 := by
-  simp [SpiderPos, Nat.add_assoc]
-
-/-- Metric on `SpiderPos l₁ l₂ l₃`. -/
-def spiderDist {l₁ l₂ l₃ : ℕ} : SpiderPos l₁ l₂ l₃ → SpiderPos l₁ l₂ l₃ → ℕ
-  | none, none =&gt; 0
-  | none, some (Sum.inl d) =&gt; d.val + 1
-  | none, some (Sum.inr (Sum.inl d)) =&gt; d.val + 1
-  | none, some (Sum.inr (Sum.inr d)) =&gt; d.val + 1
-  | some (Sum.inl d), none =&gt; d.val + 1
-  | some (Sum.inr (Sum.inl d)), none =&gt; d.val + 1
-  | some (Sum.inr (Sum.inr d)), none =&gt; d.val + 1
-  | some (Sum.inl d₁), some (Sum.inl d₂) =&gt; natDist (d₁.val + 1) (d₂.val + 1)
-  | some (Sum.inr (Sum.inl d₁)), some (Sum.inr (Sum.inl d₂)) =&gt;
-      natDist (d₁.val + 1) (d₂.val + 1)
-  | some (Sum.inr (Sum.inr d₁)), some (Sum.inr (Sum.inr d₂)) =&gt;
-      natDist (d₁.val + 1) (d₂.val + 1)
-  | some (Sum.inl d₁), some (Sum.inr (Sum.inl d₂)) =&gt; (d₁.val + 1) + (d₂.val + 1)
-  | some (Sum.inl d₁), some (Sum.inr (Sum.inr d₂)) =&gt; (d₁.val + 1) + (d₂.val + 1)
-  | some (Sum.inr (Sum.inl d₁)), some (Sum.inl d₂) =&gt; (d₁.val + 1) + (d₂.val + 1)
-  | some (Sum.inr (Sum.inl d₁)), some (Sum.inr (Sum.inr d₂)) =&gt; (d₁.val + 1) + (d₂.val + 1)
-  | some (Sum.inr (Sum.inr d₁)), some (Sum.inl d₂) =&gt; (d₁.val + 1) + (d₂.val + 1)
-  | some (Sum.inr (Sum.inr d₁)), some (Sum.inr (Sum.inl d₂)) =&gt; (d₁.val + 1) + (d₂.val + 1)
-
-theorem spiderDist_symm {l₁ l₂ l₃ : ℕ} (x y : SpiderPos l₁ l₂ l₃) :
-    spiderDist x y = spiderDist y x := by
-  rcases x with _ | (d₁ | d₁ | d₁) &lt;;&gt; rcases y with _ | (d₂ | d₂ | d₂) &lt;;&gt;
-    simp only [spiderDist, natDist] &lt;;&gt; (try split_ifs) &lt;;&gt; omega
-
-theorem spiderDist_triangle {l₁ l₂ l₃ : ℕ} (x y z : SpiderPos l₁ l₂ l₃) :
-    spiderDist x z ≤ spiderDist x y + spiderDist y z := by
-  rcases x with _ | (d₁ | d₁ | d₁) &lt;;&gt; rcases y with _ | (d₂ | d₂ | d₂) &lt;;&gt;
-    rcases z with _ | (d₃ | d₃ | d₃) &lt;;&gt;
-    simp only [spiderDist, natDist] &lt;;&gt; (try split_ifs) &lt;;&gt; omega
-
-/-- Canonical Hak-Kozerenko projection onto `SpiderPos l₁ l₂ l₃`. -/
-noncomputable def spiderProj {V : Type*} (G : SimpleGraph V)
-    (a₁ a₂ a₃ : V) (l₁ l₂ l₃ : ℕ) (v : V) : SpiderPos l₁ l₂ l₃ :=
-  if h1 : G.dist a₁ v &lt; l₁ then
-    some (Sum.inl ⟨l₁ - 1 - G.dist a₁ v, by omega⟩)
-  else if h2 : G.dist a₂ v &lt; l₂ then
-    some (Sum.inr (Sum.inl ⟨l₂ - 1 - G.dist a₂ v, by omega⟩))
-  else if h3 : G.dist a₃ v &lt; l₃ then
-    some (Sum.inr (Sum.inr ⟨l₃ - 1 - G.dist a₃ v, by omega⟩))
-  else
-    none
-
-theorem spiderProj_nonexpanding {V : Type*} {G : SimpleGraph V} (hconn : G.Connected)
-    {a₁ a₂ a₃ : V} {l₁ l₂ l₃ : ℕ}
-    (h12 : G.dist a₁ a₂ = l₁ + l₂)
-    (h13 : G.dist a₁ a₃ = l₁ + l₃)
-    (h23 : G.dist a₂ a₃ = l₂ + l₃)
-    (u v : V) :
-    spiderDist (spiderProj G a₁ a₂ a₃ l₁ l₂ l₃ u)
-      (spiderProj G a₁ a₂ a₃ l₁ l₂ l₃ v) ≤ G.dist u v := by
-  have t1u : G.dist a₁ v ≤ G.dist a₁ u + G.dist u v := hconn.dist_triangle
-  have t1v : G.dist a₁ u ≤ G.dist a₁ v + G.dist v u := hconn.dist_triangle
-  have t2u : G.dist a₂ v ≤ G.dist a₂ u + G.dist u v := hconn.dist_triangle
-  have t2v : G.dist a₂ u ≤ G.dist a₂ v + G.dist v u := hconn.dist_triangle
-  have t3u : G.dist a₃ v ≤ G.dist a₃ u + G.dist u v := hconn.dist_triangle
-  have t3v : G.dist a₃ u ≤ G.dist a₃ v + G.dist v u := hconn.dist_triangle
-  have s_vu : G.dist v u = G.dist u v := SimpleGraph.dist_comm
-  have c12 : G.dist a₁ a₂ ≤ G.dist a₁ u + (G.dist u v + G.dist v a₂) :=
-    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
-  have c21 : G.dist a₂ a₁ ≤ G.dist a₂ u + (G.dist u v + G.dist v a₁) :=
-    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
-  have c13 : G.dist a₁ a₃ ≤ G.dist a₁ u + (G.dist u v + G.dist v a₃) :=
-    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
-  have c31 : G.dist a₃ a₁ ≤ G.dist a₃ u + (G.dist u v + G.dist v a₁) :=
-    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
-  have c23 : G.dist a₂ a₃ ≤ G.dist a₂ u + (G.dist u v + G.dist v a₃) :=
-    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
-  have c32 : G.dist a₃ a₂ ≤ G.dist a₃ u + (G.dist u v + G.dist v a₂) :=
-    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
-  rw [SimpleGraph.dist_comm (u := a₂) (v := a₁)] at c21
-  rw [SimpleGraph.dist_comm (u := a₃) (v := a₁)] at c31
-  rw [SimpleGraph.dist_comm (u := a₃) (v := a₂)] at c32
-  rw [SimpleGraph.dist_comm (u := v) (v := a₁)] at c21 c31
-  rw [SimpleGraph.dist_comm (u := v) (v := a₂)] at c12 c32
-  rw [SimpleGraph.dist_comm (u := v) (v := a₃)] at c13 c23
-  unfold spiderProj
-  split_ifs &lt;;&gt; simp only [spiderDist, natDist] &lt;;&gt; (try split_ifs) &lt;;&gt; omega
-
-theorem spiderProj_surjective {V : Type*} {G : SimpleGraph V} (hconn : G.Connected)
-    {a₁ a₂ a₃ : V} {l₁ l₂ l₃ : ℕ}
-    (h12 : G.dist a₁ a₂ = l₁ + l₂)
-    (h13 : G.dist a₁ a₃ = l₁ + l₃)
-    (h23 : G.dist a₂ a₃ = l₂ + l₃) :
-    Function.Surjective (spiderProj G a₁ a₂ a₃ l₁ l₂ l₃) := by
-  intro y
-  rcases y with _ | (d | d | d)
-  · obtain ⟨v, hv1, hv2⟩ := exists_dist_eq_of_le hconn (u := a₁) (v := a₂)
-      (k := l₁) (by omega)
-    rw [SimpleGraph.dist_comm, h12] at hv2
-    have htri : G.dist a₁ a₃ ≤ G.dist a₁ v + G.dist v a₃ := hconn.dist_triangle
-    rw [SimpleGraph.dist_comm (u := v) (v := a₃)] at htri
-    have hn1 : ¬ G.dist a₁ v &lt; l₁ := by omega
-    have hn2 : ¬ G.dist a₂ v &lt; l₂ := by omega
-    have hn3 : ¬ G.dist a₃ v &lt; l₃ := by omega
-    exact ⟨v, by simp [spiderProj, hn1, hn2, hn3]⟩
-  · obtain ⟨v, hv1, _⟩ := exists_dist_eq_of_le hconn (u := a₁) (v := a₂)
-      (k := l₁ - 1 - d.val) (by omega)
-    have hy1 : G.dist a₁ v &lt; l₁ := by omega
-    refine ⟨v, ?_⟩
-    simp only [spiderProj, hy1, ↓reduceDIte]
-    congr 2; ext; simp; omega
-  · have h21 : G.dist a₂ a₁ = l₂ + l₁ := by rw [SimpleGraph.dist_comm, h12]; omega
-    obtain ⟨v, hv2, _⟩ := exists_dist_eq_of_le hconn (u := a₂) (v := a₁)
-      (k := l₂ - 1 - d.val) (by omega)
-    have htri : G.dist a₁ a₂ ≤ G.dist a₁ v + G.dist v a₂ := hconn.dist_triangle
-    rw [SimpleGraph.dist_comm (u := v) (v := a₂)] at htri
-    have hn1 : ¬ G.dist a₁ v &lt; l₁ := by omega
-    have hy2 : G.dist a₂ v &lt; l₂ := by omega
-    refine ⟨v, ?_⟩
-    simp only [spiderProj, hn1, hy2, ↓reduceDIte]
-    congr 3; ext; simp; omega
-  · have h31 : G.dist a₃ a₁ = l₃ + l₁ := by rw [SimpleGraph.dist_comm, h13]; omega
-    obtain ⟨v, hv3, _⟩ := exists_dist_eq_of_le hconn (u := a₃) (v := a₁)
-      (k := l₃ - 1 - d.val) (by omega)
-    have htri1 : G.dist a₁ a₃ ≤ G.dist a₁ v + G.dist v a₃ := hconn.dist_triangle
-    have htri2 : G.dist a₂ a₃ ≤ G.dist a₂ v + G.dist v a₃ := hconn.dist_triangle
-    rw [SimpleGraph.dist_comm (u := v) (v := a₃)] at htri1 htri2
-    have hn1 : ¬ G.dist a₁ v &lt; l₁ := by omega
-    have hn2 : ¬ G.dist a₂ v &lt; l₂ := by omega
-    have hy3 : G.dist a₃ v &lt; l₃ := by omega
-    refine ⟨v, ?_⟩
-    simp only [spiderProj, hn1, hn2, hy3, ↓reduceDIte]
-    congr 3; ext; simp; omega
-
-/-! ## Canonical Unicyclic Model (Odd Perimeter) -/
-
-/-- Vertices of the canonical unicyclic graph `U(l₁, l₂, l₃)`: depth `0` on each summand
-is the triangle vertex `R_i`, and depth `d.val ∈ {1 .. l_i}` lies along leg `i`. -/
-abbrev UnicyclicPos (l₁ l₂ l₃ : ℕ) : Type :=
-  Fin (l₁ + 1) ⊕ Fin (l₂ + 1) ⊕ Fin (l₃ + 1)
-
-theorem card_unicyclicPos (l₁ l₂ l₃ : ℕ) :
-    Fintype.card (UnicyclicPos l₁ l₂ l₃) = l₁ + l₂ + l₃ + 3 := by
-  simp [UnicyclicPos]
-  omega
-
-/-- Metric on `UnicyclicPos l₁ l₂ l₃`. -/
-def uniDist {l₁ l₂ l₃ : ℕ} : UnicyclicPos l₁ l₂ l₃ → UnicyclicPos l₁ l₂ l₃ → ℕ
-  | Sum.inl d₁, Sum.inl d₂ =&gt; natDist d₁.val d₂.val
-  | Sum.inr (Sum.inl d₁), Sum.inr (Sum.inl d₂) =&gt; natDist d₁.val d₂.val
-  | Sum.inr (Sum.inr d₁), Sum.inr (Sum.inr d₂) =&gt; natDist d₁.val d₂.val
-  | Sum.inl d₁, Sum.inr (Sum.inl d₂) =&gt; d₁.val + d₂.val + 1
-  | Sum.inl d₁, Sum.inr (Sum.inr d₂) =&gt; d₁.val + d₂.val + 1
-  | Sum.inr (Sum.inl d₁), Sum.inl d₂ =&gt; d₁.val + d₂.val + 1
-  | Sum.inr (Sum.inl d₁), Sum.inr (Sum.inr d₂) =&gt; d₁.val + d₂.val + 1
-  | Sum.inr (Sum.inr d₁), Sum.inl d₂ =&gt; d₁.val + d₂.val + 1
-  | Sum.inr (Sum.inr d₁), Sum.inr (Sum.inl d₂) =&gt; d₁.val + d₂.val + 1
-
-theorem uniDist_triangle {l₁ l₂ l₃ : ℕ} (x y z : UnicyclicPos l₁ l₂ l₃) :
-    uniDist x z ≤ uniDist x y + uniDist y z := by
-  rcases x with d₁ | d₁ | d₁ &lt;;&gt; rcases y with d₂ | d₂ | d₂ &lt;;&gt;
-    rcases z with d₃ | d₃ | d₃ &lt;;&gt;
-    simp only [uniDist, natDist] &lt;;&gt; (try split_ifs) &lt;;&gt; omega
-
-/-- Canonical Hak-Kozerenko projection onto `UnicyclicPos l₁ l₂ l₃`. -/
-noncomputable def unicyclicProj {V : Type*} (G : SimpleGraph V)
-    (a₁ a₂ a₃ : V) (l₁ l₂ l₃ : ℕ) (v : V) : UnicyclicPos l₁ l₂ l₃ :=
-  if h1 : G.dist a₁ v ≤ l₁ then
-    Sum.inl ⟨l₁ - G.dist a₁ v, by omega⟩
-  else if h2 : G.dist a₂ v ≤ l₂ then
-    Sum.inr (Sum.inl ⟨l₂ - G.dist a₂ v, by omega⟩)
-  else if h3 : G.dist a₃ v ≤ l₃ then
-    Sum.inr (Sum.inr ⟨l₃ - G.dist a₃ v, by omega⟩)
-  else
-    Sum.inl ⟨0, by omega⟩
-
-theorem unicyclicProj_nonexpanding {V : Type*} {G : SimpleGraph V} (hconn : G.Connected)
-    {a₁ a₂ a₃ : V} {l₁ l₂ l₃ : ℕ}
-    (h12 : G.dist a₁ a₂ = l₁ + l₂ + 1)
-    (h13 : G.dist a₁ a₃ = l₁ + l₃ + 1)
-    (h23 : G.dist a₂ a₃ = l₂ + l₃ + 1)
-    (u v : V) :
-    uniDist (unicyclicProj G a₁ a₂ a₃ l₁ l₂ l₃ u)
-      (unicyclicProj G a₁ a₂ a₃ l₁ l₂ l₃ v) ≤ G.dist u v := by
-  have t1u : G.dist a₁ v ≤ G.dist a₁ u + G.dist u v := hconn.dist_triangle
-  have t1v : G.dist a₁ u ≤ G.dist a₁ v + G.dist v u := hconn.dist_triangle
-  have t2u : G.dist a₂ v ≤ G.dist a₂ u + G.dist u v := hconn.dist_triangle
-  have t2v : G.dist a₂ u ≤ G.dist a₂ v + G.dist v u := hconn.dist_triangle
-  have t3u : G.dist a₃ v ≤ G.dist a₃ u + G.dist u v := hconn.dist_triangle
-  have t3v : G.dist a₃ u ≤ G.dist a₃ v + G.dist v u := hconn.dist_triangle
-  have s_vu : G.dist v u = G.dist u v := SimpleGraph.dist_comm
-  have c12 : G.dist a₁ a₂ ≤ G.dist a₁ u + (G.dist u v + G.dist v a₂) :=
-    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
-  have c21 : G.dist a₂ a₁ ≤ G.dist a₂ u + (G.dist u v + G.dist v a₁) :=
-    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
-  have c13 : G.dist a₁ a₃ ≤ G.dist a₁ u + (G.dist u v + G.dist v a₃) :=
-    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
-  have c31 : G.dist a₃ a₁ ≤ G.dist a₃ u + (G.dist u v + G.dist v a₁) :=
-    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
-  have c23 : G.dist a₂ a₃ ≤ G.dist a₂ u + (G.dist u v + G.dist a₃ v) := by
-    have hstep := hconn.dist_triangle (u := u) (v := v) (w := a₃)
-    have h := hconn.dist_triangle.trans (Nat.add_le_add_left hstep (G.dist a₂ u))
-    rwa [SimpleGraph.dist_comm (u := v) (v := a₃)] at h
-  have c32 : G.dist a₃ a₂ ≤ G.dist a₃ u + (G.dist u v + G.dist v a₂) :=
-    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
-  rw [SimpleGraph.dist_comm (u := a₂) (v := a₁)] at c21
-  rw [SimpleGraph.dist_comm (u := a₃) (v := a₁)] at c31
-  rw [SimpleGraph.dist_comm (u := a₃) (v := a₂)] at c32
-  rw [SimpleGraph.dist_comm (u := v) (v := a₁)] at c21 c31
-  rw [SimpleGraph.dist_comm (u := v) (v := a₂)] at c12 c32
-  rw [SimpleGraph.dist_comm (u := v) (v := a₃)] at c13
-  unfold unicyclicProj
-  split_ifs &lt;;&gt; simp only [uniDist, natDist] &lt;;&gt; (try split_ifs) &lt;;&gt; omega
-
-theorem unicyclicProj_surjective {V : Type*} {G : SimpleGraph V} (hconn : G.Connected)
-    {a₁ a₂ a₃ : V} {l₁ l₂ l₃ : ℕ}
-    (h12 : G.dist a₁ a₂ = l₁ + l₂ + 1)
-    (h13 : G.dist a₁ a₃ = l₁ + l₃ + 1)
-    (h23 : G.dist a₂ a₃ = l₂ + l₃ + 1) :
-    Function.Surjective (unicyclicProj G a₁ a₂ a₃ l₁ l₂ l₃) := by
-  intro y
-  rcases y with d | d | d
-  · obtain ⟨v, hv1, _⟩ := exists_dist_eq_of_le hconn (u := a₁) (v := a₂)
-      (k := l₁ - d.val) (by omega)
-    have hy1 : G.dist a₁ v ≤ l₁ := by omega
-    refine ⟨v, ?_⟩
-    simp only [unicyclicProj, hy1, ↓reduceDIte]
-    congr 1; ext; simp; omega
-  · have h21 : G.dist a₂ a₁ = l₂ + l₁ + 1 := by rw [SimpleGraph.dist_comm, h12]; omega
-    obtain ⟨v, hv2, _⟩ := exists_dist_eq_of_le hconn (u := a₂) (v := a₁)
-      (k := l₂ - d.val) (by omega)
-    have htri : G.dist a₁ a₂ ≤ G.dist a₁ v + G.dist v a₂ := hconn.dist_triangle
-    rw [SimpleGraph.dist_comm (u := v) (v := a₂)] at htri
-    have hn1 : ¬ G.dist a₁ v ≤ l₁ := by omega
-    have hy2 : G.dist a₂ v ≤ l₂ := by omega
-    refine ⟨v, ?_⟩
-    simp only [unicyclicProj, hn1, hy2, ↓reduceDIte]
-    congr 2; ext; simp; omega
-  · have h31 : G.dist a₃ a₁ = l₃ + l₁ + 1 := by rw [SimpleGraph.dist_comm, h13]; omega
-    obtain ⟨v, hv3, _⟩ := exists_dist_eq_of_le hconn (u := a₃) (v := a₁)
-      (k := l₃ - d.val) (by omega)
-    have htri1 : G.dist a₁ a₃ ≤ G.dist a₁ v + G.dist v a₃ := hconn.dist_triangle
-    have htri2 : G.dist a₂ a₃ ≤ G.dist a₂ v + G.dist v a₃ := hconn.dist_triangle
-    rw [SimpleGraph.dist_comm (u := v) (v := a₃)] at htri1 htri2
-    have hn1 : ¬ G.dist a₁ v ≤ l₁ := by omega
-    have hn2 : ¬ G.dist a₂ v ≤ l₂ := by omega
-    have hy3 : G.dist a₃ v ≤ l₃ := by omega
-    refine ⟨v, ?_⟩
-    simp only [unicyclicProj, hn1, hn2, hy3, ↓reduceDIte]
-    congr 2; ext; simp; omega
-
-end TriameterMinDegree
-</code></pre></details><details><summary>TriameterMinDegree/UpperBound.lean</summary><pre><code>import TriameterMinDegree.ModelPackings
-
-/-!
-# Sharp General Upper Bound on Triameter under Minimum Degree
-
-This file combines the explicit `2`-packing inequalities from `ModelPackings.lean` into
-universal single-parameter order lower bounds for paths, three-legged spiders, and
-unicyclic models, and deduces `triameter G ≤ extremalTriameter n δ` for every connected
-simple graph `G` of order `n ≥ δ + 2` with `δ(G) ≥ δ ≥ 2`.
--/
-
-namespace TriameterMinDegree
-
-/-! ## Linear Arithmetic Reduction Helpers -/
-
-theorem mul_delta_succ_eq (K δ : ℕ) (hδ : 2 ≤ δ) :
-    K * (δ + 1) = K * (δ - 2) + 3 * K := by
-  have h : δ + 1 = (δ - 2) + 3 := by omega
-  rw [h, Nat.mul_add]
-  omega
-
-theorem pack_ineq_to_excess {K δ C N B : ℕ} (hδ : 2 ≤ δ)
-    (h : K * (δ + 1) + C ≤ N + B + 3 * K) (hBC : B ≤ C) :
-    K * (δ - 2) + (C - B) ≤ N := by
-  have hm := mul_delta_succ_eq K δ hδ
-  omega
-
-theorem extremalTriameter_ge_four {n δ : ℕ} (hδ : 2 ≤ δ) (hn : δ + 2 ≤ n) :
-    4 ≤ extremalTriameter n δ := by
-  unfold extremalTriameter
-  dsimp only
-  have hq : 1 ≤ n / (δ + 1) := (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
-  split_ifs &lt;;&gt; omega
-
-/-! ## Universal `S`-Only Order Bounds for Spider and Unicyclic Models -/
-
-theorem spider_simultaneous_choices (l₁ l₂ l₃ : ℕ) (h1 : 1 ≤ l₁) (h2 : 1 ≤ l₂) (h3 : 1 ≤ l₃) :
-    let S := l₁ + l₂ + l₃
-    let Kt := (S + 2) / 3
-    let Ct := S + if S = 3 then 2 else 3
-    (Kt ≤ 1 + l₁ / 3 + l₂ / 3 + l₃ / 3 ∧
-      Ct ≤ (l₁ + l₂ + l₃) + (if 3 ≤ l₁ then 1 else 0) +
-        (if 3 ≤ l₂ then 1 else 0) + (if 3 ≤ l₃ then 1 else 0)) ∨
-    (Kt ≤ (l₁ + 2) / 3 + (l₂ + 1) / 3 + (l₃ + 1) / 3 ∧
-      Ct ≤ (l₁ + l₂ + l₃ + 1) + (if 1 ≤ l₁ then 1 else 0) +
-        (if 2 ≤ l₂ then 1 else 0) + (if 2 ≤ l₃ then 1 else 0)) ∨
-    (Kt ≤ (l₂ + 2) / 3 + (l₁ + 1) / 3 + (l₃ + 1) / 3 ∧
-      Ct ≤ (l₂ + l₁ + l₃ + 1) + (if 1 ≤ l₂ then 1 else 0) +
-        (if 2 ≤ l₁ then 1 else 0) + (if 2 ≤ l₃ then 1 else 0)) ∨
-    (Kt ≤ (l₃ + 2) / 3 + (l₁ + 1) / 3 + (l₂ + 1) / 3 ∧
-      Ct ≤ (l₃ + l₁ + l₂ + 1) + (if 1 ≤ l₃ then 1 else 0) +
-        (if 2 ≤ l₁ then 1 else 0) + (if 2 ≤ l₂ then 1 else 0)) := by
-  have c1 : (¬ 2 ≤ l₁ ∧ ¬ 3 ≤ l₁) ∨ (2 ≤ l₁ ∧ ¬ 3 ≤ l₁) ∨ (2 ≤ l₁ ∧ 3 ≤ l₁) := by omega
-  have c2 : (¬ 2 ≤ l₂ ∧ ¬ 3 ≤ l₂) ∨ (2 ≤ l₂ ∧ ¬ 3 ≤ l₂) ∨ (2 ≤ l₂ ∧ 3 ≤ l₂) := by omega
-  have c3 : (¬ 2 ≤ l₃ ∧ ¬ 3 ≤ l₃) ∨ (2 ≤ l₃ ∧ ¬ 3 ≤ l₃) ∨ (2 ≤ l₃ ∧ 3 ≤ l₃) := by omega
-  dsimp only
-  simp only [h1, h2, h3, ↓reduceIte]
-  by_cases hS3 : l₁ + l₂ + l₃ = 3 &lt;;&gt; simp only [hS3, ↓reduceIte] &lt;;&gt;
-    rcases c1 with ⟨h21, h31⟩ | ⟨h21, h31⟩ | ⟨h21, h31⟩ &lt;;&gt;
-    rcases c2 with ⟨h22, h32⟩ | ⟨h22, h32⟩ | ⟨h22, h32⟩ &lt;;&gt;
-    rcases c3 with ⟨h23, h33⟩ | ⟨h23, h33⟩ | ⟨h23, h33⟩ &lt;;&gt;
-    simp only [h21, h31, h22, h32, h23, h33, ↓reduceIte] &lt;;&gt; omega
-
-/-- Universal order lower bound for any genuine three-legged spider quotient (`l₁, l₂, l₃ ≥ 1`). -/
-theorem spider_universal_bound {V : Type*} [Fintype V]
-    (G : SimpleGraph V) [DecidableRel G.Adj] (hconn : G.Connected)
-    {δ : ℕ} (hδ : 2 ≤ δ) (hdeg : ∀ v : V, δ ≤ G.degree v)
-    {a₁ a₂ a₃ : V} {l₁ l₂ l₃ : ℕ}
-    (hl₁ : 1 ≤ l₁) (hl₂ : 1 ≤ l₂) (hl₃ : 1 ≤ l₃)
-    (h12 : G.dist a₁ a₂ = l₁ + l₂)
-    (h13 : G.dist a₁ a₃ = l₁ + l₃)
-    (h23 : G.dist a₂ a₃ = l₂ + l₃) :
-    let S := l₁ + l₂ + l₃
-    ((S + 2) / 3) * (δ - 2) + S + (if S = 3 then 2 else 3) ≤ Fintype.card V := by
-  dsimp only
-  have h21 : G.dist a₂ a₁ = l₂ + l₁ := by rw [SimpleGraph.dist_comm, h12]; omega
-  have h31 : G.dist a₃ a₁ = l₃ + l₁ := by rw [SimpleGraph.dist_comm, h13]; omega
-  have h32 : G.dist a₃ a₂ = l₃ + l₂ := by rw [SimpleGraph.dist_comm, h23]; omega
-  rcases spider_simultaneous_choices l₁ l₂ l₃ hl₁ hl₂ hl₃ with
-      ⟨hK, hC⟩ | ⟨hK, hC⟩ | ⟨hK, hC⟩ | ⟨hK, hC⟩
-  · have hp := spider_packing_center G hconn hdeg h12 h13 h23
-    dsimp only at hp
-    have hm := mul_delta_succ_eq (1 + l₁ / 3 + l₂ / 3 + l₃ / 3) δ hδ
-    have hmul : ((l₁ + l₂ + l₃ + 2) / 3) * (δ - 2) ≤
-        (1 + l₁ / 3 + l₂ / 3 + l₃ / 3) * (δ - 2) :=
-      Nat.mul_le_mul_right (δ - 2) hK
-    omega
-  · have hp := spider_packing_asym G hconn hdeg h12 h13 h23
-    dsimp only at hp
-    have hm := mul_delta_succ_eq ((l₁ + 2) / 3 + (l₂ + 1) / 3 + (l₃ + 1) / 3) δ hδ
-    have hmul : ((l₁ + l₂ + l₃ + 2) / 3) * (δ - 2) ≤
-        ((l₁ + 2) / 3 + (l₂ + 1) / 3 + (l₃ + 1) / 3) * (δ - 2) :=
-      Nat.mul_le_mul_right (δ - 2) hK
-    omega
-  · have hp := spider_packing_asym G hconn hdeg h21 h23 h13
-    dsimp only at hp
-    have hm := mul_delta_succ_eq ((l₂ + 2) / 3 + (l₁ + 1) / 3 + (l₃ + 1) / 3) δ hδ
-    have hmul : ((l₁ + l₂ + l₃ + 2) / 3) * (δ - 2) ≤
-        ((l₂ + 2) / 3 + (l₁ + 1) / 3 + (l₃ + 1) / 3) * (δ - 2) :=
-      Nat.mul_le_mul_right (δ - 2) hK
-    omega
-  · have hp := spider_packing_asym G hconn hdeg h31 h32 h12
-    dsimp only at hp
-    have hm := mul_delta_succ_eq ((l₃ + 2) / 3 + (l₁ + 1) / 3 + (l₂ + 1) / 3) δ hδ
-    have hmul : ((l₁ + l₂ + l₃ + 2) / 3) * (δ - 2) ≤
-        ((l₃ + 2) / 3 + (l₁ + 1) / 3 + (l₂ + 1) / 3) * (δ - 2) :=
-      Nat.mul_le_mul_right (δ - 2) hK
-    omega
-
-theorem unicyclic_simultaneous_choices (l₁ l₂ l₃ : ℕ) (hS : 1 ≤ l₁ + l₂ + l₃) :
-    let S := l₁ + l₂ + l₃
-    let Kt := (S + 4) / 3
-    let Ct := S + 4
-    (Kt ≤ (l₁ + 2) / 3 + (l₂ + 2) / 3 + (l₃ + 2) / 3 ∧
-      Ct ≤ (l₁ + l₂ + l₃ + 3) + (if 1 ≤ l₁ then 1 else 0) +
-        (if 1 ≤ l₂ then 1 else 0) + (if 1 ≤ l₃ then 1 else 0)) ∨
-    (Kt ≤ 1 + l₁ / 3 + (l₂ + 1) / 3 + (l₃ + 1) / 3 ∧
-      Ct + (if 1 ≤ l₁ then 1 else 0) ≤
-        (l₁ + l₂ + l₃ + 3) + (if 3 ≤ l₁ then 1 else 0) +
-          (if 2 ≤ l₂ then 1 else 0) + (if 2 ≤ l₃ then 1 else 0)) ∨
-    (Kt ≤ 1 + l₂ / 3 + (l₁ + 1) / 3 + (l₃ + 1) / 3 ∧
-      Ct + (if 1 ≤ l₂ then 1 else 0) ≤
-        (l₂ + l₁ + l₃ + 3) + (if 3 ≤ l₂ then 1 else 0) +
-          (if 2 ≤ l₁ then 1 else 0) + (if 2 ≤ l₃ then 1 else 0)) ∨
-    (Kt ≤ 1 + l₃ / 3 + (l₁ + 1) / 3 + (l₂ + 1) / 3 ∧
-      Ct + (if 1 ≤ l₃ then 1 else 0) ≤
-        (l₃ + l₁ + l₂ + 3) + (if 3 ≤ l₃ then 1 else 0) +
-          (if 2 ≤ l₁ then 1 else 0) + (if 2 ≤ l₂ then 1 else 0)) := by
-  have c1 : (¬ 1 ≤ l₁ ∧ ¬ 2 ≤ l₁ ∧ ¬ 3 ≤ l₁) ∨ (1 ≤ l₁ ∧ ¬ 2 ≤ l₁ ∧ ¬ 3 ≤ l₁) ∨
-      (1 ≤ l₁ ∧ 2 ≤ l₁ ∧ ¬ 3 ≤ l₁) ∨ (1 ≤ l₁ ∧ 2 ≤ l₁ ∧ 3 ≤ l₁) := by omega
-  have c2 : (¬ 1 ≤ l₂ ∧ ¬ 2 ≤ l₂ ∧ ¬ 3 ≤ l₂) ∨ (1 ≤ l₂ ∧ ¬ 2 ≤ l₂ ∧ ¬ 3 ≤ l₂) ∨
-      (1 ≤ l₂ ∧ 2 ≤ l₂ ∧ ¬ 3 ≤ l₂) ∨ (1 ≤ l₂ ∧ 2 ≤ l₂ ∧ 3 ≤ l₂) := by omega
-  have c3 : (¬ 1 ≤ l₃ ∧ ¬ 2 ≤ l₃ ∧ ¬ 3 ≤ l₃) ∨ (1 ≤ l₃ ∧ ¬ 2 ≤ l₃ ∧ ¬ 3 ≤ l₃) ∨
-      (1 ≤ l₃ ∧ 2 ≤ l₃ ∧ ¬ 3 ≤ l₃) ∨ (1 ≤ l₃ ∧ 2 ≤ l₃ ∧ 3 ≤ l₃) := by omega
-  dsimp only
-  rcases c1 with ⟨h11, h21, h31⟩ | ⟨h11, h21, h31⟩ | ⟨h11, h21, h31⟩ | ⟨h11, h21, h31⟩ &lt;;&gt;
-    rcases c2 with ⟨h12, h22, h32⟩ | ⟨h12, h22, h32⟩ | ⟨h12, h22, h32⟩ | ⟨h12, h22, h32⟩ &lt;;&gt;
-    rcases c3 with ⟨h13, h23, h33⟩ | ⟨h13, h23, h33⟩ | ⟨h13, h23, h33⟩ | ⟨h13, h23, h33⟩ &lt;;&gt;
-    simp only [h11, h21, h31, h12, h22, h32, h13, h23, h33, ↓reduceIte] &lt;;&gt; omega
-
-/-- Universal order lower bound for any unicyclic quotient with `l₁ + l₂ + l₃ ≥ 1`. -/
-theorem unicyclic_universal_bound {V : Type*} [Fintype V]
-    (G : SimpleGraph V) [DecidableRel G.Adj] (hconn : G.Connected)
-    {δ : ℕ} (hδ : 2 ≤ δ) (hdeg : ∀ v : V, δ ≤ G.degree v)
-    {a₁ a₂ a₃ : V} {l₁ l₂ l₃ : ℕ}
-    (hS : 1 ≤ l₁ + l₂ + l₃)
-    (h12 : G.dist a₁ a₂ = l₁ + l₂ + 1)
-    (h13 : G.dist a₁ a₃ = l₁ + l₃ + 1)
-    (h23 : G.dist a₂ a₃ = l₂ + l₃ + 1) :
-    let S := l₁ + l₂ + l₃
-    ((S + 4) / 3) * (δ - 2) + S + 4 ≤ Fintype.card V := by
-  intro S
-  have h21 : G.dist a₂ a₁ = l₂ + l₁ + 1 := by rw [SimpleGraph.dist_comm, h12]; omega
-  have h31 : G.dist a₃ a₁ = l₃ + l₁ + 1 := by rw [SimpleGraph.dist_comm, h13]; omega
-  have h32 : G.dist a₃ a₂ = l₃ + l₂ + 1 := by rw [SimpleGraph.dist_comm, h23]; omega
-  rcases unicyclic_simultaneous_choices l₁ l₂ l₃ hS with
-      ⟨hK, hC⟩ | ⟨hK, hC⟩ | ⟨hK, hC⟩ | ⟨hK, hC⟩
-  · have hp := unicyclic_packing_legs G hconn hdeg h12 h13 h23
-    dsimp only at hp
-    have hm := mul_delta_succ_eq ((l₁ + 2) / 3 + (l₂ + 2) / 3 + (l₃ + 2) / 3) δ hδ
-    have hmul : ((S + 4) / 3) * (δ - 2) ≤
-        ((l₁ + 2) / 3 + (l₂ + 2) / 3 + (l₃ + 2) / 3) * (δ - 2) :=
-      Nat.mul_le_mul_right (δ - 2) hK
-    omega
-  · have hp := unicyclic_packing_root G hconn hdeg h12 h13 h23
-    dsimp only at hp
-    have hm := mul_delta_succ_eq (1 + l₁ / 3 + (l₂ + 1) / 3 + (l₃ + 1) / 3) δ hδ
-    have hmul : ((S + 4) / 3) * (δ - 2) ≤
-        (1 + l₁ / 3 + (l₂ + 1) / 3 + (l₃ + 1) / 3) * (δ - 2) :=
-      Nat.mul_le_mul_right (δ - 2) hK
-    omega
-  · have hp := unicyclic_packing_root G hconn hdeg h21 h23 h13
-    dsimp only at hp
-    have hm := mul_delta_succ_eq (1 + l₂ / 3 + (l₁ + 1) / 3 + (l₃ + 1) / 3) δ hδ
-    have hmul : ((S + 4) / 3) * (δ - 2) ≤
-        (1 + l₂ / 3 + (l₁ + 1) / 3 + (l₃ + 1) / 3) * (δ - 2) :=
-      Nat.mul_le_mul_right (δ - 2) hK
-    omega
-  · have hp := unicyclic_packing_root G hconn hdeg h31 h32 h12
-    dsimp only at hp
-    have hm := mul_delta_succ_eq (1 + l₃ / 3 + (l₁ + 1) / 3 + (l₂ + 1) / 3) δ hδ
-    have hmul : ((S + 4) / 3) * (δ - 2) ≤
-        (1 + l₃ / 3 + (l₁ + 1) / 3 + (l₂ + 1) / 3) * (δ - 2) :=
-      Nat.mul_le_mul_right (δ - 2) hK
-    omega
-
-/-! ## Closing the Arithmetic Contradiction for Each Model -/
-
-theorem path_order_implies_le {n δ D : ℕ} (hδ : 2 ≤ δ) (hn : δ + 2 ≤ n) (hD : 3 ≤ D)
-    (hbound : ((D + 3) / 3) * (δ + 1) + D + 3 ≤ n + 3 * ((D + 3) / 3)) :
-    2 * D ≤ extremalTriameter n δ := by
-  by_contra hgt
-  set q := n / (δ + 1)
-  set r := n % (δ + 1)
-  have hdiv : (δ + 1) * q + r = n := Nat.div_add_mod n (δ + 1)
-  have hr_lt : r &lt; δ + 1 := Nat.mod_lt n (by omega)
-  have hq_ge : 1 ≤ q := (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
-  have hnq : n = q * (δ - 2) + 3 * q + r := by
-    have h1 := mul_delta_succ_eq q δ hδ
-    rw [Nat.mul_comm] at hdiv
-    omega
-  have hex : ((D + 3) / 3) * (δ - 2) + (D + 3) ≤ n := by
-    have hm := mul_delta_succ_eq ((D + 3) / 3) δ hδ
-    omega
-  unfold extremalTriameter at hgt
-  change ¬ 2 * D ≤ (if q ≤ 1 then if r ≤ 1 then 4 else 6 else if r ≤ 2 then 6 * q - 5 + 2 * r else 6 * q) at hgt
-  by_cases hq1 : q ≤ 1
-  · have hq_eq : q = 1 := by omega
-    have hr_ge : 1 ≤ r := by have h1 : (δ + 1) * 1 + r = n := hq_eq ▸ hdiv; omega
-    by_cases hr1 : r ≤ 1
-    · simp only [hq1, hr1, ↓reduceIte] at hgt
-      have hK : q ≤ (D + 3) / 3 := by omega
-      have hm : q * (δ - 2) ≤ ((D + 3) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
-      omega
-    · simp only [hq1, hr1, ↓reduceIte] at hgt
-      have hK : q + 1 ≤ (D + 3) / 3 := by omega
-      have hm : (q + 1) * (δ - 2) ≤ ((D + 3) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
-      have hsucc : (q + 1) * (δ - 2) = q * (δ - 2) + (δ - 2) := Nat.succ_mul q (δ - 2)
-      omega
-  · by_cases hr2 : r ≤ 2
-    · simp only [hq1, hr2, ↓reduceIte] at hgt
-      have hK : q ≤ (D + 3) / 3 := by omega
-      have hm : q * (δ - 2) ≤ ((D + 3) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
-      omega
-    · simp only [hq1, hr2, ↓reduceIte] at hgt
-      have hK : q + 1 ≤ (D + 3) / 3 := by omega
-      have hm : (q + 1) * (δ - 2) ≤ ((D + 3) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
-      have hsucc : (q + 1) * (δ - 2) = q * (δ - 2) + (δ - 2) := Nat.succ_mul q (δ - 2)
-      omega
-
-theorem spider_order_implies_le {n δ S : ℕ} (hδ : 2 ≤ δ) (hn : δ + 2 ≤ n) (hS : 3 ≤ S)
-    (hbound : ((S + 2) / 3) * (δ - 2) + S + (if S = 3 then 2 else 3) ≤ n) :
-    2 * S ≤ extremalTriameter n δ := by
-  by_contra hgt
-  set q := n / (δ + 1)
-  set r := n % (δ + 1)
-  have hdiv : (δ + 1) * q + r = n := Nat.div_add_mod n (δ + 1)
-  have hr_lt : r &lt; δ + 1 := Nat.mod_lt n (by omega)
-  have hq_ge : 1 ≤ q := (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
-  have hnq : n = q * (δ - 2) + 3 * q + r := by
-    have h1 := mul_delta_succ_eq q δ hδ
-    rw [Nat.mul_comm] at hdiv
-    omega
-  unfold extremalTriameter at hgt
-  change ¬ 2 * S ≤ (if q ≤ 1 then if r ≤ 1 then 4 else 6 else if r ≤ 2 then 6 * q - 5 + 2 * r else 6 * q) at hgt
-  by_cases hq1 : q ≤ 1
-  · have hq_eq : q = 1 := by omega
-    have hr_ge : 1 ≤ r := by have h1 : (δ + 1) * 1 + r = n := hq_eq ▸ hdiv; omega
-    by_cases hr1 : r ≤ 1
-    · simp only [hq1, hr1, ↓reduceIte] at hgt
-      have hK : q ≤ (S + 2) / 3 := by omega
-      have hm : q * (δ - 2) ≤ ((S + 2) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
-      split_ifs at hbound &lt;;&gt; omega
-    · simp only [hq1, hr1, ↓reduceIte] at hgt
-      have hK : q + 1 ≤ (S + 2) / 3 := by omega
-      have hm : (q + 1) * (δ - 2) ≤ ((S + 2) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
-      have hsucc : (q + 1) * (δ - 2) = q * (δ - 2) + (δ - 2) := Nat.succ_mul q (δ - 2)
-      split_ifs at hbound &lt;;&gt; omega
-  · by_cases hr2 : r ≤ 2
-    · simp only [hq1, hr2, ↓reduceIte] at hgt
-      have hK : q ≤ (S + 2) / 3 := by omega
-      have hm : q * (δ - 2) ≤ ((S + 2) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
-      split_ifs at hbound &lt;;&gt; omega
-    · simp only [hq1, hr2, ↓reduceIte] at hgt
-      have hK : q + 1 ≤ (S + 2) / 3 := by omega
-      have hm : (q + 1) * (δ - 2) ≤ ((S + 2) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
-      have hsucc : (q + 1) * (δ - 2) = q * (δ - 2) + (δ - 2) := Nat.succ_mul q (δ - 2)
-      split_ifs at hbound &lt;;&gt; omega
-
-theorem unicyclic_order_implies_le {n δ S : ℕ} (hδ : 2 ≤ δ) (hn : δ + 2 ≤ n) (hS : 1 ≤ S)
-    (hbound : ((S + 4) / 3) * (δ - 2) + S + 4 ≤ n) :
-    2 * S + 3 ≤ extremalTriameter n δ := by
-  by_contra hgt
-  set q := n / (δ + 1)
-  set r := n % (δ + 1)
-  have hdiv : (δ + 1) * q + r = n := Nat.div_add_mod n (δ + 1)
-  have hr_lt : r &lt; δ + 1 := Nat.mod_lt n (by omega)
-  have hq_ge : 1 ≤ q := (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
-  have hnq : n = q * (δ - 2) + 3 * q + r := by
-    have h1 := mul_delta_succ_eq q δ hδ
-    rw [Nat.mul_comm] at hdiv
-    omega
-  unfold extremalTriameter at hgt
-  change ¬ 2 * S + 3 ≤ (if q ≤ 1 then if r ≤ 1 then 4 else 6 else if r ≤ 2 then 6 * q - 5 + 2 * r else 6 * q) at hgt
-  by_cases hq1 : q ≤ 1
-  · have hq_eq : q = 1 := by omega
-    have hr_ge : 1 ≤ r := by have h1 : (δ + 1) * 1 + r = n := hq_eq ▸ hdiv; omega
-    by_cases hr1 : r ≤ 1
-    · simp only [hq1, hr1, ↓reduceIte] at hgt
-      have hK : q ≤ (S + 4) / 3 := by omega
-      have hm : q * (δ - 2) ≤ ((S + 4) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
-      omega
-    · simp only [hq1, hr1, ↓reduceIte] at hgt
-      have hK : q + 1 ≤ (S + 4) / 3 := by omega
-      have hm : (q + 1) * (δ - 2) ≤ ((S + 4) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
-      have hsucc : (q + 1) * (δ - 2) = q * (δ - 2) + (δ - 2) := Nat.succ_mul q (δ - 2)
-      omega
-  · by_cases hr2 : r ≤ 2
-    · simp only [hq1, hr2, ↓reduceIte] at hgt
-      have hK : q ≤ (S + 4) / 3 := by omega
-      have hm : q * (δ - 2) ≤ ((S + 4) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
-      omega
-    · simp only [hq1, hr2, ↓reduceIte] at hgt
-      have hK : q + 1 ≤ (S + 4) / 3 := by omega
-      have hm : (q + 1) * (δ - 2) ≤ ((S + 4) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
-      have hsucc : (q + 1) * (δ - 2) = q * (δ - 2) + (δ - 2) := Nat.succ_mul q (δ - 2)
-      omega
-
-/-! ## Main Upper Bound Theorem -/
-
-/-- **Sharp Upper Bound Theorem:**
-For any finite connected simple graph `G` on `n ≥ δ + 2` vertices with minimum degree
-at least `δ` (`δ ≥ 2`), we have `triameter G ≤ extremalTriameter n δ`. -/
-theorem triameter_le_extremalTriameter {V : Type*} [Fintype V]
-    (G : SimpleGraph V) [DecidableRel G.Adj] (hconn : G.Connected)
-    {n δ : ℕ} (hδ : 2 ≤ δ) (hn : δ + 2 ≤ n)
-    (hcard : Fintype.card V = n) (hmin : δ ≤ G.minDegree) :
-    triameter G ≤ extremalTriameter n δ := by
-  rw [triameter_le_iff]
-  intro u v w
-  have hdeg : ∀ x : V, δ ≤ G.degree x := fun x =&gt; hmin.trans (G.minDegree_le_degree x)
-  obtain ⟨a₁, a₂, a₃, hne12, hne13, hne23, hper⟩ :=
-    exists_distinct_triple_ge G hconn (by omega) u v w
-  refine hper.trans ?_
-  unfold perimeter
-  set d₁₂ := G.dist a₁ a₂
-  set d₁₃ := G.dist a₁ a₃
-  set d₂₃ := G.dist a₂ a₃
-  have hd12 : 1 ≤ d₁₂ := hconn.pos_dist_of_ne hne12
-  have hd13 : 1 ≤ d₁₃ := hconn.pos_dist_of_ne hne13
-  have hd23 : 1 ≤ d₂₃ := hconn.pos_dist_of_ne hne23
-  have ht12 : d₁₂ ≤ d₁₃ + d₂₃ := by
-    have h := hconn.dist_triangle (u := a₁) (v := a₃) (w := a₂)
-    rwa [SimpleGraph.dist_comm (u := a₃) (v := a₂)] at h
-  have ht13 : d₁₃ ≤ d₁₂ + d₂₃ := hconn.dist_triangle
-  have ht23 : d₂₃ ≤ d₁₂ + d₁₃ := by
-    have h := hconn.dist_triangle (u := a₂) (v := a₁) (w := a₃)
-    rwa [SimpleGraph.dist_comm (u := a₂) (v := a₁)] at h
-  have hge4 := extremalTriameter_ge_four hδ hn
-  set p := d₁₂ + d₁₃ + d₂₃
-  by_cases hp_even : p % 2 = 0
-  · let l₁ := (d₁₂ + d₁₃ - d₂₃) / 2
-    let l₂ := (d₁₂ + d₂₃ - d₁₃) / 2
-    let l₃ := (d₁₃ + d₂₃ - d₁₂) / 2
-    have h12 : d₁₂ = l₁ + l₂ := by omega
-    have h13 : d₁₃ = l₁ + l₃ := by omega
-    have h23 : d₂₃ = l₂ + l₃ := by omega
-    have hp_eq : p = 2 * (l₁ + l₂ + l₃) := by omega
-    by_cases hl1 : l₁ = 0
-    · have hp_d23 : p = 2 * d₂₃ := by omega
-      by_cases hd23_3 : 3 ≤ d₂₃
-      · have hpb := path_packing_bound G hconn hdeg (a₁ := a₂) (a₂ := a₃) (D := d₂₃) rfl hd23_3
-        rw [hcard] at hpb
-        rw [hp_d23]
-        exact path_order_implies_le hδ hn hd23_3 hpb
-      · omega
-    · by_cases hl2 : l₂ = 0
-      · have hp_d13 : p = 2 * d₁₃ := by omega
-        by_cases hd13_3 : 3 ≤ d₁₃
-        · have hpb := path_packing_bound G hconn hdeg (a₁ := a₁) (a₂ := a₃) (D := d₁₃) rfl hd13_3
-          rw [hcard] at hpb
-          rw [hp_d13]
-          exact path_order_implies_le hδ hn hd13_3 hpb
-        · omega
-      · by_cases hl3 : l₃ = 0
-        · have hp_d12 : p = 2 * d₁₂ := by omega
-          by_cases hd12_3 : 3 ≤ d₁₂
-          · have hpb := path_packing_bound G hconn hdeg (a₁ := a₁) (a₂ := a₂) (D := d₁₂) rfl hd12_3
-            rw [hcard] at hpb
-            rw [hp_d12]
-            exact path_order_implies_le hδ hn hd12_3 hpb
-          · omega
-        · have hsp := spider_universal_bound G hconn hδ hdeg
-            (by omega) (by omega) (by omega) h12 h13 h23
-          dsimp only at hsp
-          rw [hcard] at hsp
-          rw [hp_eq]
-          exact spider_order_implies_le hδ hn (by omega) hsp
-  · let l₁ := (d₁₂ + d₁₃ - d₂₃ - 1) / 2
-    let l₂ := (d₁₂ + d₂₃ - d₁₃ - 1) / 2
-    let l₃ := (d₁₃ + d₂₃ - d₁₂ - 1) / 2
-    have h12 : d₁₂ = l₁ + l₂ + 1 := by omega
-    have h13 : d₁₃ = l₁ + l₃ + 1 := by omega
-    have h23 : d₂₃ = l₂ + l₃ + 1 := by omega
-    have hp_eq : p = 2 * (l₁ + l₂ + l₃) + 3 := by omega
-    by_cases hS0 : l₁ + l₂ + l₃ = 0
-    · omega
-    · have huni := unicyclic_universal_bound G hconn hδ hdeg (by omega) h12 h13 h23
-      dsimp only at huni
-      rw [hcard] at huni
-      rw [hp_eq]
-      exact unicyclic_order_implies_le hδ hn (by omega) huni
-
-end TriameterMinDegree
-</code></pre></details><details><summary>TriameterMinDegree/MainTheorem.lean</summary><pre><code>import TriameterMinDegree.SpiderConstructions
-
-/-!
-# Exact Extremal Triameter of Connected Graphs with Prescribed Order and Minimum Degree
-
-This file resolves Open Question 2 of Hak and Kozerenko (`arXiv:2611.17259v2`, Nov 2026) by
-combining the canonical-projection `2`-packing upper bound (`triameter_le_extremalTriameter`)
-with the six exact-minimum-degree clique-blowup constructions (`Constructions.lean` and
-`SpiderConstructions.lean`).
-
-## Main Results
-
-- `exists_extremal_graph`: For every `δ ≥ 2` and `n ≥ δ + 2`, any finite type `V` of
-  cardinality `n` carries a connected decidable simple graph `G` with `G.minDegree = δ` and
-  `triameter G = extremalTriameter n δ`.
-- `exact_extremal_triameter`: Unconditional upper bound and matching existence for `f(n, δ)`.
-- `isGreatest_realizedTriameters`: `extremalTriameter n δ` is the greatest element of the set
-  of triameters of connected simple graphs on `V` (`|V| = n`) with `G.minDegree = δ`.
-- `extremalTriameter_eq_piecewise`: Verification of the explicit `(q, r)` closed form
-  when `n = q * (δ + 1) + r` with `q ≥ 1` and `0 ≤ r ≤ δ`.
-- `isGreatest_realizedTriameters_delta_two`: Exact specialization `f(n, 2) = 2n - 5` for `n ≥ 6`
-  (together with `f(4, 2) = 4` and `f(5, 2) = 6`).
--/
-
-namespace TriameterMinDegree
-
-/-- The set of triameters realized by connected simple graphs on `V` with exact minimum
-degree `δ`. -/
-def realizedTriameters (V : Type*) [Fintype V] (δ : ℕ) : Set ℕ :=
-  { t : ℕ | ∃ (G : SimpleGraph V) (_ : DecidableRel G.Adj),
-      G.Connected ∧ G.minDegree = δ ∧ triameter G = t }
-
-/-- **Matching Extremal Graph Existence Theorem:**
-For every integer `δ ≥ 2`, `n ≥ δ + 2`, and finite vertex type `V` with `|V| = n`, there exists
-a connected simple graph `G` on `V` with exact minimum degree `G.minDegree = δ` and
-`triameter G = extremalTriameter n δ`. -/
-theorem exists_extremal_graph {V : Type*} [Fintype V]
-    {n δ : ℕ} (hδ : 2 ≤ δ) (hn : δ + 2 ≤ n) (hcardV : Fintype.card V = n) :
-    ∃ (G : SimpleGraph V) (_ : DecidableRel G.Adj),
-      G.Connected ∧ G.minDegree = δ ∧ triameter G = extremalTriameter n δ := by
-  set q := n / (δ + 1)
-  set r := n % (δ + 1)
-  have hdiv : (δ + 1) * q + r = n := Nat.div_add_mod n (δ + 1)
-  have hn_eq : n = q * (δ + 1) + r := by rw [Nat.mul_comm] at hdiv; omega
-  have hr_lt : r &lt; δ + 1 := Nat.mod_lt n (by omega)
-  have hq_ge : 1 ≤ q := (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
-  by_cases hq1 : q = 1
-  · have hn1 : n = (δ + 1) + r := by rw [hq1] at hn_eq; omega
-    have hr_ge : 1 ≤ r := by omega
-    by_cases hr1 : r = 1
-    · exact exists_witness_q1_r1 hδ (by omega) hq1 hr1 hcardV
-    · exact exists_witness_q1_rge2 hδ (by omega) (by omega) hn1 hq1 rfl hcardV
-  · have hq2 : 2 ≤ q := by omega
-    by_cases hr0 : r = 0
-    · exact exists_witness_r0 hδ hq2 (by omega) rfl hr0 hcardV
-    · by_cases hr1 : r = 1
-      · exact exists_witness_r1 hδ hq2 (by omega) rfl hr1 hcardV
-      · by_cases hr2 : r = 2
-        · exact exists_witness_r2 hδ hq2 (by omega) rfl hr2 hcardV
-        · exact exists_witness_rge3 hδ hq2 (by omega) (by omega) hn_eq rfl rfl hcardV
-
-/-- **Main Theorem (Resolving Open Question 2 of Hak and Kozerenko, 2026):**
-For all integers `δ ≥ 2` and `n ≥ δ + 2`, `extremalTriameter n δ` is both a universal upper bound
-on `triameter G` over all connected simple graphs `G` of order `n` with `G.minDegree = δ` (indeed
-`δ ≤ G.minDegree`) and is attained by a connected simple graph with `G.minDegree = δ`. -/
-theorem exact_extremal_triameter {V : Type*} [Fintype V]
-    {n δ : ℕ} (hδ : 2 ≤ δ) (hn : δ + 2 ≤ n) (hcard : Fintype.card V = n) :
-    (∀ (G : SimpleGraph V) [DecidableRel G.Adj],
-      G.Connected → G.minDegree = δ → triameter G ≤ extremalTriameter n δ) ∧
-    (∃ (G : SimpleGraph V) (_ : DecidableRel G.Adj),
-      G.Connected ∧ G.minDegree = δ ∧ triameter G = extremalTriameter n δ) :=
-  ⟨fun G _ hconn hmin =&gt; triameter_le_extremalTriameter G hconn hδ hn hcard (by omega),
-   exists_extremal_graph hδ hn hcard⟩
-
-/-- Formulation via `IsGreatest`: `extremalTriameter n δ` is the exact maximum of
-`realizedTriameters V δ` whenever `Fintype.card V = n`, `δ ≥ 2`, and `n ≥ δ + 2`. -/
-theorem isGreatest_realizedTriameters {V : Type*} [Fintype V]
-    {n δ : ℕ} (hδ : 2 ≤ δ) (hn : δ + 2 ≤ n) (hcard : Fintype.card V = n) :
-    IsGreatest (realizedTriameters V δ) (extremalTriameter n δ) := by
-  obtain ⟨hup, hex⟩ := exact_extremal_triameter hδ hn hcard
-  refine ⟨hex, ?_⟩
-  rintro t ⟨G, inst, hconn, hmin, rfl⟩
-  exact @hup G inst hconn hmin
-
-/-- Explicit `(q, r)` closed-form evaluation of `extremalTriameter n δ` when
-`n = q * (δ + 1) + r` with `1 ≤ q` and `r ≤ δ`. -/
-theorem extremalTriameter_eq_piecewise {n δ q r : ℕ}
-    (hq : 1 ≤ q) (hr : r ≤ δ) (hn : n = q * (δ + 1) + r) :
-    extremalTriameter n δ =
-      if q = 1 then
-        if r ≤ 1 then 4 else 6
-      else
-        if r ≤ 2 then 6 * q - 5 + 2 * r else 6 * q := by
-  set q&#x27; := n / (δ + 1)
-  set r&#x27; := n % (δ + 1)
-  have hdiv : (δ + 1) * q&#x27; + r&#x27; = n := Nat.div_add_mod n (δ + 1)
-  have hdiv&#x27; : q&#x27; * (δ + 1) + r&#x27; = n := by rw [Nat.mul_comm] at hdiv; exact hdiv
-  have hr&#x27;_lt : r&#x27; &lt; δ + 1 := Nat.mod_lt n (by omega)
-  have hq_eq : q&#x27; = q := by
-    by_contra hne
-    rcases Nat.lt_or_gt_of_ne hne with hlt | hgt
-    · have h1 : (q&#x27; + 1) * (δ + 1) ≤ q * (δ + 1) := Nat.mul_le_mul_right (δ + 1) hlt
-      have h2 : (q&#x27; + 1) * (δ + 1) = q&#x27; * (δ + 1) + (δ + 1) := Nat.succ_mul q&#x27; (δ + 1)
-      omega
-    · have h1 : (q + 1) * (δ + 1) ≤ q&#x27; * (δ + 1) := Nat.mul_le_mul_right (δ + 1) hgt
-      have h2 : (q + 1) * (δ + 1) = q * (δ + 1) + (δ + 1) := Nat.succ_mul q (δ + 1)
-      omega
-  have hr_eq : r&#x27; = r := by rw [hq_eq] at hdiv&#x27;; omega
-  unfold extremalTriameter
-  change (if q&#x27; ≤ 1 then if r&#x27; ≤ 1 then 4 else 6
-          else if r&#x27; ≤ 2 then 6 * q&#x27; - 5 + 2 * r&#x27; else 6 * q&#x27;) = _
-  rw [hq_eq, hr_eq]
-  split_ifs &lt;;&gt; omega
-
-/-- Exact specialization for `δ = 2` and `n ≥ 6`: `f(n, 2) = 2n - 5`. -/
-theorem isGreatest_realizedTriameters_delta_two {V : Type*} [Fintype V]
-    {n : ℕ} (hn : 6 ≤ n) (hcard : Fintype.card V = n) :
-    IsGreatest (realizedTriameters V 2) (2 * n - 5) := by
-  rw [← extremalTriameter_delta_two hn]
-  exact isGreatest_realizedTriameters (by omega) (by omega) hcard
-
-/-- Small-order evaluations for `δ = 2`: `f(4, 2) = 4` and `f(5, 2) = 6`. -/
-theorem isGreatest_realizedTriameters_four_two :
-    IsGreatest (realizedTriameters (Fin 4) 2) 4 :=
-  isGreatest_realizedTriameters (n := 4) (by omega) (by omega) (Fintype.card_fin 4)
-
-theorem isGreatest_realizedTriameters_five_two :
-    IsGreatest (realizedTriameters (Fin 5) 2) 6 :=
-  isGreatest_realizedTriameters (n := 5) (by omega) (by omega) (Fintype.card_fin 5)
-
-end TriameterMinDegree
-</code></pre></details><details><summary>TriameterMinDegree/Constructions.lean</summary><pre><code>import TriameterMinDegree.UpperBound
+set_option linter.hashCommand false
+
+#print axioms TriameterMinDegree.exists_extremal_graph
+#print axioms TriameterMinDegree.exact_extremal_triameter
+#print axioms TriameterMinDegree.isGreatest_realizedTriameters
+#print axioms TriameterMinDegree.extremalTriameter_eq_piecewise
+#print axioms TriameterMinDegree.isGreatest_realizedTriameters_delta_two
+#print axioms TriameterMinDegree.isGreatest_realizedTriameters_four_two
+#print axioms TriameterMinDegree.isGreatest_realizedTriameters_five_two
+</pre></details><details><summary>TriameterMinDegree/Constructions.lean</summary><pre>import TriameterMinDegree.UpperBound
 
 /-!
 # Extremal Graph Transport, Degree Helpers, and Path Clique-Blowups
@@ -1793,7 +752,304 @@ theorem exists_witness_r2 {V : Type*} [Fintype V]
   rw [htarget]; unfold perimeter; omega
 
 end TriameterMinDegree
-</code></pre></details><details><summary>TriameterMinDegree/ModelPackings.lean</summary><pre><code>import TriameterMinDegree.Projection
+</pre></details><details><summary>TriameterMinDegree/Defs.lean</summary><pre>import Mathlib.Combinatorics.SimpleGraph.Metric
+import Mathlib.Combinatorics.SimpleGraph.Finite
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Data.Fintype.Prod
+import Mathlib.Data.Fintype.Sum
+import Mathlib.Data.Fintype.Option
+
+/-!
+# Triameter and Extremal Function Definitions
+
+This file defines the perimeter of a vertex triple, the triameter of a finite simple graph,
+the closed-form extremal function `extremalTriameter n δ`, and basic metric lemmas on
+connected graphs (including geodesic intermediate vertices and 1-Lipschitz distance bounds).
+-/
+
+namespace TriameterMinDegree
+
+/-- The closed-form extremal triameter `f(n, δ)` for `δ ≥ 2` and `n ≥ δ + 2`.
+Writing `n = q * (δ + 1) + r` with `0 ≤ r ≤ δ`:
+- for `q = 1`: `4` when `r = 1`, and `6` when `2 ≤ r ≤ δ`;
+- for `q ≥ 2`: `6 * q - 5 + 2 * r` when `r ∈ {0, 1, 2}`, and `6 * q` when `3 ≤ r ≤ δ`. -/
+def extremalTriameter (n δ : ℕ) : ℕ :=
+  let q := n / (δ + 1)
+  let r := n % (δ + 1)
+  if q ≤ 1 then
+    if r ≤ 1 then 4 else 6
+  else
+    if r ≤ 2 then 6 * q - 5 + 2 * r else 6 * q
+
+theorem extremalTriameter_delta_two {n : ℕ} (hn : 6 ≤ n) :
+    extremalTriameter n 2 = 2 * n - 5 := by
+  unfold extremalTriameter
+  dsimp only
+  split_ifs &lt;;&gt; omega
+
+section GraphMetric
+
+variable {V : Type*} (G : SimpleGraph V)
+
+/-- The perimeter `d(u,v) + d(u,w) + d(v,w)` of a triple of vertices in `G`. -/
+noncomputable def perimeter (u v w : V) : ℕ :=
+  G.dist u v + G.dist u w + G.dist v w
+
+/-- The triameter of a finite simple graph `G`: maximum perimeter over all vertex triples. -/
+noncomputable def triameter [Fintype V] : ℕ :=
+  (Finset.univ : Finset (V × V × V)).sup fun t =&gt; perimeter G t.1 t.2.1 t.2.2
+
+theorem perimeter_le_triameter [Fintype V] (u v w : V) :
+    perimeter G u v w ≤ triameter G :=
+  Finset.le_sup (f := fun t : V × V × V =&gt; perimeter G t.1 t.2.1 t.2.2)
+    (Finset.mem_univ (u, v, w))
+
+theorem triameter_le_iff [Fintype V] {B : ℕ} :
+    triameter G ≤ B ↔ ∀ u v w : V, perimeter G u v w ≤ B := by
+  constructor
+  · intro h u v w
+    exact (perimeter_le_triameter G u v w).trans h
+  · intro h
+    exact Finset.sup_le fun t _ =&gt; h t.1 t.2.1 t.2.2
+
+/-- Given `3 ≤ |V|` and `G.Connected`, any vertex triple can be replaced by three distinct
+vertices without decreasing perimeter, so the triameter is attained by a distinct triple. -/
+theorem exists_distinct_triple_ge [Fintype V]
+    (hconn : G.Connected) (hcard : 3 ≤ Fintype.card V) (u v w : V) :
+    ∃ a₁ a₂ a₃ : V, a₁ ≠ a₂ ∧ a₁ ≠ a₃ ∧ a₂ ≠ a₃ ∧
+      perimeter G u v w ≤ perimeter G a₁ a₂ a₃ := by
+  classical
+  have exists_not_mem₂ : ∀ x y : V, ∃ z : V, z ≠ x ∧ z ≠ y := by
+    intro x y
+    have hlt : ({x, y} : Finset V).card &lt; (Finset.univ : Finset V).card := by
+      have hle : ({x, y} : Finset V).card ≤ 2 := Finset.card_le_two
+      rw [Finset.card_univ]
+      omega
+    obtain ⟨z, _, hz⟩ := Finset.exists_mem_notMem_of_card_lt_card hlt
+    simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hz
+    exact ⟨z, hz.1, hz.2⟩
+  by_cases huv : u = v
+  · subst huv
+    by_cases huw : u = w
+    · subst huw
+      obtain ⟨y, hyu, _⟩ := exists_not_mem₂ u u
+      obtain ⟨z, hzu, hzy⟩ := exists_not_mem₂ u y
+      refine ⟨u, y, z, hyu.symm, hzu.symm, hzy.symm, ?_⟩
+      simp [perimeter]
+    · obtain ⟨z, hzu, hzw⟩ := exists_not_mem₂ u w
+      refine ⟨u, w, z, huw, hzu.symm, hzw.symm, ?_⟩
+      have htri : G.dist u w ≤ G.dist u z + G.dist z w := hconn.dist_triangle
+      have hsym : G.dist z w = G.dist w z := SimpleGraph.dist_comm
+      simp only [perimeter, SimpleGraph.dist_self]
+      omega
+  · by_cases huw : u = w
+    · subst huw
+      obtain ⟨z, hzu, hzv⟩ := exists_not_mem₂ u v
+      refine ⟨u, v, z, huv, hzu.symm, hzv.symm, ?_⟩
+      have htri : G.dist u v ≤ G.dist u z + G.dist z v := hconn.dist_triangle
+      have hsym1 : G.dist v u = G.dist u v := SimpleGraph.dist_comm
+      have hsym2 : G.dist z v = G.dist v z := SimpleGraph.dist_comm
+      simp only [perimeter, SimpleGraph.dist_self]
+      omega
+    · by_cases hvw : v = w
+      · subst hvw
+        obtain ⟨z, hzu, hzv⟩ := exists_not_mem₂ u v
+        refine ⟨u, v, z, huv, hzu.symm, hzv.symm, ?_⟩
+        have htri : G.dist u v ≤ G.dist u z + G.dist z v := hconn.dist_triangle
+        have hsym : G.dist z v = G.dist v z := SimpleGraph.dist_comm
+        simp only [perimeter, SimpleGraph.dist_self]
+        omega
+      · exact ⟨u, v, w, huv, huw, hvw, le_rfl⟩
+
+/-- Along any shortest walk in a connected graph, every intermediate distance `k ≤ G.dist u v`
+is realized by a vertex `z` satisfying `G.dist u z = k` and `G.dist z v = G.dist u v - k`. -/
+theorem exists_dist_eq_of_le {G : SimpleGraph V} (hconn : G.Connected)
+    {u v : V} {k : ℕ} (hk : k ≤ G.dist u v) :
+    ∃ z : V, G.dist u z = k ∧ G.dist z v = G.dist u v - k := by
+  obtain ⟨p, hp⟩ := hconn.exists_walk_length_eq_dist u v
+  suffices ∀ {x y : V} (w : G.Walk x y), w.length = G.dist x y →
+      ∀ m ≤ w.length, ∃ z : V, G.dist x z = m ∧ G.dist z y = w.length - m by
+    rw [← hp] at hk ⊢
+    exact this p hp k hk
+  intro x y w
+  induction w with
+  | nil =&gt;
+    intro _ m hm
+    have hm0 : m = 0 := by simpa using hm
+    subst hm0
+    exact ⟨_, SimpleGraph.dist_self, SimpleGraph.dist_self⟩
+  | @cons x u&#x27; y hadj q ih =&gt;
+    intro hlen m hm
+    cases m with
+    | zero =&gt;
+      refine ⟨x, SimpleGraph.dist_self, ?_⟩
+      simpa using hlen.symm
+    | succ m&#x27; =&gt;
+      have hlen&#x27; : q.length + 1 = G.dist x y := by simpa using hlen
+      have hxu&#x27; : G.dist x u&#x27; = 1 := SimpleGraph.dist_eq_one_iff_adj.mpr hadj
+      have htri1 : G.dist x y ≤ G.dist x u&#x27; + G.dist u&#x27; y := hconn.dist_triangle
+      have hq_le : G.dist u&#x27; y ≤ q.length := SimpleGraph.dist_le q
+      have hq_eq : q.length = G.dist u&#x27; y := by omega
+      have hm&#x27; : m&#x27; ≤ q.length := by
+        have : m&#x27; + 1 ≤ q.length + 1 := by simpa using hm
+        omega
+      obtain ⟨z, huz, hzy⟩ := ih hq_eq m&#x27; hm&#x27;
+      have htri2 : G.dist x z ≤ G.dist x u&#x27; + G.dist u&#x27; z := hconn.dist_triangle
+      have htri3 : G.dist x y ≤ G.dist x z + G.dist z y := hconn.dist_triangle
+      refine ⟨z, ?_, ?_⟩ &lt;;&gt; omega
+
+/-- Any `1`-Lipschitz `ℕ`-valued labeling bounds graph distances from below. -/
+theorem dist_ge_of_lipschitz {G : SimpleGraph V} (f : V → ℕ)
+    (hlip : ∀ x y : V, G.Adj x y → f y ≤ f x + 1)
+    (hconn : G.Connected) (u v : V) : f v - f u ≤ G.dist u v := by
+  obtain ⟨p, hp⟩ := hconn.exists_walk_length_eq_dist u v
+  rw [← hp]
+  suffices ∀ {x y : V} (w : G.Walk x y), f y ≤ f x + w.length by
+    have := this p
+    omega
+  intro x y w
+  induction w with
+  | nil =&gt; simp
+  | @cons x u&#x27; y hadj q ih =&gt;
+    have hstep := hlip x u&#x27; hadj
+    simp only [SimpleGraph.Walk.length_cons]
+    omega
+
+end GraphMetric
+
+end TriameterMinDegree
+</pre></details><details><summary>TriameterMinDegree/MainTheorem.lean</summary><pre>import TriameterMinDegree.SpiderConstructions
+
+/-!
+# Exact Extremal Triameter of Connected Graphs with Prescribed Order and Minimum Degree
+
+This file resolves Open Question 2 of Hak and Kozerenko (`arXiv:2611.17259v2`, Nov 2026) by
+combining the canonical-projection `2`-packing upper bound (`triameter_le_extremalTriameter`)
+with the six exact-minimum-degree clique-blowup constructions (`Constructions.lean` and
+`SpiderConstructions.lean`).
+
+## Main Results
+
+- `exists_extremal_graph`: For every `δ ≥ 2` and `n ≥ δ + 2`, any finite type `V` of
+  cardinality `n` carries a connected decidable simple graph `G` with `G.minDegree = δ` and
+  `triameter G = extremalTriameter n δ`.
+- `exact_extremal_triameter`: Unconditional upper bound and matching existence for `f(n, δ)`.
+- `isGreatest_realizedTriameters`: `extremalTriameter n δ` is the greatest element of the set
+  of triameters of connected simple graphs on `V` (`|V| = n`) with `G.minDegree = δ`.
+- `extremalTriameter_eq_piecewise`: Verification of the explicit `(q, r)` closed form
+  when `n = q * (δ + 1) + r` with `q ≥ 1` and `0 ≤ r ≤ δ`.
+- `isGreatest_realizedTriameters_delta_two`: Exact specialization `f(n, 2) = 2n - 5` for `n ≥ 6`
+  (together with `f(4, 2) = 4` and `f(5, 2) = 6`).
+-/
+
+namespace TriameterMinDegree
+
+/-- The set of triameters realized by connected simple graphs on `V` with exact minimum
+degree `δ`. -/
+def realizedTriameters (V : Type*) [Fintype V] (δ : ℕ) : Set ℕ :=
+  { t : ℕ | ∃ (G : SimpleGraph V) (_ : DecidableRel G.Adj),
+      G.Connected ∧ G.minDegree = δ ∧ triameter G = t }
+
+/-- **Matching Extremal Graph Existence Theorem:**
+For every integer `δ ≥ 2`, `n ≥ δ + 2`, and finite vertex type `V` with `|V| = n`, there exists
+a connected simple graph `G` on `V` with exact minimum degree `G.minDegree = δ` and
+`triameter G = extremalTriameter n δ`. -/
+theorem exists_extremal_graph {V : Type*} [Fintype V]
+    {n δ : ℕ} (hδ : 2 ≤ δ) (hn : δ + 2 ≤ n) (hcardV : Fintype.card V = n) :
+    ∃ (G : SimpleGraph V) (_ : DecidableRel G.Adj),
+      G.Connected ∧ G.minDegree = δ ∧ triameter G = extremalTriameter n δ := by
+  set q := n / (δ + 1)
+  set r := n % (δ + 1)
+  have hdiv : (δ + 1) * q + r = n := Nat.div_add_mod n (δ + 1)
+  have hn_eq : n = q * (δ + 1) + r := by rw [Nat.mul_comm] at hdiv; omega
+  have hr_lt : r &lt; δ + 1 := Nat.mod_lt n (by omega)
+  have hq_ge : 1 ≤ q := (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
+  by_cases hq1 : q = 1
+  · have hn1 : n = (δ + 1) + r := by rw [hq1] at hn_eq; omega
+    have hr_ge : 1 ≤ r := by omega
+    by_cases hr1 : r = 1
+    · exact exists_witness_q1_r1 hδ (by omega) hq1 hr1 hcardV
+    · exact exists_witness_q1_rge2 hδ (by omega) (by omega) hn1 hq1 rfl hcardV
+  · have hq2 : 2 ≤ q := by omega
+    by_cases hr0 : r = 0
+    · exact exists_witness_r0 hδ hq2 (by omega) rfl hr0 hcardV
+    · by_cases hr1 : r = 1
+      · exact exists_witness_r1 hδ hq2 (by omega) rfl hr1 hcardV
+      · by_cases hr2 : r = 2
+        · exact exists_witness_r2 hδ hq2 (by omega) rfl hr2 hcardV
+        · exact exists_witness_rge3 hδ hq2 (by omega) (by omega) hn_eq rfl rfl hcardV
+
+/-- **Main Theorem (Resolving Open Question 2 of Hak and Kozerenko, 2026):**
+For all integers `δ ≥ 2` and `n ≥ δ + 2`, `extremalTriameter n δ` is both a universal upper bound
+on `triameter G` over all connected simple graphs `G` of order `n` with `G.minDegree = δ` (indeed
+`δ ≤ G.minDegree`) and is attained by a connected simple graph with `G.minDegree = δ`. -/
+theorem exact_extremal_triameter {V : Type*} [Fintype V]
+    {n δ : ℕ} (hδ : 2 ≤ δ) (hn : δ + 2 ≤ n) (hcard : Fintype.card V = n) :
+    (∀ (G : SimpleGraph V) [DecidableRel G.Adj],
+      G.Connected → G.minDegree = δ → triameter G ≤ extremalTriameter n δ) ∧
+    (∃ (G : SimpleGraph V) (_ : DecidableRel G.Adj),
+      G.Connected ∧ G.minDegree = δ ∧ triameter G = extremalTriameter n δ) :=
+  ⟨fun G _ hconn hmin =&gt; triameter_le_extremalTriameter G hconn hδ hn hcard (by omega),
+   exists_extremal_graph hδ hn hcard⟩
+
+/-- Formulation via `IsGreatest`: `extremalTriameter n δ` is the exact maximum of
+`realizedTriameters V δ` whenever `Fintype.card V = n`, `δ ≥ 2`, and `n ≥ δ + 2`. -/
+theorem isGreatest_realizedTriameters {V : Type*} [Fintype V]
+    {n δ : ℕ} (hδ : 2 ≤ δ) (hn : δ + 2 ≤ n) (hcard : Fintype.card V = n) :
+    IsGreatest (realizedTriameters V δ) (extremalTriameter n δ) := by
+  obtain ⟨hup, hex⟩ := exact_extremal_triameter hδ hn hcard
+  refine ⟨hex, ?_⟩
+  rintro t ⟨G, inst, hconn, hmin, rfl⟩
+  exact @hup G inst hconn hmin
+
+/-- Explicit `(q, r)` closed-form evaluation of `extremalTriameter n δ` when
+`n = q * (δ + 1) + r` with `1 ≤ q` and `r ≤ δ`. -/
+theorem extremalTriameter_eq_piecewise {n δ q r : ℕ}
+    (hq : 1 ≤ q) (hr : r ≤ δ) (hn : n = q * (δ + 1) + r) :
+    extremalTriameter n δ =
+      if q = 1 then
+        if r ≤ 1 then 4 else 6
+      else
+        if r ≤ 2 then 6 * q - 5 + 2 * r else 6 * q := by
+  set q&#x27; := n / (δ + 1)
+  set r&#x27; := n % (δ + 1)
+  have hdiv : (δ + 1) * q&#x27; + r&#x27; = n := Nat.div_add_mod n (δ + 1)
+  have hdiv&#x27; : q&#x27; * (δ + 1) + r&#x27; = n := by rw [Nat.mul_comm] at hdiv; exact hdiv
+  have hr&#x27;_lt : r&#x27; &lt; δ + 1 := Nat.mod_lt n (by omega)
+  have hq_eq : q&#x27; = q := by
+    by_contra hne
+    rcases Nat.lt_or_gt_of_ne hne with hlt | hgt
+    · have h1 : (q&#x27; + 1) * (δ + 1) ≤ q * (δ + 1) := Nat.mul_le_mul_right (δ + 1) hlt
+      have h2 : (q&#x27; + 1) * (δ + 1) = q&#x27; * (δ + 1) + (δ + 1) := Nat.succ_mul q&#x27; (δ + 1)
+      omega
+    · have h1 : (q + 1) * (δ + 1) ≤ q&#x27; * (δ + 1) := Nat.mul_le_mul_right (δ + 1) hgt
+      have h2 : (q + 1) * (δ + 1) = q * (δ + 1) + (δ + 1) := Nat.succ_mul q (δ + 1)
+      omega
+  have hr_eq : r&#x27; = r := by rw [hq_eq] at hdiv&#x27;; omega
+  unfold extremalTriameter
+  change (if q&#x27; ≤ 1 then if r&#x27; ≤ 1 then 4 else 6
+          else if r&#x27; ≤ 2 then 6 * q&#x27; - 5 + 2 * r&#x27; else 6 * q&#x27;) = _
+  rw [hq_eq, hr_eq]
+  split_ifs &lt;;&gt; omega
+
+/-- Exact specialization for `δ = 2` and `n ≥ 6`: `f(n, 2) = 2n - 5`. -/
+theorem isGreatest_realizedTriameters_delta_two {V : Type*} [Fintype V]
+    {n : ℕ} (hn : 6 ≤ n) (hcard : Fintype.card V = n) :
+    IsGreatest (realizedTriameters V 2) (2 * n - 5) := by
+  rw [← extremalTriameter_delta_two hn]
+  exact isGreatest_realizedTriameters (by omega) (by omega) hcard
+
+/-- Small-order evaluations for `δ = 2`: `f(4, 2) = 4` and `f(5, 2) = 6`. -/
+theorem isGreatest_realizedTriameters_four_two :
+    IsGreatest (realizedTriameters (Fin 4) 2) 4 :=
+  isGreatest_realizedTriameters (n := 4) (by omega) (by omega) (Fintype.card_fin 4)
+
+theorem isGreatest_realizedTriameters_five_two :
+    IsGreatest (realizedTriameters (Fin 5) 2) 6 :=
+  isGreatest_realizedTriameters (n := 5) (by omega) (by omega) (Fintype.card_fin 5)
+
+end TriameterMinDegree
+</pre></details><details><summary>TriameterMinDegree/ModelPackings.lean</summary><pre>import TriameterMinDegree.Projection
 
 /-!
 # Explicit `2`-Packings and Closed-Neighborhood Bounds on Canonical Models
@@ -2655,7 +1911,367 @@ theorem unicyclic_packing_root {V : Type*} [Fintype V]
   omega
 
 end TriameterMinDegree
-</code></pre></details><details><summary>TriameterMinDegree/SpiderConstructions.lean</summary><pre><code>import TriameterMinDegree.Constructions
+</pre></details><details><summary>TriameterMinDegree/Projection.lean</summary><pre>import TriameterMinDegree.Defs
+
+/-!
+# Canonical Metric Projections and Closed-Neighborhood Packing Bound
+
+This file formalizes:
+1. The general closed-neighborhood packing bound (`card_add_sum_ball_ge`) for any surjective
+   non-expanding map `φ : V → X` and any family `P : Finset X` with pairwise disjoint `1`-balls.
+2. The canonical spider model `SpiderPos l₁ l₂ l₃` (for even-perimeter triples) and its
+   surjective non-expanding projection `spiderProj`.
+3. The canonical unicyclic model `UnicyclicPos l₁ l₂ l₃` (for odd-perimeter triples) and its
+   surjective non-expanding projection `unicyclicProj`.
+-/
+
+namespace TriameterMinDegree
+
+/-- Absolute difference of two natural numbers. -/
+def natDist (a b : ℕ) : ℕ :=
+  if a ≤ b then b - a else a - b
+
+/-- Closed `1`-ball `{y : X | distX x y ≤ 1}` in a finite pseudometric model `(X, distX)`. -/
+def ballX {X : Type*} [Fintype X] (distX : X → X → ℕ) (x : X) : Finset X :=
+  Finset.univ.filter fun y =&gt; distX x y ≤ 1
+
+/-- Closed neighborhood `insert u (G.neighborFinset u)` in a finite simple graph. -/
+def closedNbhd {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (u : V) : Finset V :=
+  insert u (G.neighborFinset u)
+
+theorem card_closedNbhd {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (u : V) :
+    (closedNbhd G u).card = G.degree u + 1 := by
+  rw [closedNbhd, Finset.card_insert_of_notMem (G.notMem_neighborFinset_self u),
+    G.card_neighborFinset_eq_degree]
+
+theorem dist_le_one_of_mem_closedNbhd {V : Type*} [Fintype V] [DecidableEq V]
+    {G : SimpleGraph V} [DecidableRel G.Adj] {u v : V} (hv : v ∈ closedNbhd G u) :
+    G.dist u v ≤ 1 := by
+  rw [closedNbhd, Finset.mem_insert, SimpleGraph.mem_neighborFinset] at hv
+  rcases hv with rfl | hadj
+  · simp
+  · rw [SimpleGraph.dist_eq_one_iff_adj.mpr hadj]
+
+/-- **Master Packing-Ball Inequality:**
+If `φ : V → X` is surjective and non-expanding, every vertex of `G` has degree `≥ δ`,
+and `P : Finset X` has pairwise disjoint `1`-balls in `(X, distX)`, then
+`|V| + ∑ x ∈ P, |B_X(x, 1)| ≥ |P| * (δ + 1) + |X|`. -/
+theorem card_add_sum_ball_ge {V X : Type*} [Fintype V] [Fintype X]
+    (G : SimpleGraph V) [DecidableRel G.Adj]
+    {δ : ℕ} (hdeg : ∀ v : V, δ ≤ G.degree v)
+    (distX : X → X → ℕ) (φ : V → X)
+    (hsurj : Function.Surjective φ)
+    (hlip : ∀ u v : V, distX (φ u) (φ v) ≤ G.dist u v)
+    (P : Finset X)
+    (hdisj : (P : Set X).PairwiseDisjoint (ballX distX)) :
+    P.card * (δ + 1) + Fintype.card X ≤
+      Fintype.card V + ∑ x ∈ P, (ballX distX x).card := by
+  classical
+  choose pre hpre using hsurj
+  let U : Finset X := P.biUnion (ballX distX)
+  let S : Finset X := Finset.univ \ U
+  let A : Finset V := P.biUnion fun x =&gt; closedNbhd G (pre x)
+  let B : Finset V := S.image pre
+  have h_nbhd_sub : ∀ x : X, ∀ v ∈ closedNbhd G (pre x), φ v ∈ ballX distX x := by
+    intro x v hv
+    simp only [ballX, Finset.mem_filter, Finset.mem_univ, true_and]
+    calc distX x (φ v)
+      _ = distX (φ (pre x)) (φ v) := by rw [hpre x]
+      _ ≤ G.dist (pre x) v := hlip (pre x) v
+      _ ≤ 1 := dist_le_one_of_mem_closedNbhd hv
+  have hA_disj : (P : Set X).PairwiseDisjoint (fun x =&gt; closedNbhd G (pre x)) := by
+    intro x hx y hy hxy
+    change Disjoint (closedNbhd G (pre x)) (closedNbhd G (pre y))
+    rw [Finset.disjoint_left]
+    intro v hvx hvy
+    have hdxy : Disjoint (ballX distX x) (ballX distX y) := hdisj hx hy hxy
+    exact Finset.disjoint_left.mp hdxy (h_nbhd_sub x v hvx) (h_nbhd_sub y v hvy)
+  have hA_card : P.card * (δ + 1) ≤ A.card := by
+    rw [Finset.card_biUnion hA_disj]
+    calc P.card * (δ + 1)
+      _ = ∑ _x ∈ P, (δ + 1) := by simp [Finset.sum_const, smul_eq_mul]
+      _ ≤ ∑ x ∈ P, (closedNbhd G (pre x)).card := by
+        refine Finset.sum_le_sum fun x _ =&gt; ?_
+        rw [card_closedNbhd]
+        exact Nat.add_le_add_right (hdeg (pre x)) 1
+  have hpre_inj : Function.Injective pre := fun x y hxy =&gt; by
+    rw [← hpre x, ← hpre y, hxy]
+  have hB_card : B.card = S.card := Finset.card_image_of_injective S hpre_inj
+  have hAB_disj : Disjoint A B := by
+    rw [Finset.disjoint_left]
+    intro v hvA hvB
+    rcases Finset.mem_biUnion.mp hvA with ⟨x, hxP, hvx⟩
+    rcases Finset.mem_image.mp hvB with ⟨z, hzS, rfl⟩
+    have hzU : φ (pre z) ∈ U := Finset.mem_biUnion.mpr ⟨x, hxP, h_nbhd_sub x (pre z) hvx⟩
+    rw [hpre z] at hzU
+    exact (Finset.mem_sdiff.mp hzS).2 hzU
+  have hAB_le : A.card + B.card ≤ Fintype.card V := by
+    rw [← Finset.card_union_of_disjoint hAB_disj, ← Finset.card_univ]
+    exact Finset.card_le_card (Finset.subset_univ _)
+  have hU_card : U.card = ∑ x ∈ P, (ballX distX x).card := Finset.card_biUnion hdisj
+  have hSU_card : S.card + U.card = Fintype.card X := by
+    simpa [S, Finset.card_univ] using Finset.card_sdiff_add_card_eq_card (Finset.subset_univ U)
+  omega
+
+/-! ## Canonical Spider Model (Even Perimeter) -/
+
+/-- Vertices of the canonical spider `S(l₁, l₂, l₃)`: `none` is the center `R`,
+and `some (inl d)`, `some (inr (inl d))`, `some (inr (inr d))` have depth `d.val + 1`
+on legs `1, 2, 3`, respectively. -/
+abbrev SpiderPos (l₁ l₂ l₃ : ℕ) : Type :=
+  Option (Fin l₁ ⊕ Fin l₂ ⊕ Fin l₃)
+
+theorem card_spiderPos (l₁ l₂ l₃ : ℕ) :
+    Fintype.card (SpiderPos l₁ l₂ l₃) = l₁ + l₂ + l₃ + 1 := by
+  simp [SpiderPos, Nat.add_assoc]
+
+/-- Metric on `SpiderPos l₁ l₂ l₃`. -/
+def spiderDist {l₁ l₂ l₃ : ℕ} : SpiderPos l₁ l₂ l₃ → SpiderPos l₁ l₂ l₃ → ℕ
+  | none, none =&gt; 0
+  | none, some (Sum.inl d) =&gt; d.val + 1
+  | none, some (Sum.inr (Sum.inl d)) =&gt; d.val + 1
+  | none, some (Sum.inr (Sum.inr d)) =&gt; d.val + 1
+  | some (Sum.inl d), none =&gt; d.val + 1
+  | some (Sum.inr (Sum.inl d)), none =&gt; d.val + 1
+  | some (Sum.inr (Sum.inr d)), none =&gt; d.val + 1
+  | some (Sum.inl d₁), some (Sum.inl d₂) =&gt; natDist (d₁.val + 1) (d₂.val + 1)
+  | some (Sum.inr (Sum.inl d₁)), some (Sum.inr (Sum.inl d₂)) =&gt;
+      natDist (d₁.val + 1) (d₂.val + 1)
+  | some (Sum.inr (Sum.inr d₁)), some (Sum.inr (Sum.inr d₂)) =&gt;
+      natDist (d₁.val + 1) (d₂.val + 1)
+  | some (Sum.inl d₁), some (Sum.inr (Sum.inl d₂)) =&gt; (d₁.val + 1) + (d₂.val + 1)
+  | some (Sum.inl d₁), some (Sum.inr (Sum.inr d₂)) =&gt; (d₁.val + 1) + (d₂.val + 1)
+  | some (Sum.inr (Sum.inl d₁)), some (Sum.inl d₂) =&gt; (d₁.val + 1) + (d₂.val + 1)
+  | some (Sum.inr (Sum.inl d₁)), some (Sum.inr (Sum.inr d₂)) =&gt; (d₁.val + 1) + (d₂.val + 1)
+  | some (Sum.inr (Sum.inr d₁)), some (Sum.inl d₂) =&gt; (d₁.val + 1) + (d₂.val + 1)
+  | some (Sum.inr (Sum.inr d₁)), some (Sum.inr (Sum.inl d₂)) =&gt; (d₁.val + 1) + (d₂.val + 1)
+
+theorem spiderDist_symm {l₁ l₂ l₃ : ℕ} (x y : SpiderPos l₁ l₂ l₃) :
+    spiderDist x y = spiderDist y x := by
+  rcases x with _ | (d₁ | d₁ | d₁) &lt;;&gt; rcases y with _ | (d₂ | d₂ | d₂) &lt;;&gt;
+    simp only [spiderDist, natDist] &lt;;&gt; (try split_ifs) &lt;;&gt; omega
+
+theorem spiderDist_triangle {l₁ l₂ l₃ : ℕ} (x y z : SpiderPos l₁ l₂ l₃) :
+    spiderDist x z ≤ spiderDist x y + spiderDist y z := by
+  rcases x with _ | (d₁ | d₁ | d₁) &lt;;&gt; rcases y with _ | (d₂ | d₂ | d₂) &lt;;&gt;
+    rcases z with _ | (d₃ | d₃ | d₃) &lt;;&gt;
+    simp only [spiderDist, natDist] &lt;;&gt; (try split_ifs) &lt;;&gt; omega
+
+/-- Canonical Hak-Kozerenko projection onto `SpiderPos l₁ l₂ l₃`. -/
+noncomputable def spiderProj {V : Type*} (G : SimpleGraph V)
+    (a₁ a₂ a₃ : V) (l₁ l₂ l₃ : ℕ) (v : V) : SpiderPos l₁ l₂ l₃ :=
+  if h1 : G.dist a₁ v &lt; l₁ then
+    some (Sum.inl ⟨l₁ - 1 - G.dist a₁ v, by omega⟩)
+  else if h2 : G.dist a₂ v &lt; l₂ then
+    some (Sum.inr (Sum.inl ⟨l₂ - 1 - G.dist a₂ v, by omega⟩))
+  else if h3 : G.dist a₃ v &lt; l₃ then
+    some (Sum.inr (Sum.inr ⟨l₃ - 1 - G.dist a₃ v, by omega⟩))
+  else
+    none
+
+theorem spiderProj_nonexpanding {V : Type*} {G : SimpleGraph V} (hconn : G.Connected)
+    {a₁ a₂ a₃ : V} {l₁ l₂ l₃ : ℕ}
+    (h12 : G.dist a₁ a₂ = l₁ + l₂)
+    (h13 : G.dist a₁ a₃ = l₁ + l₃)
+    (h23 : G.dist a₂ a₃ = l₂ + l₃)
+    (u v : V) :
+    spiderDist (spiderProj G a₁ a₂ a₃ l₁ l₂ l₃ u)
+      (spiderProj G a₁ a₂ a₃ l₁ l₂ l₃ v) ≤ G.dist u v := by
+  have t1u : G.dist a₁ v ≤ G.dist a₁ u + G.dist u v := hconn.dist_triangle
+  have t1v : G.dist a₁ u ≤ G.dist a₁ v + G.dist v u := hconn.dist_triangle
+  have t2u : G.dist a₂ v ≤ G.dist a₂ u + G.dist u v := hconn.dist_triangle
+  have t2v : G.dist a₂ u ≤ G.dist a₂ v + G.dist v u := hconn.dist_triangle
+  have t3u : G.dist a₃ v ≤ G.dist a₃ u + G.dist u v := hconn.dist_triangle
+  have t3v : G.dist a₃ u ≤ G.dist a₃ v + G.dist v u := hconn.dist_triangle
+  have s_vu : G.dist v u = G.dist u v := SimpleGraph.dist_comm
+  have c12 : G.dist a₁ a₂ ≤ G.dist a₁ u + (G.dist u v + G.dist v a₂) :=
+    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
+  have c21 : G.dist a₂ a₁ ≤ G.dist a₂ u + (G.dist u v + G.dist v a₁) :=
+    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
+  have c13 : G.dist a₁ a₃ ≤ G.dist a₁ u + (G.dist u v + G.dist v a₃) :=
+    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
+  have c31 : G.dist a₃ a₁ ≤ G.dist a₃ u + (G.dist u v + G.dist v a₁) :=
+    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
+  have c23 : G.dist a₂ a₃ ≤ G.dist a₂ u + (G.dist u v + G.dist v a₃) :=
+    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
+  have c32 : G.dist a₃ a₂ ≤ G.dist a₃ u + (G.dist u v + G.dist v a₂) :=
+    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
+  rw [SimpleGraph.dist_comm (u := a₂) (v := a₁)] at c21
+  rw [SimpleGraph.dist_comm (u := a₃) (v := a₁)] at c31
+  rw [SimpleGraph.dist_comm (u := a₃) (v := a₂)] at c32
+  rw [SimpleGraph.dist_comm (u := v) (v := a₁)] at c21 c31
+  rw [SimpleGraph.dist_comm (u := v) (v := a₂)] at c12 c32
+  rw [SimpleGraph.dist_comm (u := v) (v := a₃)] at c13 c23
+  unfold spiderProj
+  split_ifs &lt;;&gt; simp only [spiderDist, natDist] &lt;;&gt; (try split_ifs) &lt;;&gt; omega
+
+theorem spiderProj_surjective {V : Type*} {G : SimpleGraph V} (hconn : G.Connected)
+    {a₁ a₂ a₃ : V} {l₁ l₂ l₃ : ℕ}
+    (h12 : G.dist a₁ a₂ = l₁ + l₂)
+    (h13 : G.dist a₁ a₃ = l₁ + l₃)
+    (h23 : G.dist a₂ a₃ = l₂ + l₃) :
+    Function.Surjective (spiderProj G a₁ a₂ a₃ l₁ l₂ l₃) := by
+  intro y
+  rcases y with _ | (d | d | d)
+  · obtain ⟨v, hv1, hv2⟩ := exists_dist_eq_of_le hconn (u := a₁) (v := a₂)
+      (k := l₁) (by omega)
+    rw [SimpleGraph.dist_comm, h12] at hv2
+    have htri : G.dist a₁ a₃ ≤ G.dist a₁ v + G.dist v a₃ := hconn.dist_triangle
+    rw [SimpleGraph.dist_comm (u := v) (v := a₃)] at htri
+    have hn1 : ¬ G.dist a₁ v &lt; l₁ := by omega
+    have hn2 : ¬ G.dist a₂ v &lt; l₂ := by omega
+    have hn3 : ¬ G.dist a₃ v &lt; l₃ := by omega
+    exact ⟨v, by simp [spiderProj, hn1, hn2, hn3]⟩
+  · obtain ⟨v, hv1, _⟩ := exists_dist_eq_of_le hconn (u := a₁) (v := a₂)
+      (k := l₁ - 1 - d.val) (by omega)
+    have hy1 : G.dist a₁ v &lt; l₁ := by omega
+    refine ⟨v, ?_⟩
+    simp only [spiderProj, hy1, ↓reduceDIte]
+    congr 2; ext; simp; omega
+  · have h21 : G.dist a₂ a₁ = l₂ + l₁ := by rw [SimpleGraph.dist_comm, h12]; omega
+    obtain ⟨v, hv2, _⟩ := exists_dist_eq_of_le hconn (u := a₂) (v := a₁)
+      (k := l₂ - 1 - d.val) (by omega)
+    have htri : G.dist a₁ a₂ ≤ G.dist a₁ v + G.dist v a₂ := hconn.dist_triangle
+    rw [SimpleGraph.dist_comm (u := v) (v := a₂)] at htri
+    have hn1 : ¬ G.dist a₁ v &lt; l₁ := by omega
+    have hy2 : G.dist a₂ v &lt; l₂ := by omega
+    refine ⟨v, ?_⟩
+    simp only [spiderProj, hn1, hy2, ↓reduceDIte]
+    congr 3; ext; simp; omega
+  · have h31 : G.dist a₃ a₁ = l₃ + l₁ := by rw [SimpleGraph.dist_comm, h13]; omega
+    obtain ⟨v, hv3, _⟩ := exists_dist_eq_of_le hconn (u := a₃) (v := a₁)
+      (k := l₃ - 1 - d.val) (by omega)
+    have htri1 : G.dist a₁ a₃ ≤ G.dist a₁ v + G.dist v a₃ := hconn.dist_triangle
+    have htri2 : G.dist a₂ a₃ ≤ G.dist a₂ v + G.dist v a₃ := hconn.dist_triangle
+    rw [SimpleGraph.dist_comm (u := v) (v := a₃)] at htri1 htri2
+    have hn1 : ¬ G.dist a₁ v &lt; l₁ := by omega
+    have hn2 : ¬ G.dist a₂ v &lt; l₂ := by omega
+    have hy3 : G.dist a₃ v &lt; l₃ := by omega
+    refine ⟨v, ?_⟩
+    simp only [spiderProj, hn1, hn2, hy3, ↓reduceDIte]
+    congr 3; ext; simp; omega
+
+/-! ## Canonical Unicyclic Model (Odd Perimeter) -/
+
+/-- Vertices of the canonical unicyclic graph `U(l₁, l₂, l₃)`: depth `0` on each summand
+is the triangle vertex `R_i`, and depth `d.val ∈ {1 .. l_i}` lies along leg `i`. -/
+abbrev UnicyclicPos (l₁ l₂ l₃ : ℕ) : Type :=
+  Fin (l₁ + 1) ⊕ Fin (l₂ + 1) ⊕ Fin (l₃ + 1)
+
+theorem card_unicyclicPos (l₁ l₂ l₃ : ℕ) :
+    Fintype.card (UnicyclicPos l₁ l₂ l₃) = l₁ + l₂ + l₃ + 3 := by
+  simp [UnicyclicPos]
+  omega
+
+/-- Metric on `UnicyclicPos l₁ l₂ l₃`. -/
+def uniDist {l₁ l₂ l₃ : ℕ} : UnicyclicPos l₁ l₂ l₃ → UnicyclicPos l₁ l₂ l₃ → ℕ
+  | Sum.inl d₁, Sum.inl d₂ =&gt; natDist d₁.val d₂.val
+  | Sum.inr (Sum.inl d₁), Sum.inr (Sum.inl d₂) =&gt; natDist d₁.val d₂.val
+  | Sum.inr (Sum.inr d₁), Sum.inr (Sum.inr d₂) =&gt; natDist d₁.val d₂.val
+  | Sum.inl d₁, Sum.inr (Sum.inl d₂) =&gt; d₁.val + d₂.val + 1
+  | Sum.inl d₁, Sum.inr (Sum.inr d₂) =&gt; d₁.val + d₂.val + 1
+  | Sum.inr (Sum.inl d₁), Sum.inl d₂ =&gt; d₁.val + d₂.val + 1
+  | Sum.inr (Sum.inl d₁), Sum.inr (Sum.inr d₂) =&gt; d₁.val + d₂.val + 1
+  | Sum.inr (Sum.inr d₁), Sum.inl d₂ =&gt; d₁.val + d₂.val + 1
+  | Sum.inr (Sum.inr d₁), Sum.inr (Sum.inl d₂) =&gt; d₁.val + d₂.val + 1
+
+theorem uniDist_triangle {l₁ l₂ l₃ : ℕ} (x y z : UnicyclicPos l₁ l₂ l₃) :
+    uniDist x z ≤ uniDist x y + uniDist y z := by
+  rcases x with d₁ | d₁ | d₁ &lt;;&gt; rcases y with d₂ | d₂ | d₂ &lt;;&gt;
+    rcases z with d₃ | d₃ | d₃ &lt;;&gt;
+    simp only [uniDist, natDist] &lt;;&gt; (try split_ifs) &lt;;&gt; omega
+
+/-- Canonical Hak-Kozerenko projection onto `UnicyclicPos l₁ l₂ l₃`. -/
+noncomputable def unicyclicProj {V : Type*} (G : SimpleGraph V)
+    (a₁ a₂ a₃ : V) (l₁ l₂ l₃ : ℕ) (v : V) : UnicyclicPos l₁ l₂ l₃ :=
+  if h1 : G.dist a₁ v ≤ l₁ then
+    Sum.inl ⟨l₁ - G.dist a₁ v, by omega⟩
+  else if h2 : G.dist a₂ v ≤ l₂ then
+    Sum.inr (Sum.inl ⟨l₂ - G.dist a₂ v, by omega⟩)
+  else if h3 : G.dist a₃ v ≤ l₃ then
+    Sum.inr (Sum.inr ⟨l₃ - G.dist a₃ v, by omega⟩)
+  else
+    Sum.inl ⟨0, by omega⟩
+
+theorem unicyclicProj_nonexpanding {V : Type*} {G : SimpleGraph V} (hconn : G.Connected)
+    {a₁ a₂ a₃ : V} {l₁ l₂ l₃ : ℕ}
+    (h12 : G.dist a₁ a₂ = l₁ + l₂ + 1)
+    (h13 : G.dist a₁ a₃ = l₁ + l₃ + 1)
+    (h23 : G.dist a₂ a₃ = l₂ + l₃ + 1)
+    (u v : V) :
+    uniDist (unicyclicProj G a₁ a₂ a₃ l₁ l₂ l₃ u)
+      (unicyclicProj G a₁ a₂ a₃ l₁ l₂ l₃ v) ≤ G.dist u v := by
+  have t1u : G.dist a₁ v ≤ G.dist a₁ u + G.dist u v := hconn.dist_triangle
+  have t1v : G.dist a₁ u ≤ G.dist a₁ v + G.dist v u := hconn.dist_triangle
+  have t2u : G.dist a₂ v ≤ G.dist a₂ u + G.dist u v := hconn.dist_triangle
+  have t2v : G.dist a₂ u ≤ G.dist a₂ v + G.dist v u := hconn.dist_triangle
+  have t3u : G.dist a₃ v ≤ G.dist a₃ u + G.dist u v := hconn.dist_triangle
+  have t3v : G.dist a₃ u ≤ G.dist a₃ v + G.dist v u := hconn.dist_triangle
+  have s_vu : G.dist v u = G.dist u v := SimpleGraph.dist_comm
+  have c12 : G.dist a₁ a₂ ≤ G.dist a₁ u + (G.dist u v + G.dist v a₂) :=
+    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
+  have c21 : G.dist a₂ a₁ ≤ G.dist a₂ u + (G.dist u v + G.dist v a₁) :=
+    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
+  have c13 : G.dist a₁ a₃ ≤ G.dist a₁ u + (G.dist u v + G.dist v a₃) :=
+    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
+  have c31 : G.dist a₃ a₁ ≤ G.dist a₃ u + (G.dist u v + G.dist v a₁) :=
+    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
+  have c23 : G.dist a₂ a₃ ≤ G.dist a₂ u + (G.dist u v + G.dist a₃ v) := by
+    have hstep := hconn.dist_triangle (u := u) (v := v) (w := a₃)
+    have h := hconn.dist_triangle.trans (Nat.add_le_add_left hstep (G.dist a₂ u))
+    rwa [SimpleGraph.dist_comm (u := v) (v := a₃)] at h
+  have c32 : G.dist a₃ a₂ ≤ G.dist a₃ u + (G.dist u v + G.dist v a₂) :=
+    hconn.dist_triangle.trans (Nat.add_le_add_left hconn.dist_triangle _)
+  rw [SimpleGraph.dist_comm (u := a₂) (v := a₁)] at c21
+  rw [SimpleGraph.dist_comm (u := a₃) (v := a₁)] at c31
+  rw [SimpleGraph.dist_comm (u := a₃) (v := a₂)] at c32
+  rw [SimpleGraph.dist_comm (u := v) (v := a₁)] at c21 c31
+  rw [SimpleGraph.dist_comm (u := v) (v := a₂)] at c12 c32
+  rw [SimpleGraph.dist_comm (u := v) (v := a₃)] at c13
+  unfold unicyclicProj
+  split_ifs &lt;;&gt; simp only [uniDist, natDist] &lt;;&gt; (try split_ifs) &lt;;&gt; omega
+
+theorem unicyclicProj_surjective {V : Type*} {G : SimpleGraph V} (hconn : G.Connected)
+    {a₁ a₂ a₃ : V} {l₁ l₂ l₃ : ℕ}
+    (h12 : G.dist a₁ a₂ = l₁ + l₂ + 1)
+    (h13 : G.dist a₁ a₃ = l₁ + l₃ + 1)
+    (h23 : G.dist a₂ a₃ = l₂ + l₃ + 1) :
+    Function.Surjective (unicyclicProj G a₁ a₂ a₃ l₁ l₂ l₃) := by
+  intro y
+  rcases y with d | d | d
+  · obtain ⟨v, hv1, _⟩ := exists_dist_eq_of_le hconn (u := a₁) (v := a₂)
+      (k := l₁ - d.val) (by omega)
+    have hy1 : G.dist a₁ v ≤ l₁ := by omega
+    refine ⟨v, ?_⟩
+    simp only [unicyclicProj, hy1, ↓reduceDIte]
+    congr 1; ext; simp; omega
+  · have h21 : G.dist a₂ a₁ = l₂ + l₁ + 1 := by rw [SimpleGraph.dist_comm, h12]; omega
+    obtain ⟨v, hv2, _⟩ := exists_dist_eq_of_le hconn (u := a₂) (v := a₁)
+      (k := l₂ - d.val) (by omega)
+    have htri : G.dist a₁ a₂ ≤ G.dist a₁ v + G.dist v a₂ := hconn.dist_triangle
+    rw [SimpleGraph.dist_comm (u := v) (v := a₂)] at htri
+    have hn1 : ¬ G.dist a₁ v ≤ l₁ := by omega
+    have hy2 : G.dist a₂ v ≤ l₂ := by omega
+    refine ⟨v, ?_⟩
+    simp only [unicyclicProj, hn1, hy2, ↓reduceDIte]
+    congr 2; ext; simp; omega
+  · have h31 : G.dist a₃ a₁ = l₃ + l₁ + 1 := by rw [SimpleGraph.dist_comm, h13]; omega
+    obtain ⟨v, hv3, _⟩ := exists_dist_eq_of_le hconn (u := a₃) (v := a₁)
+      (k := l₃ - d.val) (by omega)
+    have htri1 : G.dist a₁ a₃ ≤ G.dist a₁ v + G.dist v a₃ := hconn.dist_triangle
+    have htri2 : G.dist a₂ a₃ ≤ G.dist a₂ v + G.dist v a₃ := hconn.dist_triangle
+    rw [SimpleGraph.dist_comm (u := v) (v := a₃)] at htri1 htri2
+    have hn1 : ¬ G.dist a₁ v ≤ l₁ := by omega
+    have hn2 : ¬ G.dist a₂ v ≤ l₂ := by omega
+    have hy3 : G.dist a₃ v ≤ l₃ := by omega
+    refine ⟨v, ?_⟩
+    simp only [unicyclicProj, hn1, hn2, hy3, ↓reduceDIte]
+    congr 2; ext; simp; omega
+
+end TriameterMinDegree
+</pre></details><details><summary>TriameterMinDegree/SpiderConstructions.lean</summary><pre>import TriameterMinDegree.Constructions
 
 /-!
 # Three-Legged Spider Clique-Blowup Constructions
@@ -3023,4 +2639,398 @@ theorem exists_witness_rge3 {V : Type*} [Fintype V]
   rw [htarget]; unfold perimeter; omega
 
 end TriameterMinDegree
-</code></pre></details></section><footer>Mathematical Proofs</footer></main></html>
+</pre></details><details><summary>TriameterMinDegree/UpperBound.lean</summary><pre>import TriameterMinDegree.ModelPackings
+
+/-!
+# Sharp General Upper Bound on Triameter under Minimum Degree
+
+This file combines the explicit `2`-packing inequalities from `ModelPackings.lean` into
+universal single-parameter order lower bounds for paths, three-legged spiders, and
+unicyclic models, and deduces `triameter G ≤ extremalTriameter n δ` for every connected
+simple graph `G` of order `n ≥ δ + 2` with `δ(G) ≥ δ ≥ 2`.
+-/
+
+namespace TriameterMinDegree
+
+/-! ## Linear Arithmetic Reduction Helpers -/
+
+theorem mul_delta_succ_eq (K δ : ℕ) (hδ : 2 ≤ δ) :
+    K * (δ + 1) = K * (δ - 2) + 3 * K := by
+  have h : δ + 1 = (δ - 2) + 3 := by omega
+  rw [h, Nat.mul_add]
+  omega
+
+theorem pack_ineq_to_excess {K δ C N B : ℕ} (hδ : 2 ≤ δ)
+    (h : K * (δ + 1) + C ≤ N + B + 3 * K) (hBC : B ≤ C) :
+    K * (δ - 2) + (C - B) ≤ N := by
+  have hm := mul_delta_succ_eq K δ hδ
+  omega
+
+theorem extremalTriameter_ge_four {n δ : ℕ} (hδ : 2 ≤ δ) (hn : δ + 2 ≤ n) :
+    4 ≤ extremalTriameter n δ := by
+  unfold extremalTriameter
+  dsimp only
+  have hq : 1 ≤ n / (δ + 1) := (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
+  split_ifs &lt;;&gt; omega
+
+/-! ## Universal `S`-Only Order Bounds for Spider and Unicyclic Models -/
+
+theorem spider_simultaneous_choices (l₁ l₂ l₃ : ℕ) (h1 : 1 ≤ l₁) (h2 : 1 ≤ l₂) (h3 : 1 ≤ l₃) :
+    let S := l₁ + l₂ + l₃
+    let Kt := (S + 2) / 3
+    let Ct := S + if S = 3 then 2 else 3
+    (Kt ≤ 1 + l₁ / 3 + l₂ / 3 + l₃ / 3 ∧
+      Ct ≤ (l₁ + l₂ + l₃) + (if 3 ≤ l₁ then 1 else 0) +
+        (if 3 ≤ l₂ then 1 else 0) + (if 3 ≤ l₃ then 1 else 0)) ∨
+    (Kt ≤ (l₁ + 2) / 3 + (l₂ + 1) / 3 + (l₃ + 1) / 3 ∧
+      Ct ≤ (l₁ + l₂ + l₃ + 1) + (if 1 ≤ l₁ then 1 else 0) +
+        (if 2 ≤ l₂ then 1 else 0) + (if 2 ≤ l₃ then 1 else 0)) ∨
+    (Kt ≤ (l₂ + 2) / 3 + (l₁ + 1) / 3 + (l₃ + 1) / 3 ∧
+      Ct ≤ (l₂ + l₁ + l₃ + 1) + (if 1 ≤ l₂ then 1 else 0) +
+        (if 2 ≤ l₁ then 1 else 0) + (if 2 ≤ l₃ then 1 else 0)) ∨
+    (Kt ≤ (l₃ + 2) / 3 + (l₁ + 1) / 3 + (l₂ + 1) / 3 ∧
+      Ct ≤ (l₃ + l₁ + l₂ + 1) + (if 1 ≤ l₃ then 1 else 0) +
+        (if 2 ≤ l₁ then 1 else 0) + (if 2 ≤ l₂ then 1 else 0)) := by
+  have c1 : (¬ 2 ≤ l₁ ∧ ¬ 3 ≤ l₁) ∨ (2 ≤ l₁ ∧ ¬ 3 ≤ l₁) ∨ (2 ≤ l₁ ∧ 3 ≤ l₁) := by omega
+  have c2 : (¬ 2 ≤ l₂ ∧ ¬ 3 ≤ l₂) ∨ (2 ≤ l₂ ∧ ¬ 3 ≤ l₂) ∨ (2 ≤ l₂ ∧ 3 ≤ l₂) := by omega
+  have c3 : (¬ 2 ≤ l₃ ∧ ¬ 3 ≤ l₃) ∨ (2 ≤ l₃ ∧ ¬ 3 ≤ l₃) ∨ (2 ≤ l₃ ∧ 3 ≤ l₃) := by omega
+  dsimp only
+  simp only [h1, h2, h3, ↓reduceIte]
+  by_cases hS3 : l₁ + l₂ + l₃ = 3 &lt;;&gt; simp only [hS3, ↓reduceIte] &lt;;&gt;
+    rcases c1 with ⟨h21, h31⟩ | ⟨h21, h31⟩ | ⟨h21, h31⟩ &lt;;&gt;
+    rcases c2 with ⟨h22, h32⟩ | ⟨h22, h32⟩ | ⟨h22, h32⟩ &lt;;&gt;
+    rcases c3 with ⟨h23, h33⟩ | ⟨h23, h33⟩ | ⟨h23, h33⟩ &lt;;&gt;
+    simp only [h21, h31, h22, h32, h23, h33, ↓reduceIte] &lt;;&gt; omega
+
+/-- Universal order lower bound for any genuine three-legged spider quotient (`l₁, l₂, l₃ ≥ 1`). -/
+theorem spider_universal_bound {V : Type*} [Fintype V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (hconn : G.Connected)
+    {δ : ℕ} (hδ : 2 ≤ δ) (hdeg : ∀ v : V, δ ≤ G.degree v)
+    {a₁ a₂ a₃ : V} {l₁ l₂ l₃ : ℕ}
+    (hl₁ : 1 ≤ l₁) (hl₂ : 1 ≤ l₂) (hl₃ : 1 ≤ l₃)
+    (h12 : G.dist a₁ a₂ = l₁ + l₂)
+    (h13 : G.dist a₁ a₃ = l₁ + l₃)
+    (h23 : G.dist a₂ a₃ = l₂ + l₃) :
+    let S := l₁ + l₂ + l₃
+    ((S + 2) / 3) * (δ - 2) + S + (if S = 3 then 2 else 3) ≤ Fintype.card V := by
+  dsimp only
+  have h21 : G.dist a₂ a₁ = l₂ + l₁ := by rw [SimpleGraph.dist_comm, h12]; omega
+  have h31 : G.dist a₃ a₁ = l₃ + l₁ := by rw [SimpleGraph.dist_comm, h13]; omega
+  have h32 : G.dist a₃ a₂ = l₃ + l₂ := by rw [SimpleGraph.dist_comm, h23]; omega
+  rcases spider_simultaneous_choices l₁ l₂ l₃ hl₁ hl₂ hl₃ with
+      ⟨hK, hC⟩ | ⟨hK, hC⟩ | ⟨hK, hC⟩ | ⟨hK, hC⟩
+  · have hp := spider_packing_center G hconn hdeg h12 h13 h23
+    dsimp only at hp
+    have hm := mul_delta_succ_eq (1 + l₁ / 3 + l₂ / 3 + l₃ / 3) δ hδ
+    have hmul : ((l₁ + l₂ + l₃ + 2) / 3) * (δ - 2) ≤
+        (1 + l₁ / 3 + l₂ / 3 + l₃ / 3) * (δ - 2) :=
+      Nat.mul_le_mul_right (δ - 2) hK
+    omega
+  · have hp := spider_packing_asym G hconn hdeg h12 h13 h23
+    dsimp only at hp
+    have hm := mul_delta_succ_eq ((l₁ + 2) / 3 + (l₂ + 1) / 3 + (l₃ + 1) / 3) δ hδ
+    have hmul : ((l₁ + l₂ + l₃ + 2) / 3) * (δ - 2) ≤
+        ((l₁ + 2) / 3 + (l₂ + 1) / 3 + (l₃ + 1) / 3) * (δ - 2) :=
+      Nat.mul_le_mul_right (δ - 2) hK
+    omega
+  · have hp := spider_packing_asym G hconn hdeg h21 h23 h13
+    dsimp only at hp
+    have hm := mul_delta_succ_eq ((l₂ + 2) / 3 + (l₁ + 1) / 3 + (l₃ + 1) / 3) δ hδ
+    have hmul : ((l₁ + l₂ + l₃ + 2) / 3) * (δ - 2) ≤
+        ((l₂ + 2) / 3 + (l₁ + 1) / 3 + (l₃ + 1) / 3) * (δ - 2) :=
+      Nat.mul_le_mul_right (δ - 2) hK
+    omega
+  · have hp := spider_packing_asym G hconn hdeg h31 h32 h12
+    dsimp only at hp
+    have hm := mul_delta_succ_eq ((l₃ + 2) / 3 + (l₁ + 1) / 3 + (l₂ + 1) / 3) δ hδ
+    have hmul : ((l₁ + l₂ + l₃ + 2) / 3) * (δ - 2) ≤
+        ((l₃ + 2) / 3 + (l₁ + 1) / 3 + (l₂ + 1) / 3) * (δ - 2) :=
+      Nat.mul_le_mul_right (δ - 2) hK
+    omega
+
+theorem unicyclic_simultaneous_choices (l₁ l₂ l₃ : ℕ) (hS : 1 ≤ l₁ + l₂ + l₃) :
+    let S := l₁ + l₂ + l₃
+    let Kt := (S + 4) / 3
+    let Ct := S + 4
+    (Kt ≤ (l₁ + 2) / 3 + (l₂ + 2) / 3 + (l₃ + 2) / 3 ∧
+      Ct ≤ (l₁ + l₂ + l₃ + 3) + (if 1 ≤ l₁ then 1 else 0) +
+        (if 1 ≤ l₂ then 1 else 0) + (if 1 ≤ l₃ then 1 else 0)) ∨
+    (Kt ≤ 1 + l₁ / 3 + (l₂ + 1) / 3 + (l₃ + 1) / 3 ∧
+      Ct + (if 1 ≤ l₁ then 1 else 0) ≤
+        (l₁ + l₂ + l₃ + 3) + (if 3 ≤ l₁ then 1 else 0) +
+          (if 2 ≤ l₂ then 1 else 0) + (if 2 ≤ l₃ then 1 else 0)) ∨
+    (Kt ≤ 1 + l₂ / 3 + (l₁ + 1) / 3 + (l₃ + 1) / 3 ∧
+      Ct + (if 1 ≤ l₂ then 1 else 0) ≤
+        (l₂ + l₁ + l₃ + 3) + (if 3 ≤ l₂ then 1 else 0) +
+          (if 2 ≤ l₁ then 1 else 0) + (if 2 ≤ l₃ then 1 else 0)) ∨
+    (Kt ≤ 1 + l₃ / 3 + (l₁ + 1) / 3 + (l₂ + 1) / 3 ∧
+      Ct + (if 1 ≤ l₃ then 1 else 0) ≤
+        (l₃ + l₁ + l₂ + 3) + (if 3 ≤ l₃ then 1 else 0) +
+          (if 2 ≤ l₁ then 1 else 0) + (if 2 ≤ l₂ then 1 else 0)) := by
+  have c1 : (¬ 1 ≤ l₁ ∧ ¬ 2 ≤ l₁ ∧ ¬ 3 ≤ l₁) ∨ (1 ≤ l₁ ∧ ¬ 2 ≤ l₁ ∧ ¬ 3 ≤ l₁) ∨
+      (1 ≤ l₁ ∧ 2 ≤ l₁ ∧ ¬ 3 ≤ l₁) ∨ (1 ≤ l₁ ∧ 2 ≤ l₁ ∧ 3 ≤ l₁) := by omega
+  have c2 : (¬ 1 ≤ l₂ ∧ ¬ 2 ≤ l₂ ∧ ¬ 3 ≤ l₂) ∨ (1 ≤ l₂ ∧ ¬ 2 ≤ l₂ ∧ ¬ 3 ≤ l₂) ∨
+      (1 ≤ l₂ ∧ 2 ≤ l₂ ∧ ¬ 3 ≤ l₂) ∨ (1 ≤ l₂ ∧ 2 ≤ l₂ ∧ 3 ≤ l₂) := by omega
+  have c3 : (¬ 1 ≤ l₃ ∧ ¬ 2 ≤ l₃ ∧ ¬ 3 ≤ l₃) ∨ (1 ≤ l₃ ∧ ¬ 2 ≤ l₃ ∧ ¬ 3 ≤ l₃) ∨
+      (1 ≤ l₃ ∧ 2 ≤ l₃ ∧ ¬ 3 ≤ l₃) ∨ (1 ≤ l₃ ∧ 2 ≤ l₃ ∧ 3 ≤ l₃) := by omega
+  dsimp only
+  rcases c1 with ⟨h11, h21, h31⟩ | ⟨h11, h21, h31⟩ | ⟨h11, h21, h31⟩ | ⟨h11, h21, h31⟩ &lt;;&gt;
+    rcases c2 with ⟨h12, h22, h32⟩ | ⟨h12, h22, h32⟩ | ⟨h12, h22, h32⟩ | ⟨h12, h22, h32⟩ &lt;;&gt;
+    rcases c3 with ⟨h13, h23, h33⟩ | ⟨h13, h23, h33⟩ | ⟨h13, h23, h33⟩ | ⟨h13, h23, h33⟩ &lt;;&gt;
+    simp only [h11, h21, h31, h12, h22, h32, h13, h23, h33, ↓reduceIte] &lt;;&gt; omega
+
+/-- Universal order lower bound for any unicyclic quotient with `l₁ + l₂ + l₃ ≥ 1`. -/
+theorem unicyclic_universal_bound {V : Type*} [Fintype V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (hconn : G.Connected)
+    {δ : ℕ} (hδ : 2 ≤ δ) (hdeg : ∀ v : V, δ ≤ G.degree v)
+    {a₁ a₂ a₃ : V} {l₁ l₂ l₃ : ℕ}
+    (hS : 1 ≤ l₁ + l₂ + l₃)
+    (h12 : G.dist a₁ a₂ = l₁ + l₂ + 1)
+    (h13 : G.dist a₁ a₃ = l₁ + l₃ + 1)
+    (h23 : G.dist a₂ a₃ = l₂ + l₃ + 1) :
+    let S := l₁ + l₂ + l₃
+    ((S + 4) / 3) * (δ - 2) + S + 4 ≤ Fintype.card V := by
+  intro S
+  have h21 : G.dist a₂ a₁ = l₂ + l₁ + 1 := by rw [SimpleGraph.dist_comm, h12]; omega
+  have h31 : G.dist a₃ a₁ = l₃ + l₁ + 1 := by rw [SimpleGraph.dist_comm, h13]; omega
+  have h32 : G.dist a₃ a₂ = l₃ + l₂ + 1 := by rw [SimpleGraph.dist_comm, h23]; omega
+  rcases unicyclic_simultaneous_choices l₁ l₂ l₃ hS with
+      ⟨hK, hC⟩ | ⟨hK, hC⟩ | ⟨hK, hC⟩ | ⟨hK, hC⟩
+  · have hp := unicyclic_packing_legs G hconn hdeg h12 h13 h23
+    dsimp only at hp
+    have hm := mul_delta_succ_eq ((l₁ + 2) / 3 + (l₂ + 2) / 3 + (l₃ + 2) / 3) δ hδ
+    have hmul : ((S + 4) / 3) * (δ - 2) ≤
+        ((l₁ + 2) / 3 + (l₂ + 2) / 3 + (l₃ + 2) / 3) * (δ - 2) :=
+      Nat.mul_le_mul_right (δ - 2) hK
+    omega
+  · have hp := unicyclic_packing_root G hconn hdeg h12 h13 h23
+    dsimp only at hp
+    have hm := mul_delta_succ_eq (1 + l₁ / 3 + (l₂ + 1) / 3 + (l₃ + 1) / 3) δ hδ
+    have hmul : ((S + 4) / 3) * (δ - 2) ≤
+        (1 + l₁ / 3 + (l₂ + 1) / 3 + (l₃ + 1) / 3) * (δ - 2) :=
+      Nat.mul_le_mul_right (δ - 2) hK
+    omega
+  · have hp := unicyclic_packing_root G hconn hdeg h21 h23 h13
+    dsimp only at hp
+    have hm := mul_delta_succ_eq (1 + l₂ / 3 + (l₁ + 1) / 3 + (l₃ + 1) / 3) δ hδ
+    have hmul : ((S + 4) / 3) * (δ - 2) ≤
+        (1 + l₂ / 3 + (l₁ + 1) / 3 + (l₃ + 1) / 3) * (δ - 2) :=
+      Nat.mul_le_mul_right (δ - 2) hK
+    omega
+  · have hp := unicyclic_packing_root G hconn hdeg h31 h32 h12
+    dsimp only at hp
+    have hm := mul_delta_succ_eq (1 + l₃ / 3 + (l₁ + 1) / 3 + (l₂ + 1) / 3) δ hδ
+    have hmul : ((S + 4) / 3) * (δ - 2) ≤
+        (1 + l₃ / 3 + (l₁ + 1) / 3 + (l₂ + 1) / 3) * (δ - 2) :=
+      Nat.mul_le_mul_right (δ - 2) hK
+    omega
+
+/-! ## Closing the Arithmetic Contradiction for Each Model -/
+
+theorem path_order_implies_le {n δ D : ℕ} (hδ : 2 ≤ δ) (hn : δ + 2 ≤ n) (hD : 3 ≤ D)
+    (hbound : ((D + 3) / 3) * (δ + 1) + D + 3 ≤ n + 3 * ((D + 3) / 3)) :
+    2 * D ≤ extremalTriameter n δ := by
+  by_contra hgt
+  set q := n / (δ + 1)
+  set r := n % (δ + 1)
+  have hdiv : (δ + 1) * q + r = n := Nat.div_add_mod n (δ + 1)
+  have hr_lt : r &lt; δ + 1 := Nat.mod_lt n (by omega)
+  have hq_ge : 1 ≤ q := (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
+  have hnq : n = q * (δ - 2) + 3 * q + r := by
+    have h1 := mul_delta_succ_eq q δ hδ
+    rw [Nat.mul_comm] at hdiv
+    omega
+  have hex : ((D + 3) / 3) * (δ - 2) + (D + 3) ≤ n := by
+    have hm := mul_delta_succ_eq ((D + 3) / 3) δ hδ
+    omega
+  unfold extremalTriameter at hgt
+  change ¬ 2 * D ≤ (if q ≤ 1 then if r ≤ 1 then 4 else 6 else if r ≤ 2 then 6 * q - 5 + 2 * r else 6 * q) at hgt
+  by_cases hq1 : q ≤ 1
+  · have hq_eq : q = 1 := by omega
+    have hr_ge : 1 ≤ r := by have h1 : (δ + 1) * 1 + r = n := hq_eq ▸ hdiv; omega
+    by_cases hr1 : r ≤ 1
+    · simp only [hq1, hr1, ↓reduceIte] at hgt
+      have hK : q ≤ (D + 3) / 3 := by omega
+      have hm : q * (δ - 2) ≤ ((D + 3) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
+      omega
+    · simp only [hq1, hr1, ↓reduceIte] at hgt
+      have hK : q + 1 ≤ (D + 3) / 3 := by omega
+      have hm : (q + 1) * (δ - 2) ≤ ((D + 3) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
+      have hsucc : (q + 1) * (δ - 2) = q * (δ - 2) + (δ - 2) := Nat.succ_mul q (δ - 2)
+      omega
+  · by_cases hr2 : r ≤ 2
+    · simp only [hq1, hr2, ↓reduceIte] at hgt
+      have hK : q ≤ (D + 3) / 3 := by omega
+      have hm : q * (δ - 2) ≤ ((D + 3) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
+      omega
+    · simp only [hq1, hr2, ↓reduceIte] at hgt
+      have hK : q + 1 ≤ (D + 3) / 3 := by omega
+      have hm : (q + 1) * (δ - 2) ≤ ((D + 3) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
+      have hsucc : (q + 1) * (δ - 2) = q * (δ - 2) + (δ - 2) := Nat.succ_mul q (δ - 2)
+      omega
+
+theorem spider_order_implies_le {n δ S : ℕ} (hδ : 2 ≤ δ) (hn : δ + 2 ≤ n) (hS : 3 ≤ S)
+    (hbound : ((S + 2) / 3) * (δ - 2) + S + (if S = 3 then 2 else 3) ≤ n) :
+    2 * S ≤ extremalTriameter n δ := by
+  by_contra hgt
+  set q := n / (δ + 1)
+  set r := n % (δ + 1)
+  have hdiv : (δ + 1) * q + r = n := Nat.div_add_mod n (δ + 1)
+  have hr_lt : r &lt; δ + 1 := Nat.mod_lt n (by omega)
+  have hq_ge : 1 ≤ q := (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
+  have hnq : n = q * (δ - 2) + 3 * q + r := by
+    have h1 := mul_delta_succ_eq q δ hδ
+    rw [Nat.mul_comm] at hdiv
+    omega
+  unfold extremalTriameter at hgt
+  change ¬ 2 * S ≤ (if q ≤ 1 then if r ≤ 1 then 4 else 6 else if r ≤ 2 then 6 * q - 5 + 2 * r else 6 * q) at hgt
+  by_cases hq1 : q ≤ 1
+  · have hq_eq : q = 1 := by omega
+    have hr_ge : 1 ≤ r := by have h1 : (δ + 1) * 1 + r = n := hq_eq ▸ hdiv; omega
+    by_cases hr1 : r ≤ 1
+    · simp only [hq1, hr1, ↓reduceIte] at hgt
+      have hK : q ≤ (S + 2) / 3 := by omega
+      have hm : q * (δ - 2) ≤ ((S + 2) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
+      split_ifs at hbound &lt;;&gt; omega
+    · simp only [hq1, hr1, ↓reduceIte] at hgt
+      have hK : q + 1 ≤ (S + 2) / 3 := by omega
+      have hm : (q + 1) * (δ - 2) ≤ ((S + 2) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
+      have hsucc : (q + 1) * (δ - 2) = q * (δ - 2) + (δ - 2) := Nat.succ_mul q (δ - 2)
+      split_ifs at hbound &lt;;&gt; omega
+  · by_cases hr2 : r ≤ 2
+    · simp only [hq1, hr2, ↓reduceIte] at hgt
+      have hK : q ≤ (S + 2) / 3 := by omega
+      have hm : q * (δ - 2) ≤ ((S + 2) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
+      split_ifs at hbound &lt;;&gt; omega
+    · simp only [hq1, hr2, ↓reduceIte] at hgt
+      have hK : q + 1 ≤ (S + 2) / 3 := by omega
+      have hm : (q + 1) * (δ - 2) ≤ ((S + 2) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
+      have hsucc : (q + 1) * (δ - 2) = q * (δ - 2) + (δ - 2) := Nat.succ_mul q (δ - 2)
+      split_ifs at hbound &lt;;&gt; omega
+
+theorem unicyclic_order_implies_le {n δ S : ℕ} (hδ : 2 ≤ δ) (hn : δ + 2 ≤ n) (hS : 1 ≤ S)
+    (hbound : ((S + 4) / 3) * (δ - 2) + S + 4 ≤ n) :
+    2 * S + 3 ≤ extremalTriameter n δ := by
+  by_contra hgt
+  set q := n / (δ + 1)
+  set r := n % (δ + 1)
+  have hdiv : (δ + 1) * q + r = n := Nat.div_add_mod n (δ + 1)
+  have hr_lt : r &lt; δ + 1 := Nat.mod_lt n (by omega)
+  have hq_ge : 1 ≤ q := (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
+  have hnq : n = q * (δ - 2) + 3 * q + r := by
+    have h1 := mul_delta_succ_eq q δ hδ
+    rw [Nat.mul_comm] at hdiv
+    omega
+  unfold extremalTriameter at hgt
+  change ¬ 2 * S + 3 ≤ (if q ≤ 1 then if r ≤ 1 then 4 else 6 else if r ≤ 2 then 6 * q - 5 + 2 * r else 6 * q) at hgt
+  by_cases hq1 : q ≤ 1
+  · have hq_eq : q = 1 := by omega
+    have hr_ge : 1 ≤ r := by have h1 : (δ + 1) * 1 + r = n := hq_eq ▸ hdiv; omega
+    by_cases hr1 : r ≤ 1
+    · simp only [hq1, hr1, ↓reduceIte] at hgt
+      have hK : q ≤ (S + 4) / 3 := by omega
+      have hm : q * (δ - 2) ≤ ((S + 4) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
+      omega
+    · simp only [hq1, hr1, ↓reduceIte] at hgt
+      have hK : q + 1 ≤ (S + 4) / 3 := by omega
+      have hm : (q + 1) * (δ - 2) ≤ ((S + 4) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
+      have hsucc : (q + 1) * (δ - 2) = q * (δ - 2) + (δ - 2) := Nat.succ_mul q (δ - 2)
+      omega
+  · by_cases hr2 : r ≤ 2
+    · simp only [hq1, hr2, ↓reduceIte] at hgt
+      have hK : q ≤ (S + 4) / 3 := by omega
+      have hm : q * (δ - 2) ≤ ((S + 4) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
+      omega
+    · simp only [hq1, hr2, ↓reduceIte] at hgt
+      have hK : q + 1 ≤ (S + 4) / 3 := by omega
+      have hm : (q + 1) * (δ - 2) ≤ ((S + 4) / 3) * (δ - 2) := Nat.mul_le_mul_right (δ - 2) hK
+      have hsucc : (q + 1) * (δ - 2) = q * (δ - 2) + (δ - 2) := Nat.succ_mul q (δ - 2)
+      omega
+
+/-! ## Main Upper Bound Theorem -/
+
+/-- **Sharp Upper Bound Theorem:**
+For any finite connected simple graph `G` on `n ≥ δ + 2` vertices with minimum degree
+at least `δ` (`δ ≥ 2`), we have `triameter G ≤ extremalTriameter n δ`. -/
+theorem triameter_le_extremalTriameter {V : Type*} [Fintype V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (hconn : G.Connected)
+    {n δ : ℕ} (hδ : 2 ≤ δ) (hn : δ + 2 ≤ n)
+    (hcard : Fintype.card V = n) (hmin : δ ≤ G.minDegree) :
+    triameter G ≤ extremalTriameter n δ := by
+  rw [triameter_le_iff]
+  intro u v w
+  have hdeg : ∀ x : V, δ ≤ G.degree x := fun x =&gt; hmin.trans (G.minDegree_le_degree x)
+  obtain ⟨a₁, a₂, a₃, hne12, hne13, hne23, hper⟩ :=
+    exists_distinct_triple_ge G hconn (by omega) u v w
+  refine hper.trans ?_
+  unfold perimeter
+  set d₁₂ := G.dist a₁ a₂
+  set d₁₃ := G.dist a₁ a₃
+  set d₂₃ := G.dist a₂ a₃
+  have hd12 : 1 ≤ d₁₂ := hconn.pos_dist_of_ne hne12
+  have hd13 : 1 ≤ d₁₃ := hconn.pos_dist_of_ne hne13
+  have hd23 : 1 ≤ d₂₃ := hconn.pos_dist_of_ne hne23
+  have ht12 : d₁₂ ≤ d₁₃ + d₂₃ := by
+    have h := hconn.dist_triangle (u := a₁) (v := a₃) (w := a₂)
+    rwa [SimpleGraph.dist_comm (u := a₃) (v := a₂)] at h
+  have ht13 : d₁₃ ≤ d₁₂ + d₂₃ := hconn.dist_triangle
+  have ht23 : d₂₃ ≤ d₁₂ + d₁₃ := by
+    have h := hconn.dist_triangle (u := a₂) (v := a₁) (w := a₃)
+    rwa [SimpleGraph.dist_comm (u := a₂) (v := a₁)] at h
+  have hge4 := extremalTriameter_ge_four hδ hn
+  set p := d₁₂ + d₁₃ + d₂₃
+  by_cases hp_even : p % 2 = 0
+  · let l₁ := (d₁₂ + d₁₃ - d₂₃) / 2
+    let l₂ := (d₁₂ + d₂₃ - d₁₃) / 2
+    let l₃ := (d₁₃ + d₂₃ - d₁₂) / 2
+    have h12 : d₁₂ = l₁ + l₂ := by omega
+    have h13 : d₁₃ = l₁ + l₃ := by omega
+    have h23 : d₂₃ = l₂ + l₃ := by omega
+    have hp_eq : p = 2 * (l₁ + l₂ + l₃) := by omega
+    by_cases hl1 : l₁ = 0
+    · have hp_d23 : p = 2 * d₂₃ := by omega
+      by_cases hd23_3 : 3 ≤ d₂₃
+      · have hpb := path_packing_bound G hconn hdeg (a₁ := a₂) (a₂ := a₃) (D := d₂₃) rfl hd23_3
+        rw [hcard] at hpb
+        rw [hp_d23]
+        exact path_order_implies_le hδ hn hd23_3 hpb
+      · omega
+    · by_cases hl2 : l₂ = 0
+      · have hp_d13 : p = 2 * d₁₃ := by omega
+        by_cases hd13_3 : 3 ≤ d₁₃
+        · have hpb := path_packing_bound G hconn hdeg (a₁ := a₁) (a₂ := a₃) (D := d₁₃) rfl hd13_3
+          rw [hcard] at hpb
+          rw [hp_d13]
+          exact path_order_implies_le hδ hn hd13_3 hpb
+        · omega
+      · by_cases hl3 : l₃ = 0
+        · have hp_d12 : p = 2 * d₁₂ := by omega
+          by_cases hd12_3 : 3 ≤ d₁₂
+          · have hpb := path_packing_bound G hconn hdeg (a₁ := a₁) (a₂ := a₂) (D := d₁₂) rfl hd12_3
+            rw [hcard] at hpb
+            rw [hp_d12]
+            exact path_order_implies_le hδ hn hd12_3 hpb
+          · omega
+        · have hsp := spider_universal_bound G hconn hδ hdeg
+            (by omega) (by omega) (by omega) h12 h13 h23
+          dsimp only at hsp
+          rw [hcard] at hsp
+          rw [hp_eq]
+          exact spider_order_implies_le hδ hn (by omega) hsp
+  · let l₁ := (d₁₂ + d₁₃ - d₂₃ - 1) / 2
+    let l₂ := (d₁₂ + d₂₃ - d₁₃ - 1) / 2
+    let l₃ := (d₁₃ + d₂₃ - d₁₂ - 1) / 2
+    have h12 : d₁₂ = l₁ + l₂ + 1 := by omega
+    have h13 : d₁₃ = l₁ + l₃ + 1 := by omega
+    have h23 : d₂₃ = l₂ + l₃ + 1 := by omega
+    have hp_eq : p = 2 * (l₁ + l₂ + l₃) + 3 := by omega
+    by_cases hS0 : l₁ + l₂ + l₃ = 0
+    · omega
+    · have huni := unicyclic_universal_bound G hconn hδ hdeg (by omega) h12 h13 h23
+      dsimp only at huni
+      rw [hcard] at huni
+      rw [hp_eq]
+      exact unicyclic_order_implies_le hδ hn (by omega) huni
+
+end TriameterMinDegree
+</pre></details></section><footer>Mathematical Proofs — Author: Charlie Perrault | AI assistance: Gemini Carbon 4</footer></main></html>

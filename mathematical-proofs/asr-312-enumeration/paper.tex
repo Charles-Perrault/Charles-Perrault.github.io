@@ -24,7 +24,7 @@
 
 \title[Closed-Form Enumeration of Extendably $312$-Avoiding ASRs]{Resolution of the H\"ongesberg--Konvalinka--Linusson Conjecture\\on Extendably $312$-Avoiding Alternating Sign Rectangles}
 
-\author{Charlie Perrault and Gemini Carbon 4}
+\author{Charlie Perrault}
 \date{December 2026}
 \keywords{Alternating sign matrices, alternating sign rectangles, extendable pattern avoidance, Schr\"oder numbers, Catalan numbers, Lean 4 formalization}
 \subjclass[2020]{05A15, 05A19, 05B20, 68V20}
@@ -366,6 +366,10 @@ Two scope boundaries should be noted:
 \item \emph{Combinatorial recurrence interface:} Our Lean~4 formalization defines $\sthr(r, k, d)$ via the complete recursive system~\eqref{eq:base}--\eqref{eq:thm33} proved combinatorially by H\"ongesberg, Konvalinka, and Linusson~\cite{HKL26} (together with the Johansson--Linusson base case $\sthr(n,n,n) = \Sch{n-1}$~\cite{JL07}), rather than formalizing the matrix-extension definition of ASMs/ASRs from scratch.
 \item \emph{Bijective interpretation and other patterns:} Our proof of Conjecture~4.5 is algebraic. Constructing a direct sign-reversing involution or lattice-path bijection explaining the four-term closed form~\eqref{eq:main-formula}, finding a combinatorial interpretation of the balanced refinement $c_{k, j} = \sthr(j, k, j) - \sthr(j-1, k, j-1)$ posed in~\cite[Section~5.1]{HKL26}, and obtaining closed-form formulas for $132$-, $213$-, $231$-, $123$-, and $321$-avoiding ASRs remain open directions for future work.
 \end{enumerate}
+
+
+\subsection*{Acknowledgements}
+AI assistance from Gemini Carbon 4 was used in proof exploration, Lean~4 formalization, and manuscript preparation.
 
 \begin{thebibliography}{99}
 

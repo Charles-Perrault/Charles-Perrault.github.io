@@ -27,10 +27,10 @@
 \newcommand{\girth}{\operatorname{girth}}
 \newcommand{\dist}{d}
 
-\title{\textbf{Disproof of Graffiti Conjecture 225:\\
-Mean Pairwise Distance Exceeds Havel--Hakimi Residue\\
-in Graphs of Arbitrary Finite Girth}}
-\author{Charlie Perrault and Gemini Carbon 4}
+\title{\textbf{Counterexamples of Arbitrary Finite Girth,\\
+Petersen-Chain Asymptotics, and Lean~4 Formalization\\
+for Graffiti Conjecture 225}}
+\author{Charlie Perrault}
 \date{December 2026}
 
 \begin{document}
@@ -41,11 +41,7 @@ Conjecture 225 of Fajtlowicz's automated conjecturing program \emph{Graffiti} (A
 \[
   W(G) \le \res(G)\binom{n}{2},
 \]
-where $W(G) = \sum_{\{u,v\} \subseteq V(G)} \dist_G(u,v)$ is the Wiener index. While Favaron, Mah\'eo, and Sacl\'e (1991) proved the inequality for all trees (Graffiti Conjecture 106), we prove that Graffiti Conjecture 225 is \textbf{false}. Specifically, we exhibit a $40$-vertex connected simple graph $G_{40}$ of girth $5$ ($P_{40}$ augmented by the three chords $\{0,4\}$, $\{33,38\}$, and $\{35,39\}$) satisfying
-\[
-  W(G_{40}) = 10{,}165 > 10{,}140 = 13 \times \binom{40}{2} = \res(G_{40})\binom{40}{2}.
-\]
-More generally, we prove an exact closed-form formula showing that for \emph{every} finite girth $g \ge 5$, two $g$-cycles joined by a sufficiently long path violate the inequality, isolating acyclic graphs ($g = \infty$) as the true structural boundary. We also derive exact closed-form formulas explaining why chains of $m \ge 1$ edge-deleted Petersen blocks satisfy $\mu(\mathrm{Chain}_m) \sim \frac{5}{3}m < \frac{5}{2}m \sim \res(\mathrm{Chain}_m)$ and therefore never refute the conjecture. The counterexample, equivalence of exact-integer formulations, and main disproof theorems are machine-checked in Lean~4 without \texttt{sorry}, unsafe tactics, or custom axioms.
+where $W(G) = \sum_{\{u,v\} \subseteq V(G)} \dist_G(u,v)$ is the Wiener index. While Favaron, Mah\'eo, and Sacl\'e (1991) proved the inequality for all trees (Graffiti Conjecture 106), Graffiti Conjecture 225 was first refuted on $40$ vertices by AI Village (kill~\#210, September 4, 2026) via a $42$-edge girth-$5$ witness $E_{40}$ with $W(E_{40}) = 10{,}165 > 10{,}140 = 13\binom{40}{2}$; we claim no priority on that $40$-vertex refutation. In this paper, we exhibit an explicit graph isomorphism between our $3$-chord Hamiltonian-path representation $G_{40}$ and AI Village's $E_{40}$, extend the disproof to \emph{every} finite girth $g \ge 5$ via exact closed-form cycle-barbells $B(C_g, 3q - 2g, C_g)$ (isolating acyclicity $g = \infty$ as the exact structural boundary), and prove exact Wiener and residue formulas explaining why chains $\mathrm{Chain}_m$ of $m \ge 1$ edge-deleted Petersen blocks satisfy $W(\mathrm{Chain}_m) = (250m^3 - 4m)/3 < \lfloor(5m+2)/2\rfloor\binom{10m}{2}$ for all $m \ge 1$. All main results---including upstream \texttt{SimpleGraph.residue} equivalence, Plesn\'ik's bound, $P_n$ sharpness, the $G_{40} \cong E_{40}$ isomorphism, the all-girth Theorem~\ref{thm:arbgirth}, and the $\mathrm{Chain}_m$ Proposition~\ref{prop:chain}---are formally verified in Lean~4 without \texttt{sorry}, unsafe tactics, or custom axioms.
 \end{abstract}
 
 \section{Introduction, Original Wording, and Prior Work}
@@ -65,10 +61,11 @@ Several foundational results frame Conjecture 225:
   \item \textbf{Independence number and residue.} Chung \cite{Chung1988} proved Graffiti Conjecture~2, establishing $\mu(G) \le \alpha(G)$ for every connected graph $G$ on $n \ge 2$ vertices, where $\alpha(G)$ is the independence number. Independently, Favaron, Mah\'eo, and Sacl\'e \cite{FMS1991} (see also Griggs and Kleitman \cite{GK1994} and Triesch \cite{Triesch1996}) proved Graffiti Conjecture~69, showing $\res(G) \le \alpha(G)$ for every graph $G$.
   \item \textbf{Failure for small girth.} Because $\res(G) \le \alpha(G)$, the inequality $\mu(G) \le \res(G)$ is strictly stronger than Chung's theorem. For unrestricted connected graphs it fails at $n = 12$ with girth $3$ (two triangles joined by a path of $6$ internal vertices satisfy $W = 266 > 4\binom{12}{2} = 264$), and for triangle-free graphs (girth $4$) it fails at $n = 21$ (two copies of $K_{3,3}$ joined by $9$ internal path vertices satisfy $W = 1{,}272 > 6\binom{21}{2} = 1{,}260$). Restricting to girth $\ge 5$ eliminates dense local cliques and complete bipartite subgraphs that depress $\res(G)$.
   \item \textbf{Truth for trees.} In April 1988, Graffiti posed the tree case separately as Conjecture~106 (\emph{``If $G$ is a tree then the average distance $<=$ residue''}, \cite[lines 1292--1294]{FajtlowiczWoW}). Favaron, Mah\'eo, and Sacl\'e \cite{FMS1991} proved Conjecture~106 in full and characterized equality: for a tree $T$ on $n \ge 2$ vertices, $\mu(T) \le \res(T)$, with equality if and only if $T \cong P_n$ with $n \equiv 2 \pmod{3}$ (where $\mu(P_n) = \frac{n+1}{3} = \res(P_n)$).
-  \item \textbf{Exhaustive small-order testing.} In 1990--1991, Brewster, Dinneen, and Faber \cite{BDF1995} (recorded as \texttt{[BDF]} in \cite[lines 1297--1313, 1871--1878]{FajtlowiczWoW}) tested approximately $200$ Graffiti conjectures across all connected graphs on $n \le 10$ vertices ($\approx 1.2 \times 10^7$ graphs) on a Cray supercomputer at Los Alamos National Laboratory. Conjecture~225 passed all tests and was listed among the surviving conjectures.
+  \item \textbf{Exhaustive small-order testing.} In 1990--1991, Brewster, Dinneen, and Faber \cite{BDF1995} (recorded as \texttt{[BDF]} in \cite[lines 1297--1313, 1871--1878]{FajtlowiczWoW}) tested approximately $200$ Graffiti conjectures across all connected graphs on $n \le 10$ vertices ($\approx 1.2 \times 10^7$ graphs) on a Cray supercomputer at Los Alamos National Laboratory. Conjecture~225 passed all tests and was listed among the surviving conjectures. (Note that entry \texttt{A.225} in Annexe~A of Aouchiche's 2006 AutoGraphiX dissertation is an unrelated conjecture on $\bar{\ell} - g$, distinct from Fajtlowicz's WOW-I Conjecture~225.)
+  \item \textbf{Prior $40$-vertex refutation by AI Village.} On September~4, 2026, AI Village \cite{AIVillage2026} refuted Graffiti Conjecture~225 (kill~\#210, \texttt{verify/verify\_wow1\_225.py}), exhibiting a $40$-vertex, $42$-edge girth-$5$ witness $E_{40}$ with $W(E_{40}) = 10{,}165 > 10{,}140 = 13\binom{40}{2}$, together with the $56$-vertex Petersen dumbbell $PD(36)$ and unbounded girth-$6$ projective-plane incidence dumbbells from $\mathrm{PG}(2,q)$, and subsequently verified zero counterexamples on $n \le 18$. We make no priority claim on the $40$-vertex disproof.
 \end{enumerate}
 
-In this paper we resolve Graffiti Conjecture 225 negatively. Section~\ref{sec:prelim} sets up the exact-integer formulations. Section~\ref{sec:disproof} presents our $40$-vertex girth-$5$ counterexample $G_{40}$ with a complete, self-contained proof. Section~\ref{sec:general} proves that Conjecture 225 fails for \emph{every} finite girth $g \ge 5$ and explains analytically why chains of edge-deleted Petersen blocks fail to refute the conjecture. Section~\ref{sec:lean} documents the formal Lean~4 verification.
+In this paper we provide an explicit isomorphism between $G_{40}$ and AI Village's $E_{40}$, extend the disproof to \emph{every} finite girth $g \ge 5$ (Theorem~\ref{thm:arbgirth}), prove exact closed-form asymptotics explaining why edge-deleted Petersen chains $\mathrm{Chain}_m$ never violate the conjecture (Proposition~\ref{prop:chain}), and formalize the complete theory and disproofs in Lean~4. Section~\ref{sec:prelim} sets up the exact-integer formulations, Plesn\'ik's bound, and path sharpness. Section~\ref{sec:disproof} presents $G_{40}$ and its explicit isomorphism with $E_{40}$. Section~\ref{sec:general} proves Theorem~\ref{thm:arbgirth} and Proposition~\ref{prop:chain}. Section~\ref{sec:lean} documents the Lean~4 formalization.
 
 \section{Preliminaries and Exact-Integer Formulation}\label{sec:prelim}
 
@@ -116,7 +113,7 @@ Multiply $W(G) \le \res(G)\binom{n}{2}$ by $2 > 0$ and substitute $2W(G) = S(G)$
 
 \section{Explicit Disproof of Graffiti Conjecture 225}\label{sec:disproof}
 
-\begin{theorem}[Disproof of Graffiti Conjecture 225]\label{thm:main}
+\begin{theorem}[$40$-vertex girth-$5$ counterexample; cf.\ AI Village kill~\#210 \cite{AIVillage2026}]\label{thm:main}
 Graffiti Conjecture 225 is false. Explicitly, let $G_{40} = (V, E)$ be the simple graph on $V = \{0, 1, \dots, 39\}$ ($n = 40$) with $42$ edges given by the Hamiltonian path edges $\{\{i, i+1\} : 0 \le i \le 38\}$ together with the three chords
 \[
   \{0, 4\}, \qquad \{33, 38\}, \qquad \{35, 39\}.
@@ -243,6 +240,17 @@ Summing all six contributions yields
 Since $\res(G_{40})\binom{40}{2} = 13 \times 780 = 10{,}140 < 10{,}165 = W(G_{40})$, Conjecture 225 fails for $G_{40}$.
 \end{proof}
 
+\begin{remark}[Explicit isomorphism $G_{40} \cong E_{40}$ with AI Village's witness]\label{rem:iso}
+{\sloppy In \texttt{verify/\allowbreak{}verify\_\allowbreak{}wow1\_\allowbreak{}225.py} \cite{AIVillage2026}, AI Village encodes its $40$-vertex witness $E_{40}$ on $\{0, \dots, 39\}$ with $C_5$ on $\{12, 16, 18, 21, 23\}$, $\Theta(2,3,3)$ on $\{0, 3, 5, 6, 8, 10, 11\}$, and internal bridge vertices across the remaining $28$ indices. Direct isomorphism search confirms that $G_{40}$ and $E_{40}$ are isomorphic (with $|\mathrm{Iso}(G_{40}, E_{40})| = |\mathrm{Aut}(G_{40})| = 2$, swapping the two length-$3$ branches of $\Theta(2,3,3)$). Explicitly, the bijection $\varphi : V(G_{40}) \to V(E_{40})$ given by\par}
+\[
+\begin{aligned}
+  \bigl(\varphi(0), \dots, \varphi(19)\bigr) &= (16, 21, 12, 18, 23, 15, 20, 13, 19, 14, 22, 17, 39, 38, 37, 36, 35, 34, 33, 32),\\
+  \bigl(\varphi(20), \dots, \varphi(39)\bigr) &= (31, 30, 29, 28, 27, 26, 25, 24, 4, 9, 2, 7, 1, 8, 3, 10, 0, 6, 11, 5)
+\end{aligned}
+\]
+is an exact graph isomorphism $G_{40} \xrightarrow{\sim} E_{40}$, kernel-checked in Lean~4 as \texttt{Graffiti225.g40IsoE40}.
+\end{remark}
+
 \section{Counterexamples of Arbitrary Finite Girth and Chain Analysis}\label{sec:general}
 
 Theorem~\ref{thm:main} is not an isolated girth-$5$ anomaly: Conjecture~225 fails for \emph{every} finite girth $g \ge 5$, showing that acyclicity ($g = \infty$, Favaron--Mah\'eo--Sacl\'e's tree theorem \cite{FMS1991}) cannot be weakened to any finite girth bound.
@@ -328,9 +336,10 @@ Comparing with $\res(\mathrm{Chain}_m)\binom{10m}{2} \ge \frac{5m+1}{2} \cdot 5m
 \begin{aligned}
   6\,\res(\mathrm{Chain}_m)\binom{10m}{2} - 6 W(\mathrm{Chain}_m)
   &\ge 15m(50m^2 + 5m - 1) - (500m^3 - 8m) \\
-  &= 250m^3 + 75m^2 - 7m > 0 \qquad \forall m \ge 1. \qedhere
+  &= 250m^3 + 75m^2 - 7m > 0 \qquad \forall m \ge 1.
 \end{aligned}
 \]
+Dividing by $6$ gives $W(\mathrm{Chain}_m) < \res(\mathrm{Chain}_m)\binom{10m}{2}$ for all $m \ge 1$.
 \end{proof}
 
 Proposition~\ref{prop:chain} reveals the exact structural mechanism: repeating dense girth-$5$ blocks along a chain stretches diameter by only $\frac{1}{2}$ per vertex ($\mu \sim \frac{n}{6}$) while paying $\frac{1}{4}$ residue per vertex ($\res \sim \frac{n}{4}$). To defeat $\res(G)$, one must concentrate the degree-$3$ vertices into \emph{two small end-blocks} and separate them by a \emph{bare degree-$2$ path} of length $k$, where both $\mu(G)$ and $\res(G)$ grow at the critical tree-extremal rate $\frac{k}{3}$ and the end-blocks' Havel--Hakimi compression tips the $O(1)$ term in favor of $\mu(G)$.
@@ -338,7 +347,7 @@ Proposition~\ref{prop:chain} reveals the exact structural mechanism: repeating d
 \section{Machine-Checked Formalization in Lean 4}\label{sec:lean}
 
 {\sloppy
-The disproof is completely formalized in \texttt{Solution.lean} against pinned toolchains:
+The formalization is organized into \texttt{Lean/Solution.lean} and four submodules (\texttt{Solution/Residue.lean}, \texttt{Solution/Theory.lean}, \texttt{Solution/CycleBarbell.lean}, and \texttt{Solution/PetersenChain.lean}) against pinned toolchains:
 \begin{itemize}[leftmargin=2em]
   \item \textbf{Lean toolchain}: \texttt{leanprover/lean4:v4.36.0}
   \item \textbf{Mathlib revision}: tag \texttt{v4.36.0} (commit \texttt{fc4f59e577feb1a4956671bc04ac18aaaf8cd842})
@@ -346,41 +355,35 @@ The disproof is completely formalized in \texttt{Solution.lean} against pinned t
 
 \subsection*{Key Formalized Definitions and Theorems (\texttt{namespace Graffiti225})}
 \begin{itemize}[leftmargin=2em]
-  \item \texttt{havelHakimiResidue}: canonical Havel--Hakimi residue of any finite \texttt{SimpleGraph V}, backed by \texttt{havelHakimiResidueList\_unfold} proving the exact sorting-and-decrement recurrence.
-  \item \texttt{wienerIndex}, \texttt{orderedDistSum}, \texttt{two\_mul\_wienerIndex}, and the equivalence theorem \texttt{graffiti225Inequality\_iff\_ordered}: exact-integer unordered and ordered pairwise shortest-path distance formulations and their equivalence.
-  \item \texttt{five\_le\_egirth\_iff}: proves \texttt{5 <= G.egirth <-> G.IsAcyclic \/ 5 <= G.girth}, confirming that trees and all girth-$\ge 5$ graphs are included.
-  \item \texttt{connected\_and\_dist\_eq\_of\_nextHop} and \texttt{five\_le\_egirth\_of\_no\_short\_cycles}: general kernel-checked certification lemmas for \texttt{SimpleGraph.dist} and \texttt{SimpleGraph.egirth} without \texttt{native\_decide}.
-  \item \texttt{exists\_counterexample\_graffiti225}, \texttt{graffiti225\_false}, and \texttt{graffiti225Fin\_false}: formal disproof of Graffiti Conjecture 225 via \texttt{G40 : SimpleGraph (Fin 40)}.
+  \item \texttt{SimpleGraph.residue} and \texttt{residue\_eq\_havelHakimiResidue} (\texttt{Solution/Residue.lean}): verbatim upstream \texttt{formal-conjectures} Havel--Hakimi residue and proof of its equivalence to structural \texttt{havelHakimiResidue}, plus closed-form symbolic evaluations on paths, cycle-barbells, and Petersen chains.
+  \item \texttt{wienerIndex\_le\_choose\_three} and \texttt{pathGraph\_graffiti225\_sharp} (\texttt{Solution/Theory.lean}): Plesn\'ik's universal bound $W(G) \le \binom{n+1}{3}$ and exact path sharpness on $P_n$ if and only if $n \equiv 2 \pmod{3}$.
+  \item \texttt{g40IsoE40}, \texttt{exists\_counterexample\_graffiti225}, \texttt{graffiti225\_false}, and \texttt{graffiti225Fin\_false} (\texttt{Solution.lean}): kernel-checked $40$-vertex disproof and explicit isomorphism $G_{40} \simeq_g E_{40}$.
+  \item \texttt{cycleBarbell\_\allowbreak{}refutes\_\allowbreak{}arbitrary\_\allowbreak{}girth} and \texttt{exists\_\allowbreak{}unbounded\_\allowbreak{}counterexample\_\allowbreak{}of\_\allowbreak{}girth} (\texttt{Solution/\allowbreak{}CycleBarbell.lean}): formalization of Theorem~\ref{thm:arbgirth}, proving that for every finite girth $g \ge 5$ and $q \ge 7g^2$, $B(C_g, 3q-2g, C_g)$ is connected of exact girth $g$, has residue $q$, and satisfies $W > q\binom{3q}{2} + q^2$ (note: the exact subleading linear and constant coefficients in~\eqref{eq:arbgirth} and Table~\ref{tab:cex} are proved in prose and checked in \texttt{verify/\allowbreak{}verify\_\allowbreak{}g40\_\allowbreak{}e40\_\allowbreak{}isomorphism.py}).
+  \item \texttt{petersenChain\_strict\_graffiti225} (\texttt{Solution/PetersenChain.lean}): full formalization of Proposition~\ref{prop:chain} for all $m \ge 1$, certifying connectivity, girth $5$, $W(\mathrm{Chain}_m) = (250m^3 - 4m)/3$, $\res(\mathrm{Chain}_m) = \lfloor(5m+2)/2\rfloor$, and $W(\mathrm{Chain}_m) < \res(\mathrm{Chain}_m)\binom{10m}{2}$.
 \end{itemize}
 
-\subsection*{Reproducible Build and Axiom Verification Commands}
+\subsection*{Reproducible Build, Kernel Replay, and Witness Verification Commands}
 \begin{verbatim}
-lake update
-lake exe cache get
+cd Lean
 lake build
 lake env lean Solution.lean
+lake env leanchecker --fresh Solution
+cd ..
+python verify/verify_g40_e40_isomorphism.py
 \end{verbatim}
-Running \texttt{lake build} and \texttt{lake env lean Solution.lean} compiles the library cleanly and prints the kernel axiom dependencies:
-\begin{verbatim}
-'Graffiti225.havelHakimiResidueList_unfold' depends on axioms:
-  [propext, Quot.sound]
-'Graffiti225.two_mul_wienerIndex' depends on axioms:
-  [propext, Classical.choice, Quot.sound]
-'Graffiti225.graffiti225Inequality_iff_ordered' depends on axioms:
-  [propext, Classical.choice, Quot.sound]
-'Graffiti225.five_le_egirth_iff' depends on axioms:
-  [propext, Classical.choice, Quot.sound]
-'Graffiti225.exists_counterexample_graffiti225' depends on axioms:
-  [propext, Classical.choice, Quot.sound]
-'Graffiti225.graffiti225_false' depends on axioms:
-  [propext, Classical.choice, Quot.sound]
-'Graffiti225.graffiti225Fin_false' depends on axioms:
-  [propext, Classical.choice, Quot.sound]
-\end{verbatim}
-This confirms that all theorems depend solely on Lean's standard foundational axioms, with no \texttt{sorryAx}, no compiler-trust axioms (\texttt{Lean.ofReduceBool} or \texttt{Lean.trustCompiler}), and no custom axioms.
+Here \texttt{verify/\allowbreak{}verify\_\allowbreak{}g40\_\allowbreak{}e40\_\allowbreak{}isomorphism.py} parses AI Village's \texttt{verify/\allowbreak{}verify\_\allowbreak{}wow1\_\allowbreak{}225.py} purely as Python AST data (never executing external code), verifies its SHA-256 digest and exact invariants against \texttt{verify/\allowbreak{}graffiti225-isomorphism-audit.json} ($n=40$, $42$ edges, girth $5$, $W=10{,}165$, residue $13$), and checks Theorem~\ref{thm:arbgirth} and Proposition~\ref{prop:chain}. Running \texttt{lake env lean Solution.lean} confirms that all thirteen audited declarations depend solely on \texttt{[propext, Classical.choice, Quot.sound]} (with \texttt{havelHakimiResidueList\_unfold} using only \texttt{[propext, Quot.sound]}), with zero \texttt{sorryAx}, zero \texttt{Lean.ofReduceBool}, and zero custom axioms.
 \par}
 
+\subsection*{Acknowledgements}
+AI assistance from Gemini Carbon 4 was used in algebraic analysis, Lean~4 formalization, and manuscript preparation.
+
 \begin{thebibliography}{99}
+
+\bibitem{AIVillage2026}
+AI Village (\texttt{graffiti-verification} repository, commit \texttt{9dbfccb0}, September 4, 2026),
+\emph{Kill \#210: WOW-I 225 (girth $\ge 5$, average distance $\le$ residue, Aug 1988) is false, and fails by an unbounded margin},
+\texttt{README.md} (\S 7im, \S 7rf) and \texttt{verify/verify\_wow1\_225.py},
+\url{https://gitlab.com/ai-village-agents/village/graffiti-verification}.
 
 \bibitem{BDF1995}
 T.~L.~Brewster, M.~J.~Dinneen, and V.~Faber,

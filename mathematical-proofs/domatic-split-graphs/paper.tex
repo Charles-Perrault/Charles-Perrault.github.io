@@ -1,4 +1,3 @@
-% Marker: PAPER-DRAFT-DEC13
 % Standalone LaTeX manuscript for Mathematical Proofs Project 1.4
 \documentclass[11pt]{article}
 \usepackage[margin=2.5cm]{geometry}
@@ -14,8 +13,8 @@
   linkcolor=blue!70!black,
   citecolor=red!60!black,
   urlcolor=blue!70!black,
-  pdftitle={Domatic Boundedness of Double-Star-Free Split Graphs (PAPER-DRAFT-DEC13)},
-  pdfauthor={Charlie Perrault and Gemini Carbon 4}
+  pdftitle={Domatic Boundedness of Double-Star-Free Split Graphs},
+  pdfauthor={Charlie Perrault}
 }
 
 \DeclareMathOperator{\dom}{dom}
@@ -37,7 +36,7 @@
 \title{Domatic Boundedness of Double-Star-Free Split Graphs:\\
 Quasilinear Lower Bounds, Exact Triangle-Blowup Separation,\\
 and a Measure-Free Lean~4 Formalization}
-\author{Charlie Perrault and Gemini Carbon 4}
+\author{Charlie Perrault}
 \date{December 13, 2026}
 
 \setlength{\emergencystretch}{3em}
@@ -142,8 +141,8 @@ All graphs considered in our theorems are finite, simple (irreflexive, symmetric
 \begin{itemize}
   \item A set $D \subseteq V$ is \emph{dominating} (\texttt{IsDominatingSet G D}) if $\forall v \in V,\, v \in D \lor (\exists w \in D,\, vw \in E(G))$.
   \item A coloring $\phi : V \to \operatorname{Fin} k$ is \emph{dominating} (\texttt{IsDominatingColoring G $\phi$}) if $\forall v \in V,\, \forall c \in \operatorname{Fin} k,\, \phi(v) = c \lor (\exists w \in V,\, vw \in E(G) \land \phi(w) = c)$.
-  \item A $k$-tuple $D : \operatorname{Fin} k \to \mathcal{P}(V)$ is a \emph{domatic $k$-partition} (\texttt{IsDomaticPartition G D}) if its parts are pairwise disjoint, $\bigcup_{c < k} D_c = V$, and each $D_c$ is a dominating set of $G$. We write \text{\texttt{HasDomaticPartition G k}} when such a $D$ exists.
-  \item For a finite graph $G$, $\dom(G)$ (\texttt{domaticNumber G}) is defined as $\sup \{k \in \mathbb{N} : \text{\texttt{HasDomaticPartition G k}}\}$ in the conditionally complete lattice $\mathbb{N}$.
+  \item A $k$-tuple $D : \operatorname{Fin} k \to \mathcal{P}(V)$ is a \emph{domatic $k$-partition} (\texttt{IsDomaticPartition G D}) if its parts are pairwise disjoint, $\bigcup_{c < k} D_c = V$, and each $D_c$ is a dominating set of $G$. We write \texttt{HasDomaticPartition G k} when such a $D$ exists.
+  \item For a finite graph $G$, the domatic number $\dom(G)$ (\texttt{domaticNumber G}) is defined in the conditionally complete lattice $\mathbb{N}$ as $\sup \{k \in \mathbb{N} : G \text{ admits a domatic } k\text{-partition}\}$.
 \end{itemize}
 
 \begin{lemma}[Basic properties of domatic partitions]
@@ -151,7 +150,7 @@ All graphs considered in our theorems are finite, simple (irreflexive, symmetric
 Let $G = (V,E)$ be a finite simple graph with $V \ne \varnothing$.
 \begin{enumerate}[label=(\alph*)]
   \item $G$ admits a domatic $k$-partition if and only if $G$ admits a dominating $k$-coloring. In particular, $G$ admits no domatic $0$-partition, always admits a domatic $1$-partition, and if $1 \le m \le k$ and $G$ admits a domatic $k$-partition, then $G$ admits a domatic $m$-partition.
-  \item Every dominating $k$-coloring of $G$ satisfies $k \le \deg_G(v) + 1$ for all $v \in V$, so $\{k \in \mathbb{N} : \text{\texttt{HasDomaticPartition G k}}\}$ is nonempty and bounded above by $\delta(G) + 1$, and $1 \le \dom(G) \le \delta(G) + 1$.
+  \item Every dominating $k$-coloring of $G$ satisfies $k \le \deg_G(v) + 1$ for all $v \in V$, so $\{k \in \mathbb{N} : G \text{ admits a domatic } k\text{-partition}\}$ is nonempty and bounded above by $\delta(G) + 1$, and $1 \le \dom(G) \le \delta(G) + 1$.
 \end{enumerate}
 \end{lemma}
 
@@ -181,7 +180,7 @@ To avoid any hidden edge-case ambiguity between informal graph-theoretic convent
   \item \textbf{Degenerate leaf parameters:} Because $r' = \max(r, 2)$, \texttt{hasDomaticPartition\_\allowbreak{}domBound} and \texttt{forb\_\allowbreak{}doubleStar\_\allowbreak{}split\_\allowbreak{}domBounded} remain valid even at $r = 0$ ($S_{0,0} = K_2$, edgeless graphs, where $\delta(G) = 0$ and $\dom(G) = 1$) and $r = 1$ ($S_{1,1} = P_4$), though for $r = 1$ Farber's theorem gives the stronger exact identity $\dom(G) = \delta(G) + 1$.
 \end{enumerate}
 
-\section{Exact Analysis of the $S_{2,2}$-Free Triangle Blowup Family}
+\section{Exact Analysis of the \texorpdfstring{$S_{2,2}$}{S2,2}-Free Triangle Blowup Family}
 \label{sec:blowup}
 
 Before establishing the general lower bound, we prove Theorem~\ref{thm:blowup}. Geometrically, $G_1$ is the split incidence graph of $K_3$ (whose clique vertices represent the $3$ edges of $K_3$ and whose independent vertices represent the $3$ vertices of $K_3$, i.e., the complement of a $3$-matching between $K_1$ and $I$). Replacing each clique vertex by $t$ true twins produces $G_t$.
@@ -230,10 +229,10 @@ We verify that $\phi_t$ is a dominating $k$-coloring. Fix $v \in V(G_t)$ and $c 
 Thus $\phi_t$ is a dominating $k$-coloring, so $\dom(G_t) = \lfloor (3t+3)/2 \rfloor$. Substituting $t = \delta(G_t)/2$ yields $\dom(G_t) = \lfloor \frac{3}{4}\delta(G_t) + \frac{3}{2} \rfloor$, and evaluating at $t = 2$ and $t = 2m$ gives the stated specializations.
 \end{proof}
 
-\section{Quasilinear DOM-Boundedness of $\forb(S_{r,r}) \cap \mathcal{S}$}
+\section{Quasilinear DOM-Boundedness of \texorpdfstring{$\forb(S_{r,r}) \cap \mathcal{S}$}{Forb(Sr,r) cap S}}
 \label{sec:mainproof}
 
-\subsection{Ordered Almost-Inclusion and Top-$k$ Clique Anchor Peeling}
+\subsection{Ordered Almost-Inclusion and Top-\texorpdfstring{$k$}{k} Clique Anchor Peeling}
 
 Let $G = (K \sqcup I, E)$ be a split graph. When $r = 1$ ($P_4$-free), the neighborhoods $\{N_I(x) : x \in K\}$ (where $N_I(x) := N_G(x) \cap I$) are nested by inclusion, so ordering $K$ by $|N_I(\cdot)|$ turns neighborhood containment into a total chain. For general $r \ge 1$, nesting fails, but ordering $K$ by $|N_I(\cdot)|$ still enforces one-sided \emph{almost-inclusion} with defect at most $r - 1$.
 
@@ -441,11 +440,7 @@ We explicitly record what our results leave open and why natural strengthenings 
 
 \subsection{Pinned Toolchain and Package Layout}
 
-All formal proofs reside in the isolated directory:
-\begin{center}
-\texttt{C:\textbackslash Users\textbackslash charlie\textbackslash Documents\textbackslash ChatGPT\textbackslash Mathematical Proofs\textbackslash proof-1.4-domatic-split-graphs}
-\end{center}
-with zero shared mutable dependencies:
+All formal proofs reside in the \texttt{Lean/} subdirectory of the companion reproducibility archive with zero local path or mutable dependencies:
 \begin{itemize}
   \item \textbf{Lean Toolchain (\texttt{lean-toolchain}):} \texttt{leanprover/\allowbreak{}lean4:v4.36.0}
   \item \textbf{Mathlib Revision (\texttt{lakefile.toml}, \texttt{lake-manifest.json}):} \texttt{leanprover-community/\allowbreak{}mathlib4} tag \texttt{v4.36.0}, pinned git commit \texttt{fc4f59e577feb1a49566\allowbreak{}71bc04ac18aaaf8cd842}
@@ -458,7 +453,7 @@ with zero shared mutable dependencies:
       \item \texttt{DomaticSplitGraphs/\allowbreak{}MainTheorem.lean} ($651$ lines: Ordered Almost-Inclusion, top-$k$ extraction, and main DOM-boundedness theorems)
     \end{itemize}
   \item \textbf{Standalone Scripts (strictly separated from Lean proofs):}
-    \texttt{scripts/\allowbreak{}audit\_\allowbreak{}axioms.lean} (axiom audit) and \texttt{scripts/\allowbreak{}verify\_\allowbreak{}triangle\_\allowbreak{}blowup.py} (independent small-$t$ verification for $1 \le t \le 5$).
+    \texttt{Lean/\allowbreak{}scripts/\allowbreak{}audit\_\allowbreak{}axioms.lean} (axiom audit, recorded in \texttt{axiom\_\allowbreak{}audit.txt}) and \texttt{Lean/\allowbreak{}scripts/\allowbreak{}verify\_\allowbreak{}triangle\_\allowbreak{}blowup.py} (independent small-$t$ verification for $1 \le t \le 5$).
 \end{itemize}
 
 \subsection{Correspondence Between Paper Statements and Lean Declarations}
@@ -506,16 +501,22 @@ Theorem~\ref{thm:main}(iii) & \texttt{forb\_\allowbreak{}doubleStar\_\allowbreak
 
 \subsection{Build Command and Axiom Audit}
 
-From PowerShell inside \texttt{proof-1.4-domatic-split-graphs}, the complete verification and axiom audit run via:
+From the \texttt{Lean/} directory of the companion archive, the complete verification, fresh kernel replay, and finite witness check run via:
 \begin{verbatim}
 lake build
 lake env lean scripts/audit_axioms.lean
+lake env leanchecker --fresh DomaticSplitGraphs
+python scripts/verify_triangle_blowup.py
 \end{verbatim}
-The command \texttt{lake build} succeeds cleanly across all $2618$ targets with zero \texttt{sorry}s and zero \texttt{admit}s. Running \texttt{\#print axioms} in \texttt{scripts/\allowbreak{}audit\_\allowbreak{}axioms.lean} on all thirteen primary theorems (\texttt{isSplitGraph\_\allowbreak{}triangleBlowup}, \texttt{isDoubleStarFree\_\allowbreak{}triangleBlowup}, \texttt{minDegree\_\allowbreak{}triangleBlowup}, \texttt{domaticNumber\_\allowbreak{}triangleBlowup}, \texttt{triangleBlowup\_\allowbreak{}two\_\allowbreak{}not\_\allowbreak{}domatically\_\allowbreak{}full}, \texttt{triangleBlowup\_\allowbreak{}even\_\allowbreak{}family}, \texttt{exists\_\allowbreak{}coloring\_\allowbreak{}of\_\allowbreak{}symmetric\_\allowbreak{}lll}, \texttt{exists\_\allowbreak{}coloring\_\allowbreak{}of\_\allowbreak{}bernoulli\_\allowbreak{}lll}, \texttt{card\_\allowbreak{}sdiff\_\allowbreak{}indepNeighbors\_\allowbreak{}le}, \texttt{hasDomaticPartition\_\allowbreak{}domBound}, \texttt{domBound\_\allowbreak{}le\_\allowbreak{}domaticNumber}, \texttt{forb\_\allowbreak{}balanced\_\allowbreak{}doubleStar\_\allowbreak{}split\_\allowbreak{}domBounded}, and \texttt{forb\_\allowbreak{}doubleStar\_\allowbreak{}split\_\allowbreak{}domBounded}) certifies that every theorem depends solely on Lean's three standard foundational axioms:
+{\raggedright
+The command \texttt{lake build} compiles all targets cleanly with zero \texttt{sorry}s and zero \texttt{admit}s. Running \texttt{\#print axioms} in \texttt{scripts/\allowbreak{}audit\_\allowbreak{}axioms.lean} (recorded in \texttt{axiom\_\allowbreak{}audit.txt}) on all thirteen primary theorems---\texttt{isSplitGraph\_\allowbreak{}triangleBlowup}, \texttt{isDoubleStarFree\_\allowbreak{}triangleBlowup}, \texttt{minDegree\_\allowbreak{}triangleBlowup}, \texttt{domaticNumber\_\allowbreak{}triangleBlowup}, \texttt{triangleBlowup\_\allowbreak{}two\_\allowbreak{}not\_\allowbreak{}domatically\_\allowbreak{}full}, \texttt{triangleBlowup\_\allowbreak{}even\_\allowbreak{}family}, \texttt{exists\_\allowbreak{}coloring\_\allowbreak{}of\_\allowbreak{}symmetric\_\allowbreak{}lll}, \texttt{exists\_\allowbreak{}coloring\_\allowbreak{}of\_\allowbreak{}bernoulli\_\allowbreak{}lll}, \texttt{card\_\allowbreak{}sdiff\_\allowbreak{}indepNeighbors\_\allowbreak{}le}, \texttt{hasDomaticPartition\_\allowbreak{}domBound}, \texttt{domBound\_\allowbreak{}le\_\allowbreak{}domaticNumber}, \texttt{forb\_\allowbreak{}balanced\_\allowbreak{}doubleStar\_\allowbreak{}split\_\allowbreak{}domBounded}, and \texttt{forb\_\allowbreak{}doubleStar\_\allowbreak{}split\_\allowbreak{}domBounded}---certifies that every theorem depends solely on Lean's three standard foundational axioms:
 \[
   \texttt{[propext, Classical.choice, Quot.sound]}.
 \]
-\emph{Local PDF compilation note:} no local \TeX{} engine (\texttt{pdflatex}, \texttt{xelatex}, \texttt{lualatex}, \texttt{latexmk}, or \texttt{tectonic}) is installed on the Windows verification host; \texttt{paper.tex} uses only standard \texttt{article} and AMS packages and passes static character, math-mode, environment, brace, reference, and citation checks.
+\par}
+
+\subsection*{Acknowledgements}
+AI assistance from Gemini Carbon 4 was used in proof exploration, Lean~4 formalization, and manuscript preparation.
 
 \begin{thebibliography}{10}
 

@@ -1,0 +1,2779 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" href="../icon.png"><title>Lean proof: Codimension-One Covering Minima of Standard Terminal Simplices</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title"><img src="../icon.png" width="20" height="20" alt=""> Lean proof: Codimension-One Covering Minima of Standard Terminal Simplices</h1><nav class="bar" aria-label="File actions"><a href="../">← File list</a><a href="./">Read paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><details open><summary>TerminalSimplexCovering/MainTheorems.lean</summary><pre>import TerminalSimplexCovering.OrderedFloorField
+import TerminalSimplexCovering.TorusPotential
+import TerminalSimplexCovering.SimplexGeometry
+import TerminalSimplexCovering.DimFiveMilestone
+
+namespace TerminalSimplexCovering
+
+section GeneralDimension
+variable {F : Type} [LinearOrderedFloorField F]
+
+/-! ### Theorem B (Part 1): Codimension-One Covering Minimum `μ_{d-1}(T_d, ℤ^d) = (d - 1)/2` for All `d ≥ 2` -/
+
+theorem nat_add_one_sub_two_eq {d : Nat} :
+    (((d + 1 : Nat) : F) - 2) / 2 = ((d : F) - 1) / 2 := by
+  rw [natCast_succ_F]
+  have h2 : (2 : F) ≠ 0 := two_ne_zero_F
+  grind
+
+/-- **Theorem B (Exact Commensurable Line Covering for All `d ≥ 2`):**
+    Over any linear ordered floor field `F`, every affine line `x + F • v` (`v ≠ 0`)
+    with commensurable velocity differences intersects `((d - 1)/2) T_d + ℤ^d` (`ε = 0`). -/
+theorem theoremB_commensurable_line_hits {d : Nat} (hd : 2 ≤ d) (x v : Fin d → F)
+    (hv : ∃ j : Fin d, v j ≠ 0)
+    (hcomm : ∃ P : F, 0 &lt; P ∧ ∀ i j : Fin (d + 1), ∃ z : Int,
+      P * (liftPoint d v i - liftPoint d v j) = (z : F)) :
+    lineIntersectsArrangement d (((d : F) - 1) / 2) x v := by
+  have hnonconst := liftPoint_nonconst_of_nonzero hv
+  obtain ⟨t, k, htk⟩ := torus_line_covering_exact_commensurable (F := F) (n := d + 1) (by omega)
+    (liftPoint d x) (liftPoint d v) hnonconst hcomm
+  refine ⟨t, ?_⟩
+  have hmu0 : (0 : F) ≤ ((d : F) - 1) / 2 := by
+    apply div_nonneg_F _ zero_lt_two_F
+    have hd2 : (2 : F) ≤ (d : F) := by
+      have hc := (intCast_le_iff_F (F := F)).mpr (Int.ofNat_le.mpr hd)
+      have h2c : ((2 : Nat) : F) = 2 := (Lean.Grind.Semiring.ofNat_eq_natCast 2).symm
+      rw [intCast_natCast_F, intCast_natCast_F, h2c] at hc
+      exact hc
+    have := @zero_lt_one_F F _
+    grind
+  rw [inTerminalArrangement_iff_torus hmu0]
+  refine ⟨k, ?_⟩
+  have hcongr : finSum (d + 1) (fun r =&gt; fracF (liftPoint d (fun j =&gt; x j + t * v j) r -
+      liftPoint d (fun j =&gt; x j + t * v j) k)) =
+      finSum (d + 1) (fun r =&gt; fracF ((liftPoint d x r + t * liftPoint d v r) -
+        (liftPoint d x k + t * liftPoint d v k))) := by
+    apply finSum_congr; intro r
+    rw [liftPoint_affine, liftPoint_affine]
+  rw [hcongr]
+  rw [nat_add_one_sub_two_eq] at htk
+  exact htk
+
+/-- Every two-speed direction `v` (where `liftPoint d v` takes at most two values `{a, b}`,
+    including all coordinate axes `e_m`, the diagonal `1_d`, and all `{0, c}` directions
+    over ANY ordered floor field `F`) is automatically commensurable and hits `((d - 1)/2) T_d + ℤ^d`! -/
+theorem theoremB_two_speed_line_hits {d : Nat} (hd : 2 ≤ d) (x v : Fin d → F)
+    (hv : ∃ j : Fin d, v j ≠ 0)
+    (htwospeed : ∃ a b : F, a &lt; b ∧ ∀ r : Fin (d + 1), liftPoint d v r = a ∨ liftPoint d v r = b) :
+    lineIntersectsArrangement d (((d : F) - 1) / 2) x v := by
+  obtain ⟨a, b, hab, hvals⟩ := htwospeed
+  apply theoremB_commensurable_line_hits hd x v hv
+  have hba : 0 &lt; b - a := by grind
+  have hbane : b - a ≠ 0 := by grind
+  refine ⟨1 / (b - a), div_pos_F zero_lt_one_F hba, fun i j =&gt; ?_⟩
+  rcases hvals i with hi | hi &lt;;&gt; rcases hvals j with hj | hj
+  · refine ⟨0, ?_⟩; rw [hi, hj, intCast_zero_F]; grind
+  · refine ⟨-1, ?_⟩; rw [hi, hj, intCast_neg_F, intCast_one_F]; grind
+  · refine ⟨1, ?_⟩; rw [hi, hj, intCast_one_F]; grind
+  · refine ⟨0, ?_⟩; rw [hi, hj, intCast_zero_F]; grind
+
+/-- **Theorem B (Arbitrary-Direction Upper Bound for All `d ≥ 2`):**
+    Over any linear ordered floor field `F`, for every `μ &gt; (d - 1)/2`, `μ T_d + ℤ^d`
+    intersects every `1`-dimensional affine line `x + F • v` (`v ≠ 0`). -/
+theorem theoremB_upper_bound {d : Nat} (hd : 2 ≤ d) {mu : F}
+    (hmu : ((d : F) - 1) / 2 &lt; mu) :
+    coversAllAffineLines d mu := by
+  have hd2 : (2 : F) ≤ (d : F) := by
+    have hc := (intCast_le_iff_F (F := F)).mpr (Int.ofNat_le.mpr hd)
+    have h2c : ((2 : Nat) : F) = 2 := (Lean.Grind.Semiring.ofNat_eq_natCast 2).symm
+    rw [intCast_natCast_F, intCast_natCast_F, h2c] at hc
+    exact hc
+  have hbase0 : (0 : F) ≤ ((d : F) - 1) / 2 := by
+    apply div_nonneg_F _ zero_lt_two_F
+    have := @zero_lt_one_F F _; grind
+  have hmu0 : (0 : F) ≤ mu := by grind
+  refine ⟨hmu0, fun x v hv =&gt; ?_⟩
+  have heps : 0 &lt; mu - ((d : F) - 1) / 2 := by grind
+  have hnonconst := liftPoint_nonconst_of_nonzero hv
+  obtain ⟨t, k, htk⟩ := torus_line_covering_add_eps (F := F) (n := d + 1) (by omega)
+    (liftPoint d x) (liftPoint d v) hnonconst heps
+  refine ⟨t, ?_⟩
+  rw [inTerminalArrangement_iff_torus hmu0]
+  refine ⟨k, ?_⟩
+  have hcongr : finSum (d + 1) (fun r =&gt; fracF (liftPoint d (fun j =&gt; x j + t * v j) r -
+      liftPoint d (fun j =&gt; x j + t * v j) k)) =
+      finSum (d + 1) (fun r =&gt; fracF ((liftPoint d x r + t * liftPoint d v r) -
+        (liftPoint d x k + t * liftPoint d v k))) := by
+    apply finSum_congr; intro r
+    rw [liftPoint_affine, liftPoint_affine]
+  rw [hcongr]
+  rw [nat_add_one_sub_two_eq] at htk
+  have hrhs : ((d : F) - 1) / 2 + (mu - ((d : F) - 1) / 2) = mu := by grind
+  rw [hrhs] at htk
+  exact htk
+
+/-- **Theorem B (Sharpness Lower Bound for All `d ≥ 2`):**
+    For every `0 ≤ μ &lt; (d - 1)/2`, the explicit coordinate line
+    `U* = (1/d, 2/d, ..., (d-1)/d, 0) + F • e_d` misses `μ T_d + ℤ^d`. -/
+theorem theoremB_lower_bound {d : Nat} (hd : 2 ≤ d) {mu : F}
+    (hmu0 : 0 ≤ mu) (hmuLt : mu &lt; ((d : F) - 1) / 2) :
+    ∃ x v : Fin d → F, (∃ j : Fin d, v j ≠ 0) ∧ ¬lineIntersectsArrangement d mu x v :=
+  ⟨witnessBase d, witnessDir d, witnessDir_nonzero hd, witness_line_avoids_lt hd hmu0 hmuLt⟩
+
+/-- **Theorem B (`μ_{d-1}(T_d, ℤ^d) = (d - 1)/2` for All `d ≥ 2`):**
+    Polymorphic evaluation of the codimension-one covering minimum of `T_d` for every `d ≥ 2`. -/
+theorem theoremB_mu_codim_one {d : Nat} (hd : 2 ≤ d) :
+    isCodimOneCoveringMinimum (F := F) d (((d : F) - 1) / 2) :=
+  ⟨fun _ hmu =&gt; theoremB_upper_bound hd hmu,
+   fun _ hmu0 hmuLt =&gt; theoremB_lower_bound hd hmu0 hmuLt⟩
+
+/-! ### Exact Covering Radius `μ_d(T_d, ℤ^d) = d / 2` for All `d ≥ 1` -/
+
+theorem maskCount_all_true (n : Nat) : maskCount n (fun _ =&gt; true) = n := by
+  induction n with
+  | zero =&gt; rfl
+  | succ k ih =&gt; simp [maskCount, ih]
+
+/-- Exact covering radius upper bound: for every `d ≥ 1` and every `x ∈ F^d`,
+    `x ∈ (d / 2) T_d + ℤ^d` (González Merino &amp; Schymura 2017, Prop. 4.8). -/
+theorem terminal_covering_radius_upper {d : Nat} (_hd : 1 ≤ d) (x : Fin d → F) :
+    inTerminalArrangement d ((d : F) / 2) x := by
+  have hd0 : (0 : F) ≤ (d : F) / 2 := div_nonneg_F (natCast_nonneg_F d) zero_lt_two_F
+  rw [inTerminalArrangement_iff_torus hd0]
+  obtain ⟨k, _, hk⟩ := exists_masked_anchor_le (F := F) (n := d + 1)
+    (fun _ =&gt; true) ⟨⟨0, Nat.succ_pos d⟩, rfl⟩ (liftPoint d x)
+  refine ⟨k, ?_⟩
+  simp only [↓reduceIte] at hk
+  rw [maskCount_all_true, natCast_succ_F] at hk
+  have hsimp : ((d : F) + 1 - 1) / 2 = (d : F) / 2 := by
+    have h2 : (2 : F) ≠ 0 := two_ne_zero_F
+    grind
+  rw [hsimp] at hk
+  exact hk
+
+/-- Deep-hole witness `(1/(d+1), 2/(d+1), ..., d/(d+1))` for `μ_d(T_d, ℤ^d) ≥ d / 2`. -/
+def deepHoleTerminal (d : Nat) (j : Fin d) : F :=
+  ((j.val + 1 : Nat) : F) / ((d + 1 : Nat) : F)
+
+theorem terminal_covering_radius_lower {d : Nat} (_hd : 1 ≤ d) {mu : F}
+    (hmu0 : 0 ≤ mu) (hmuLt : mu &lt; (d : F) / 2) :
+    ¬inTerminalArrangement d mu (deepHoleTerminal d) := by
+  intro hmem
+  rw [inTerminalArrangement_iff_torus hmu0] at hmem
+  obtain ⟨k, hkle⟩ := hmem
+  let P := liftPoint d (deepHoleTerminal (F := F) d)
+  let s : F := -P k
+  have hPr : ∀ r : Fin (d + 1), P r = (r.val : F) / ((d + 1 : Nat) : F) := by
+    intro r
+    dsimp [P, liftPoint, deepHoleTerminal]
+    by_cases hr0 : r.val = 0
+    · simp [hr0, natCast_zero_F]; grind
+    · have heq : (r.val - 1) + 1 = r.val := by omega
+      simp [hr0, heq]
+  have hsum_eq : finSum (d + 1) (fun r =&gt; fracF (P r - P k)) =
+      finSum (d + 1) (fun r =&gt; fracF (s + (r.val : F) / ((d + 1 : Nat) : F))) := by
+    apply finSum_congr; intro r
+    dsimp [s]; rw [hPr r]
+    have : (r.val : F) / ((d + 1 : Nat) : F) - P k = -P k + (r.val : F) / ((d + 1 : Nat) : F) := by grind
+    rw [this]
+  have hherm := hermite_frac_sum (F := F) (d := d + 1) (by omega) s
+  have hf0 : 0 ≤ fracF (((d + 1 : Nat) : F) * s) := fracF_nonneg _
+  have hd1 : (((d + 1 : Nat) : F) - 1) / 2 = (d : F) / 2 := by
+    rw [natCast_succ_F]; have h2 : (2 : F) ≠ 0 := two_ne_zero_F; grind
+  have hkle&#x27; : finSum (d + 1) (fun r =&gt; fracF (P r - P k)) ≤ mu := hkle
+  rw [hsum_eq, hherm, hd1] at hkle&#x27;
+  grind
+
+/-! ### Theorem B (Part 2): Arbitrary Terminal `d`-Polytopes via Direct Sums -/
+
+def projLeft {d1 d2 : Nat} {A : Type} (y : Fin (d1 + d2) → A) (i : Fin d1) : A :=
+  y ⟨i.val, by have := i.isLt; omega⟩
+
+def projRight {d1 d2 : Nat} {A : Type} (y : Fin (d1 + d2) → A) (j : Fin d2) : A :=
+  y ⟨d1 + j.val, by have := j.isLt; omega⟩
+
+def appendVec {d1 d2 : Nat} {A : Type} (x : Fin d1 → A) (y : Fin d2 → A) (r : Fin (d1 + d2)) : A :=
+  if h : r.val &lt; d1 then x ⟨r.val, h⟩ else y ⟨r.val - d1, by have := r.isLt; omega⟩
+
+@[simp] theorem projLeft_append {d1 d2 : Nat} {A : Type} (x : Fin d1 → A) (y : Fin d2 → A) (i : Fin d1) :
+    projLeft (appendVec x y) i = x i := by
+  unfold projLeft appendVec
+  simp [i.isLt]
+
+@[simp] theorem projRight_append {d1 d2 : Nat} {A : Type} (x : Fin d1 → A) (y : Fin d2 → A) (j : Fin d2) :
+    projRight (appendVec x y) j = y j := by
+  unfold projRight appendVec
+  have h : ¬(d1 + j.val &lt; d1) := by omega
+  have hsub : d1 + j.val - d1 = j.val := by omega
+  simp [h, hsub]
+
+/-- Inductive representation of a terminal `d`-polytope in `F^d` (Codenotti–Santos–Schymura 2021;
+    Krivokuća 2026): either a translated standard terminal simplex `shift + T_d` containing `0`
+    (`d ≥ 1`), or a direct sum `P ⊕ Q` in `F^(d1 + d2) = F^d1 ⊕ F^d2`. -/
+inductive TerminalPolytope (F : Type) [LinearOrderedFloorField F] : Nat → Type where
+  | simplex {d : Nat} (hd : 1 ≤ d) (shift : Fin d → F)
+      (horigin : inTerminalSimplex d (fun j =&gt; -shift j)) : TerminalPolytope F d
+  | directSum {d1 d2 : Nat} (P : TerminalPolytope F d1) (Q : TerminalPolytope F d2) :
+      TerminalPolytope F (d1 + d2)
+
+theorem TerminalPolytope.dim_pos {d : Nat} (T : TerminalPolytope F d) : 1 ≤ d := by
+  induction T with
+  | simplex hd _ _ =&gt; exact hd
+  | directSum _ _ ih1 ih2 =&gt; omega
+
+/-- Membership in the dilated terminal polytope `μ T`: for `shift + T_d` this is
+    `y - μ • shift ∈ μ T_d`; for `P ⊕ Q` this is `∃ μ1 μ2 ≥ 0, μ1 + μ2 = μ` with
+    `projLeft y ∈ μ1 P` and `projRight y ∈ μ2 Q` (matching `μ (P ⊕ Q)`). -/
+def inDilatedPolytope : {d : Nat} → TerminalPolytope F d → F → (Fin d → F) → Prop
+  | _, .simplex _ shift _, mu, y =&gt;
+      inDilatedTerminalSimplex _ mu (fun j =&gt; y j - mu * shift j)
+  | _, .directSum P Q, mu, y =&gt;
+      ∃ mu1 mu2 : F, 0 ≤ mu1 ∧ 0 ≤ mu2 ∧ mu1 + mu2 = mu ∧
+        inDilatedPolytope P mu1 (projLeft y) ∧
+        inDilatedPolytope Q mu2 (projRight y)
+
+def inPolytopeArrangement {d : Nat} (T : TerminalPolytope F d) (mu : F) (x : Fin d → F) : Prop :=
+  ∃ z : Fin d → Int, inDilatedPolytope T mu (fun j =&gt; x j - (z j : F))
+
+def polytopeLineIntersects {d : Nat} (T : TerminalPolytope F d) (mu : F) (x v : Fin d → F) : Prop :=
+  ∃ t : F, inPolytopeArrangement T mu (fun j =&gt; x j + t * v j)
+
+def polytopeCoversAllLines {d : Nat} (T : TerminalPolytope F d) (mu : F) : Prop :=
+  0 ≤ mu ∧ ∀ x v : Fin d → F, (∃ j : Fin d, v j ≠ 0) → polytopeLineIntersects T mu x v
+
+def isPolytopeCodimOneMinimum {d : Nat} (T : TerminalPolytope F d) (muStar : F) : Prop :=
+  (∀ mu : F, muStar &lt; mu → polytopeCoversAllLines T mu) ∧
+  (∀ mu : F, 0 ≤ mu → mu &lt; muStar →
+    ∃ x v : Fin d → F, (∃ j : Fin d, v j ≠ 0) ∧ ¬polytopeLineIntersects T mu x v)
+
+/-- Origin membership implies `0 ∈ μ T` for all `μ ≥ 0`, hence dilation monotonicity
+    `μ1 ≤ μ2 → μ1 T ⊆ μ2 T`. -/
+theorem inDilatedPolytope_zero {d : Nat} (T : TerminalPolytope F d) {mu : F} (hmu : 0 ≤ mu) :
+    inDilatedPolytope T mu (fun _ =&gt; 0) := by
+  induction T generalizing mu with
+  | @simplex d _ shift horigin =&gt;
+    obtain ⟨lam0, h0nonneg, h0sum, h0coord⟩ := horigin
+    refine ⟨fun k =&gt; mu * lam0 k, ?_, ?_, ?_⟩
+    · intro k; exact mul_nonneg_F hmu (h0nonneg k)
+    · rw [finSum_mul_left, h0sum]; grind
+    · intro j
+      have hc := h0coord j
+      dsimp only at hc ⊢
+      have : (0 : F) - mu * shift j = mu * (-shift j) := by grind
+      rw [this, hc, ← finSum_mul_left]
+      apply finSum_congr; intro k; grind
+  | directSum P Q ihP ihQ =&gt;
+    refine ⟨mu, 0, hmu, by grind, by grind, ?_, ?_⟩
+    · exact ihP hmu
+    · exact ihQ (by grind)
+
+theorem inDilatedPolytope_mono {d : Nat} (T : TerminalPolytope F d) {mu1 mu2 : F}
+    (h12 : mu1 ≤ mu2) {y : Fin d → F} (hy : inDilatedPolytope T mu1 y) :
+    inDilatedPolytope T mu2 y := by
+  induction T generalizing mu1 mu2 with
+  | @simplex d _ shift horigin =&gt;
+    obtain ⟨lam1, h1nonneg, h1sum, h1coord⟩ := hy
+    obtain ⟨lam0, h0nonneg, h0sum, h0coord⟩ := horigin
+    let diff := mu2 - mu1
+    have hdiff : 0 ≤ diff := by dsimp [diff]; grind
+    refine ⟨fun k =&gt; lam1 k + diff * lam0 k, ?_, ?_, ?_⟩
+    · intro k
+      have := h1nonneg k
+      have := mul_nonneg_F hdiff (h0nonneg k)
+      grind
+    · rw [finSum_add, finSum_mul_left, h1sum, h0sum]; dsimp [diff]; grind
+    · intro j
+      have hc1 := h1coord j
+      have hc0 := h0coord j
+      dsimp only at hc1 hc0 ⊢
+      have hlin : finSum (d + 1) (fun k =&gt; (lam1 k + diff * lam0 k) * terminalVertex d k j) =
+          finSum (d + 1) (fun k =&gt; lam1 k * terminalVertex d k j) +
+          diff * finSum (d + 1) (fun k =&gt; lam0 k * terminalVertex d k j) := by
+        rw [← finSum_mul_left, ← finSum_add]
+        apply finSum_congr; intro k; grind
+      rw [hlin, ← hc1, ← hc0]
+      dsimp [diff]; grind
+  | directSum P Q ihP ihQ =&gt;
+    obtain ⟨a1, b1, ha1, hb1, hab1, hyP, hyQ⟩ := hy
+    refine ⟨a1 + (mu2 - mu1), b1, by grind, hb1, by grind, ?_, hyQ⟩
+    exact ihP (by grind) hyP
+
+theorem inPolytopeArrangement_mono {d : Nat} (T : TerminalPolytope F d) {mu1 mu2 : F}
+    (h12 : mu1 ≤ mu2) {x : Fin d → F} (hx : inPolytopeArrangement T mu1 x) :
+    inPolytopeArrangement T mu2 x := by
+  obtain ⟨z, hz⟩ := hx
+  exact ⟨z, inDilatedPolytope_mono T h12 hz⟩
+
+/-- Covering radius upper bound `μ_d(T, ℤ^d) ≤ d / 2` for every terminal `d`-polytope `T` (`ε = 0`). -/
+theorem polytope_covering_radius_upper {d : Nat} (T : TerminalPolytope F d) (x : Fin d → F) :
+    inPolytopeArrangement T ((d : F) / 2) x := by
+  induction T with
+  | @simplex d hd shift _ =&gt;
+    let mu : F := (d : F) / 2
+    obtain ⟨z, hz⟩ := terminal_covering_radius_upper hd (fun j =&gt; x j - mu * shift j)
+    refine ⟨z, ?_⟩
+    unfold inDilatedPolytope
+    have heq : (fun j =&gt; (x j - (z j : F)) - mu * shift j) =
+        (fun j =&gt; (x j - mu * shift j) - (z j : F)) := by
+      funext j; grind
+    rw [heq]; exact hz
+  | @directSum d1 d2 P Q ihP ihQ =&gt;
+    obtain ⟨z1, hz1⟩ := ihP (projLeft x)
+    obtain ⟨z2, hz2⟩ := ihQ (projRight x)
+    refine ⟨appendVec z1 z2, (d1 : F) / 2, (d2 : F) / 2, ?_, ?_, ?_, ?_, ?_⟩
+    · exact div_nonneg_F (natCast_nonneg_F d1) zero_lt_two_F
+    · exact div_nonneg_F (natCast_nonneg_F d2) zero_lt_two_F
+    · rw [natCast_add_F]; have h2 : (2 : F) ≠ 0 := two_ne_zero_F; grind
+    · have h1 : projLeft (fun j =&gt; x j - ((appendVec z1 z2 j : Int) : F)) =
+          (fun i =&gt; projLeft x i - (z1 i : F)) := by
+        funext i; unfold projLeft; simp [appendVec, i.isLt]
+      rw [h1]; exact hz1
+    · have h2 : projRight (fun j =&gt; x j - ((appendVec z1 z2 j : Int) : F)) =
+          (fun i =&gt; projRight x i - (z2 i : F)) := by
+        funext i; unfold projRight appendVec
+        have hn : ¬(d1 + i.val &lt; d1) := by omega
+        have hs : d1 + i.val - d1 = i.val := by omega
+        simp [hn, hs]
+      rw [h2]; exact hz2
+
+/-- Covering radius lower bound `μ_d(T, ℤ^d) ≥ d / 2` for every terminal `d`-polytope `T`. -/
+theorem polytope_covering_radius_lower {d : Nat} (T : TerminalPolytope F d) {mu : F}
+    (hmu0 : 0 ≤ mu) (hmuLt : mu &lt; (d : F) / 2) :
+    ∃ x : Fin d → F, ¬inPolytopeArrangement T mu x := by
+  induction T generalizing mu with
+  | @simplex d hd shift _ =&gt;
+    refine ⟨fun j =&gt; deepHoleTerminal d j + mu * shift j, ?_⟩
+    rintro ⟨z, hz⟩
+    apply terminal_covering_radius_lower hd hmu0 hmuLt
+    refine ⟨z, ?_⟩
+    unfold inDilatedPolytope at hz
+    have heq : (fun j =&gt; deepHoleTerminal d j - (z j : F)) =
+        (fun j =&gt; (deepHoleTerminal d j + mu * shift j - (z j : F)) - mu * shift j) := by
+      funext j; grind
+    rw [heq]; exact hz
+  | @directSum d1 d2 P Q ihP ihQ =&gt;
+    have hd1 : 1 ≤ d1 := P.dim_pos
+    have hd2 : 1 ≤ d2 := Q.dim_pos
+    have hd1F : (1 : F) ≤ (d1 : F) := by
+      have hc := (intCast_le_iff_F (F := F)).mpr (Int.ofNat_le.mpr hd1)
+      rw [intCast_natCast_F, intCast_natCast_F, natCast_one_F] at hc; exact hc
+    have hd2F : (1 : F) ≤ (d2 : F) := by
+      have hc := (intCast_le_iff_F (F := F)).mpr (Int.ofNat_le.mpr hd2)
+      rw [intCast_natCast_F, intCast_natCast_F, natCast_one_F] at hc; exact hc
+    rw [natCast_add_F] at hmuLt
+    have h2pos : (0 : F) &lt; 2 := zero_lt_two_F
+    have h2ne : (2 : F) ≠ 0 := two_ne_zero_F
+    have h3pos : (0 : F) &lt; 3 := by have := @zero_lt_one_F F _; grind
+    have h3ne : (3 : F) ≠ 0 := by grind
+    have h4pos : (0 : F) &lt; 4 := by have := @zero_lt_one_F F _; grind
+    have h4ne : (4 : F) ≠ 0 := by grind
+    let gap3 : F := (((d1 : F) + (d2 : F)) / 2 - mu) / 3
+    let eps : F := if gap3 ≤ 1 / 4 then gap3 else 1 / 4
+    have hgap3 : 0 &lt; gap3 := div_pos_F (by grind) h3pos
+    have hepsPos : 0 &lt; eps := by
+      dsimp [eps]; by_cases h : gap3 ≤ 1 / 4 &lt;;&gt; simp [h]
+      · exact hgap3
+      · exact div_pos_F zero_lt_one_F h4pos
+    have hepsLe14 : eps ≤ 1 / 4 := by
+      dsimp [eps]; by_cases h : gap3 ≤ 1 / 4 &lt;;&gt; simp [h] &lt;;&gt; grind
+    have hepsLeGap : eps ≤ gap3 := by
+      dsimp [eps]; by_cases h : gap3 ≤ 1 / 4 &lt;;&gt; simp [h] &lt;;&gt; grind
+    let c1 : F := (d1 : F) / 2 - eps
+    let c2 : F := (d2 : F) / 2 - eps
+    have hc10 : 0 ≤ c1 := by dsimp [c1]; grind
+    have hc20 : 0 ≤ c2 := by dsimp [c2]; grind
+    have hc1Lt : c1 &lt; (d1 : F) / 2 := by dsimp [c1]; grind
+    have hc2Lt : c2 &lt; (d2 : F) / 2 := by dsimp [c2]; grind
+    have hmuLtSum : mu &lt; c1 + c2 := by dsimp [c1, c2, gap3] at hepsLeGap ⊢; grind
+    obtain ⟨x1, hx1⟩ := ihP hc10 hc1Lt
+    obtain ⟨x2, hx2⟩ := ihQ hc20 hc2Lt
+    refine ⟨appendVec x1 x2, ?_⟩
+    rintro ⟨z, mu1, mu2, hmu10, hmu20, hsum, hyP, hyQ⟩
+    have hleft : projLeft (fun j =&gt; appendVec x1 x2 j - (z j : F)) =
+        (fun i =&gt; x1 i - ((projLeft z i : Int) : F)) := by
+      funext i; unfold projLeft; simp [appendVec, i.isLt]
+    have hright : projRight (fun j =&gt; appendVec x1 x2 j - (z j : F)) =
+        (fun i =&gt; x2 i - ((projRight z i : Int) : F)) := by
+      funext i; unfold projRight appendVec
+      have hn : ¬(d1 + i.val &lt; d1) := by omega
+      have hs : d1 + i.val - d1 = i.val := by omega
+      simp [hn, hs]
+    rw [hleft] at hyP
+    rw [hright] at hyQ
+    by_cases h1 : mu1 ≤ c1
+    · exact hx1 (inPolytopeArrangement_mono P h1 ⟨projLeft z, hyP⟩)
+    · have h2le : mu2 ≤ c2 := by grind
+      exact hx2 (inPolytopeArrangement_mono Q h2le ⟨projRight z, hyQ⟩)
+
+/-- Base case `d = 1`: `0 • T_1 + ℤ = ℤ` covers every `1`-dimensional line `x + F • v` (`v ≠ 0`) in `F^1`! -/
+theorem simplex_dim1_covers_zero (shift : Fin 1 → F)
+    (horigin : inTerminalSimplex 1 (fun j =&gt; -shift j))
+    {mu : F} (hmu0 : 0 ≤ mu) :
+    polytopeCoversAllLines (TerminalPolytope.simplex (by omega) shift horigin) mu := by
+  refine ⟨hmu0, fun x v hv =&gt; ?_⟩
+  obtain ⟨j0, hj0⟩ := hv
+  have hj0eq : j0 = ⟨0, by omega⟩ := Fin.ext (by omega)
+  rw [hj0eq] at hj0
+  let i0 : Fin 1 := ⟨0, by omega⟩
+  have hv0 : v i0 ≠ 0 := hj0
+  let t : F := -(x i0) / (v i0)
+  refine ⟨t, fun _ =&gt; 0, ?_⟩
+  have hz0 := inDilatedPolytope_zero (TerminalPolytope.simplex (by omega) shift horigin) hmu0
+  have heq : (fun j : Fin 1 =&gt; (x j + t * v j) - ((0 : Int) : F)) = (fun _ : Fin 1 =&gt; (0 : F)) := by
+    funext j
+    have hj : j = i0 := Fin.ext (by omega)
+    rw [hj, intCast_zero_F]
+    dsimp [t]; grind
+  rw [heq]; exact hz0
+
+/-- **Theorem B for Terminal Polytopes (Upper Bound):**
+    For every terminal `d`-polytope `T` (`d ≥ 1`) and every `μ &gt; (d - 1)/2`,
+    `μ T + ℤ^d` intersects every `1`-dimensional affine line `x + F • v` (`v ≠ 0`). -/
+theorem polytope_codim_one_upper {d : Nat} (T : TerminalPolytope F d) {mu : F}
+    (hmu : ((d : F) - 1) / 2 &lt; mu) :
+    polytopeCoversAllLines T mu := by
+  induction T generalizing mu with
+  | @simplex d hd shift horigin =&gt;
+    by_cases hd1 : d = 1
+    · subst hd1
+      rw [natCast_one_F] at hmu
+      have hmu0 : 0 ≤ mu := by have := @two_ne_zero_F F _; grind
+      exact simplex_dim1_covers_zero shift horigin hmu0
+    · have hd2 : 2 ≤ d := by omega
+      obtain ⟨hmu0, hcov⟩ := theoremB_upper_bound (F := F) hd2 hmu
+      refine ⟨hmu0, fun x v hv =&gt; ?_⟩
+      obtain ⟨t, z, hz⟩ := hcov (fun j =&gt; x j - mu * shift j) v hv
+      refine ⟨t, z, ?_⟩
+      unfold inDilatedPolytope
+      have heq : (fun j =&gt; (x j + t * v j - (z j : F)) - mu * shift j) =
+          (fun j =&gt; ((x j - mu * shift j) + t * v j) - (z j : F)) := by
+        funext j; grind
+      rw [heq]; exact hz
+  | @directSum d1 d2 P Q ihP ihQ =&gt;
+    have hd1 : 1 ≤ d1 := P.dim_pos
+    have hd2 : 1 ≤ d2 := Q.dim_pos
+    have hd1F : (1 : F) ≤ (d1 : F) := by
+      have hc := (intCast_le_iff_F (F := F)).mpr (Int.ofNat_le.mpr hd1)
+      rw [intCast_natCast_F, intCast_natCast_F, natCast_one_F] at hc; exact hc
+    have hd2F : (1 : F) ≤ (d2 : F) := by
+      have hc := (intCast_le_iff_F (F := F)).mpr (Int.ofNat_le.mpr hd2)
+      rw [intCast_natCast_F, intCast_natCast_F, natCast_one_F] at hc; exact hc
+    rw [natCast_add_F] at hmu
+    have h2pos : (0 : F) &lt; 2 := zero_lt_two_F
+    have h2ne : (2 : F) ≠ 0 := two_ne_zero_F
+    have hmu0 : 0 ≤ mu := by grind
+    refine ⟨hmu0, fun x v hv =&gt; ?_⟩
+    by_cases hvL : ∃ i : Fin d1, projLeft v i ≠ 0
+    · let mu1 : F := mu - (d2 : F) / 2
+      have hmu1Gt : ((d1 : F) - 1) / 2 &lt; mu1 := by dsimp [mu1]; grind
+      obtain ⟨hmu10, hcovP⟩ := ihP hmu1Gt
+      obtain ⟨t, z1, hz1⟩ := hcovP (projLeft x) (projLeft v) hvL
+      obtain ⟨z2, hz2⟩ := polytope_covering_radius_upper Q (fun j =&gt; projRight x j + t * projRight v j)
+      refine ⟨t, appendVec z1 z2, mu1, (d2 : F) / 2, hmu10, div_nonneg_F (natCast_nonneg_F d2) h2pos, ?_, ?_, ?_⟩
+      · dsimp [mu1]; grind
+      · have h1 : projLeft (fun r =&gt; (x r + t * v r) - ((appendVec z1 z2 r : Int) : F)) =
+            (fun i =&gt; (projLeft x i + t * projLeft v i) - (z1 i : F)) := by
+          funext i; unfold projLeft; simp [appendVec, i.isLt]
+        rw [h1]; exact hz1
+      · have h2 : projRight (fun r =&gt; (x r + t * v r) - ((appendVec z1 z2 r : Int) : F)) =
+            (fun j =&gt; (projRight x j + t * projRight v j) - (z2 j : F)) := by
+          funext j; unfold projRight appendVec
+          have hn : ¬(d1 + j.val &lt; d1) := by omega
+          have hs : d1 + j.val - d1 = j.val := by omega
+          simp [hn, hs]
+        rw [h2]; exact hz2
+    · have hvR : ∃ j : Fin d2, projRight v j ≠ 0 := by
+        obtain ⟨r, hr⟩ := hv
+        by_cases hlt : r.val &lt; d1
+        · exfalso; apply hvL
+          refine ⟨⟨r.val, hlt⟩, ?_⟩
+          unfold projLeft; simpa using hr
+        · refine ⟨⟨r.val - d1, by have := r.isLt; omega⟩, ?_⟩
+          unfold projRight
+          have heq : (⟨d1 + (r.val - d1), by have := r.isLt; omega⟩ : Fin (d1 + d2)) = r :=
+            Fin.ext (by dsimp; omega)
+          simpa [heq] using hr
+      let mu2 : F := mu - (d1 : F) / 2
+      have hmu2Gt : ((d2 : F) - 1) / 2 &lt; mu2 := by dsimp [mu2]; grind
+      obtain ⟨hmu20, hcovQ⟩ := ihQ hmu2Gt
+      obtain ⟨t, z2, hz2⟩ := hcovQ (projRight x) (projRight v) hvR
+      obtain ⟨z1, hz1⟩ := polytope_covering_radius_upper P (fun i =&gt; projLeft x i + t * projLeft v i)
+      refine ⟨t, appendVec z1 z2, (d1 : F) / 2, mu2, div_nonneg_F (natCast_nonneg_F d1) h2pos, hmu20, ?_, ?_, ?_⟩
+      · dsimp [mu2]; grind
+      · have h1 : projLeft (fun r =&gt; (x r + t * v r) - ((appendVec z1 z2 r : Int) : F)) =
+            (fun i =&gt; (projLeft x i + t * projLeft v i) - (z1 i : F)) := by
+          funext i; unfold projLeft; simp [appendVec, i.isLt]
+        rw [h1]; exact hz1
+      · have h2 : projRight (fun r =&gt; (x r + t * v r) - ((appendVec z1 z2 r : Int) : F)) =
+            (fun j =&gt; (projRight x j + t * projRight v j) - (z2 j : F)) := by
+          funext j; unfold projRight appendVec
+          have hn : ¬(d1 + j.val &lt; d1) := by omega
+          have hs : d1 + j.val - d1 = j.val := by omega
+          simp [hn, hs]
+        rw [h2]; exact hz2
+
+/-- **Theorem B for Terminal Polytopes (Lower Bound):**
+    For every terminal `d`-polytope `T` (`d ≥ 2`) and every `0 ≤ μ &lt; (d - 1)/2`,
+    there exists a `1`-dimensional affine line `x + F • v` (`v ≠ 0`) disjoint from `μ T + ℤ^d`. -/
+theorem polytope_codim_one_lower {d : Nat} (T : TerminalPolytope F d) (hd : 2 ≤ d)
+    {mu : F} (hmu0 : 0 ≤ mu) (hmuLt : mu &lt; ((d : F) - 1) / 2) :
+    ∃ x v : Fin d → F, (∃ j : Fin d, v j ≠ 0) ∧ ¬polytopeLineIntersects T mu x v := by
+  induction T generalizing mu with
+  | @simplex d _ shift _ =&gt;
+    refine ⟨fun j =&gt; witnessBase d j + mu * shift j, witnessDir d, witnessDir_nonzero hd, ?_⟩
+    rintro ⟨t, z, hz⟩
+    apply witness_line_avoids_lt hd hmu0 hmuLt
+    refine ⟨t, z, ?_⟩
+    unfold inDilatedPolytope at hz
+    have heq : (fun j =&gt; (witnessBase d j + t * witnessDir d j) - (z j : F)) =
+        (fun j =&gt; ((witnessBase d j + mu * shift j + t * witnessDir d j) - (z j : F)) - mu * shift j) := by
+      funext j; grind
+    rw [heq]; exact hz
+  | @directSum d1 d2 P Q ihP ihQ =&gt;
+    have hd1 : 1 ≤ d1 := P.dim_pos
+    have hd2 : 1 ≤ d2 := Q.dim_pos
+    by_cases hd2_eq1 : d2 = 1
+    · subst hd2_eq1
+      rw [natCast_add_F, natCast_one_F] at hmuLt
+      have hmuLt1 : mu &lt; (d1 : F) / 2 := by have := @two_ne_zero_F F _; grind
+      obtain ⟨x1, hx1⟩ := polytope_covering_radius_lower P hmu0 hmuLt1
+      let x := appendVec x1 (fun _ : Fin 1 =&gt; (0 : F))
+      let v := appendVec (fun _ : Fin d1 =&gt; (0 : F)) (fun _ : Fin 1 =&gt; (1 : F))
+      have hvNe : ∃ r : Fin (d1 + 1), v r ≠ 0 := by
+        refine ⟨⟨d1, by omega⟩, ?_⟩
+        dsimp [v, appendVec]
+        have hn : ¬(d1 &lt; d1) := by omega
+        simp [hn]
+        have := @zero_lt_one_F F _; grind
+      refine ⟨x, v, hvNe, ?_⟩
+      rintro ⟨t, z, mu1, mu2, hmu10, hmu20, hsum, hyP, _⟩
+      have hleft : projLeft (fun r =&gt; (x r + t * v r) - (z r : F)) =
+          (fun i =&gt; x1 i - ((projLeft z i : Int) : F)) := by
+        funext i; unfold projLeft; dsimp [x, v, appendVec]; simp [i.isLt]; grind
+      rw [hleft] at hyP
+      have hmu1Le : mu1 ≤ mu := by grind
+      exact hx1 (inPolytopeArrangement_mono P hmu1Le ⟨projLeft z, hyP⟩)
+    · have hd2_ge2 : 2 ≤ d2 := by omega
+      have hd1F : (1 : F) ≤ (d1 : F) := by
+        have hc := (intCast_le_iff_F (F := F)).mpr (Int.ofNat_le.mpr hd1)
+        rw [intCast_natCast_F, intCast_natCast_F, natCast_one_F] at hc; exact hc
+      have hd2F : (2 : F) ≤ (d2 : F) := by
+        have hc := (intCast_le_iff_F (F := F)).mpr (Int.ofNat_le.mpr hd2_ge2)
+        have h2c : ((2 : Nat) : F) = 2 := (Lean.Grind.Semiring.ofNat_eq_natCast 2).symm
+        rw [intCast_natCast_F, intCast_natCast_F, h2c] at hc; exact hc
+      rw [natCast_add_F] at hmuLt
+      have h2ne : (2 : F) ≠ 0 := two_ne_zero_F
+      have h3pos : (0 : F) &lt; 3 := by have := @zero_lt_one_F F _; grind
+      have h3ne : (3 : F) ≠ 0 := by grind
+      have h4pos : (0 : F) &lt; 4 := by have := @zero_lt_one_F F _; grind
+      have h4ne : (4 : F) ≠ 0 := by grind
+      let gap3 : F := (((d1 : F) + (d2 : F) - 1) / 2 - mu) / 3
+      let eps : F := if gap3 ≤ 1 / 4 then gap3 else 1 / 4
+      have hgap3 : 0 &lt; gap3 := div_pos_F (by grind) h3pos
+      have hepsPos : 0 &lt; eps := by
+        dsimp [eps]; by_cases h : gap3 ≤ 1 / 4 &lt;;&gt; simp [h]
+        · exact hgap3
+        · exact div_pos_F zero_lt_one_F h4pos
+      have hepsLe14 : eps ≤ 1 / 4 := by
+        dsimp [eps]; by_cases h : gap3 ≤ 1 / 4 &lt;;&gt; simp [h] &lt;;&gt; grind
+      have hepsLeGap : eps ≤ gap3 := by
+        dsimp [eps]; by_cases h : gap3 ≤ 1 / 4 &lt;;&gt; simp [h] &lt;;&gt; grind
+      let c1 : F := (d1 : F) / 2 - eps
+      let c2 : F := ((d2 : F) - 1) / 2 - eps
+      have hc10 : 0 ≤ c1 := by dsimp [c1]; grind
+      have hc20 : 0 ≤ c2 := by dsimp [c2]; grind
+      have hc1Lt : c1 &lt; (d1 : F) / 2 := by dsimp [c1]; grind
+      have hc2Lt : c2 &lt; ((d2 : F) - 1) / 2 := by dsimp [c2]; grind
+      have hmuLtSum : mu &lt; c1 + c2 := by dsimp [c1, c2, gap3] at hepsLeGap ⊢; grind
+      obtain ⟨x1, hx1⟩ := polytope_covering_radius_lower P hc10 hc1Lt
+      obtain ⟨x2, v2, hv2Ne, hx2v2⟩ := ihQ hd2_ge2 hc20 hc2Lt
+      let x := appendVec x1 x2
+      let v := appendVec (fun _ : Fin d1 =&gt; (0 : F)) v2
+      have hvNe : ∃ r : Fin (d1 + d2), v r ≠ 0 := by
+        obtain ⟨j0, hj0⟩ := hv2Ne
+        refine ⟨⟨d1 + j0.val, by have := j0.isLt; omega⟩, ?_⟩
+        dsimp [v, appendVec]
+        have hn : ¬(d1 + j0.val &lt; d1) := by omega
+        have hs : d1 + j0.val - d1 = j0.val := by omega
+        simpa [hn, hs] using hj0
+      refine ⟨x, v, hvNe, ?_⟩
+      rintro ⟨t, z, mu1, mu2, hmu10, hmu20, hsum, hyP, hyQ⟩
+      have hleft : projLeft (fun r =&gt; (x r + t * v r) - (z r : F)) =
+          (fun i =&gt; x1 i - ((projLeft z i : Int) : F)) := by
+        funext i; unfold projLeft; dsimp [x, v, appendVec]; simp [i.isLt]; grind
+      have hright : projRight (fun r =&gt; (x r + t * v r) - (z r : F)) =
+          (fun j =&gt; (x2 j + t * v2 j) - ((projRight z j : Int) : F)) := by
+        funext j; unfold projRight; dsimp [x, v, appendVec]
+        have hn : ¬(d1 + j.val &lt; d1) := by omega
+        have hs : d1 + j.val - d1 = j.val := by omega
+        simp [hn, hs]
+      rw [hleft] at hyP
+      rw [hright] at hyQ
+      by_cases h1 : mu1 ≤ c1
+      · exact hx1 (inPolytopeArrangement_mono P h1 ⟨projLeft z, hyP⟩)
+      · have h2le : mu2 ≤ c2 := by grind
+        exact hx2v2 ⟨t, inPolytopeArrangement_mono Q h2le ⟨projRight z, hyQ⟩⟩
+
+/-- **Theorem B (Terminal Polytopes Corollary):**
+    Every terminal `d`-polytope `T` (`d ≥ 2`) has codimension-one covering minimum `(d - 1)/2`. -/
+theorem theoremB_terminal_polytope_codim_one {d : Nat} (T : TerminalPolytope F d) (hd : 2 ≤ d) :
+    isPolytopeCodimOneMinimum T (((d : F) - 1) / 2) :=
+  ⟨fun _ hmu =&gt; polytope_codim_one_upper T hmu,
+   fun _ hmu0 hmuLt =&gt; polytope_codim_one_lower T hd hmu0 hmuLt⟩
+
+end GeneralDimension
+
+/-! ### Concrete Non-Vacuous Instantiations over `ℚ` (`Rat`) for All `d ≥ 2` -/
+
+theorem theoremB_rat_attained_minimum {d : Nat} (hd : 2 ≤ d) :
+    coversAllAffineLines (F := Rat) d (((d : Rat) - 1) / 2) ∧
+    isCodimOneCoveringMinimum (F := Rat) d (((d : Rat) - 1) / 2) := by
+  refine ⟨⟨?_, fun x v hv =&gt; ?_⟩, theoremB_mu_codim_one (F := Rat) hd⟩
+  · apply div_nonneg_F _ zero_lt_two_F
+    have hd2 : (2 : Rat) ≤ (d : Rat) := by
+      have hc := (intCast_le_iff_F (F := Rat)).mpr (Int.ofNat_le.mpr hd)
+      simpa [intCast_natCast_F] using hc
+    grind
+  · exact theoremB_commensurable_line_hits hd x v hv (rat_vec_commensurable (d + 1) (liftPoint d v))
+
+theorem polytope_rat_attained_codim_one {d : Nat} (T : TerminalPolytope Rat d) :
+    polytopeCoversAllLines T (((d : Rat) - 1) / 2) := by
+  induction T with
+  | @simplex d hd shift horigin =&gt;
+    by_cases hd1 : d = 1
+    · subst hd1
+      have h0 : (((1 : Nat) : Rat) - 1) / 2 = 0 := by grind
+      rw [h0]
+      exact simplex_dim1_covers_zero shift horigin (by grind)
+    · have hd2 : 2 ≤ d := by omega
+      obtain ⟨⟨hmu0, hcov⟩, _⟩ := theoremB_rat_attained_minimum hd2
+      let mu : Rat := ((d : Rat) - 1) / 2
+      refine ⟨hmu0, fun x v hv =&gt; ?_⟩
+      obtain ⟨t, z, hz⟩ := hcov (fun j =&gt; x j - mu * shift j) v hv
+      refine ⟨t, z, ?_⟩
+      unfold inDilatedPolytope
+      have heq : (fun j =&gt; (x j + t * v j - (z j : Rat)) - mu * shift j) =
+          (fun j =&gt; ((x j - mu * shift j) + t * v j) - (z j : Rat)) := by
+        funext j; grind
+      rw [heq]; exact hz
+  | @directSum d1 d2 P Q ihP ihQ =&gt;
+    have hd1 : 1 ≤ d1 := P.dim_pos
+    have hd2 : 1 ≤ d2 := Q.dim_pos
+    have hd1R : (1 : Rat) ≤ (d1 : Rat) := by
+      have hc := (intCast_le_iff_F (F := Rat)).mpr (Int.ofNat_le.mpr hd1)
+      simpa [intCast_natCast_F] using hc
+    have hd2R : (1 : Rat) ≤ (d2 : Rat) := by
+      have hc := (intCast_le_iff_F (F := Rat)).mpr (Int.ofNat_le.mpr hd2)
+      simpa [intCast_natCast_F] using hc
+    rw [natCast_add_F (F := Rat)]
+    refine ⟨by grind, fun x v hv =&gt; ?_⟩
+    by_cases hvL : ∃ i : Fin d1, projLeft v i ≠ 0
+    · obtain ⟨hmu10, hcovP⟩ := ihP
+      obtain ⟨t, z1, hz1⟩ := hcovP (projLeft x) (projLeft v) hvL
+      obtain ⟨z2, hz2⟩ := polytope_covering_radius_upper Q (fun j =&gt; projRight x j + t * projRight v j)
+      refine ⟨t, appendVec z1 z2, ((d1 : Rat) - 1) / 2, (d2 : Rat) / 2, hmu10,
+        div_nonneg_F (natCast_nonneg_F d2) zero_lt_two_F, by grind, ?_, ?_⟩
+      · have h1 : projLeft (fun r =&gt; (x r + t * v r) - ((appendVec z1 z2 r : Int) : Rat)) =
+            (fun i =&gt; (projLeft x i + t * projLeft v i) - (z1 i : Rat)) := by
+          funext i; unfold projLeft; simp [appendVec, i.isLt]
+        rw [h1]; exact hz1
+      · have h2 : projRight (fun r =&gt; (x r + t * v r) - ((appendVec z1 z2 r : Int) : Rat)) =
+            (fun j =&gt; (projRight x j + t * projRight v j) - (z2 j : Rat)) := by
+          funext j; unfold projRight appendVec
+          have hn : ¬(d1 + j.val &lt; d1) := by omega
+          have hs : d1 + j.val - d1 = j.val := by omega
+          simp [hn, hs]
+        rw [h2]; exact hz2
+    · have hvR : ∃ j : Fin d2, projRight v j ≠ 0 := by
+        obtain ⟨r, hr⟩ := hv
+        by_cases hlt : r.val &lt; d1
+        · exfalso; apply hvL
+          refine ⟨⟨r.val, hlt⟩, ?_⟩
+          unfold projLeft; simpa using hr
+        · refine ⟨⟨r.val - d1, by have := r.isLt; omega⟩, ?_⟩
+          unfold projRight
+          have heq : (⟨d1 + (r.val - d1), by have := r.isLt; omega⟩ : Fin (d1 + d2)) = r :=
+            Fin.ext (by dsimp; omega)
+          simpa [heq] using hr
+      obtain ⟨hmu20, hcovQ⟩ := ihQ
+      obtain ⟨t, z2, hz2⟩ := hcovQ (projRight x) (projRight v) hvR
+      obtain ⟨z1, hz1⟩ := polytope_covering_radius_upper P (fun i =&gt; projLeft x i + t * projLeft v i)
+      refine ⟨t, appendVec z1 z2, (d1 : Rat) / 2, ((d2 : Rat) - 1) / 2,
+        div_nonneg_F (natCast_nonneg_F d1) zero_lt_two_F, hmu20, by grind, ?_, ?_⟩
+      · have h1 : projLeft (fun r =&gt; (x r + t * v r) - ((appendVec z1 z2 r : Int) : Rat)) =
+            (fun i =&gt; (projLeft x i + t * projLeft v i) - (z1 i : Rat)) := by
+          funext i; unfold projLeft; simp [appendVec, i.isLt]
+        rw [h1]; exact hz1
+      · have h2 : projRight (fun r =&gt; (x r + t * v r) - ((appendVec z1 z2 r : Int) : Rat)) =
+            (fun j =&gt; (projRight x j + t * projRight v j) - (z2 j : Rat)) := by
+          funext j; unfold projRight appendVec
+          have hn : ¬(d1 + j.val &lt; d1) := by omega
+          have hs : d1 + j.val - d1 = j.val := by omega
+          simp [hn, hs]
+        rw [h2]; exact hz2
+
+end TerminalSimplexCovering
+</pre></details><details><summary>Audit.lean</summary><pre>import TerminalSimplexCovering
+#check TerminalSimplexCovering.theoremB_mu_codim_one
+#print axioms TerminalSimplexCovering.theoremB_mu_codim_one
+#check TerminalSimplexCovering.theoremB_terminal_polytope_codim_one
+#print axioms TerminalSimplexCovering.theoremB_terminal_polytope_codim_one
+#check TerminalSimplexCovering.theoremA_mu4_T5_eq_two
+#print axioms TerminalSimplexCovering.theoremA_mu4_T5_eq_two
+#check TerminalSimplexCovering.theoremA_rat_attained_minimum
+#print axioms TerminalSimplexCovering.theoremA_rat_attained_minimum
+#check TerminalSimplexCovering.theoremB_rat_attained_minimum
+#print axioms TerminalSimplexCovering.theoremB_rat_attained_minimum
+</pre></details><details><summary>TerminalSimplexCovering.lean</summary><pre>import TerminalSimplexCovering.OrderedFloorField
+import TerminalSimplexCovering.TorusPotential
+import TerminalSimplexCovering.SimplexGeometry
+import TerminalSimplexCovering.DimFiveMilestone
+import TerminalSimplexCovering.MainTheorems
+</pre></details><details><summary>TerminalSimplexCovering/DimFiveMilestone.lean</summary><pre>import TerminalSimplexCovering.OrderedFloorField
+import TerminalSimplexCovering.TorusPotential
+import TerminalSimplexCovering.SimplexGeometry
+
+namespace TerminalSimplexCovering
+
+/-! ### Common-Denominator Commensurability over `Rat` -/
+
+theorem intCast_mul_natCast_F {F : Type} [LinearOrderedFloorField F] (z : Int) (m : Nat) :
+    ((z * (m : Int) : Int) : F) = (z : F) * (m : F) := by
+  induction m with
+  | zero =&gt; simp [intCast_zero_F, natCast_zero_F]; grind
+  | succ k ih =&gt;
+    have : z * ((k + 1 : Nat) : Int) = z * (k : Int) + z := by
+      rw [Int.natCast_succ, Int.mul_add, Int.mul_one]
+    rw [this, intCast_add_F, ih, natCast_succ_F]
+    grind
+
+theorem rat_den_mul_eq_num (a : Rat) : ((a.den : Nat) : Rat) * a = (a.num : Rat) := by
+  rw [Rat.mul_def&#x27;]
+  have hnum : ((a.den : Nat) : Rat).num = (a.den : Int) := rfl
+  have hden : ((a.den : Nat) : Rat).den = 1 := rfl
+  rw [hnum, hden, Nat.mul_comm 1 a.den, Rat.mkRat_mul_left a.den_nz]
+  exact Rat.mkRat_self (a.num : Rat)
+
+def ratDenProd : (n : Nat) → (Fin n → Rat) → Nat
+  | 0, _ =&gt; 1
+  | n + 1, g =&gt; ratDenProd n (fun i =&gt; g i.castSucc) * (g (Fin.last n)).den
+
+theorem ratDenProd_pos (n : Nat) (g : Fin n → Rat) : 0 &lt; ratDenProd n g := by
+  induction n with
+  | zero =&gt; simp [ratDenProd]
+  | succ k ih =&gt;
+    simp only [ratDenProd]
+    exact Nat.mul_pos (ih _) (Nat.pos_of_ne_zero (g (Fin.last k)).den_nz)
+
+theorem ratDenProd_mul_int (n : Nat) (g : Fin n → Rat) (i : Fin n) :
+    ∃ z : Int, ((ratDenProd n g : Nat) : Rat) * g i = (z : Rat) := by
+  induction n with
+  | zero =&gt; exact Fin.elim0 i
+  | succ k ih =&gt;
+    simp only [ratDenProd]
+    rw [natCast_mul_F (F := Rat)]
+    by_cases hil : i = Fin.last k
+    · subst hil
+      let pk := ratDenProd k (fun j =&gt; g j.castSucc)
+      refine ⟨(g (Fin.last k)).num * (pk : Int), ?_⟩
+      rw [intCast_mul_natCast_F (F := Rat)]
+      have hden := rat_den_mul_eq_num (g (Fin.last k))
+      dsimp [pk]; grind
+    · have hlt : i.val &lt; k := by
+        have := i.isLt; have hne : i.val ≠ k := fun hv =&gt; hil (Fin.ext hv); omega
+      have hic : (⟨i.val, hlt⟩ : Fin k).castSucc = i := Fin.ext rfl
+      obtain ⟨z&#x27;, hz&#x27;⟩ := ih (fun j =&gt; g j.castSucc) ⟨i.val, hlt⟩
+      simp only [hic] at hz&#x27;
+      refine ⟨z&#x27; * ((g (Fin.last k)).den : Int), ?_⟩
+      rw [intCast_mul_natCast_F (F := Rat)]
+      grind
+
+theorem rat_vec_commensurable (n : Nat) (g : Fin n → Rat) :
+    ∃ P : Rat, 0 &lt; P ∧ ∀ i j : Fin n, ∃ z : Int, P * (g i - g j) = (z : Rat) := by
+  refine ⟨((ratDenProd n g : Nat) : Rat), natCast_pos_F (ratDenProd_pos n g), fun i j =&gt; ?_⟩
+  obtain ⟨zi, hzi⟩ := ratDenProd_mul_int n g i
+  obtain ⟨zj, hzj⟩ := ratDenProd_mul_int n g j
+  refine ⟨zi - zj, ?_⟩
+  rw [intCast_sub_F (F := Rat)]
+  grind
+
+/-! ### Codimension-One Covering Minimum Definitions -/
+
+section MilestoneDefs
+variable {F : Type} [LinearOrderedFloorField F]
+
+/-- `μ T_d + ℤ^d` intersects every `1`-dimensional affine line `x + F • v` (`v ≠ 0`). -/
+def coversAllAffineLines (d : Nat) (mu : F) : Prop :=
+  0 ≤ mu ∧ ∀ x v : Fin d → F, (∃ j : Fin d, v j ≠ 0) → lineIntersectsArrangement d mu x v
+
+/-- Order-theoretic specification of `μ_{d-1}(T_d, ℤ^d) = muStar`:
+    `muStar` is the exact infimum of `{μ ≥ 0 : (μ T_d + ℤ^d) ∩ U ≠ ∅ for all affine lines U}`:
+    1. Every `μ &gt; muStar` covers all affine lines;
+    2. No `0 ≤ μ &lt; muStar` covers all affine lines. -/
+def isCodimOneCoveringMinimum (d : Nat) (muStar : F) : Prop :=
+  (∀ mu : F, muStar &lt; mu → coversAllAffineLines d mu) ∧
+  (∀ mu : F, 0 ≤ mu → mu &lt; muStar →
+    ∃ x v : Fin d → F, (∃ j : Fin d, v j ≠ 0) ∧ ¬lineIntersectsArrangement d mu x v)
+
+theorem liftPoint_nonconst_of_nonzero {d : Nat} {v : Fin d → F} (hv : ∃ j : Fin d, v j ≠ 0) :
+    ∃ a b : Fin (d + 1), liftPoint d v a ≠ liftPoint d v b := by
+  obtain ⟨j, hj⟩ := hv
+  refine ⟨⟨0, Nat.succ_pos d⟩, j.succ, ?_⟩
+  rw [liftPoint_zero, liftPoint_succ]
+  exact Ne.symm hj
+
+/-! ### Milestone Theorem A (`d = 5`): `μ_4(T_5, ℤ^5) = 2` -/
+
+/-- **Theorem A (Exact Commensurable Line Covering in `d = 5`):**
+    Over any linear ordered floor field `F`, every affine line `x + F • v` (`v ≠ 0`)
+    with commensurable velocity ratios intersects `2 T_5 + ℤ^5` (`ε = 0`). -/
+theorem theoremA_dim5_commensurable_line_hits_two (x v : Fin 5 → F)
+    (hv : ∃ j : Fin 5, v j ≠ 0)
+    (hcomm : ∃ P : F, 0 &lt; P ∧ ∀ i j : Fin 6, ∃ z : Int, P * (liftPoint 5 v i - liftPoint 5 v j) = (z : F)) :
+    lineIntersectsArrangement 5 (2 : F) x v := by
+  have hnonconst := liftPoint_nonconst_of_nonzero hv
+  obtain ⟨t, k, htk⟩ := torus_line_covering_exact_commensurable (F := F) (n := 6) (by omega)
+    (liftPoint 5 x) (liftPoint 5 v) hnonconst hcomm
+  refine ⟨t, ?_⟩
+  have h20 : (0 : F) ≤ 2 := by have := @zero_lt_two_F F _; grind
+  rw [inTerminalArrangement_iff_torus h20]
+  refine ⟨k, ?_⟩
+  have hcongr : finSum 6 (fun r =&gt; fracF (liftPoint 5 (fun j =&gt; x j + t * v j) r -
+      liftPoint 5 (fun j =&gt; x j + t * v j) k)) =
+      finSum 6 (fun r =&gt; fracF ((liftPoint 5 x r + t * liftPoint 5 v r) -
+        (liftPoint 5 x k + t * liftPoint 5 v k))) := by
+    apply finSum_congr; intro r
+    rw [liftPoint_affine, liftPoint_affine]
+  have h6 : (((6 : Nat) : F) - 2) / 2 = (2 : F) := by
+    have : ((6 : Nat) : F) = 6 := (Lean.Grind.Semiring.ofNat_eq_natCast 6).symm
+    have h2ne : (2 : F) ≠ 0 := two_ne_zero_F
+    rw [this]; grind
+  rw [hcongr]
+  rw [h6] at htk
+  exact htk
+
+/-- **Theorem A (Arbitrary-Direction Upper Bound in `d = 5`):**
+    Over any linear ordered floor field `F` (including `ℝ` with irrational line directions),
+    for every `μ &gt; 2`, `μ T_5 + ℤ^5` intersects every `1`-dimensional affine line `x + F • v`. -/
+theorem theoremA_dim5_upper_bound {mu : F} (hmu : (2 : F) &lt; mu) :
+    coversAllAffineLines 5 mu := by
+  have h20 : (0 : F) &lt; 2 := zero_lt_two_F
+  refine ⟨by grind, fun x v hv =&gt; ?_⟩
+  have heps : 0 &lt; mu - 2 := by grind
+  have hnonconst := liftPoint_nonconst_of_nonzero hv
+  obtain ⟨t, k, htk⟩ := torus_line_covering_add_eps (F := F) (n := 6) (by omega)
+    (liftPoint 5 x) (liftPoint 5 v) hnonconst heps
+  refine ⟨t, ?_⟩
+  rw [inTerminalArrangement_iff_torus (by grind : (0 : F) ≤ mu)]
+  refine ⟨k, ?_⟩
+  have hcongr : finSum 6 (fun r =&gt; fracF (liftPoint 5 (fun j =&gt; x j + t * v j) r -
+      liftPoint 5 (fun j =&gt; x j + t * v j) k)) =
+      finSum 6 (fun r =&gt; fracF ((liftPoint 5 x r + t * liftPoint 5 v r) -
+        (liftPoint 5 x k + t * liftPoint 5 v k))) := by
+    apply finSum_congr; intro r
+    rw [liftPoint_affine, liftPoint_affine]
+  have h6 : (((6 : Nat) : F) - 2) / 2 + (mu - 2) = mu := by
+    have : ((6 : Nat) : F) = 6 := (Lean.Grind.Semiring.ofNat_eq_natCast 6).symm
+    have h2ne : (2 : F) ≠ 0 := two_ne_zero_F
+    rw [this]; grind
+  rw [hcongr]
+  rw [h6] at htk
+  exact htk
+
+/-- **Theorem A (Sharpness Lower Bound in `d = 5`):**
+    For every `0 ≤ μ &lt; 2`, the explicit coordinate line
+    `U* = (1/5, 2/5, 3/5, 4/5, 0) + F • e_5` misses `μ T_5 + ℤ^5`. -/
+theorem theoremA_dim5_lower_bound {mu : F} (hmu0 : 0 ≤ mu) (hmuLt : mu &lt; 2) :
+    ∃ x v : Fin 5 → F, (∃ j : Fin 5, v j ≠ 0) ∧ ¬lineIntersectsArrangement 5 mu x v := by
+  refine ⟨witnessBase 5, witnessDir 5, witnessDir_nonzero (by omega), ?_⟩
+  have h5 : (((5 : Nat) : F) - 1) / 2 = (2 : F) := by
+    have : ((5 : Nat) : F) = 5 := (Lean.Grind.Semiring.ofNat_eq_natCast 5).symm
+    have h2ne : (2 : F) ≠ 0 := two_ne_zero_F
+    rw [this]; grind
+  apply witness_line_avoids_lt (by omega) hmu0
+  rw [h5]; exact hmuLt
+
+/-- **Theorem A (`μ_4(T_5, ℤ^5) = 2`, Polymorphic Form):**
+    Over every linear ordered floor field `F`, the fourth covering minimum of `T_5` equals `2`. -/
+theorem theoremA_mu4_T5_eq_two :
+    isCodimOneCoveringMinimum (F := F) 5 2 :=
+  ⟨fun _ hmu =&gt; theoremA_dim5_upper_bound hmu,
+   fun _ hmu0 hmuLt =&gt; theoremA_dim5_lower_bound hmu0 hmuLt⟩
+
+end MilestoneDefs
+
+/-! ### Concrete Non-Vacuous Instantiation on `ℚ` (`Rat`) -/
+
+/-- **Theorem A over `ℚ` (Exact Minimum Attainment at `μ = 2`):**
+    Every affine line `x + ℚ • v` (`v ≠ 0`) in `ℚ^5` intersects `2 T_5 + ℤ^5`,
+    and `2` is strictly smallest among all `μ ≥ 0` with this property. -/
+theorem theoremA_rat_attained_minimum :
+    coversAllAffineLines (F := Rat) 5 2 ∧
+    isCodimOneCoveringMinimum (F := Rat) 5 2 := by
+  refine ⟨⟨by grind, fun x v hv =&gt; ?_⟩, theoremA_mu4_T5_eq_two (F := Rat)⟩
+  exact theoremA_dim5_commensurable_line_hits_two x v hv (rat_vec_commensurable 6 (liftPoint 5 v))
+
+end TerminalSimplexCovering
+</pre></details><details><summary>TerminalSimplexCovering/OrderedFloorField.lean</summary><pre>namespace TerminalSimplexCovering
+
+set_option warn.classDefReducibility false in
+attribute [instance]
+  Lean.Grind.Semiring.natCast
+  Lean.Grind.Semiring.ofNat
+  Lean.Grind.Ring.intCast
+
+/-- A linear ordered field equipped with an integer floor function `⌊x⌋ ≤ x &lt; ⌊x⌋ + 1`.
+    Covers both `ℚ` (`Rat`) and `ℝ` without requiring Dedekind/Cauchy real imports. -/
+class LinearOrderedFloorField (F : Type) extends Lean.Grind.Field F, LE F, LT F where
+  [decEq : DecidableEq F]
+  [decLE : DecidableLE F]
+  [decLT : DecidableLT F]
+  [isLinearOrder : Std.IsLinearOrder F]
+  [lawfulOrderLT : Std.LawfulOrderLT F]
+  [orderedRing : Lean.Grind.OrderedRing F]
+  floor : F → Int
+  floor_le : ∀ x : F, (floor x : F) ≤ x
+  lt_floor_add_one : ∀ x : F, x &lt; (floor x : F) + 1
+
+set_option warn.classDefReducibility false in
+attribute [instance]
+  LinearOrderedFloorField.decEq
+  LinearOrderedFloorField.decLE
+  LinearOrderedFloorField.decLT
+  LinearOrderedFloorField.isLinearOrder
+  LinearOrderedFloorField.lawfulOrderLT
+  LinearOrderedFloorField.orderedRing
+
+/-! ### Concrete Axiom-Free `Rat` Instance -/
+
+theorem rat_intCast_num (z : Int) : (z : Rat).num = z := rfl
+theorem rat_intCast_den (z : Int) : (z : Rat).den = 1 := rfl
+
+theorem rat_floor_le (a : Rat) : (a.floor : Rat) ≤ a := by
+  rw [Rat.floor_def, Rat.le_iff]
+  have hden : (a.den : Int) ≠ 0 := by exact Int.natCast_ne_zero.mpr a.den_nz
+  simpa [rat_intCast_num, rat_intCast_den] using Int.ediv_mul_le a.num hden
+
+theorem rat_lt_floor_add_one (a : Rat) : a &lt; (a.floor : Rat) + 1 := by
+  have h1 : (a.floor : Rat) + 1 = ((a.floor + 1 : Int) : Rat) := by grind
+  rw [h1, Rat.lt_iff]
+  change a.num * 1 &lt; (a.floor + 1) * (a.den : Int)
+  rw [Rat.floor_def]
+  have hpos : (0 : Int) &lt; (a.den : Int) := Int.natCast_pos.mpr (Nat.pos_of_ne_zero a.den_nz)
+  simpa using Int.lt_ediv_add_one_mul_self a.num hpos
+
+instance instLinearOrderedFloorFieldRat : LinearOrderedFloorField Rat where
+  floor := Rat.floor
+  floor_le := rat_floor_le
+  lt_floor_add_one := rat_lt_floor_add_one
+
+/-! ### Polymorphic Field, Cast, and Order Lemmas -/
+
+section FieldLemmas
+variable {F : Type} [LinearOrderedFloorField F]
+
+theorem zero_lt_one_F : (0 : F) &lt; 1 := Lean.Grind.OrderedRing.zero_lt_one
+theorem zero_lt_two_F : (0 : F) &lt; 2 := by have := @zero_lt_one_F F _; grind
+theorem two_ne_zero_F : (2 : F) ≠ 0 := by have := @zero_lt_two_F F _; grind
+
+theorem mul_pos_F {a b : F} (ha : 0 &lt; a) (hb : 0 &lt; b) : 0 &lt; a * b := by
+  have h := Lean.Grind.OrderedRing.mul_lt_mul_of_pos_left hb ha
+  grind
+
+theorem mul_nonneg_F {a b : F} (ha : 0 ≤ a) (hb : 0 ≤ b) : 0 ≤ a * b := by
+  by_cases ha0 : a = 0
+  · subst ha0; grind
+  · by_cases hb0 : b = 0
+    · subst hb0; grind
+    · have ha&#x27; : 0 &lt; a := by grind
+      have hb&#x27; : 0 &lt; b := by grind
+      have := mul_pos_F ha&#x27; hb&#x27;
+      grind
+
+theorem sq_nonneg_F (a : F) : 0 ≤ a * a := by
+  by_cases h : 0 ≤ a
+  · exact mul_nonneg_F h h
+  · have h&#x27; : 0 ≤ -a := by grind
+    have := mul_nonneg_F h&#x27; h&#x27;
+    grind
+
+theorem mul_lt_mul_right_F {a b c : F} (hab : a &lt; b) (hc : 0 &lt; c) : a * c &lt; b * c :=
+  Lean.Grind.OrderedRing.mul_lt_mul_of_pos_right hab hc
+
+theorem mul_le_mul_right_F {a b c : F} (hab : a ≤ b) (hc : 0 ≤ c) : a * c ≤ b * c := by
+  by_cases heq : a = b
+  · subst heq; grind
+  · by_cases hc0 : c = 0
+    · subst hc0; grind
+    · have hab&#x27; : a &lt; b := by grind
+      have hc&#x27; : 0 &lt; c := by grind
+      have := mul_lt_mul_right_F hab&#x27; hc&#x27;
+      grind
+
+theorem lt_of_mul_lt_mul_right_F {a b c : F} (h : a * c &lt; b * c) (hc : 0 ≤ c) : a &lt; b := by
+  by_cases hba : b ≤ a
+  · have := mul_le_mul_right_F hba hc
+    grind
+  · grind
+
+theorem le_of_mul_le_mul_right_F {a b c : F} (h : a * c ≤ b * c) (hc : 0 &lt; c) : a ≤ b := by
+  by_cases hba : b &lt; a
+  · have := mul_lt_mul_right_F hba hc
+    grind
+  · grind
+
+theorem inv_pos_F {a : F} (ha : 0 &lt; a) : 0 &lt; a⁻¹ := by
+  by_cases hle : a⁻¹ ≤ 0
+  · have h1 : (-a⁻¹) * a ≥ 0 := mul_nonneg_F (by grind) (by grind)
+    have hne : a ≠ 0 := by grind
+    have hmul : a * a⁻¹ = 1 := Lean.Grind.Field.mul_inv_cancel hne
+    have := @zero_lt_one_F F _
+    grind
+  · grind
+
+theorem div_pos_F {a b : F} (ha : 0 &lt; a) (hb : 0 &lt; b) : 0 &lt; a / b := by
+  rw [Lean.Grind.Field.div_eq_mul_inv]
+  exact mul_pos_F ha (inv_pos_F hb)
+
+theorem div_nonneg_F {a b : F} (ha : 0 ≤ a) (hb : 0 &lt; b) : 0 ≤ a / b := by
+  rw [Lean.Grind.Field.div_eq_mul_inv]
+  exact mul_nonneg_F ha (by have := inv_pos_F hb; grind)
+
+theorem div_le_iff_F {a b c : F} (hb : 0 &lt; b) : a / b ≤ c ↔ a ≤ c * b := by
+  have hne : b ≠ 0 := by grind
+  have hinv : 0 &lt; b⁻¹ := inv_pos_F hb
+  constructor
+  · intro h
+    have hm := mul_le_mul_right_F h (by grind : 0 ≤ b)
+    have hcancel : (a / b) * b = a := by grind
+    grind
+  · intro h
+    have hm := mul_le_mul_right_F h (by grind : 0 ≤ b⁻¹)
+    have hcancel : (c * b) * b⁻¹ = c := by grind
+    rw [Lean.Grind.Field.div_eq_mul_inv]
+    grind
+
+theorem le_div_iff_F {a b c : F} (hc : 0 &lt; c) : a ≤ b / c ↔ a * c ≤ b := by
+  have hne : c ≠ 0 := by grind
+  have hinv : 0 &lt; c⁻¹ := inv_pos_F hc
+  constructor
+  · intro h
+    have hm := mul_le_mul_right_F h (by grind : 0 ≤ c)
+    have hcancel : (b / c) * c = b := by grind
+    grind
+  · intro h
+    have hm := mul_le_mul_right_F h (by grind : 0 ≤ c⁻¹)
+    rw [Lean.Grind.Field.div_eq_mul_inv]
+    grind
+
+theorem div_lt_iff_F {a b c : F} (hb : 0 &lt; b) : a / b &lt; c ↔ a &lt; c * b := by
+  have h1 := @le_div_iff_F F _ c a b hb
+  grind
+
+theorem lt_div_iff_F {a b c : F} (hc : 0 &lt; c) : a &lt; b / c ↔ a * c &lt; b := by
+  have h1 := @div_le_iff_F F _ b c a hc
+  grind
+
+/-! ### Casts from `Nat` and `Int` -/
+
+theorem natCast_zero_F : ((0 : Nat) : F) = 0 := by
+  simpa using (Lean.Grind.Semiring.ofNat_eq_natCast (α := F) 0).symm
+
+theorem natCast_one_F : ((1 : Nat) : F) = 1 := by
+  simpa using (Lean.Grind.Semiring.ofNat_eq_natCast (α := F) 1).symm
+
+theorem natCast_succ_F (n : Nat) : ((n + 1 : Nat) : F) = (n : F) + 1 := by
+  have h1 := Lean.Grind.Semiring.ofNat_succ (α := F) n
+  have h2 := Lean.Grind.Semiring.ofNat_eq_natCast (α := F) (n + 1)
+  have h3 := Lean.Grind.Semiring.ofNat_eq_natCast (α := F) n
+  grind
+
+theorem natCast_add_F (m n : Nat) : ((m + n : Nat) : F) = (m : F) + (n : F) := by
+  induction n with
+  | zero =&gt; simp [natCast_zero_F]; grind
+  | succ k ih =&gt; rw [Nat.add_succ, natCast_succ_F, natCast_succ_F, ih]; grind
+
+theorem natCast_mul_F (m n : Nat) : ((m * n : Nat) : F) = (m : F) * (n : F) := by
+  induction n with
+  | zero =&gt; simp [natCast_zero_F]; grind
+  | succ k ih =&gt; rw [Nat.mul_succ, natCast_add_F, natCast_succ_F, ih]; grind
+
+theorem natCast_nonneg_F (n : Nat) : (0 : F) ≤ (n : F) := by
+  induction n with
+  | zero =&gt; rw [natCast_zero_F]; grind
+  | succ k ih =&gt; rw [natCast_succ_F]; have := @zero_lt_one_F F _; grind
+
+theorem natCast_pos_F {n : Nat} (hn : 0 &lt; n) : (0 : F) &lt; (n : F) := by
+  cases n with
+  | zero =&gt; omega
+  | succ k =&gt; rw [natCast_succ_F]; have := natCast_nonneg_F (F := F) k; have := @zero_lt_one_F F _; grind
+
+theorem intCast_natCast_F (n : Nat) : ((n : Int) : F) = (n : F) := by
+  have h1 := Lean.Grind.Ring.intCast_ofNat (α := F) n
+  have h2 := Lean.Grind.Semiring.ofNat_eq_natCast (α := F) n
+  exact Eq.trans h1 h2
+
+theorem intCast_zero_F : ((0 : Int) : F) = 0 := by
+  simpa using Lean.Grind.Ring.intCast_ofNat (α := F) 0
+
+theorem intCast_one_F : ((1 : Int) : F) = 1 := by
+  simpa using Lean.Grind.Ring.intCast_ofNat (α := F) 1
+
+theorem intCast_neg_F (z : Int) : ((-z : Int) : F) = -(z : F) :=
+  Lean.Grind.Ring.intCast_neg z
+
+theorem intCast_nat_sub_F {m n : Nat} (h : n ≤ m) :
+    (((m - n : Nat) : Int) : F) = (m : F) - (n : F) := by
+  have hmn : m = n + (m - n) := by omega
+  have hadd := natCast_add_F (F := F) n (m - n)
+  rw [← hmn] at hadd
+  rw [intCast_natCast_F]
+  grind
+
+theorem int_eq_nat_or_neg (z : Int) : (∃ m : Nat, z = (m : Int)) ∨ (∃ m : Nat, z = -(m : Int)) := by
+  cases z with
+  | ofNat m =&gt; exact Or.inl ⟨m, rfl⟩
+  | negSucc m =&gt; exact Or.inr ⟨m + 1, rfl⟩
+
+theorem intCast_add_F (a b : Int) : ((a + b : Int) : F) = (a : F) + (b : F) := by
+  rcases int_eq_nat_or_neg a with ⟨m, rfl⟩ | ⟨m, rfl⟩ &lt;;&gt;
+  rcases int_eq_nat_or_neg b with ⟨n, rfl⟩ | ⟨n, rfl⟩
+  · have : (m : Int) + (n : Int) = ((m + n : Nat) : Int) := by omega
+    rw [this, intCast_natCast_F, intCast_natCast_F, intCast_natCast_F, natCast_add_F]
+  · by_cases hnm : n ≤ m
+    · have : (m : Int) + -(n : Int) = ((m - n : Nat) : Int) := by omega
+      rw [this, intCast_nat_sub_F hnm, intCast_natCast_F, intCast_neg_F, intCast_natCast_F]
+      grind
+    · have hmn : m ≤ n := by omega
+      have : (m : Int) + -(n : Int) = -(((n - m : Nat) : Int)) := by omega
+      rw [this, intCast_neg_F, intCast_nat_sub_F hmn, intCast_natCast_F, intCast_neg_F, intCast_natCast_F]
+      grind
+  · by_cases hmn : m ≤ n
+    · have : -(m : Int) + (n : Int) = ((n - m : Nat) : Int) := by omega
+      rw [this, intCast_nat_sub_F hmn, intCast_neg_F, intCast_natCast_F, intCast_natCast_F]
+      grind
+    · have hnm : n ≤ m := by omega
+      have : -(m : Int) + (n : Int) = -(((m - n : Nat) : Int)) := by omega
+      rw [this, intCast_neg_F, intCast_nat_sub_F hnm, intCast_neg_F, intCast_natCast_F, intCast_natCast_F]
+      grind
+  · have : -(m : Int) + -(n : Int) = -(((m + n : Nat) : Int)) := by omega
+    rw [this, intCast_neg_F, intCast_natCast_F, intCast_neg_F, intCast_neg_F, intCast_natCast_F, intCast_natCast_F, natCast_add_F]
+    grind
+
+theorem intCast_sub_F (a b : Int) : ((a - b : Int) : F) = (a : F) - (b : F) := by
+  have : a - b = a + (-b) := Int.sub_eq_add_neg
+  rw [this, intCast_add_F, intCast_neg_F]
+  grind
+
+theorem intCast_nonneg_of_nonneg {z : Int} (hz : 0 ≤ z) : (0 : F) ≤ (z : F) := by
+  obtain ⟨n, rfl⟩ := Int.eq_ofNat_of_zero_le hz
+  rw [intCast_natCast_F]
+  exact natCast_nonneg_F n
+
+theorem intCast_pos_of_pos {z : Int} (hz : 0 &lt; z) : (0 : F) &lt; (z : F) := by
+  have hz&#x27; : 0 ≤ z - 1 := by omega
+  have h1 := intCast_nonneg_of_nonneg (F := F) hz&#x27;
+  rw [intCast_sub_F, intCast_one_F] at h1
+  have := @zero_lt_one_F F _
+  grind
+
+theorem intCast_le_iff_F {a b : Int} : ((a : F) ≤ (b : F)) ↔ a ≤ b := by
+  constructor
+  · intro h
+    by_cases hab : a ≤ b
+    · exact hab
+    · have hlt : 0 &lt; a - b := by omega
+      have hp := intCast_pos_of_pos (F := F) hlt
+      rw [intCast_sub_F] at hp
+      grind
+  · intro h
+    have h0 : 0 ≤ b - a := by omega
+    have hp := intCast_nonneg_of_nonneg (F := F) h0
+    rw [intCast_sub_F] at hp
+    grind
+
+theorem intCast_lt_iff_F {a b : Int} : ((a : F) &lt; (b : F)) ↔ a &lt; b := by
+  constructor
+  · intro h
+    have hnba : ¬((b : F) ≤ (a : F)) := by grind
+    have : ¬(b ≤ a) := fun hba =&gt; hnba (intCast_le_iff_F.mpr hba)
+    omega
+  · intro h
+    have hab : (a : F) ≤ (b : F) := intCast_le_iff_F.mpr (by omega)
+    have hn : ¬((b : F) ≤ (a : F)) := fun hba =&gt; by
+      have := intCast_le_iff_F.mp hba
+      omega
+    grind
+
+theorem intCast_inj_F {a b : Int} : ((a : F) = (b : F)) ↔ a = b := by
+  constructor
+  · intro h
+    have i1 : a ≤ b := (intCast_le_iff_F (F := F)).mp (by rw [h]; exact Std.IsPreorder.le_refl _)
+    have i2 : b ≤ a := (intCast_le_iff_F (F := F)).mp (by rw [h]; exact Std.IsPreorder.le_refl _)
+    omega
+  · intro h; subst h; rfl
+
+/-! ### Floor and Fractional Part (`frac`) -/
+
+def floorF (x : F) : Int := LinearOrderedFloorField.floor x
+def fracF (x : F) : F := x - (floorF x : F)
+
+theorem floorF_le (x : F) : (floorF x : F) ≤ x := LinearOrderedFloorField.floor_le x
+theorem lt_floorF_add_one (x : F) : x &lt; (floorF x : F) + 1 := LinearOrderedFloorField.lt_floor_add_one x
+
+theorem fracF_nonneg (x : F) : 0 ≤ fracF x := by
+  unfold fracF; have := floorF_le x; grind
+
+theorem fracF_lt_one (x : F) : fracF x &lt; 1 := by
+  unfold fracF; have := lt_floorF_add_one x; grind
+
+theorem floorF_eq_iff {x : F} {z : Int} : floorF x = z ↔ (z : F) ≤ x ∧ x &lt; (z : F) + 1 := by
+  constructor
+  · intro h; subst h; exact ⟨floorF_le x, lt_floorF_add_one x⟩
+  · rintro ⟨h1, h2⟩
+    have h3 := floorF_le x
+    have h4 := lt_floorF_add_one x
+    have hlt1 : (floorF x : F) &lt; ((z + 1 : Int) : F) := by rw [intCast_add_F, intCast_one_F]; grind
+    have hlt2 : (z : F) &lt; ((floorF x + 1 : Int) : F) := by rw [intCast_add_F, intCast_one_F]; grind
+    have i1 : floorF x &lt; z + 1 := intCast_lt_iff_F.mp hlt1
+    have i2 : z &lt; floorF x + 1 := intCast_lt_iff_F.mp hlt2
+    omega
+
+theorem floorF_intCast (z : Int) : floorF (z : F) = z := by
+  rw [floorF_eq_iff]
+  have := @zero_lt_one_F F _
+  exact ⟨by grind, by grind⟩
+
+theorem fracF_intCast (z : Int) : fracF (z : F) = 0 := by
+  unfold fracF; rw [floorF_intCast]; grind
+
+theorem fracF_zero : fracF (0 : F) = 0 := by
+  simpa [intCast_zero_F] using fracF_intCast (F := F) 0
+
+theorem floorF_add_intCast (x : F) (z : Int) : floorF (x + (z : F)) = floorF x + z := by
+  rw [floorF_eq_iff, intCast_add_F]
+  have h1 := floorF_le x
+  have h2 := lt_floorF_add_one x
+  grind
+
+theorem fracF_add_intCast (x : F) (z : Int) : fracF (x + (z : F)) = fracF x := by
+  unfold fracF
+  rw [floorF_add_intCast, intCast_add_F]
+  grind
+
+theorem fracF_sub_intCast (x : F) (z : Int) : fracF (x - (z : F)) = fracF x := by
+  have : x - (z : F) = x + ((-z : Int) : F) := by rw [intCast_neg_F]; grind
+  rw [this, fracF_add_intCast]
+
+theorem floorF_mono {x y : F} (h : x ≤ y) : floorF x ≤ floorF y := by
+  have h1 := floorF_le x
+  have h2 := lt_floorF_add_one y
+  have hlt : (floorF x : F) &lt; ((floorF y + 1 : Int) : F) := by
+    rw [intCast_add_F, intCast_one_F]; grind
+  have hi : floorF x &lt; floorF y + 1 := intCast_lt_iff_F.mp hlt
+  omega
+
+theorem fracF_eq_zero_iff {x : F} : fracF x = 0 ↔ ∃ z : Int, x = (z : F) := by
+  constructor
+  · intro h; unfold fracF at h; exact ⟨floorF x, by grind⟩
+  · rintro ⟨z, rfl⟩; exact fracF_intCast z
+
+theorem fracF_neg_of_fracF_pos {x : F} (h : 0 &lt; fracF x) : fracF (-x) = 1 - fracF x := by
+  have hf1 : floorF (-x) = -floorF x - 1 := by
+    rw [floorF_eq_iff, intCast_sub_F, intCast_neg_F, intCast_one_F]
+    unfold fracF at h
+    have := lt_floorF_add_one x
+    grind
+  unfold fracF
+  rw [hf1, intCast_sub_F, intCast_neg_F, intCast_one_F]
+  grind
+
+theorem fracF_add_fracF_neg_le_one (x : F) : fracF x + fracF (-x) ≤ 1 := by
+  by_cases h0 : fracF x = 0
+  · obtain ⟨z, rfl⟩ := fracF_eq_zero_iff.mp h0
+    have : -(z : F) = ((-z : Int) : F) := by rw [intCast_neg_F]
+    rw [h0, this, fracF_intCast]
+    have := @zero_lt_one_F F _
+    grind
+  · have hpos : 0 &lt; fracF x := by have := fracF_nonneg x; grind
+    rw [fracF_neg_of_fracF_pos hpos]
+    grind
+
+theorem fracF_sub_symm_le_one (a b : F) : fracF (a - b) + fracF (b - a) ≤ 1 := by
+  have : b - a = -(a - b) := by grind
+  rw [this]
+  exact fracF_add_fracF_neg_le_one (a - b)
+
+theorem exists_nat_gt_F (x : F) : ∃ n : Nat, x &lt; (n : F) := by
+  by_cases hx : x &lt; 0
+  · refine ⟨0, ?_⟩; rw [natCast_zero_F]; exact hx
+  · have h0 : (0 : F) ≤ x := by grind
+    have hf0 : 0 ≤ floorF x := by
+      have hm := floorF_mono (F := F) h0
+      have hz : floorF (0 : F) = 0 := by simpa [intCast_zero_F] using floorF_intCast (F := F) 0
+      rw [hz] at hm
+      exact hm
+    obtain ⟨n, hn⟩ := Int.eq_ofNat_of_zero_le hf0
+    refine ⟨n + 1, ?_⟩
+    rw [natCast_succ_F, ← intCast_natCast_F, ← hn]
+    exact lt_floorF_add_one x
+
+/-! ### Finite Sums over `Fin n` -/
+
+def finSum : (n : Nat) → (Fin n → F) → F
+  | 0, _ =&gt; 0
+  | n + 1, f =&gt; finSum n (fun i =&gt; f i.castSucc) + f (Fin.last n)
+
+@[simp] theorem finSum_zero (f : Fin 0 → F) : finSum 0 f = 0 := rfl
+@[simp] theorem finSum_succ (n : Nat) (f : Fin (n + 1) → F) :
+    finSum (n + 1) f = finSum n (fun i =&gt; f i.castSucc) + f (Fin.last n) := rfl
+
+theorem finSum_congr {n : Nat} {f g : Fin n → F} (h : ∀ i, f i = g i) :
+    finSum n f = finSum n g := by
+  induction n with
+  | zero =&gt; rfl
+  | succ k ih =&gt; rw [finSum_succ, finSum_succ, ih (fun i =&gt; h i.castSucc), h (Fin.last k)]
+
+theorem finSum_const (n : Nat) (c : F) : finSum n (fun _ =&gt; c) = (n : F) * c := by
+  induction n with
+  | zero =&gt; rw [finSum_zero, natCast_zero_F]; grind
+  | succ k ih =&gt; rw [finSum_succ, ih, natCast_succ_F]; grind
+
+theorem finSum_add (n : Nat) (f g : Fin n → F) :
+    finSum n (fun i =&gt; f i + g i) = finSum n f + finSum n g := by
+  induction n with
+  | zero =&gt; simp; grind
+  | succ k ih =&gt; simp [ih]; grind
+
+theorem finSum_sub (n : Nat) (f g : Fin n → F) :
+    finSum n (fun i =&gt; f i - g i) = finSum n f - finSum n g := by
+  induction n with
+  | zero =&gt; simp; grind
+  | succ k ih =&gt; simp [ih]; grind
+
+theorem finSum_mul_left (n : Nat) (c : F) (f : Fin n → F) :
+    finSum n (fun i =&gt; c * f i) = c * finSum n f := by
+  induction n with
+  | zero =&gt; simp; grind
+  | succ k ih =&gt; simp [ih]; grind
+
+theorem finSum_mul_right (n : Nat) (f : Fin n → F) (c : F) :
+    finSum n (fun i =&gt; f i * c) = finSum n f * c := by
+  induction n with
+  | zero =&gt; simp; grind
+  | succ k ih =&gt; simp [ih]; grind
+
+theorem finSum_le_finSum {n : Nat} {f g : Fin n → F} (h : ∀ i, f i ≤ g i) :
+    finSum n f ≤ finSum n g := by
+  induction n with
+  | zero =&gt; simp
+  | succ k ih =&gt;
+    simp only [finSum_succ]
+    have h1 := ih (fun i =&gt; h i.castSucc)
+    have h2 := h (Fin.last k)
+    grind
+
+theorem finSum_nonneg {n : Nat} {f : Fin n → F} (h : ∀ i, 0 ≤ f i) : 0 ≤ finSum n f := by
+  have h0 : finSum n (fun _ =&gt; (0 : F)) = 0 := by rw [finSum_const]; grind
+  rw [← h0]
+  exact finSum_le_finSum h
+
+theorem finSum_swap (m n : Nat) (g : Fin m → Fin n → F) :
+    finSum m (fun i =&gt; finSum n (fun j =&gt; g i j)) = finSum n (fun j =&gt; finSum m (fun i =&gt; g i j)) := by
+  induction m with
+  | zero =&gt;
+    have : finSum n (fun _ =&gt; (0 : F)) = 0 := by rw [finSum_const]; grind
+    simp [this]
+  | succ k ih =&gt;
+    simp only [finSum_succ, ih, ← finSum_add]
+
+theorem finSum_ite_eq (n : Nat) (k : Fin n) (c : F) :
+    finSum n (fun j =&gt; if j = k then c else 0) = c := by
+  induction n with
+  | zero =&gt; exact Fin.elim0 k
+  | succ m ih =&gt;
+    rw [finSum_succ]
+    by_cases hk : k = Fin.last m
+    · subst hk
+      have h0 : finSum m (fun i =&gt; if i.castSucc = Fin.last m then c else (0 : F)) = 0 := by
+        rw [finSum_congr (g := fun _ =&gt; 0)]
+        · rw [finSum_const]; grind
+        · intro i
+          have hne : i.castSucc ≠ Fin.last m := by
+            intro heq; have := congrArg Fin.val heq; simp at this; omega
+          simp [hne]
+      rw [h0]; simp; grind
+    · obtain ⟨k&#x27;, rfl⟩ : ∃ k&#x27; : Fin m, k&#x27;.castSucc = k := by
+        refine ⟨⟨k.val, ?_⟩, ?_⟩
+        · have := k.isLt
+          have hne : k.val ≠ m := by
+            intro hv; apply hk; exact Fin.ext hv
+          omega
+        · exact Fin.ext rfl
+      have h1 : finSum m (fun i =&gt; if i.castSucc = k&#x27;.castSucc then c else (0 : F)) =
+          finSum m (fun i =&gt; if i = k&#x27; then c else 0) := by
+        apply finSum_congr; intro i
+        have : (i.castSucc = k&#x27;.castSucc) ↔ (i = k&#x27;) :=
+          ⟨fun h =&gt; Fin.ext (by have hv := congrArg Fin.val h; simpa using hv), congrArg _⟩
+        simp [this]
+      rw [h1, ih k&#x27;]
+      have hk&#x27; : Fin.last m ≠ k&#x27;.castSucc := Ne.symm hk
+      simp [hk&#x27;]; grind
+
+theorem finSum_split_pred (n : Nat) (p : Fin n → Prop) [DecidablePred p] (f : Fin n → F) :
+    finSum n f = finSum n (fun i =&gt; if p i then f i else 0) + finSum n (fun i =&gt; if ¬p i then f i else 0) := by
+  rw [← finSum_add]
+  apply finSum_congr
+  intro i
+  by_cases hp : p i &lt;;&gt; simp [hp] &lt;;&gt; grind
+
+theorem exists_fin_min {n : Nat} (hn : 0 &lt; n) (g : Fin n → F) :
+    ∃ k : Fin n, ∀ j : Fin n, g k ≤ g j := by
+  induction n with
+  | zero =&gt; omega
+  | succ m ih =&gt;
+    cases m with
+    | zero =&gt;
+      refine ⟨⟨0, by omega⟩, fun j =&gt; ?_⟩
+      have hj : j = ⟨0, by omega⟩ := Fin.ext (by omega)
+      subst hj; grind
+    | succ m&#x27; =&gt;
+      obtain ⟨k&#x27;, hk&#x27;⟩ := ih (by omega) (fun i =&gt; g i.castSucc)
+      by_cases hlast : g (Fin.last (m&#x27; + 1)) ≤ g k&#x27;.castSucc
+      · refine ⟨Fin.last (m&#x27; + 1), fun j =&gt; ?_⟩
+        by_cases hj : j = Fin.last (m&#x27; + 1)
+        · subst hj; grind
+        · have hlt : j.val &lt; m&#x27; + 1 := by
+            have := j.isLt
+            have hne : j.val ≠ m&#x27; + 1 := fun hv =&gt; hj (Fin.ext hv)
+            omega
+          have hjc : (⟨j.val, hlt⟩ : Fin (m&#x27; + 1)).castSucc = j := Fin.ext rfl
+          have := hk&#x27; ⟨j.val, hlt⟩
+          rw [hjc] at this
+          grind
+      · refine ⟨k&#x27;.castSucc, fun j =&gt; ?_⟩
+        by_cases hj : j = Fin.last (m&#x27; + 1)
+        · subst hj; grind
+        · have hlt : j.val &lt; m&#x27; + 1 := by
+            have := j.isLt
+            have hne : j.val ≠ m&#x27; + 1 := fun hv =&gt; hj (Fin.ext hv)
+            omega
+          have hjc : (⟨j.val, hlt⟩ : Fin (m&#x27; + 1)).castSucc = j := Fin.ext rfl
+          simpa [hjc] using hk&#x27; ⟨j.val, hlt⟩
+
+end FieldLemmas
+end TerminalSimplexCovering
+</pre></details><details><summary>TerminalSimplexCovering/SimplexGeometry.lean</summary><pre>import TerminalSimplexCovering.OrderedFloorField
+import TerminalSimplexCovering.TorusPotential
+
+namespace TerminalSimplexCovering
+
+section SimplexGeometry
+variable {F : Type} [LinearOrderedFloorField F]
+
+/-! ### Standard Terminal `d`-Simplex `T_d = conv(-1_d, e_1, ..., e_d)` -/
+
+/-- The `d + 1` vertices of the standard terminal `d`-simplex `T_d`:
+    vertex `0` is `-1_d = (-1, ..., -1)`, and vertex `i + 1` is `e_i`. -/
+def terminalVertex (d : Nat) (k : Fin (d + 1)) (j : Fin d) : F :=
+  if k.val = 0 then -1 else if k.val = j.val + 1 then 1 else 0
+
+/-- Membership in the standard terminal `d`-simplex `T_d = conv(-1_d, e_1, ..., e_d)`
+    via convex combinations of its `d + 1` vertices. -/
+def inTerminalSimplex (d : Nat) (p : Fin d → F) : Prop :=
+  ∃ lam : Fin (d + 1) → F,
+    (∀ k, 0 ≤ lam k) ∧
+    finSum (d + 1) lam = 1 ∧
+    ∀ j : Fin d, p j = finSum (d + 1) (fun k =&gt; lam k * terminalVertex d k j)
+
+/-- Membership in the dilated terminal simplex `μ T_d` (`μ ≥ 0`): equivalent to `∃ p ∈ T_d, y = μ • p`
+    for `μ &gt; 0` and `y = 0` for `μ = 0`. -/
+def inDilatedTerminalSimplex (d : Nat) (mu : F) (y : Fin d → F) : Prop :=
+  ∃ lam : Fin (d + 1) → F,
+    (∀ k, 0 ≤ lam k) ∧
+    finSum (d + 1) lam = mu ∧
+    ∀ j : Fin d, y j = finSum (d + 1) (fun k =&gt; lam k * terminalVertex d k j)
+
+theorem inDilatedTerminalSimplex_iff_scale {d : Nat} {mu : F} (hmu : 0 &lt; mu) (y : Fin d → F) :
+    inDilatedTerminalSimplex d mu y ↔
+      ∃ p : Fin d → F, inTerminalSimplex d p ∧ ∀ j, y j = mu * p j := by
+  have hmune : mu ≠ 0 := by grind
+  constructor
+  · rintro ⟨lam, hnonneg, hsum, hy⟩
+    refine ⟨fun j =&gt; y j / mu, ⟨fun k =&gt; lam k / mu, ?_, ?_, ?_⟩, ?_⟩
+    · intro k; exact div_nonneg_F (hnonneg k) hmu
+    · have hdiv : finSum (d + 1) (fun k =&gt; lam k / mu) = finSum (d + 1) (fun k =&gt; lam k * mu⁻¹) := by
+        apply finSum_congr; intro k; rw [Lean.Grind.Field.div_eq_mul_inv]
+      rw [hdiv, finSum_mul_right, hsum]; grind
+    · intro j
+      dsimp only
+      rw [hy j, Lean.Grind.Field.div_eq_mul_inv, ← finSum_mul_right]
+      apply finSum_congr; intro k; grind
+    · intro j; grind
+  · rintro ⟨p, ⟨lam, hnonneg, hsum, hp⟩, hy⟩
+    refine ⟨fun k =&gt; mu * lam k, ?_, ?_, ?_⟩
+    · intro k; exact mul_nonneg_F (by grind) (hnonneg k)
+    · rw [finSum_mul_left, hsum]; grind
+    · intro j
+      rw [hy j, hp j, ← finSum_mul_left]
+      apply finSum_congr; intro k; grind
+
+/-- Membership in the lattice arrangement `μ T_d + ℤ^d`. -/
+def inTerminalArrangement (d : Nat) (mu : F) (x : Fin d → F) : Prop :=
+  ∃ z : Fin d → Int, inDilatedTerminalSimplex d mu (fun j =&gt; x j - (z j : F))
+
+/-- An affine line `x + F • v` (`v ≠ 0`) intersects `μ T_d + ℤ^d`. -/
+def lineIntersectsArrangement (d : Nat) (mu : F) (x v : Fin d → F) : Prop :=
+  ∃ t : F, inTerminalArrangement d mu (fun j =&gt; x j + t * v j)
+
+/-! ### Coordinate Evaluation of Vertex Combinations -/
+
+theorem finSum_succ_zero (m : Nat) (g : Fin (m + 1) → F) :
+    finSum (m + 1) g = g ⟨0, by omega⟩ + finSum m (fun i =&gt; g i.succ) := by
+  induction m with
+  | zero =&gt;
+    simp only [finSum_succ, finSum_zero]
+    have h0 : (Fin.last 0 : Fin 1) = ⟨0, by omega⟩ := Fin.ext rfl
+    rw [h0]; grind
+  | succ k ih =&gt;
+    rw [finSum_succ (k + 1) g]
+    have h1 := ih (fun i =&gt; g i.castSucc)
+    have h0 : (⟨0, by omega⟩ : Fin (k + 1)).castSucc = (⟨0, by omega⟩ : Fin (k + 2)) := Fin.ext rfl
+    have hs : finSum k (fun i =&gt; g i.succ.castSucc) + g (Fin.last (k + 1)) =
+        finSum (k + 1) (fun i =&gt; g i.succ) := by
+      rw [finSum_succ k (fun i =&gt; g i.succ)]
+      have hlast : (Fin.last k).succ = Fin.last (k + 1) := Fin.ext rfl
+      have hcs : ∀ i : Fin k, i.castSucc.succ = i.succ.castSucc := fun _ =&gt; Fin.ext rfl
+      rw [hlast]
+      have hcongr : finSum k (fun i =&gt; g i.succ.castSucc) = finSum k (fun i =&gt; g i.castSucc.succ) :=
+        finSum_congr (fun i =&gt; by rw [hcs i])
+      rw [hcongr]
+    rw [h0] at h1
+    rw [h1]
+    have : g ⟨0, by omega⟩ + finSum k (fun i =&gt; g i.succ.castSucc) + g (Fin.last (k + 1)) =
+        g ⟨0, by omega⟩ + (finSum k (fun i =&gt; g i.succ.castSucc) + g (Fin.last (k + 1))) := by grind
+    rw [this, hs]
+
+theorem vertex_comb_coord (d : Nat) (lam : Fin (d + 1) → F) (j : Fin d) :
+    finSum (d + 1) (fun k =&gt; lam k * terminalVertex d k j) = -lam ⟨0, by omega⟩ + lam j.succ := by
+  rw [finSum_succ_zero]
+  have hv0 : terminalVertex (F := F) d ⟨0, by omega⟩ j = -1 := by simp [terminalVertex]
+  have hrest : finSum d (fun i =&gt; lam i.succ * terminalVertex d i.succ j) =
+      finSum d (fun i =&gt; if i = j then lam j.succ else 0) := by
+    apply finSum_congr; intro i
+    unfold terminalVertex
+    by_cases hij : i = j
+    · subst hij; simp; grind
+    · have hijv : i.val ≠ j.val := fun hv =&gt; hij (Fin.ext hv)
+      simp [hijv]; grind
+  rw [hv0, hrest, finSum_ite_eq]
+  grind
+
+/-! ### Two-Way Exact Bridge Between `μ T_d + ℤ^d` and the `(d + 1)`-Torus Gauge -/
+
+/-- Embed `x ∈ F^d` into `F^(d + 1)` by prepending `0` at coordinate `0`. -/
+def liftPoint (d : Nat) (x : Fin d → F) (r : Fin (d + 1)) : F :=
+  if h : r.val = 0 then 0 else x ⟨r.val - 1, by omega⟩
+
+@[simp] theorem liftPoint_zero (d : Nat) (x : Fin d → F) :
+    liftPoint d x ⟨0, by omega⟩ = 0 := by simp [liftPoint]
+
+@[simp] theorem liftPoint_succ (d : Nat) (x : Fin d → F) (j : Fin d) :
+    liftPoint d x j.succ = x j := by
+  unfold liftPoint
+  simp
+
+theorem liftPoint_affine (d : Nat) (x v : Fin d → F) (t : F) (r : Fin (d + 1)) :
+    liftPoint d (fun j =&gt; x j + t * v j) r = liftPoint d x r + t * liftPoint d v r := by
+  unfold liftPoint
+  by_cases h : r.val = 0
+  · simp [h]; grind
+  · simp [h]
+
+theorem inTerminalArrangement_iff_torus {d : Nat} {mu : F} (_hmu : 0 ≤ mu) (x : Fin d → F) :
+    inTerminalArrangement d mu x ↔
+      ∃ k : Fin (d + 1),
+        finSum (d + 1) (fun r =&gt; fracF (liftPoint d x r - liftPoint d x k)) ≤ mu := by
+  let P := liftPoint d x
+  constructor
+  · rintro ⟨z, lam, hnonneg, hsum, hcoord⟩
+    let f : Fin (d + 1) → F := fun r =&gt; fracF (lam r)
+    obtain ⟨k, hkmin⟩ := exists_fin_min (by omega : 0 &lt; d + 1) f
+    refine ⟨k, ?_⟩
+    let zLift : Fin (d + 1) → Int := fun r =&gt;
+      if h : r.val = 0 then 0 else z ⟨r.val - 1, by omega⟩
+    let r0 : Fin (d + 1) := ⟨0, Nat.succ_pos d⟩
+    have hPlam : ∀ r : Fin (d + 1), P r - (zLift r : F) = lam r - lam r0 := by
+      intro r
+      by_cases hr0 : r.val = 0
+      · have hr : r = r0 := Fin.ext hr0
+        have hp0 : P r0 = 0 := liftPoint_zero d x
+        have hz0 : zLift r0 = 0 := rfl
+        rw [hr, hp0, hz0, intCast_zero_F]; grind
+      · let j : Fin d := ⟨r.val - 1, by have := r.isLt; omega⟩
+        have hr : r = j.succ := Fin.ext (by dsimp [j]; omega)
+        rw [hr]
+        have hc := hcoord j
+        rw [vertex_comb_coord] at hc
+        have hz : zLift j.succ = z j := rfl
+        have hp : P j.succ = x j := liftPoint_succ d x j
+        have hr0eq : lam ⟨0, by omega⟩ = lam r0 := rfl
+        rw [hr0eq] at hc
+        dsimp only at hc
+        rw [hp, hz]
+        grind
+    have hfrac_le : ∀ r : Fin (d + 1), fracF (P r - P k) ≤ lam r := by
+      intro r
+      let mInt : Int := (zLift r - zLift k) + (floorF (lam r) - floorF (lam k))
+      have hdiff : P r - P k = (mInt : F) + (f r - f k) := by
+        have h1 := hPlam r
+        have h2 := hPlam k
+        dsimp [mInt, f, fracF]
+        rw [intCast_add_F, intCast_sub_F, intCast_sub_F]
+        grind
+      have hfr0 : 0 ≤ f r - f k := by have := hkmin r; grind
+      have hfr1 : f r - f k &lt; 1 := by
+        have := fracF_lt_one (lam r)
+        have := fracF_nonneg (lam k)
+        dsimp [f]; grind
+      have hfl : floorF (P r - P k) = mInt := by
+        rw [floorF_eq_iff, hdiff]
+        exact ⟨by grind, by grind⟩
+      have hfp : fracF (P r - P k) = f r - f k := by
+        unfold fracF; rw [hfl, hdiff]; grind
+      have hm0 : 0 ≤ floorF (lam r) := by
+        have hm := floorF_mono (hnonneg r)
+        have hz : floorF (0 : F) = 0 := by simpa [intCast_zero_F] using floorF_intCast (F := F) 0
+        rw [hz] at hm; exact hm
+      have hm0F : (0 : F) ≤ (floorF (lam r) : F) := intCast_nonneg_of_nonneg hm0
+      have hfk0 : 0 ≤ f k := fracF_nonneg (lam k)
+      rw [hfp]
+      dsimp [f, fracF] at hfk0 ⊢
+      grind
+    have hsum_le := finSum_le_finSum hfrac_le
+    rw [hsum] at hsum_le
+    exact hsum_le
+  · rintro ⟨k, hkle⟩
+    let r0 : Fin (d + 1) := ⟨0, Nat.succ_pos d⟩
+    let u : Fin (d + 1) → F := fun r =&gt; fracF (P r - P k)
+    let muK : F := finSum (d + 1) u
+    let z : Fin d → Int := fun j =&gt; floorF (P j.succ - P k) - floorF (P r0 - P k)
+    have hd1Pos : (0 : F) &lt; ((d + 1 : Nat) : F) := natCast_pos_F (by omega)
+    have hd1Ne : ((d + 1 : Nat) : F) ≠ 0 := by grind
+    let delta : F := (mu - muK) / ((d + 1 : Nat) : F)
+    have hmuK_le : muK ≤ mu := hkle
+    have hdeltaNonneg : 0 ≤ delta := div_nonneg_F (by grind) hd1Pos
+    let lam : Fin (d + 1) → F := fun r =&gt; u r + delta
+    refine ⟨z, lam, ?_, ?_, ?_⟩
+    · intro r
+      dsimp [lam, u]
+      have := fracF_nonneg (P r - P k)
+      grind
+    · dsimp only [lam]
+      rw [finSum_add, finSum_const]
+      change muK + ((d + 1 : Nat) : F) * ((mu - muK) / ((d + 1 : Nat) : F)) = mu
+      grind
+    · intro j
+      rw [vertex_comb_coord]
+      have hp0 : P r0 = 0 := liftPoint_zero d x
+      have hpj : P j.succ = x j := liftPoint_succ d x j
+      have hr0eq : lam ⟨0, by omega⟩ = lam r0 := rfl
+      rw [hr0eq]
+      dsimp only [lam, u, z]
+      unfold fracF
+      rw [intCast_sub_F, hp0, hpj]
+      grind
+
+/-! ### Hermite&#x27;s Fractional-Part Identity and Sharpness Lower Bound -/
+
+theorem hermite_frac_sum {d : Nat} (hd : 0 &lt; d) (s : F) :
+    finSum d (fun m =&gt; fracF (s + (m.val : F) / (d : F))) =
+      fracF ((d : F) * s) + ((d : F) - 1) / 2 := by
+  have hdF : (0 : F) &lt; (d : F) := natCast_pos_F hd
+  have hdNe : (d : F) ≠ 0 := by grind
+  let N : Int := floorF ((d : F) * s)
+  let dInt : Int := (d : Int)
+  have hdIntPos : 0 &lt; dInt := by dsimp [dInt]; omega
+  have hdIntNe : dInt ≠ 0 := by omega
+  let q : Int := N / dInt
+  let r : Int := N % dInt
+  have hdiv : dInt * q + r = N := Int.mul_ediv_add_emod N dInt
+  have hr0 : 0 ≤ r := Int.emod_nonneg N hdIntNe
+  have hrlt : r &lt; dInt := Int.emod_lt_of_pos N hdIntPos
+  obtain ⟨rNat, hrNat⟩ := Int.eq_ofNat_of_zero_le hr0
+  have hrNatLt : rNat &lt; d := by dsimp [dInt] at hrlt; omega
+  have hNlo : (N : F) ≤ (d : F) * s := floorF_le ((d : F) * s)
+  have hNhi : (d : F) * s &lt; (N : F) + 1 := lt_floorF_add_one ((d : F) * s)
+  have hNF : (N : F) = (d : F) * (q : F) + (rNat : F) := by
+    have h1 : N = q * dInt + (rNat : Int) := by rw [← hrNat, Int.mul_comm]; omega
+    have h2 : (N : F) = ((q * dInt + (rNat : Int) : Int) : F) := congrArg _ h1
+    have hmul_nat : ∀ (z : Int) (m : Nat), ((z * (m : Int) : Int) : F) = (z : F) * (m : F) := by
+      intro z m
+      induction m with
+      | zero =&gt; simp [intCast_zero_F, natCast_zero_F]; grind
+      | succ k ih =&gt;
+        have : z * ((k + 1 : Nat) : Int) = z * (k : Int) + z := by
+          rw [Int.natCast_succ, Int.mul_add, Int.mul_one]
+        rw [this, intCast_add_F, ih, natCast_succ_F]
+        grind
+    rw [h2, intCast_add_F, hmul_nat q d, intCast_natCast_F]
+    grind
+  have hq_lo : (d : F) * (q : F) + (rNat : F) ≤ (d : F) * s := by rw [← hNF]; exact hNlo
+  have hq_hi : (d : F) * s &lt; (d : F) * (q : F) + (rNat : F) + 1 := by rw [← hNF]; exact hNhi
+  have hfloor_each : ∀ m : Fin d,
+      floorF (s + (m.val : F) / (d : F)) =
+        if m.val &lt; d - rNat then q else q + 1 := by
+    intro m
+    have hexp : (s + (m.val : F) / (d : F)) * (d : F) = (d : F) * s + (m.val : F) := by grind
+    have hq0 : (q : F) * (d : F) = (d : F) * (q : F) := by grind
+    have hq1 : ((q : F) + 1) * (d : F) = (d : F) * (q : F) + (d : F) := by grind
+    have hq2 : ((q : F) + 1 + 1) * (d : F) = (d : F) * (q : F) + (d : F) + (d : F) := by grind
+    rw [floorF_eq_iff]
+    by_cases hm : m.val &lt; d - rNat
+    · simp only [hm, ↓reduceIte]
+      constructor
+      · have hrm : (0 : F) ≤ (rNat : F) + (m.val : F) := by
+          have := natCast_nonneg_F (F := F) rNat
+          have := natCast_nonneg_F (F := F) m.val
+          grind
+        have hmul : (q : F) * (d : F) ≤ (s + (m.val : F) / (d : F)) * (d : F) := by
+          rw [hq0, hexp]; grind
+        exact le_of_mul_le_mul_right_F hmul hdF
+      · have hrm1 : rNat + 1 + m.val ≤ d := by omega
+        have hrm1F : (rNat : F) + 1 + (m.val : F) ≤ (d : F) := by
+          have hc := (intCast_le_iff_F (F := F)).mpr (Int.ofNat_le.mpr hrm1)
+          rw [intCast_natCast_F, intCast_natCast_F, natCast_add_F, natCast_add_F, natCast_one_F] at hc
+          exact hc
+        have hmul : (s + (m.val : F) / (d : F)) * (d : F) &lt; ((q : F) + 1) * (d : F) := by
+          rw [hexp, hq1]; grind
+        exact lt_of_mul_lt_mul_right_F hmul (by grind)
+    · simp only [hm, ↓reduceIte]
+      rw [intCast_add_F, intCast_one_F]
+      constructor
+      · have hrm : d ≤ rNat + m.val := by omega
+        have hrmF : (d : F) ≤ (rNat : F) + (m.val : F) := by
+          have hc := (intCast_le_iff_F (F := F)).mpr (Int.ofNat_le.mpr hrm)
+          rw [intCast_natCast_F, intCast_natCast_F, natCast_add_F] at hc
+          exact hc
+        have hmul : ((q : F) + 1) * (d : F) ≤ (s + (m.val : F) / (d : F)) * (d : F) := by
+          rw [hq1, hexp]; grind
+        exact le_of_mul_le_mul_right_F hmul hdF
+      · have hrm2 : rNat + 1 + m.val ≤ d + d := by have := m.isLt; omega
+        have hrm2F : (rNat : F) + 1 + (m.val : F) ≤ (d : F) + (d : F) := by
+          have hc := (intCast_le_iff_F (F := F)).mpr (Int.ofNat_le.mpr hrm2)
+          rw [intCast_natCast_F, intCast_natCast_F, natCast_add_F, natCast_add_F, natCast_add_F, natCast_one_F] at hc
+          exact hc
+        have hmul : (s + (m.val : F) / (d : F)) * (d : F) &lt; ((q : F) + 1 + 1) * (d : F) := by
+          rw [hexp, hq2]; grind
+        exact lt_of_mul_lt_mul_right_F hmul (by grind)
+  -- Evaluate sum of floors, sum of `m / d`, and combine!
+  have hsum_m : 2 * finSum d (fun m =&gt; (m.val : F)) = (d : F) * ((d : F) - 1) := by
+    clear hfloor_each hq_hi hq_lo hNF hNhi hNlo hrNatLt hrNat hrlt hr0 hdiv r q hdIntNe hdIntPos dInt N hdNe hdF hd s
+    induction d with
+    | zero =&gt; simp [natCast_zero_F]; grind
+    | succ k ih =&gt;
+      rw [finSum_succ, natCast_succ_F]
+      have hc : finSum k (fun i : Fin k =&gt; (i.castSucc.val : F)) = finSum k (fun i : Fin k =&gt; (i.val : F)) :=
+        finSum_congr (fun _ =&gt; rfl)
+      have hl : ((Fin.last k).val : F) = (k : F) := rfl
+      rw [hc, hl]
+      grind
+  have hcount_lt : ∀ (a b : Nat), b ≤ a →
+      finSum a (fun m : Fin a =&gt; if m.val &lt; b then (1 : F) else 0) = (b : F) := by
+    intro a
+    induction a with
+    | zero =&gt;
+      intro b hb
+      have hb0 : b = 0 := by omega
+      rw [hb0, finSum_zero, natCast_zero_F]
+    | succ k ih =&gt;
+      intro b hb
+      rw [finSum_succ]
+      by_cases hbk : b ≤ k
+      · have h1 : finSum k (fun i : Fin k =&gt; if i.castSucc.val &lt; b then (1 : F) else 0) = (b : F) :=
+          ih b hbk
+        have h2 : ¬(k &lt; b) := by omega
+        rw [h1]; simp only [Fin.val_last, h2, ↓reduceIte]; grind
+      · have hbe : b = k + 1 := by omega
+        subst hbe
+        have h1 : finSum k (fun i : Fin k =&gt; if i.castSucc.val &lt; k + 1 then (1 : F) else 0) = (k : F) := by
+          rw [finSum_congr (g := fun _ =&gt; 1)]
+          · rw [finSum_const]; grind
+          · intro i; have := i.isLt; simp; omega
+        rw [h1, natCast_succ_F]; simp
+  have hsum_floor : finSum d (fun m =&gt; (floorF (s + (m.val : F) / (d : F)) : F)) = (N : F) := by
+    have hcongr : finSum d (fun m =&gt; (floorF (s + (m.val : F) / (d : F)) : F)) =
+        finSum d (fun m =&gt; (q : F) + (if m.val &lt; d - rNat then (0 : F) else 1)) := by
+      apply finSum_congr; intro m
+      rw [hfloor_each m]
+      by_cases hm : m.val &lt; d - rNat
+      · simp [hm]; grind
+      · simp [hm, intCast_add_F, intCast_one_F]
+    have hones : finSum d (fun m : Fin d =&gt; if m.val &lt; d - rNat then (0 : F) else 1) =
+        (d : F) - ((d - rNat : Nat) : F) := by
+      have h1 : finSum d (fun m : Fin d =&gt; if m.val &lt; d - rNat then (0 : F) else 1) =
+          finSum d (fun m : Fin d =&gt; (1 : F) - (if m.val &lt; d - rNat then 1 else 0)) := by
+        apply finSum_congr; intro m; by_cases hm : m.val &lt; d - rNat &lt;;&gt; simp [hm] &lt;;&gt; grind
+      rw [h1, finSum_sub, finSum_const, hcount_lt d (d - rNat) (by omega)]
+      grind
+    have hdr : ((d - rNat : Nat) : F) + (rNat : F) = (d : F) := by
+      rw [← natCast_add_F]; congr 1; omega
+    rw [hcongr, finSum_add, finSum_const, hones, hNF]
+    grind
+  have hrewrite : finSum d (fun m =&gt; fracF (s + (m.val : F) / (d : F))) =
+      finSum d (fun _ =&gt; s) + finSum d (fun m =&gt; (m.val : F) * (d : F)⁻¹) -
+      finSum d (fun m =&gt; (floorF (s + (m.val : F) / (d : F)) : F)) := by
+    rw [← finSum_add, ← finSum_sub]
+    apply finSum_congr; intro m
+    unfold fracF; rw [Lean.Grind.Field.div_eq_mul_inv]
+  rw [hrewrite, finSum_const, finSum_mul_right, hsum_floor]
+  unfold fracF
+  change (d : F) * s + finSum d (fun m =&gt; (m.val : F)) * (d : F)⁻¹ - (N : F) =
+    ((d : F) * s - (N : F)) + ((d : F) - 1) / 2
+  have h2 : (2 : F) ≠ 0 := two_ne_zero_F
+  grind
+
+/-- Explicit sharpness witness line `U* = x* + F • e_d` where
+    `x* = (1/d, 2/d, ..., (d-1)/d, 0)` and `v* = (0, ..., 0, 1)`. -/
+def witnessBase (d : Nat) (j : Fin d) : F :=
+  if j.val + 1 &lt; d then ((j.val + 1 : Nat) : F) / (d : F) else 0
+
+def witnessDir (d : Nat) (j : Fin d) : F :=
+  if j.val + 1 &lt; d then 0 else 1
+
+theorem witnessDir_nonzero {d : Nat} (hd : 2 ≤ d) :
+    ∃ j : Fin d, witnessDir (F := F) d j ≠ 0 := by
+  refine ⟨⟨d - 1, by omega⟩, ?_⟩
+  unfold witnessDir
+  have : ¬((d - 1) + 1 &lt; d) := by omega
+  simp [this]
+  have := @zero_lt_one_F F _
+  grind
+
+/-- Sharpness lower bound: for any `μ &lt; (d - 1) / 2`, the witness line `x* + F • v*`
+    is completely disjoint from `μ T_d + ℤ^d`! -/
+theorem witness_line_avoids_lt {d : Nat} (hd : 2 ≤ d) {mu : F}
+    (hmu0 : 0 ≤ mu) (hmuLt : mu &lt; ((d : F) - 1) / 2) :
+    ¬lineIntersectsArrangement d mu (witnessBase d) (witnessDir d) := by
+  rintro ⟨t, hmem⟩
+  rw [inTerminalArrangement_iff_torus hmu0] at hmem
+  obtain ⟨k, hkle⟩ := hmem
+  let pt : Fin d → F := fun j =&gt; witnessBase d j + t * witnessDir d j
+  let P := liftPoint d pt
+  let s : F := -P k
+  -- Split the `(d + 1)`-sum into its first `d` entries (`0, 1/d, ..., (d-1)/d`) and its last entry (`t`).
+  have hsum_eq : finSum (d + 1) (fun r =&gt; fracF (P r - P k)) =
+      finSum d (fun m =&gt; fracF (s + (m.val : F) / (d : F))) + fracF (P (Fin.last d) - P k) := by
+    rw [finSum_succ]
+    congr 1
+    apply finSum_congr; intro m
+    have hPm : P m.castSucc = (m.val : F) / (d : F) := by
+      dsimp [P, liftPoint, pt, witnessBase, witnessDir]
+      by_cases hm0 : m.val = 0
+      · simp [hm0, natCast_zero_F]; grind
+      · have heq : (m.val - 1) + 1 = m.val := by omega
+        simp [hm0, heq]; grind
+    dsimp [s]
+    rw [hPm]
+    have : (m.val : F) / (d : F) - P k = -P k + (m.val : F) / (d : F) := by grind
+    rw [this]
+  have hherm := hermite_frac_sum (F := F) (by omega : 0 &lt; d) s
+  have hf1 : 0 ≤ fracF ((d : F) * s) := fracF_nonneg _
+  have hf2 : 0 ≤ fracF (P (Fin.last d) - P k) := fracF_nonneg _
+  have hkle&#x27; : finSum (d + 1) (fun r =&gt; fracF (P r - P k)) ≤ mu := hkle
+  rw [hsum_eq, hherm] at hkle&#x27;
+  grind
+
+end SimplexGeometry
+end TerminalSimplexCovering
+</pre></details><details><summary>TerminalSimplexCovering/TorusPotential.lean</summary><pre>import TerminalSimplexCovering.OrderedFloorField
+
+namespace TerminalSimplexCovering
+
+section TorusPotential
+variable {F : Type} [LinearOrderedFloorField F]
+
+/-! ### Boolean Masks on `Fin n` -/
+
+def maskCount : (n : Nat) → (Fin n → Bool) → Nat
+  | 0, _ =&gt; 0
+  | n + 1, mask =&gt; maskCount n (fun i =&gt; mask i.castSucc) + (if mask (Fin.last n) then 1 else 0)
+
+theorem maskCount_cast (n : Nat) (mask : Fin n → Bool) :
+    ((maskCount n mask : Nat) : F) = finSum n (fun i =&gt; if mask i = true then (1 : F) else 0) := by
+  induction n with
+  | zero =&gt; simp [maskCount, natCast_zero_F]
+  | succ k ih =&gt;
+    simp only [maskCount, finSum_succ]
+    rw [natCast_add_F, ih]
+    cases mask (Fin.last k) &lt;;&gt; simp [natCast_zero_F, natCast_one_F]
+
+theorem maskCount_complement (n : Nat) (mask : Fin n → Bool) :
+    maskCount n mask + maskCount n (fun i =&gt; !mask i) = n := by
+  induction n with
+  | zero =&gt; simp [maskCount]
+  | succ k ih =&gt;
+    simp only [maskCount]
+    have := ih (fun i =&gt; mask i.castSucc)
+    by_cases hb : mask (Fin.last k) = true
+    · simp [hb]; omega
+    · have hbf : mask (Fin.last k) = false := Bool.eq_false_iff.mpr hb
+      simp [hbf]; omega
+
+theorem maskCount_pos_of_exists {n : Nat} {mask : Fin n → Bool} (h : ∃ i, mask i = true) :
+    0 &lt; maskCount n mask := by
+  induction n with
+  | zero =&gt; obtain ⟨i, _⟩ := h; exact Fin.elim0 i
+  | succ k ih =&gt;
+    obtain ⟨i, hi⟩ := h
+    simp only [maskCount]
+    by_cases hlast : i = Fin.last k
+    · subst hlast; simp [hi]
+    · have hlt : i.val &lt; k := by
+        have := i.isLt
+        have hne : i.val ≠ k := fun hv =&gt; hlast (Fin.ext hv)
+        omega
+      have hic : (⟨i.val, hlt⟩ : Fin k).castSucc = i := Fin.ext rfl
+      have hp := ih (mask := fun j =&gt; mask j.castSucc) ⟨⟨i.val, hlt⟩, by simpa [hic] using hi⟩
+      omega
+
+theorem maskCount_sub_pos {n : Nat} {m1 m2 : Fin n → Bool}
+    (hsub : ∀ i, m1 i = true → m2 i = true) :
+    maskCount n m1 ≤ maskCount n m2 := by
+  induction n with
+  | zero =&gt; simp [maskCount]
+  | succ k ih =&gt;
+    simp only [maskCount]
+    have h1 := ih (m1 := fun i =&gt; m1 i.castSucc) (m2 := fun i =&gt; m2 i.castSucc)
+      (fun i hi =&gt; hsub i.castSucc hi)
+    have h2 := hsub (Fin.last k)
+    by_cases hm1 : m1 (Fin.last k) = true
+    · have hm2 : m2 (Fin.last k) = true := h2 hm1
+      simp [hm1, hm2]; omega
+    · have hm1f : m1 (Fin.last k) = false := Bool.eq_false_iff.mpr hm1
+      by_cases hm2 : m2 (Fin.last k) = true
+      · simp [hm1f, hm2]; omega
+      · have hm2f : m2 (Fin.last k) = false := Bool.eq_false_iff.mpr hm2
+        simp [hm1f, hm2f]; omega
+
+theorem exists_masked_min {n : Nat} {mask : Fin n → Bool}
+    (hne : ∃ i, mask i = true) (g : Fin n → F) :
+    ∃ k : Fin n, mask k = true ∧ ∀ j : Fin n, mask j = true → g k ≤ g j := by
+  induction n with
+  | zero =&gt; obtain ⟨i, _⟩ := hne; exact Fin.elim0 i
+  | succ m ih =&gt;
+    by_cases hex : ∃ i : Fin m, mask i.castSucc = true
+    · obtain ⟨k&#x27;, hk&#x27;m, hk&#x27;le⟩ := ih (mask := fun i =&gt; mask i.castSucc) hex (fun i =&gt; g i.castSucc)
+      by_cases hlast : mask (Fin.last m) = true ∧ g (Fin.last m) ≤ g k&#x27;.castSucc
+      · refine ⟨Fin.last m, hlast.1, fun j hj =&gt; ?_⟩
+        by_cases hjl : j = Fin.last m
+        · subst hjl; grind
+        · have hlt : j.val &lt; m := by
+            have := j.isLt; have hne&#x27; : j.val ≠ m := fun hv =&gt; hjl (Fin.ext hv); omega
+          have hjc : (⟨j.val, hlt⟩ : Fin m).castSucc = j := Fin.ext rfl
+          have := hk&#x27;le ⟨j.val, hlt⟩ (by simpa [hjc] using hj)
+          rw [hjc] at this; grind
+      · refine ⟨k&#x27;.castSucc, hk&#x27;m, fun j hj =&gt; ?_⟩
+        by_cases hjl : j = Fin.last m
+        · subst hjl; grind
+        · have hlt : j.val &lt; m := by
+            have := j.isLt; have hne&#x27; : j.val ≠ m := fun hv =&gt; hjl (Fin.ext hv); omega
+          have hjc : (⟨j.val, hlt⟩ : Fin m).castSucc = j := Fin.ext rfl
+          simpa [hjc] using hk&#x27;le ⟨j.val, hlt⟩ (by simpa [hjc] using hj)
+    · obtain ⟨i0, hi0⟩ := hne
+      have hil : i0 = Fin.last m := by
+        by_cases h : i0 = Fin.last m
+        · exact h
+        · exfalso; apply hex
+          have hlt : i0.val &lt; m := by
+            have := i0.isLt; have hne&#x27; : i0.val ≠ m := fun hv =&gt; h (Fin.ext hv); omega
+          refine ⟨⟨i0.val, hlt⟩, ?_⟩
+          have hic : (⟨i0.val, hlt⟩ : Fin m).castSucc = i0 := Fin.ext rfl
+          simpa [hic] using hi0
+      subst hil
+      refine ⟨Fin.last m, hi0, fun j hj =&gt; ?_⟩
+      by_cases hjl : j = Fin.last m
+      · subst hjl; grind
+      · exfalso; apply hex
+        have hlt : j.val &lt; m := by
+          have := j.isLt; have hne&#x27; : j.val ≠ m := fun hv =&gt; hjl (Fin.ext hv); omega
+        refine ⟨⟨j.val, hlt⟩, ?_⟩
+        have hjc : (⟨j.val, hlt⟩ : Fin m).castSucc = j := Fin.ext rfl
+        simpa [hjc] using hj
+
+/-! ### Stationary Circle-Sum Lemma -/
+
+theorem exists_masked_anchor_le {n : Nat} (mask : Fin n → Bool)
+    (hne : ∃ i, mask i = true) (X : Fin n → F) :
+    ∃ k : Fin n, mask k = true ∧
+      finSum n (fun j =&gt; if mask j = true then fracF (X j - X k) else 0) ≤
+        (((maskCount n mask : Nat) : F) - 1) / 2 := by
+  let g : Fin n → F := fun k =&gt; finSum n (fun j =&gt; if mask j = true then fracF (X j - X k) else 0)
+  obtain ⟨k, hkm, hkle⟩ := exists_masked_min hne g
+  refine ⟨k, hkm, ?_⟩
+  let rNat := maskCount n mask
+  have hrPos : 0 &lt; rNat := maskCount_pos_of_exists hne
+  have hrF : (0 : F) &lt; (rNat : F) := natCast_pos_F hrPos
+  let S : F := finSum n (fun a =&gt; finSum n (fun b =&gt;
+    if mask a = true ∧ mask b = true then fracF (X b - X a) else 0))
+  have hrg : (rNat : F) * g k ≤ S := by
+    have h1 : (rNat : F) * g k = finSum n (fun a =&gt; if mask a = true then g k else 0) := by
+      have hc := maskCount_cast (F := F) n mask
+      rw [hc, ← finSum_mul_right]
+      apply finSum_congr; intro a; cases mask a &lt;;&gt; simp &lt;;&gt; grind
+    rw [h1]
+    apply finSum_le_finSum; intro a
+    by_cases ha : mask a = true
+    · have hga : g a = finSum n (fun b =&gt; if mask a = true ∧ mask b = true then fracF (X b - X a) else 0) := by
+        apply finSum_congr; intro b; simp [ha]
+      have := hkle a ha
+      rw [hga] at this
+      simpa [ha] using this
+    · have haf : mask a = false := Bool.eq_false_iff.mpr ha
+      simp [haf, finSum_const]; grind
+  have h2S : 2 * S ≤ (rNat : F) * ((rNat : F) - 1) := by
+    have hswap : S = finSum n (fun a =&gt; finSum n (fun b =&gt;
+        if mask a = true ∧ mask b = true then fracF (X a - X b) else 0)) := by
+      dsimp [S]
+      rw [finSum_swap]
+      apply finSum_congr; intro a; apply finSum_congr; intro b
+      by_cases ha : mask a = true &lt;;&gt; by_cases hb : mask b = true &lt;;&gt; simp [ha, hb]
+    have hsum2 : 2 * S = finSum n (fun a =&gt; finSum n (fun b =&gt;
+        if mask a = true ∧ mask b = true then fracF (X b - X a) + fracF (X a - X b) else 0)) := by
+      have : 2 * S = S + S := by grind
+      rw [this]
+      conv =&gt; lhs; rhs; rw [hswap]
+      rw [← finSum_add]
+      apply finSum_congr; intro a; rw [← finSum_add]; apply finSum_congr; intro b
+      by_cases h : mask a = true ∧ mask b = true &lt;;&gt; simp [h] &lt;;&gt; grind
+    rw [hsum2]
+    have hbound : finSum n (fun a =&gt; finSum n (fun b =&gt;
+        if mask a = true ∧ mask b = true then fracF (X b - X a) + fracF (X a - X b) else 0)) ≤
+        finSum n (fun a =&gt; if mask a = true then ((rNat : F) - 1) else 0) := by
+      apply finSum_le_finSum; intro a
+      by_cases ha : mask a = true
+      · simp only [ha, true_and, ↓reduceIte]
+        have hinner : finSum n (fun b =&gt; if mask b = true then fracF (X b - X a) + fracF (X a - X b) else 0) ≤
+            finSum n (fun b =&gt; (if mask b = true then (1 : F) else 0) - (if b = a then 1 else 0)) := by
+          apply finSum_le_finSum; intro b
+          by_cases hb : mask b = true
+          · by_cases hba : b = a
+            · subst hba
+              have hz : X b - X b = 0 := by grind
+              simp [hb, hz, fracF_zero]; grind
+            · have hsym := fracF_sub_symm_le_one (X b) (X a)
+              simp [hb, hba]; grind
+          · have hba : b ≠ a := fun h =&gt; by subst h; exact hb ha
+            simp [hb, hba]; grind
+        rw [finSum_sub, ← maskCount_cast, finSum_ite_eq] at hinner
+        exact hinner
+      · have haf : mask a = false := Bool.eq_false_iff.mpr ha
+        simp [haf, finSum_const]; grind
+    have hrhs : finSum n (fun a =&gt; if mask a = true then ((rNat : F) - 1) else 0) =
+        (rNat : F) * ((rNat : F) - 1) := by
+      rw [maskCount_cast (F := F) n mask, ← finSum_mul_right]
+      apply finSum_congr; intro a; by_cases ha : mask a = true &lt;;&gt; simp [ha] &lt;;&gt; grind
+    rw [hrhs] at hbound
+    exact hbound
+  have h2pos : (0 : F) &lt; 2 := zero_lt_two_F
+  rw [le_div_iff_F h2pos]
+  have hmul : (g k * 2) * (rNat : F) ≤ ((rNat : F) - 1) * (rNat : F) := by grind
+  exact le_of_mul_le_mul_right_F hmul hrF
+
+/-! ### Single-Sum Algebraic Potential `P(u)` -/
+
+def maskedSum (n : Nat) (pos : Fin n → Bool) (u : Fin n → F) : F :=
+  finSum n (fun i =&gt; if pos i = true then u i else 0)
+
+def potentialP (n : Nat) (pos : Fin n → Bool) (beta u : Fin n → F) : F :=
+  let B := maskedSum n pos beta
+  let U := maskedSum n pos u
+  let s := ((maskCount n pos : Nat) : F)
+  (B / 2) * finSum n (fun i =&gt; if pos i = true then u i * (u i - 1) / beta i else 0)
+    - (U * U) / 2 + (s / 2) * U
+
+theorem potentialP_shift (n : Nat) (pos : Fin n → Bool) (beta u : Fin n → F)
+    (hbeta : ∀ i, pos i = true → 0 &lt; beta i) (delta : F) :
+    potentialP n pos beta (fun i =&gt; u i + delta * beta i) = potentialP n pos beta u := by
+  let B := maskedSum n pos beta
+  let U := maskedSum n pos u
+  let s := ((maskCount n pos : Nat) : F)
+  unfold potentialP
+  dsimp only
+  have hU : maskedSum n pos (fun i =&gt; u i + delta * beta i) = U + delta * B := by
+    dsimp [U, B, maskedSum]
+    rw [← finSum_mul_left, ← finSum_add]
+    apply finSum_congr; intro i
+    cases pos i &lt;;&gt; simp &lt;;&gt; grind
+  have hQ : finSum n (fun i =&gt; if pos i = true then (u i + delta * beta i) * (u i + delta * beta i - 1) / beta i else 0) =
+      finSum n (fun i =&gt; if pos i = true then u i * (u i - 1) / beta i else 0) +
+      delta * (2 * U - s + delta * B) := by
+    have hs : s = finSum n (fun i =&gt; if pos i = true then (1 : F) else 0) := maskCount_cast n pos
+    have hlin : delta * (2 * U - s + delta * B) =
+        finSum n (fun i =&gt; if pos i = true then delta * (2 * u i - 1 + delta * beta i) else 0) := by
+      dsimp [U, B, maskedSum]
+      rw [hs]
+      have h1 : 2 * finSum n (fun i =&gt; if pos i = true then u i else 0) =
+          finSum n (fun i =&gt; if pos i = true then 2 * u i else 0) := by
+        rw [← finSum_mul_left]; apply finSum_congr; intro i; cases pos i &lt;;&gt; simp &lt;;&gt; grind
+      have h2 : delta * finSum n (fun i =&gt; if pos i = true then beta i else 0) =
+          finSum n (fun i =&gt; if pos i = true then delta * beta i else 0) := by
+        rw [← finSum_mul_left]; apply finSum_congr; intro i; cases pos i &lt;;&gt; simp &lt;;&gt; grind
+      rw [h1, h2, ← finSum_sub, ← finSum_add, ← finSum_mul_left]
+      apply finSum_congr; intro i; cases pos i &lt;;&gt; simp &lt;;&gt; grind
+    rw [hlin, ← finSum_add]
+    apply finSum_congr; intro i
+    by_cases hp : pos i = true
+    · have hbi : beta i ≠ 0 := by have := hbeta i hp; grind
+      simp [hp]; grind
+    · simp [hp]; grind
+  rw [hU, hQ]
+  change (B / 2) * (finSum n (fun i =&gt; if pos i = true then u i * (u i - 1) / beta i else 0) +
+      delta * (2 * U - s + delta * B)) - (U + delta * B) * (U + delta * B) / 2 + (s / 2) * (U + delta * B) =
+    (B / 2) * finSum n (fun i =&gt; if pos i = true then u i * (u i - 1) / beta i else 0) - U * U / 2 + (s / 2) * U
+  have h2 : (2 : F) ≠ 0 := two_ne_zero_F
+  grind
+
+theorem potentialP_drop (n : Nat) (pos jump : Fin n → Bool) (beta u : Fin n → F)
+    (hsub : ∀ i, jump i = true → pos i = true)
+    (hu0 : ∀ i, jump i = true → u i = 0) :
+    let uMinus : Fin n → F := fun i =&gt; if jump i = true then 1 else u i
+    let k := ((maskCount n jump : Nat) : F)
+    let s := ((maskCount n pos : Nat) : F)
+    let U := maskedSum n pos u
+    potentialP n pos beta u - potentialP n pos beta uMinus =
+      k * (U - (s - 1) / 2) + k * (k - 1) / 2 := by
+  intro uMinus k s U
+  unfold potentialP
+  dsimp only
+  have hQeq : finSum n (fun i =&gt; if pos i = true then uMinus i * (uMinus i - 1) / beta i else 0) =
+      finSum n (fun i =&gt; if pos i = true then u i * (u i - 1) / beta i else 0) := by
+    apply finSum_congr; intro i
+    by_cases hj : jump i = true
+    · have hp := hsub i hj
+      have h0 := hu0 i hj
+      simp [uMinus, hj, hp, h0]; grind
+    · simp [uMinus, hj]
+  have hUminus : maskedSum n pos uMinus = U + k := by
+    dsimp [U, k, maskedSum, uMinus]
+    rw [maskCount_cast n jump, ← finSum_add]
+    apply finSum_congr; intro i
+    by_cases hj : jump i = true
+    · have hp := hsub i hj
+      have h0 := hu0 i hj
+      simp [hj, hp, h0]; grind
+    · cases pos i &lt;;&gt; simp [hj] &lt;;&gt; grind
+  rw [hQeq, hUminus]
+  change ((maskedSum n pos beta / 2) *
+      finSum n (fun i =&gt; if pos i = true then u i * (u i - 1) / beta i else 0) -
+      U * U / 2 + (s / 2) * U) -
+    ((maskedSum n pos beta / 2) *
+      finSum n (fun i =&gt; if pos i = true then u i * (u i - 1) / beta i else 0) -
+      (U + k) * (U + k) / 2 + (s / 2) * (U + k)) =
+    k * (U - (s - 1) / 2) + k * (k - 1) / 2
+  have h2 : (2 : F) ≠ 0 := two_ne_zero_F
+  grind
+
+/-! ### Jump Counting and Single-Step Jump Transition -/
+
+def jumpCount (n : Nat) (pos : Fin n → Bool) (alpha beta : Fin n → F) (t0 T : F) : Nat :=
+  finSumNat n (fun i =&gt;
+    if pos i = true then Int.toNat (floorF (alpha i + T * beta i) - floorF (alpha i + t0 * beta i)) else 0)
+where
+  finSumNat : (m : Nat) → (Fin m → Nat) → Nat
+    | 0, _ =&gt; 0
+    | m + 1, f =&gt; finSumNat m (fun i =&gt; f i.castSucc) + f (Fin.last m)
+
+theorem finSumNat_eq_zero_iff {m : Nat} {f : Fin m → Nat} :
+    jumpCount.finSumNat m f = 0 ↔ ∀ i, f i = 0 := by
+  induction m with
+  | zero =&gt; simp [jumpCount.finSumNat]
+  | succ k ih =&gt;
+    simp only [jumpCount.finSumNat, Nat.add_eq_zero_iff, ih]
+    constructor
+    · rintro ⟨h1, h2⟩ i
+      by_cases hi : i = Fin.last k
+      · subst hi; exact h2
+      · have hlt : i.val &lt; k := by
+          have := i.isLt; have hne : i.val ≠ k := fun hv =&gt; hi (Fin.ext hv); omega
+        have hic : (⟨i.val, hlt⟩ : Fin k).castSucc = i := Fin.ext rfl
+        simpa [hic] using h1 ⟨i.val, hlt⟩
+    · intro h; exact ⟨fun i =&gt; h i.castSucc, h (Fin.last k)⟩
+
+theorem finSumNat_add {m : Nat} (f g : Fin m → Nat) :
+    jumpCount.finSumNat m (fun i =&gt; f i + g i) = jumpCount.finSumNat m f + jumpCount.finSumNat m g := by
+  induction m with
+  | zero =&gt; simp [jumpCount.finSumNat]
+  | succ k ih =&gt; simp only [jumpCount.finSumNat, ih]; omega
+
+theorem finSumNat_maskCount {m : Nat} (mask : Fin m → Bool) :
+    jumpCount.finSumNat m (fun i =&gt; if mask i = true then 1 else 0) = maskCount m mask := by
+  induction m with
+  | zero =&gt; rfl
+  | succ k ih =&gt; simp only [jumpCount.finSumNat, maskCount, ih]
+
+theorem le_finSumNat {m : Nat} (f : Fin m → Nat) (i : Fin m) :
+    f i ≤ jumpCount.finSumNat m f := by
+  induction m with
+  | zero =&gt; exact Fin.elim0 i
+  | succ k ih =&gt;
+    simp only [jumpCount.finSumNat]
+    by_cases hil : i = Fin.last k
+    · subst hil; omega
+    · have hlt : i.val &lt; k := by
+        have := i.isLt; have hne : i.val ≠ k := fun hv =&gt; hil (Fin.ext hv); omega
+      have hic : (⟨i.val, hlt⟩ : Fin k).castSucc = i := Fin.ext rfl
+      have h1 := ih (fun j =&gt; f j.castSucc) ⟨i.val, hlt⟩
+      simp only [hic] at h1
+      omega
+
+theorem jump_step_transition {n : Nat} (pos : Fin n → Bool) (alpha beta : Fin n → F)
+    (hbeta : ∀ i, pos i = true → 0 &lt; beta i)
+    {t0 T : F} (_ht : t0 ≤ T) (hposJ : 0 &lt; jumpCount n pos alpha beta t0 T) :
+    ∃ t1 : F, t0 &lt; t1 ∧ t1 ≤ T ∧
+      ∃ jump : Fin n → Bool,
+        (∃ i, jump i = true) ∧
+        (∀ i, jump i = true → pos i = true) ∧
+        jumpCount n pos alpha beta t0 T =
+          jumpCount n pos alpha beta t1 T + maskCount n jump ∧
+        (potentialP n pos beta (fun i =&gt; fracF (alpha i + t1 * beta i)) -
+         potentialP n pos beta (fun i =&gt; fracF (alpha i + t0 * beta i)) =
+          ((maskCount n jump : Nat) : F) *
+            (maskedSum n pos (fun i =&gt; fracF (alpha i + t1 * beta i)) -
+              (((maskCount n pos : Nat) : F) - 1) / 2) +
+          ((maskCount n jump : Nat) : F) * (((maskCount n jump : Nat) : F) - 1) / 2) := by
+  have hexPos : ∃ i, pos i = true := by
+    by_cases h : ∃ i, pos i = true
+    · exact h
+    · have hz : jumpCount n pos alpha beta t0 T = 0 := by
+        unfold jumpCount
+        rw [finSumNat_eq_zero_iff]; intro i
+        by_cases hp : pos i = true
+        · exact absurd hp (fun hp&#x27; =&gt; h ⟨i, hp&#x27;⟩)
+        · simp [hp]
+      omega
+  let cand : Fin n → F := fun i =&gt;
+    (((floorF (alpha i + t0 * beta i) + 1 : Int) : F) - alpha i) / beta i
+  obtain ⟨iMin, hiMinPos, hiMinLe⟩ := exists_masked_min hexPos cand
+  let t1 := cand iMin
+  have ht0_lt_t1 : t0 &lt; t1 := by
+    dsimp [t1, cand]
+    have hb := hbeta iMin hiMinPos
+    rw [lt_div_iff_F hb, intCast_add_F, intCast_one_F]
+    have := lt_floorF_add_one (alpha iMin + t0 * beta iMin)
+    grind
+  have hexJumpInT : ∃ j, pos j = true ∧ floorF (alpha j + t0 * beta j) &lt; floorF (alpha j + T * beta j) := by
+    by_cases h : ∃ j, pos j = true ∧ floorF (alpha j + t0 * beta j) &lt; floorF (alpha j + T * beta j)
+    · exact h
+    · exfalso
+      have hz : jumpCount n pos alpha beta t0 T = 0 := by
+        unfold jumpCount
+        rw [finSumNat_eq_zero_iff]; intro j
+        by_cases hp : pos j = true
+        · have hle : ¬(floorF (alpha j + t0 * beta j) &lt; floorF (alpha j + T * beta j)) :=
+            fun hlt =&gt; h ⟨j, hp, hlt⟩
+          simp [hp]; omega
+        · simp [hp]
+      omega
+  have ht1_le_T : t1 ≤ T := by
+    obtain ⟨j, hjp, hjlt⟩ := hexJumpInT
+    have hminj : t1 ≤ cand j := hiMinLe j hjp
+    have hcandj_le : cand j ≤ T := by
+      dsimp [cand]
+      have hbj := hbeta j hjp
+      rw [div_le_iff_F hbj]
+      have h1 : floorF (alpha j + t0 * beta j) + 1 ≤ floorF (alpha j + T * beta j) := by omega
+      have h2 : ((floorF (alpha j + t0 * beta j) + 1 : Int) : F) ≤ (floorF (alpha j + T * beta j) : F) :=
+        intCast_le_iff_F.mpr h1
+      have h3 := floorF_le (alpha j + T * beta j)
+      grind
+    grind
+  let jump : Fin n → Bool := fun i =&gt;
+    pos i &amp;&amp; decide (alpha i + t1 * beta i = ((floorF (alpha i + t0 * beta i) + 1 : Int) : F))
+  have hiMinJump : jump iMin = true := by
+    dsimp [jump, t1, cand]
+    have hb := hbeta iMin hiMinPos
+    have hne : beta iMin ≠ 0 := by grind
+    have heq : alpha iMin + ((((floorF (alpha iMin + t0 * beta iMin) + 1 : Int) : F) - alpha iMin) / beta iMin) * beta iMin =
+        ((floorF (alpha iMin + t0 * beta iMin) + 1 : Int) : F) := by grind
+    simp [hiMinPos, heq]
+  have hjumpSub : ∀ i, jump i = true → pos i = true := by
+    intro i hi; dsimp [jump] at hi
+    by_cases hp : pos i = true
+    · exact hp
+    · simp [hp] at hi
+  have hfloor_t1 : ∀ i, pos i = true →
+      floorF (alpha i + t1 * beta i) =
+        floorF (alpha i + t0 * beta i) + (if jump i = true then 1 else 0) := by
+    intro i hip
+    have hbi := hbeta i hip
+    have hle_cand : t1 ≤ cand i := hiMinLe i hip
+    dsimp [cand] at hle_cand
+    rw [le_div_iff_F hbi] at hle_cand
+    have hub : alpha i + t1 * beta i ≤ ((floorF (alpha i + t0 * beta i) + 1 : Int) : F) := by grind
+    by_cases hj : jump i = true
+    · have heq : alpha i + t1 * beta i = ((floorF (alpha i + t0 * beta i) + 1 : Int) : F) := by
+        dsimp [jump] at hj; simp [hip] at hj; exact hj
+      simp [hj, heq, floorF_intCast]
+    · have hne : alpha i + t1 * beta i ≠ ((floorF (alpha i + t0 * beta i) + 1 : Int) : F) := by
+        intro heq; apply hj; dsimp [jump]; simp [hip, heq]
+      have hlt : alpha i + t1 * beta i &lt; (floorF (alpha i + t0 * beta i) : F) + 1 := by
+        rw [intCast_add_F, intCast_one_F] at hub hne; grind
+      have hlo : (floorF (alpha i + t0 * beta i) : F) ≤ alpha i + t1 * beta i := by
+        have h0 := floorF_le (alpha i + t0 * beta i)
+        have hmul : t0 * beta i &lt; t1 * beta i := mul_lt_mul_right_F ht0_lt_t1 hbi
+        grind
+      simp [hj, floorF_eq_iff.mpr ⟨hlo, hlt⟩]
+  have hcount : jumpCount n pos alpha beta t0 T =
+      jumpCount n pos alpha beta t1 T + maskCount n jump := by
+    unfold jumpCount
+    rw [← finSumNat_maskCount jump, ← finSumNat_add]
+    congr; funext i
+    by_cases hip : pos i = true
+    · have hf1 := hfloor_t1 i hip
+      have hmono : floorF (alpha i + t1 * beta i) ≤ floorF (alpha i + T * beta i) := by
+        apply floorF_mono
+        have hbi := hbeta i hip
+        have := mul_le_mul_right_F ht1_le_T (by grind : 0 ≤ beta i)
+        grind
+      by_cases hj : jump i = true &lt;;&gt; simp [hip, hj] at hf1 ⊢ &lt;;&gt; omega
+    · have hj : jump i = false := by dsimp [jump]; simp [hip]
+      simp [hip, hj]
+  have hpot : potentialP n pos beta (fun i =&gt; fracF (alpha i + t1 * beta i)) -
+      potentialP n pos beta (fun i =&gt; fracF (alpha i + t0 * beta i)) =
+      ((maskCount n jump : Nat) : F) *
+        (maskedSum n pos (fun i =&gt; fracF (alpha i + t1 * beta i)) -
+          (((maskCount n pos : Nat) : F) - 1) / 2) +
+      ((maskCount n jump : Nat) : F) * (((maskCount n jump : Nat) : F) - 1) / 2 := by
+    let u : Fin n → F := fun i =&gt; fracF (alpha i + t1 * beta i)
+    let u0 : Fin n → F := fun i =&gt; fracF (alpha i + t0 * beta i)
+    let uShift : Fin n → F := fun i =&gt; u0 i + (t1 - t0) * beta i
+    have hshift : potentialP n pos beta uShift = potentialP n pos beta u0 :=
+      potentialP_shift n pos beta u0 hbeta (t1 - t0)
+    have hu0_jump : ∀ i, jump i = true → u i = 0 := by
+      intro i hj
+      have hip := hjumpSub i hj
+      have heq : alpha i + t1 * beta i = ((floorF (alpha i + t0 * beta i) + 1 : Int) : F) := by
+        dsimp [jump] at hj; simp [hip] at hj; exact hj
+      dsimp [u]; rw [heq, fracF_intCast]
+    have hdrop := potentialP_drop n pos jump beta u hjumpSub hu0_jump
+    have hP_uMinus : potentialP n pos beta (fun i =&gt; if jump i = true then 1 else u i) =
+        potentialP n pos beta uShift := by
+      unfold potentialP maskedSum
+      have hsum1 : finSum n (fun i =&gt; if pos i = true then (if jump i = true then (1 : F) else u i) else 0) =
+          finSum n (fun i =&gt; if pos i = true then uShift i else 0) := by
+        apply finSum_congr; intro i
+        by_cases hip : pos i = true
+        · have hf1 := hfloor_t1 i hip
+          by_cases hj : jump i = true
+          · have heq : alpha i + t1 * beta i = ((floorF (alpha i + t0 * beta i) + 1 : Int) : F) := by
+              dsimp [jump] at hj; simp [hip] at hj; exact hj
+            dsimp [uShift, u0, fracF]
+            rw [intCast_add_F, intCast_one_F] at heq
+            simp [hip, hj]; grind
+          · simp [hj] at hf1
+            dsimp [u, uShift, u0, fracF]
+            rw [hf1]
+            simp [hip, hj]; grind
+        · simp [hip]
+      have hsum2 : finSum n (fun i =&gt; if pos i = true then
+            (if jump i = true then (1 : F) else u i) * ((if jump i = true then 1 else u i) - 1) / beta i else 0) =
+          finSum n (fun i =&gt; if pos i = true then uShift i * (uShift i - 1) / beta i else 0) := by
+        apply finSum_congr; intro i
+        by_cases hip : pos i = true
+        · have hf1 := hfloor_t1 i hip
+          by_cases hj : jump i = true
+          · have heq : alpha i + t1 * beta i = ((floorF (alpha i + t0 * beta i) + 1 : Int) : F) := by
+              dsimp [jump] at hj; simp [hip] at hj; exact hj
+            have hus1 : uShift i = 1 := by
+              dsimp [uShift, u0, fracF]
+              rw [intCast_add_F, intCast_one_F] at heq; grind
+            simp [hip, hj, hus1]
+          · simp [hj] at hf1
+            have hus : uShift i = u i := by
+              dsimp [u, uShift, u0, fracF]; rw [hf1]; grind
+            simp [hip, hj, hus]
+        · simp [hip]
+      rw [hsum1, hsum2]
+    rw [← hshift, ← hP_uMinus]
+    exact hdrop
+  exact ⟨t1, ht0_lt_t1, ht1_le_T, jump, ⟨iMin, hiMinJump⟩, hjumpSub, hcount, hpot⟩
+
+/-! ### Induction over Jumps: Lower Bound when All Jumps Exceed Target -/
+
+theorem potential_diff_ge_of_all_gt (M : Nat) :
+    ∀ (t0 T : F), t0 ≤ T → jumpCount n pos alpha beta t0 T ≤ M →
+    (∀ i, pos i = true → 0 &lt; beta i) →
+    ∀ (eps : F), 0 ≤ eps →
+    (∀ t, t0 &lt; t → t ≤ T →
+      (((maskCount n pos : Nat) : F) - 1) / 2 + eps &lt;
+        maskedSum n pos (fun i =&gt; fracF (alpha i + t * beta i))) →
+    jumpCount n pos alpha beta t0 T = 0 ∨
+      eps * ((jumpCount n pos alpha beta t0 T : Nat) : F) &lt;
+        potentialP n pos beta (fun i =&gt; fracF (alpha i + T * beta i)) -
+        potentialP n pos beta (fun i =&gt; fracF (alpha i + t0 * beta i)) := by
+  induction M with
+  | zero =&gt;
+    intro t0 T _ hM _ _ _ _
+    exact Or.inl (by omega)
+  | succ M&#x27; ih =&gt;
+    intro t0 T ht hM hbeta eps heps hall
+    by_cases hz : jumpCount n pos alpha beta t0 T = 0
+    · exact Or.inl hz
+    · right
+      have hposJ : 0 &lt; jumpCount n pos alpha beta t0 T := by omega
+      obtain ⟨t1, ht01, ht1T, jump, hjumpNe, hjumpSub, hcount, hpot⟩ :=
+        jump_step_transition pos alpha beta hbeta ht hposJ
+      have hkPosNat : 0 &lt; maskCount n jump := maskCount_pos_of_exists hjumpNe
+      have hkPos : (0 : F) &lt; ((maskCount n jump : Nat) : F) := natCast_pos_F hkPosNat
+      have hkGe1 : (1 : F) ≤ ((maskCount n jump : Nat) : F) := by
+        have h1 : 1 ≤ maskCount n jump := by omega
+        have := intCast_le_iff_F (F := F).mpr (Int.ofNat_le.mpr h1)
+        simpa [intCast_one_F, intCast_natCast_F] using this
+      have hquadNonneg : (0 : F) ≤ ((maskCount n jump : Nat) : F) * (((maskCount n jump : Nat) : F) - 1) / 2 := by
+        apply div_nonneg_F _ zero_lt_two_F
+        exact mul_nonneg_F (by grind) (by grind)
+      have hUgt := hall t1 ht01 ht1T
+      have hstep :
+          eps * ((maskCount n jump : Nat) : F) &lt;
+            potentialP n pos beta (fun i =&gt; fracF (alpha i + t1 * beta i)) -
+            potentialP n pos beta (fun i =&gt; fracF (alpha i + t0 * beta i)) := by
+        have hmul := mul_lt_mul_right_F
+          (a := eps)
+          (b := maskedSum n pos (fun i =&gt; fracF (alpha i + t1 * beta i)) - (((maskCount n pos : Nat) : F) - 1) / 2)
+          (c := ((maskCount n jump : Nat) : F))
+          (by grind) hkPos
+        rw [hpot]
+        grind
+      have hremM : jumpCount n pos alpha beta t1 T ≤ M&#x27; := by omega
+      have ihRes := ih t1 T ht1T hremM hbeta eps heps (fun t ht1 htT =&gt; hall t (by grind) htT)
+      rcases ihRes with hzRem | hltRem
+      · -- Remaining jumpCount on (t1, T] is 0, so floor vectors at t1 and T agree!
+        have hEqPot : potentialP n pos beta (fun i =&gt; fracF (alpha i + T * beta i)) =
+            potentialP n pos beta (fun i =&gt; fracF (alpha i + t1 * beta i)) := by
+          have hshift := potentialP_shift n pos beta (fun i =&gt; fracF (alpha i + t1 * beta i)) hbeta (T - t1)
+          rw [← hshift]
+          unfold potentialP maskedSum
+          have hfeq : ∀ i, pos i = true →
+              fracF (alpha i + T * beta i) = fracF (alpha i + t1 * beta i) + (T - t1) * beta i := by
+            intro i hip
+            unfold jumpCount at hzRem
+            rw [finSumNat_eq_zero_iff] at hzRem
+            have hi0 := hzRem i
+            simp [hip] at hi0
+            have hmono : floorF (alpha i + t1 * beta i) ≤ floorF (alpha i + T * beta i) := by
+              apply floorF_mono
+              have hbi := hbeta i hip
+              have := mul_le_mul_right_F ht1T (by grind : 0 ≤ beta i)
+              grind
+            have hfeqInt : floorF (alpha i + T * beta i) = floorF (alpha i + t1 * beta i) := by omega
+            unfold fracF; rw [hfeqInt]; grind
+          have hs1 : finSum n (fun i =&gt; if pos i = true then fracF (alpha i + T * beta i) else 0) =
+              finSum n (fun i =&gt; if pos i = true then fracF (alpha i + t1 * beta i) + (T - t1) * beta i else 0) := by
+            apply finSum_congr; intro i; by_cases hp : pos i = true &lt;;&gt; simp [hp, hfeq]
+          have hs2 : finSum n (fun i =&gt; if pos i = true then
+                fracF (alpha i + T * beta i) * (fracF (alpha i + T * beta i) - 1) / beta i else 0) =
+              finSum n (fun i =&gt; if pos i = true then
+                (fracF (alpha i + t1 * beta i) + (T - t1) * beta i) *
+                (fracF (alpha i + t1 * beta i) + (T - t1) * beta i - 1) / beta i else 0) := by
+            apply finSum_congr; intro i; by_cases hp : pos i = true &lt;;&gt; simp [hp, hfeq]
+          rw [hs1, hs2]
+        rw [hcount, hzRem, Nat.zero_add, hEqPot]
+        exact hstep
+      · rw [hcount, natCast_add_F]
+        grind
+
+/-! ### Theorem 1: Exact Periodic / Commensurable Flow Attainment (`ε = 0`) -/
+
+theorem exists_pos_flow_le_exact_period {n : Nat} (pos : Fin n → Bool) (alpha beta : Fin n → F)
+    (hne : ∃ i, pos i = true)
+    (hbeta : ∀ i, pos i = true → 0 &lt; beta i)
+    {P : F} (hP : 0 &lt; P)
+    (hper : ∀ i, pos i = true → ∃ m : Int, 0 &lt; m ∧ P * beta i = (m : F)) :
+    ∃ t : F,
+      maskedSum n pos (fun i =&gt; fracF (alpha i + t * beta i)) ≤
+        (((maskCount n pos : Nat) : F) - 1) / 2 := by
+  by_cases hex : ∃ t : F, maskedSum n pos (fun i =&gt; fracF (alpha i + t * beta i)) ≤
+      (((maskCount n pos : Nat) : F) - 1) / 2
+  · exact hex
+  · exfalso
+    have hall : ∀ t : F, (((maskCount n pos : Nat) : F) - 1) / 2 + 0 &lt;
+        maskedSum n pos (fun i =&gt; fracF (alpha i + t * beta i)) := by
+      intro t
+      by_cases hle : maskedSum n pos (fun i =&gt; fracF (alpha i + t * beta i)) ≤
+          (((maskCount n pos : Nat) : F) - 1) / 2
+      · exact absurd ⟨t, hle⟩ hex
+      · grind
+    have hJpos : 0 &lt; jumpCount n pos alpha beta 0 P := by
+      obtain ⟨i0, hi0⟩ := hne
+      obtain ⟨m0, hm0pos, hm0eq⟩ := hper i0 hi0
+      have hf : floorF (alpha i0 + P * beta i0) = floorF (alpha i0 + 0 * beta i0) + m0 := by
+        have : alpha i0 + P * beta i0 = (alpha i0 + 0 * beta i0) + (m0 : F) := by grind
+        rw [this, floorF_add_intCast]
+      by_cases hz : jumpCount n pos alpha beta 0 P = 0
+      · unfold jumpCount at hz
+        rw [finSumNat_eq_zero_iff] at hz
+        have h0 := hz i0
+        simp [hi0, hf] at h0
+        omega
+      · omega
+    have hPerPot : potentialP n pos beta (fun i =&gt; fracF (alpha i + P * beta i)) =
+        potentialP n pos beta (fun i =&gt; fracF (alpha i + 0 * beta i)) := by
+      unfold potentialP maskedSum
+      have hfeq : ∀ i, pos i = true → fracF (alpha i + P * beta i) = fracF (alpha i + 0 * beta i) := by
+        intro i hip
+        obtain ⟨m, _, hmeq⟩ := hper i hip
+        have : alpha i + P * beta i = (alpha i + 0 * beta i) + (m : F) := by grind
+        rw [this, fracF_add_intCast]
+      have hs1 : finSum n (fun i =&gt; if pos i = true then fracF (alpha i + P * beta i) else 0) =
+          finSum n (fun i =&gt; if pos i = true then fracF (alpha i + 0 * beta i) else 0) := by
+        apply finSum_congr; intro i; by_cases hp : pos i = true &lt;;&gt; simp [hp, hfeq]
+      have hs2 : finSum n (fun i =&gt; if pos i = true then
+            fracF (alpha i + P * beta i) * (fracF (alpha i + P * beta i) - 1) / beta i else 0) =
+          finSum n (fun i =&gt; if pos i = true then
+            fracF (alpha i + 0 * beta i) * (fracF (alpha i + 0 * beta i) - 1) / beta i else 0) := by
+        apply finSum_congr; intro i; by_cases hp : pos i = true &lt;;&gt; simp [hp, hfeq]
+      rw [hs1, hs2]
+    have hres := potential_diff_ge_of_all_gt (jumpCount n pos alpha beta 0 P) 0 P
+      (by grind) (Nat.le_refl _) hbeta 0 (by grind) (fun t _ _ =&gt; hall t)
+    rcases hres with hz | hlt
+    · omega
+    · rw [hPerPot] at hlt; grind
+
+/-! ### Boundedness of `potentialP` on `[0, 1)^n` and Arbitrary-Speed `ε`-Attainment -/
+
+theorem potentialP_upper_bound (n : Nat) (pos : Fin n → Bool) (beta u : Fin n → F)
+    (hbeta : ∀ i, pos i = true → 0 &lt; beta i)
+    (hu0 : ∀ i, pos i = true → 0 ≤ u i)
+    (hu1 : ∀ i, pos i = true → u i ≤ 1) :
+    potentialP n pos beta u ≤ (((maskCount n pos : Nat) : F) * ((maskCount n pos : Nat) : F)) / 2 := by
+  let B := maskedSum n pos beta
+  let U := maskedSum n pos u
+  let s := ((maskCount n pos : Nat) : F)
+  unfold potentialP
+  dsimp only
+  change (B / 2) * finSum n (fun i =&gt; if pos i = true then u i * (u i - 1) / beta i else 0) -
+      (U * U) / 2 + (s / 2) * U ≤ (s * s) / 2
+  have hBnonneg : 0 ≤ B := by
+    dsimp [B, maskedSum]
+    apply finSum_nonneg; intro i; by_cases hp : pos i = true
+    · have := hbeta i hp; simp [hp]; grind
+    · simp [hp]
+  have hQle0 : finSum n (fun i =&gt; if pos i = true then u i * (u i - 1) / beta i else 0) ≤ 0 := by
+    have h0 : finSum n (fun _ =&gt; (0 : F)) = 0 := by rw [finSum_const]; grind
+    rw [← h0]
+    apply finSum_le_finSum; intro i
+    by_cases hp : pos i = true
+    · have hb := hbeta i hp
+      have hprod : u i * (1 - u i) ≥ 0 := mul_nonneg_F (hu0 i hp) (by have := hu1 i hp; grind)
+      have hdiv : (0 : F) ≤ (u i * (1 - u i)) / beta i := div_nonneg_F hprod hb
+      have heq : u i * (u i - 1) / beta i = -((u i * (1 - u i)) / beta i) := by
+        have : beta i ≠ 0 := by grind
+        grind
+      simp [hp, heq]; grind
+    · simp [hp]; grind
+  have hBQle0 : (B / 2) * finSum n (fun i =&gt; if pos i = true then u i * (u i - 1) / beta i else 0) ≤ 0 := by
+    have hB2 : 0 ≤ B / 2 := div_nonneg_F hBnonneg zero_lt_two_F
+    have hm := mul_le_mul_right_F
+      (a := finSum n (fun i =&gt; if pos i = true then u i * (u i - 1) / beta i else 0)) (b := 0) (c := B / 2)
+      hQle0 hB2
+    grind
+  have hUnonneg : 0 ≤ U := by
+    dsimp [U, maskedSum]; apply finSum_nonneg; intro i
+    by_cases hp : pos i = true
+    · simp [hp, hu0 i hp]
+    · simp [hp]
+  have hUleS : U ≤ s := by
+    dsimp [U, s, maskedSum]
+    rw [maskCount_cast n pos]
+    apply finSum_le_finSum; intro i
+    by_cases hp : pos i = true
+    · simp [hp, hu1 i hp]
+    · simp [hp]
+  have hsNonneg : 0 ≤ s := natCast_nonneg_F _
+  have hsqNonneg : 0 ≤ U * U / 2 := div_nonneg_F (sq_nonneg_F U) zero_lt_two_F
+  have hsU : (s / 2) * U ≤ (s * s) / 2 := by
+    have hm := mul_le_mul_right_F hUleS (div_nonneg_F hsNonneg zero_lt_two_F)
+    have h2 : (2 : F) ≠ 0 := two_ne_zero_F
+    grind
+  grind
+
+theorem exists_pos_flow_le_add_eps {n : Nat} (pos : Fin n → Bool) (alpha beta : Fin n → F)
+    (hne : ∃ i, pos i = true)
+    (hbeta : ∀ i, pos i = true → 0 &lt; beta i)
+    {eps : F} (heps : 0 &lt; eps) :
+    ∃ t : F,
+      maskedSum n pos (fun i =&gt; fracF (alpha i + t * beta i)) ≤
+        (((maskCount n pos : Nat) : F) - 1) / 2 + eps := by
+  by_cases hex : ∃ t : F, maskedSum n pos (fun i =&gt; fracF (alpha i + t * beta i)) ≤
+      (((maskCount n pos : Nat) : F) - 1) / 2 + eps
+  · exact hex
+  · exfalso
+    have hall : ∀ t : F, (((maskCount n pos : Nat) : F) - 1) / 2 + eps &lt;
+        maskedSum n pos (fun i =&gt; fracF (alpha i + t * beta i)) := by
+      intro t
+      by_cases hle : maskedSum n pos (fun i =&gt; fracF (alpha i + t * beta i)) ≤
+          (((maskCount n pos : Nat) : F) - 1) / 2 + eps
+      · exact absurd ⟨t, hle⟩ hex
+      · grind
+    obtain ⟨i0, hi0⟩ := hne
+    have hb0 := hbeta i0 hi0
+    let sF := ((maskCount n pos : Nat) : F)
+    let P0 := potentialP n pos beta (fun i =&gt; fracF (alpha i + 0 * beta i))
+    let bound := (sF * sF) / 2 - P0
+    obtain ⟨K, hK⟩ := exists_nat_gt_F (bound / eps)
+    let T : F := (((K + 1 : Nat) : F)) / beta i0
+    have hTnonneg : 0 ≤ T := div_nonneg_F (natCast_nonneg_F _) hb0
+    have hJgeK : K ≤ jumpCount n pos alpha beta 0 T := by
+      have hTb : T * beta i0 = ((K + 1 : Nat) : F) := by
+        dsimp [T]; have : beta i0 ≠ 0 := by grind
+        grind
+      have hf : floorF (alpha i0 + T * beta i0) = floorF (alpha i0 + 0 * beta i0) + ((K + 1 : Nat) : Int) := by
+        have : alpha i0 + T * beta i0 = (alpha i0 + 0 * beta i0) + (((K + 1 : Nat) : Int) : F) := by
+          rw [intCast_natCast_F, hTb]; grind
+        rw [this, floorF_add_intCast]
+      have hcomp := le_finSumNat (fun i =&gt;
+        if pos i = true then Int.toNat (floorF (alpha i + T * beta i) - floorF (alpha i + 0 * beta i)) else 0) i0
+      simp only [hi0, ↓reduceIte, hf] at hcomp
+      unfold jumpCount
+      omega
+    have hJpos : 0 &lt; jumpCount n pos alpha beta 0 T := by
+      have hTb : T * beta i0 = ((K + 1 : Nat) : F) := by
+        dsimp [T]; have : beta i0 ≠ 0 := by grind
+        grind
+      have hf : floorF (alpha i0 + T * beta i0) = floorF (alpha i0 + 0 * beta i0) + ((K + 1 : Nat) : Int) := by
+        have : alpha i0 + T * beta i0 = (alpha i0 + 0 * beta i0) + (((K + 1 : Nat) : Int) : F) := by
+          rw [intCast_natCast_F, hTb]; grind
+        rw [this, floorF_add_intCast]
+      by_cases hz : jumpCount n pos alpha beta 0 T = 0
+      · unfold jumpCount at hz
+        rw [finSumNat_eq_zero_iff] at hz
+        have h0 := hz i0
+        simp [hi0, hf] at h0
+        omega
+      · omega
+    have hres := potential_diff_ge_of_all_gt (jumpCount n pos alpha beta 0 T) 0 T
+      hTnonneg (Nat.le_refl _) hbeta eps (by grind) (fun t _ _ =&gt; hall t)
+    rcases hres with hz | hlt
+    · omega
+    · have hub := potentialP_upper_bound n pos beta (fun i =&gt; fracF (alpha i + T * beta i)) hbeta
+        (fun i _ =&gt; fracF_nonneg _) (fun i _ =&gt; by have := fracF_lt_one (alpha i + T * beta i); grind)
+      have hKcast : (K : F) ≤ ((jumpCount n pos alpha beta 0 T : Nat) : F) := by
+        have := (intCast_le_iff_F (F := F)).mpr (Int.ofNat_le.mpr hJgeK)
+        simpa [intCast_natCast_F] using this
+      have hepsK : eps * (K : F) ≤ eps * ((jumpCount n pos alpha beta 0 T : Nat) : F) := by
+        have hm := mul_le_mul_right_F hKcast (by grind : 0 ≤ eps)
+        grind
+      rw [div_lt_iff_F heps] at hK
+      have : bound &lt; eps * (K : F) := by grind
+      dsimp [bound, sF, P0] at this
+      grind
+
+/-! ### Master `(d + 1)`-Torus Line Covering Theorems -/
+
+theorem torus_line_covering_add_eps {n : Nat} (hn : 2 ≤ n) (X V : Fin n → F)
+    (hnonconst : ∃ a b : Fin n, V a ≠ V b) {eps : F} (heps : 0 &lt; eps) :
+    ∃ t : F, ∃ k : Fin n,
+      finSum n (fun j =&gt; fracF ((X j + t * V j) - (X k + t * V k))) ≤
+        (((n : F) - 2) / 2) + eps := by
+  obtain ⟨iMin, hiMin⟩ := exists_fin_min (by omega : 0 &lt; n) V
+  let vmin := V iMin
+  let minMask : Fin n → Bool := fun j =&gt; decide (V j = vmin)
+  let posMask : Fin n → Bool := fun j =&gt; !minMask j
+  have hminNe : ∃ i, minMask i = true := ⟨iMin, by simp [minMask, vmin]⟩
+  have hposNe : ∃ i, posMask i = true := by
+    obtain ⟨a, b, hab⟩ := hnonconst
+    by_cases ha : V a = vmin
+    · refine ⟨b, ?_⟩; have hbv : V b ≠ vmin := by grind
+      simp [posMask, minMask, hbv]
+    · exact ⟨a, by simp [posMask, minMask, ha]⟩
+  obtain ⟨k, hkm, hkSum⟩ := exists_masked_anchor_le minMask hminNe X
+  have hVk : V k = vmin := by dsimp [minMask] at hkm; simpa using hkm
+  let alpha : Fin n → F := fun i =&gt; X i - X k
+  let beta : Fin n → F := fun i =&gt; V i - vmin
+  have hbetaPos : ∀ i, posMask i = true → 0 &lt; beta i := by
+    intro i hi
+    have hne : V i ≠ vmin := by dsimp [posMask, minMask] at hi; simpa using hi
+    have hle := hiMin i
+    dsimp [beta, vmin] at hne hle ⊢
+    grind
+  obtain ⟨t, htSum⟩ := exists_pos_flow_le_add_eps posMask alpha beta hposNe hbetaPos heps
+  refine ⟨t, k, ?_⟩
+  have hsplit : finSum n (fun j =&gt; fracF ((X j + t * V j) - (X k + t * V k))) =
+      finSum n (fun j =&gt; if minMask j = true then fracF (X j - X k) else 0) +
+      maskedSum n posMask (fun j =&gt; fracF (alpha j + t * beta j)) := by
+    dsimp [maskedSum, alpha, beta]
+    rw [← finSum_add]
+    apply finSum_congr; intro j
+    by_cases hm : minMask j = true
+    · have hVj : V j = vmin := by dsimp [minMask] at hm; simpa using hm
+      have hp : posMask j = false := by simp [posMask, hm]
+      have heq : (X j + t * V j) - (X k + t * V k) = X j - X k := by rw [hVj, hVk]; grind
+      simp [hm, hp, heq]; grind
+    · have hmF : minMask j = false := by cases h : minMask j &lt;;&gt; simp_all
+      have hp : posMask j = true := by simp [posMask, hmF]
+      have heq : (X j + t * V j) - (X k + t * V k) = (X j - X k) + t * (V j - vmin) := by rw [hVk]; grind
+      simp [hmF, hp, heq]; grind
+  have hcnt := maskCount_complement n minMask
+  have hcntF : ((maskCount n minMask : Nat) : F) + ((maskCount n posMask : Nat) : F) = (n : F) := by
+    rw [← natCast_add_F]; exact congrArg (fun m : Nat =&gt; (m : F)) hcnt
+  rw [hsplit]
+  have h2 : (2 : F) ≠ 0 := two_ne_zero_F
+  dsimp [posMask] at htSum hcntF ⊢
+  grind
+
+theorem torus_line_covering_exact_commensurable {n : Nat} (hn : 2 ≤ n) (X V : Fin n → F)
+    (hnonconst : ∃ a b : Fin n, V a ≠ V b)
+    (hcomm : ∃ P : F, 0 &lt; P ∧ ∀ i j : Fin n, ∃ z : Int, P * (V i - V j) = (z : F)) :
+    ∃ t : F, ∃ k : Fin n,
+      finSum n (fun j =&gt; fracF ((X j + t * V j) - (X k + t * V k))) ≤
+        ((n : F) - 2) / 2 := by
+  obtain ⟨P, hP, hPz⟩ := hcomm
+  obtain ⟨iMin, hiMin⟩ := exists_fin_min (by omega : 0 &lt; n) V
+  let vmin := V iMin
+  let minMask : Fin n → Bool := fun j =&gt; decide (V j = vmin)
+  let posMask : Fin n → Bool := fun j =&gt; !minMask j
+  have hminNe : ∃ i, minMask i = true := ⟨iMin, by simp [minMask, vmin]⟩
+  have hposNe : ∃ i, posMask i = true := by
+    obtain ⟨a, b, hab⟩ := hnonconst
+    by_cases ha : V a = vmin
+    · refine ⟨b, ?_⟩; have hbv : V b ≠ vmin := by grind
+      simp [posMask, minMask, hbv]
+    · exact ⟨a, by simp [posMask, minMask, ha]⟩
+  obtain ⟨k, hkm, hkSum⟩ := exists_masked_anchor_le minMask hminNe X
+  have hVk : V k = vmin := by dsimp [minMask] at hkm; simpa using hkm
+  let alpha : Fin n → F := fun i =&gt; X i - X k
+  let beta : Fin n → F := fun i =&gt; V i - vmin
+  have hbetaPos : ∀ i, posMask i = true → 0 &lt; beta i := by
+    intro i hi
+    have hne : V i ≠ vmin := by dsimp [posMask, minMask] at hi; simpa using hi
+    have hle := hiMin i
+    dsimp [beta, vmin] at hne hle ⊢
+    grind
+  have hper : ∀ i, posMask i = true → ∃ m : Int, 0 &lt; m ∧ P * beta i = (m : F) := by
+    intro i hi
+    obtain ⟨m, hm⟩ := hPz i iMin
+    refine ⟨m, ?_, hm⟩
+    have hbp := mul_pos_F hP (hbetaPos i hi)
+    dsimp [beta, vmin] at hbp
+    rw [hm] at hbp
+    have h0 : ((0 : Int) : F) &lt; (m : F) := by simpa [intCast_zero_F] using hbp
+    exact (intCast_lt_iff_F (F := F)).mp h0
+  obtain ⟨t, htSum⟩ := exists_pos_flow_le_exact_period posMask alpha beta hposNe hbetaPos hP hper
+  refine ⟨t, k, ?_⟩
+  have hsplit : finSum n (fun j =&gt; fracF ((X j + t * V j) - (X k + t * V k))) =
+      finSum n (fun j =&gt; if minMask j = true then fracF (X j - X k) else 0) +
+      maskedSum n posMask (fun j =&gt; fracF (alpha j + t * beta j)) := by
+    dsimp [maskedSum, alpha, beta]
+    rw [← finSum_add]
+    apply finSum_congr; intro j
+    by_cases hm : minMask j = true
+    · have hVj : V j = vmin := by dsimp [minMask] at hm; simpa using hm
+      have hp : posMask j = false := by simp [posMask, hm]
+      have heq : (X j + t * V j) - (X k + t * V k) = X j - X k := by rw [hVj, hVk]; grind
+      simp [hm, hp, heq]; grind
+    · have hmF : minMask j = false := by cases h : minMask j &lt;;&gt; simp_all
+      have hp : posMask j = true := by simp [posMask, hmF]
+      have heq : (X j + t * V j) - (X k + t * V k) = (X j - X k) + t * (V j - vmin) := by rw [hVk]; grind
+      simp [hmF, hp, heq]; grind
+  have hcnt := maskCount_complement n minMask
+  have hcntF : ((maskCount n minMask : Nat) : F) + ((maskCount n posMask : Nat) : F) = (n : F) := by
+    rw [← natCast_add_F]; exact congrArg (fun m : Nat =&gt; (m : F)) hcnt
+  rw [hsplit]
+  have h2 : (2 : F) ≠ 0 := two_ne_zero_F
+  dsimp [posMask] at htSum hcntF ⊢
+  grind
+
+end TorusPotential
+end TerminalSimplexCovering
+</pre></details></section><footer>Mathematical Proofs — Author: Charlie Perrault | AI assistance: Gemini Carbon 4</footer></main></html>

@@ -22,7 +22,7 @@
 
 \title[State Invariants and Orientation Rigidity of Signed Oval Track Puzzles]{Exact State-Solvability Invariants, Orientation Rigidity, and\\Cohomological Order Conservation in Signed Oval Track Puzzles}
 
-\author{Charlie Perrault and Gemini Carbon 4}
+\author{Charlie Perrault}
 \date{December 2026}
 \subjclass[2020]{Primary 20B35, 20E22; Secondary 05E18, 20J06, 68V20}
 \keywords{Oval track puzzle, TopSpin, burnt pancake problem, wreath product, hyperoctahedral group, 1-cocycle, orientation rigidity, Lean 4 formalization}
@@ -30,7 +30,7 @@
 \begin{document}
 
 \begin{abstract}
-Consider the physical \emph{Signed Oval Track} (or \emph{Burnt TopSpin}) puzzle with $n \ge 3$ two-sided numbered tiles on a circular track and a $180^\circ$ physical turntable of width $1 \le k \le n$ that reverses the order of $k$ consecutive tiles while simultaneously flipping each reversed tile's face orientation. Its reachable configurations form a subgroup $\BOT_{n,k} = \langle \tilde{\tau}, \tilde{\phi}_k \rangle$ of the hyperoctahedral wreath product $B_n = \Z_2 \wr S_n = \F_2^n \rtimes S_n$, projecting onto the classical unoriented oval-track permutation group $\OT_{n,k} = \langle \tau, r_k \rangle \le S_n$ classified by Nash and Randall (2018). We establish the complete classification of the pure-orientation kernel $K_{n,k} = \ker(\BOT_{n,k} \twoheadrightarrow \OT_{n,k})$, the exact group order $|\BOT_{n,k}|$, and decidable necessary-and-sufficient state-solvability invariants across \emph{all} $n \ge 3$ and $1 \le k \le n$. Most strikingly, when $n \ge 4$ is even and $k \equiv 0 \pmod 4$ ($2 \le k \le n-2$)---including the standard commercial $\mathrm{TopSpin}(20,4)$ geometry---the puzzle exhibits \emph{Total Orientation Rigidity}: all $n!$ permutations are reachable, yet $|K_{n,k}| = 1$, because $\BOT_{n,k}$ is the graph of an exact 1-cocycle $c(\sigma)_i = (\sigma(i) - i \bmod 2) + \indodd(\sigma)$. Expanding the turntable to $k = n - 1$ collapses $|\OT_{n,n-1}|$ to $2n$ while triggering a boundary jump $|K_{n,n-1}| = 2^{n-1}$. In the parity-subgroup regime ($n \ge 6$ even, $k$ odd, $3 \le k \le n-3$), we construct a surjective homomorphism onto a $32$-element group $Q_{2C} = \F_2^4 \rtimes \Z_2$ that reveals a  $k \bmod 8$ split within $n \equiv 2 \pmod 4, k \equiv 1 \pmod 4$ (first appearing at $(n,k)=(14,9)$) alongside an exact \emph{order conservation law}: as $k \bmod 8$ varies, $|\OT_{n,k}|$ and $|K_{n,k}|$ trade factors of $2$ so that $|\BOT_{n,k}|$ depends only on $n \bmod 4$. Every theorem in this paper has been machine-checked in Lean~4 (v4.36.0) with Mathlib with zero \texttt{sorry}, zero \texttt{native\_decide}, and no custom axioms.
+Consider the physical \emph{Signed Oval Track} (or \emph{Burnt TopSpin}) puzzle with $n \ge 3$ two-sided numbered tiles on a circular track and a $180^\circ$ physical turntable of width $1 \le k \le n$ that reverses the order of $k$ consecutive tiles while simultaneously flipping each reversed tile's face orientation. Its reachable configurations form a subgroup $\BOT_{n,k} = \langle \tilde{\tau}, \tilde{\phi}_k \rangle$ of the hyperoctahedral wreath product $B_n = \Z_2 \wr S_n = \F_2^n \rtimes S_n$, projecting onto the classical unoriented oval-track permutation group $\OT_{n,k} = \langle \tau, r_k \rangle \le S_n$ classified by Nash and Randall (2018). Formulating this signed counterpart as a self-posed wreath-product extension of the Oval Track problem, we establish the complete classification of the pure-orientation kernel $K_{n,k} = \ker(\BOT_{n,k} \twoheadrightarrow \OT_{n,k})$, the exact group order $|\BOT_{n,k}|$, and decidable necessary-and-sufficient state-solvability invariants across \emph{all} $n \ge 3$ and $1 \le k \le n$. Most strikingly, when $n \ge 4$ is even and $k \equiv 0 \pmod 4$ ($2 \le k \le n-2$)---including the standard commercial $\mathrm{TopSpin}(20,4)$ geometry---the puzzle exhibits \emph{Total Orientation Rigidity}: all $n!$ permutations are reachable, yet $|K_{n,k}| = 1$, because $\BOT_{n,k}$ is the graph of an exact 1-cocycle $c(\sigma)_i = (\sigma(i) - i \bmod 2) + \indodd(\sigma)$. Expanding the turntable to $k = n - 1$ collapses $|\OT_{n,n-1}|$ to $2n$ while triggering a boundary jump $|K_{n,n-1}| = 2^{n-1}$. In the parity-subgroup regime ($n \ge 6$ even, $k$ odd, $3 \le k \le n-3$), we construct a surjective homomorphism onto a $32$-element group $Q_{2C} = \F_2^4 \rtimes \Z_2$ that reveals a  $k \bmod 8$ split within $n \equiv 2 \pmod 4, k \equiv 1 \pmod 4$ (first appearing at $(n,k)=(14,9)$) alongside an exact \emph{order conservation law}: as $k \bmod 8$ varies, $|\OT_{n,k}|$ and $|K_{n,k}|$ trade factors of $2$ so that $|\BOT_{n,k}|$ depends only on $n \bmod 4$. Every theorem in this paper has been machine-checked in Lean~4 (v4.36.0) with Mathlib with zero \texttt{sorry}, zero \texttt{native\_decide}, and no custom axioms.
 \end{abstract}
 
 \maketitle
@@ -219,6 +219,9 @@ Running \texttt{\#print axioms} in \texttt{AxiomAudit.lean} confirms that every 
   \item \textbf{Single-Turntable Geometry.} We analyze a single contiguous turntable of width $k$ on a single loop of length $n$; multi-turntable or intersecting-loop tracks remain open.
 \end{enumerate}
 
+\subsection*{Acknowledgements}
+AI assistance from Gemini Carbon 4 was used in algebraic analysis, Lean~4 formalization, and manuscript preparation.
+
 \begin{thebibliography}{9}
 
 \bibitem{Baramykov2026}
@@ -255,3 +258,5 @@ preprint arXiv:\href{https://arxiv.org/abs/1612.04476}{1612.04476}.
 \end{thebibliography}
 
 \end{document}
+
+

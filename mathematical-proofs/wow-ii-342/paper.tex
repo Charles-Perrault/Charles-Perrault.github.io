@@ -12,8 +12,8 @@
 \usepackage{xurl}
 \usepackage[colorlinks=true,linkcolor=blue!55!black,urlcolor=blue!55!black,citecolor=blue!55!black]{hyperref}
 \hypersetup{
-  pdftitle={Proof and Formal Verification of Written on the Wall II Conjecture 342},
-  pdfauthor={Charlie Perrault and Gemini Carbon 4},
+  pdftitle={First-Principles Lean 4 Formalization for Written on the Wall II Conjectures 332 and 342},
+  pdfauthor={Charlie Perrault},
   pdfkeywords={total domination number, annihilation number, tree complement, isolated support vertices, Graffiti.pc, Written on the Wall II, Lean 4}
 }
 \emergencystretch=2.5em
@@ -34,11 +34,9 @@
 \DeclareMathOperator{\iso}{isolates}
 \DeclareMathOperator{\diam}{diam}
 
-\title[Resolution of WOWII Conjecture 342]{Total Domination, Complement Annihilation, and\\Isolated Support Vertices in Trees:\\A Proof of Conjecture 342 of \emph{Written on the Wall II}}
+\title[Lean 4 Formalization of WOWII Conjectures 332 and 342]{First-Principles Lean~4 Formalization and Sharpness Analysis\\for Written on the Wall~II Conjectures~332 and~342}
 
-\author{Charlie Perrault and Gemini Carbon 4}
-
-\thanks{Autonomous mathematical proof development, computational census verification, Lean~4 formalization, and manuscript preparation performed jointly with \textbf{Google Antigravity} (\texttt{gemini-4-carbon}, Google DeepMind); see Section~\ref{sec:formalization}.}
+\author{Charlie Perrault}
 
 \subjclass[2020]{Primary 05C69; Secondary 05C05, 05C07, 68V20}
 \keywords{total domination number, annihilation number, tree complement, isolated support vertices, Graffiti.pc, Written on the Wall II, Lean 4}
@@ -51,7 +49,7 @@ Conjecture~342 of DeLaVi\~na's \emph{Written on the Wall~II} (conjectures of \te
 \[
   \gt(T) \le A(\comp{T}) + \left\lceil \frac{\iso(\langle S(T)\rangle)}{2} \right\rceil,
 \]
-where $\gt(T)$ is the total domination number of $T$, $A(\comp{T})$ is the annihilation number of the complement $\comp{T}$, $S(T)$ is the set of support vertices of $T$, and $\iso(\langle S(T)\rangle)$ is the number of isolated vertices in the subgraph $T[S(T)]$ induced by $S(T)$. We prove Conjecture~342 unconditionally for all trees on $n > 2$ vertices. Our proof combines the degree-averaging lower bound $A(G) \ge \lfloor n/2 \rfloor$ for arbitrary $n$-vertex simple graphs with a self-contained longest-path strong induction establishing $2\gt(T) \le n + \iso(T[S(T)])$ (originally posed as WOW~II Conjecture~332 and proved by DeLaVi\~na, Larson, Pepper, and Waller in 2010) and the parity bridge $\lfloor (n + s)/2 \rfloor \le \lfloor n/2 \rfloor + \lceil s/2 \rceil$. In addition, we derive the exact closed-form formula for $A(\comp{T})$ in terms of $n$ and the leaf count $|L(T)|$, construct infinite tight families attaining equality for both $s_0(T) = 0$ and $s_0(T) > 0$, identify the unique $11$-vertex minimum odd-order tight tree $T_{11}$ with $s_0(T_{11}) = 0$, determine the exact coordinatewise minimal integer coefficient frontier $\{(1, 1), (2, 0)\}$, and verify all $81{,}135$ non-isomorphic trees across orders $3 \le n \le 17$. The companion Lean~4 package (\texttt{v4.36.0} / Mathlib \texttt{v4.36.0}) formalizes both the companion bound $2\gt(T) \le n + s_0(T)$ and the main inequality with zero \texttt{sorry}, zero \texttt{unsafe}, and zero custom axioms.
+where $\gt(T)$ is the total domination number of $T$, $A(\comp{T})$ is the annihilation number of the complement $\comp{T}$, $S(T)$ is the set of support vertices of $T$, and $\iso(\langle S(T)\rangle)$ is the number of isolated vertices in the subgraph $T[S(T)]$ induced by $S(T)$. Mathematically, this inequality is an immediate arithmetic consequence of two established theorems: Pepper's degree-averaging lower bound $A(G) \ge \lfloor n/2 \rfloor$ (2004/2009) applied to $G = \comp{T}$ and the tree total-domination theorem $2\gt(T) \le n + \iso(T[S(T)])$ proved by DeLaVi\~na, Larson, Pepper, and Waller in 2010 (WOW~II Conjecture~332), combined via $\lfloor (n + s)/2 \rfloor \le \lfloor n/2 \rfloor + \lceil s/2 \rceil$; no mathematical priority is claimed for that implication. Our primary contribution is a complete, first-principles formalization in Lean~4 (\texttt{v4.36.0} / Mathlib \texttt{v4.36.0}, verified with \texttt{lake comparator}) of both the DeLaVi\~na--Larson--Pepper--Waller tree theorem (\texttt{conjecture332}), proved via longest-path strong induction over geodesically convex subtrees, and Conjecture~342 (\texttt{conjecture342}), with zero \texttt{sorry}, zero \texttt{unsafe}, and zero custom axioms. Complementing the formal proof, we derive the exact closed-form formula for $A(\comp{T})$ in terms of $n$ and $|L(T)|$, characterize equality families including the unique $11$-vertex odd-order $s_0 = 0$ witness $T_{11}$, determine the minimal integer coefficient frontier $\{(1, 1), (2, 0)\}$, and corroborate all $81{,}135$ non-isomorphic trees on $3 \le n \le 17$ vertices in Python.
 \end{abstract}
 
 \maketitle
@@ -89,9 +87,9 @@ Let $G = (V, E)$ be a finite simple graph on $n = |V|$ vertices with $m = |E|$ e
 
 Note that any tree $T$ of order $n > 2$ is connected and nontrivial, so $T$ has no isolated vertices and $\gt(T)$ is attained. (At $n = 1$, $K_1$ admits no total dominating set; at $n = 2$, $K_2$ has $\gt(K_2) = 2$, $S(K_2) = V(K_2)$, $s_0(K_2) = 0$, and $A(\comp{K_2}) = 2$, so the inequality holds at $n = 2$ as well, while $n > 2$ is the standard WOW~II domain separating leaves from support vertices.)
 
-Our main theorem resolves WOW~II Conjecture~342 in the affirmative.
+Although entry \texttt{id:~342} remained listed with \texttt{status:~"open"} in the WOW~II register, the inequality itself follows directly from two known results in the literature: Pepper's general lower bound $A(G) \ge \lfloor n/2 \rfloor$~\cite{Pepper2004,Pepper2009} applied to $\comp{T}$ and the tree total-domination bound $2\gt(T) \le n + s_0(T)$ proved by DeLaVi\~na, Larson, Pepper, and Waller~\cite{DLPW2010} (resolving WOW~II Conjecture~332). In this paper we formalize both bounds and their combination from scratch in Lean~4, and analyze the exact equality structure of~\eqref{eq:conj342}.
 
-\begin{theorem}[Main Theorem --- Resolution of WOW~II Conjecture~342]\label{thm:main}
+\begin{theorem}[WOW~II Conjecture~342; immediate consequence of~{\cite{Pepper2004,Pepper2009,DLPW2010}}]\label{thm:main}
 For every tree $T$ on $n > 2$ vertices,
 \begin{equation}\label{eq:conj342}
   \gt(T) \le A(\comp{T}) + \left\lceil \frac{\iso(T[S(T)])}{2} \right\rceil.
@@ -308,7 +306,7 @@ $17$ & $48{,}629$ & $0$  & $843$ & $73$ \\
 \section{Lean 4 Formalization and Verification Status}\label{sec:formalization}
 
 {\emergencystretch=3.5em
-In the companion Lean~4 package (\texttt{leanprover/lean4:v4.36.0}, commit \texttt{611c117bfaf7}; Mathlib \texttt{v4.36.0}, commit \texttt{fc4f59e577feb1a4956671bc04ac18aaaf8cd842}), we provide both the \texttt{leanprover/comparator} \texttt{Challenge.lean} / \texttt{Solution.lean} pair and the standalone \texttt{WOWII342} formalization:
+In the companion Lean~4 package (\texttt{leanprover/lean4:v4.36.0}; Mathlib \texttt{v4.36.0}, commit \texttt{fc4f59e577feb1a4956671bc04ac18aaaf8cd842}), we provide the \texttt{Challenge.lean} / \texttt{Solution.lean} pair checked by \texttt{lake comparator} via \texttt{Lean/comparator.json}, together with the standalone census verifier \texttt{verify/verify\_wowii\_342.py}:
 \begin{itemize}[nosep,leftmargin=1.8em]
   \item \texttt{Challenge.lean} copies \texttt{IsTotal\allowbreak{}Dominating}, \texttt{IsTotal\allowbreak{}NDominating\allowbreak{}Set}, \texttt{total\allowbreak{}Domination\allowbreak{}Number}, \texttt{degree\allowbreak{}Multiset}, \texttt{degree\allowbreak{}Sequence}, and \texttt{annihilation\allowbreak{}Number} verbatim from \texttt{google-deepmind/\allowbreak{}formal-conjectures}~\cite{FormalConj} (\texttt{Domination.\allowbreak{}lean}, \texttt{Degrees.\allowbreak{}lean}, and \texttt{Annihilation\allowbreak{}Number.\allowbreak{}lean} at commit \texttt{8d74a57aadaf}) and states \texttt{WrittenOnTheWallII.\allowbreak{}GraphConjecture342.\allowbreak{}conjecture342} and \texttt{conjecture332}.
   \item \texttt{Solution.lean} discharges both \texttt{comparator.json} targets together with the standalone \texttt{WOWII342.\allowbreak{}wow\_ii\_342} and \texttt{WOWII342.\allowbreak{}wow\_ii\_332} theorems from first principles, with zero \texttt{sorry}, zero \texttt{unsafe}, zero \texttt{native\_decide}, and zero custom axioms:
@@ -324,20 +322,18 @@ theorem conjecture342 (T : SimpleGraph alpha) [DecidableRel T.Adj]
 }
 \end{itemize}\par}
 
-\noindent\textbf{Reproducible Build and Axiom Verification Commands:}
+\noindent\textbf{Reproducible Build, Comparator, and Census Verification Commands:}
 \begin{verbatim}
-lake exe cache get
+cd Lean
 lake build Challenge Solution
-lake env lean --stdin <<'EOF'
-import Solution
-#print axioms WOWII342.wow_ii_342
-#print axioms WrittenOnTheWallII.GraphConjecture342.conjecture332
-#print axioms WrittenOnTheWallII.GraphConjecture342.conjecture342
-EOF
+lake env leanchecker --fresh Solution
+lake comparator --config comparator.json
+cd ..
+python verify/verify_wowii_342.py
 \end{verbatim}
-\emph{Verification note:} The pinned toolchain, bibliography, and direct Lean checks are included in the reproducibility package. The three printed results were independently checked with warnings treated as errors; their only axioms were \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}. No publication or priority claim is made here.
+\emph{Scope and verification note:} \texttt{Lean/Solution.lean} formally certifies Lemma~\ref{lem:ann-half}, Theorem~\ref{thm:tree-bound} (\texttt{conjecture332} and \texttt{WOWII342.wow\_ii\_332}), and Theorem~\ref{thm:main} (\texttt{conjecture342} and \texttt{WOWII342.wow\_ii\_342}), depending only on \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}. Proposition~\ref{prop:exact-ann}, Proposition~\ref{prop:tight}, Corollary~\ref{cor:pareto}, and the $3 \le n \le 17$ tree census are established in prose and verified computationally by \texttt{verify/verify\_wowii\_342.py}.
 
-\paragraph{Disclosure of AI collaboration.} Candidate analysis, proof construction for Theorem~\ref{thm:tree-bound}, computational tree census verification, Lean~4 formalization, and preparation of this manuscript were carried out jointly with \textbf{Google Antigravity} (\texttt{gemini-4-carbon}, Google DeepMind) in T3 Code.
+\paragraph{Acknowledgements.} AI assistance from Gemini Carbon 4 was used in proof formalization, computational tree census verification, and manuscript preparation.
 
 \begin{thebibliography}{99}
 

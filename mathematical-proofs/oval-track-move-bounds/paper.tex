@@ -1,0 +1,248 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{hyperref}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  citecolor=blue,
+  urlcolor=blue
+}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\title{\textbf{Universal Quadratic Move Bounds for Generalized Oval Track (TopSpin) Puzzles\\with Machine-Checked Proofs in Lean 4}}
+\author{Charlie Perrault}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+For integers $n \ge 4$ and $2 \le k \le n - 2$, the generalized Oval Track (or $\mathrm{TopSpin}(n,k)$) puzzle acts on $n$ cyclic track positions via the unit-cost generating set $S_{n,k} = \{\tau, \tau^{-1}, \phi_k\}$, where $\tau = (0\;1\;\dots\;n-1)$ is the cyclic shift and $\phi_k$ reverses the prefix $\{0, \dots, k-1\}$. While the special case $k = 2$ ($\mathrm{LRX}_n$) was recently shown to have diameter $\Theta(n^2)$ by Chervov et al.\ (2026) and Antiufeev (2026), for turnstile widths $k \ge 3$ even the asymptotic scaling $\mathrm{diam}(n, k) = \Theta(n^2)$ was noted as conjectural in recent heuristic-solver work (Baramykov, July 2026), and naive subgroup-generation words from Nash and Randall (2018) yield only $O(k n^2) = O(n^3)$ move bounds when $k = \Theta(n)$ is even.
+
+We establish explicit, non-asymptotic universal two-sided bounds on the worst-case optimal move count $\mathrm{diam}(n, k)$ across all five Nash--Randall subgroup regimes, together with a complete, axiom-audited formalization in Lean~4 / Mathlib:
+\begin{enumerate}
+  \item \textbf{Explicit Universal Lower Bound Across All Regimes:} Using the cyclic-triple orientation invariant $I_{\mathrm{cyc}}(\sigma)$, we prove shift invariance $I_{\mathrm{cyc}}(\sigma \tau^{\pm 1}) = I_{\mathrm{cyc}}(\sigma)$ and single-turnstile capacity $|I_{\mathrm{cyc}}(\sigma \phi_k) - I_{\mathrm{cyc}}(\sigma)| \le M_{n,k} := \binom{k}{2}(n-k) + \binom{k}{3}$. Combining reachable near-reflections in primitive regimes with a shift-invariant circular Lee ($L_1$) distance potential and paired parity-preserving witnesses in the imprimitive $PS_n$ regimes (even where $I_{\mathrm{cyc}}$ alone suffers a parity obstruction!), we prove unconditionally for \emph{every} $n \ge 4$ and \emph{every} $2 \le k \le n - 2$:
+  \[
+    \mathrm{diam}(n, k) \ge 2\left\lceil \frac{\binom{n}{3} - (n - 2)}{\binom{k}{2}(n - k) + \binom{k}{3}} \right\rceil - 1 = \Omega\!\left(\frac{n^2}{k^2}\right).
+  \]
+  \item \textbf{Uniform Length-$10$ $3$-Cycle and $O(n^2)$ Sorting Upper Bound:} Setting $\pi_{n,k} = \tau \phi_k \tau^{-1} \phi_k$, we prove that for \emph{every} $n \ge 4$ and \emph{every} $2 \le k \le n - 2$ (both odd and even $k$), the length-$10$ commutator $\gamma_{n,k} = [\pi_{n,k}, \tau] = (0\; 2\; k+1)$ is a single $3$-cycle, and $\delta_{n,k} = \phi_k \gamma_{n,k}^{-1} \phi_k = (k-3\; k-1\; k+1)$ ($k \ge 3$) is a stride-$2$ consecutive $3$-cycle of constant word length $12$. Combining telescoping $3$-cycle transport with parity-class transfer and Schreier sign alignment yields the uniform constructive bound
+  \[
+    \mathrm{diam}(n, k) \le 33\,n^2
+  \]
+  for all $n \ge 4$ and $2 \le k \le n - 2$, with constant $C = 33$ completely independent of both $n$ and $k$. In particular, for every fixed turnstile size $k \ge 2$, $\mathrm{diam}(n, k) = \Theta(n^2)$ holds rigorously.
+\end{enumerate}
+\end{abstract}
+
+\section{Introduction and Context}
+
+The TopSpin (or Oval Track) puzzle, invented by Ferdinand Lammertink in 1989 in its commercial $(n, k) = (20, 4)$ form, consists of $n$ numbered tokens arranged around a circular track together with a turnstile window that reverses $k$ consecutive positions in a single move. Modeling positions as $\mathrm{Fin}\, n = \{0, 1, \dots, n-1\}$ under Lean's standard permutation multiplication $(\sigma_1 \cdot \sigma_2)(i) = \sigma_1(\sigma_2(i))$, the elementary generators in $S_n = \mathrm{Perm}(\mathrm{Fin}\, n)$ are the cyclic track shifts
+\[
+  \tau(i) = (i + 1) \bmod n, \qquad \tau^{-1}(i) = (i - 1) \bmod n,
+\]
+and the prefix turnstile reversal
+\[
+  \phi_k(i) = \begin{cases} k - 1 - i & \text{if } 0 \le i < k, \\ i & \text{if } k \le i < n. \end{cases}
+\]
+With unit-cost symmetric generating set $S_{n,k} = \{\tau, \tau^{-1}, \phi_k\}$ ($n \ge 4$, $2 \le k \le n - 2$), let $OT_{n,k} = \langle S_{n,k} \rangle \le S_n$ denote the subgroup of reachable puzzle configurations and
+\[
+  \mathrm{diam}(n, k) := \max_{\sigma \in OT_{n,k}} \mathrm{dist}_{S_{n,k}}(\mathrm{id}, \sigma)
+\]
+the diameter of the Cayley graph $\mathrm{Cay}(OT_{n,k}, S_{n,k})$ (worst-case optimal move count, or God's number).
+
+\subsection{Related Work and Contrast with Heuristic Solvers}
+
+Nash and Randall~\cite{NashRandall2018} classified the group structure of $OT_{n,k}$ across all parity combinations of $(n, k)$ into five regimes: $S_n$, $A_n$, the parity-preserving wreath subgroup $PS_n \cong (S_{n/2} \times S_{n/2}) \rtimes C_2$ (when $n$ is even and $k$ is odd), and index-$2$ or index-$4$ subgroups of $PS_n$. However, \cite{NashRandall2018} studied generation rather than Cayley-graph diameter; in particular, for even $k$ their $3$-cycle construction uses a word of length $4k + 4$, which would inflate naive constructive sorting bounds to $O(k n^2) = O(n^3)$ when $k = \Theta(n)$.
+
+Recent mathematical diameter bounds have focused on $k = 2$ (the $\mathrm{LRX}_n$ Cayley graph): Chervov et al.~\cite{ChervovRL2026,ChervovGrowth2025} proved $\frac{n(n-1)}{2} - \frac{n}{2} - 1 \le \mathrm{diam}(n, 2) \le \frac{n(n-1)}{2} + 3n$, and Antiufeev~\cite{Antiufeev2026} sharpened the lower bound to $\mathrm{diam}(n, 2) \ge \frac{n(n-1)}{2}$. Related variants with different cost models include circular sorting where cyclic shifts are free~\cite{AdinAlonRoichman2025,FerreriSwartzWerner2026} and linear sorting where length-$k$ reversals may be applied anywhere in $1$ step without rotating the track~\cite{ChenSkiena1996}.
+
+For physical unit-cost $\mathrm{TopSpin}(n, k)$ with $k \ge 3$, Baramykov~\cite{Baramykov2026} (July 2026) developed a GPU-accelerated cycle-intersection heuristic solver (\texttt{CayleyR}), finding uncertified paths of length up to $73{,}980$ for $n \le 30$, and explicitly noted that even $\mathrm{diam}(n, k) = \Theta(n^2)$ remained conjectural in the literature. Unlike heuristic pathfinding on finite instances, the present work proves rigorous, universal, closed-form two-sided diameter bounds valid for \emph{all} $n$ and $k$, machine-checked from first principles in Lean~4. We also distinguish the classical unoriented puzzle studied here---where tokens carry positions in $\mathrm{Fin}\,n$ only ($OT_{n,k} \le S_n$) and the problem is bounding worst-case move count $\mathrm{diam}(n, k)$ in the unit shift/flip metric---from the self-posed \emph{Signed TopSpin} variant ($\mathbb{Z}_2 \wr S_n$), where each token additionally carries a $\pm 1$ orientation sign flipped by $\phi_k$ and the analysis classifies reachable subgroup orders and solvability invariants rather than Cayley-graph diameter.
+
+\section{Main Results}
+
+\begin{theorem}[Universal Cyclic-Triple and Lee Potential Lower Bound]\label{thm:lower}
+For every $\sigma \in S_n$, define the cyclic-triple inversion count
+\[
+  I_{\mathrm{cyc}}(\sigma) := \bigl|\bigl\{\{a < b < c\} \subseteq \{0, \dots, n-1\} : \mathrm{CycRev}(\sigma^{-1}(a), \sigma^{-1}(b), \sigma^{-1}(c))\bigr\}\bigr|,
+\]
+where $\mathrm{CycRev}(x, y, z)$ holds iff $(x < z < y) \lor (z < y < x) \lor (y < x < z)$. Then:
+\begin{enumerate}
+  \item[(i)] $I_{\mathrm{cyc}}(\sigma \tau) = I_{\mathrm{cyc}}(\sigma \tau^{-1}) = I_{\mathrm{cyc}}(\sigma)$ for all $\sigma \in S_n$.
+  \item[(ii)] $|I_{\mathrm{cyc}}(\sigma \phi_k) - I_{\mathrm{cyc}}(\sigma)| \le M_{n,k} := \binom{k}{2}(n - k) + \binom{k}{3}$ for all $k \le n$ and $\sigma \in S_n$.
+  \item[(iii)] Every reachable state $\sigma \in OT_{n,k}$ with $I_{\mathrm{cyc}}(\sigma) \ge B > 0$ satisfies $\mathrm{dist}_{S_{n,k}}(\mathrm{id}, \sigma) \ge 2\lceil B / M_{n,k}\rceil - 1$.
+  \item[(iv)] For \emph{every} $n \ge 4$ and \emph{every} $2 \le k \le n - 2$ across all primitive and imprimitive Nash--Randall regimes without exception,
+  \[
+    \mathrm{diam}(n, k) \ge 2\left\lceil \frac{\binom{n}{3} - (n - 2)}{\binom{k}{2}(n - k) + \binom{k}{3}} \right\rceil - 1 = \Omega\!\left(\frac{n^2}{k^2}\right).
+  \]
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[Uniform Length-$10$ $3$-Cycle and Universal $O(n^2)$ Upper Bound]\label{thm:upper}
+Let $n \ge 4$ and $2 \le k \le n - 2$, and set $\pi_{n,k} := \tau \phi_k \tau^{-1} \phi_k$ (word length $4$).
+\begin{enumerate}
+  \item[(i)] For \emph{every} $n \ge 4$ and \emph{every} $2 \le k \le n - 2$ (both odd and even $k$), the length-$10$ commutator
+  \[
+    \gamma_{n,k} := [\pi_{n,k}, \tau] = \pi_{n,k} \tau \pi_{n,k}^{-1} \tau^{-1} = (0\; 2\; k+1)
+  \]
+  is a single $3$-cycle in $OT_{n,k}$, and for every $3 \le k \le n - 2$, $\delta_{n,k} := \phi_k \gamma_{n,k}^{-1} \phi_k = (k-3\; k-1\; k+1)$ is a stride-$2$ consecutive $3$-cycle of word length $12$.
+  \item[(ii)] Every reachable configuration $\sigma \in OT_{n,k}$ has constructive word length at most $33\,n^2$:
+  \[
+    \mathrm{diam}(n, k) \le 33\,n^2,
+  \]
+  with regime-specific upper bounds $13\,n^2$ ($k = 2$), $33\,n^2$ ($n$ odd, $k \ge 3$), $30\,n^2$ ($n, k$ even), and $18\,n^2$ ($n$ even, $k$ odd).
+\end{enumerate}
+\end{theorem}
+
+\begin{corollary}
+For every fixed turnstile width $k \ge 2$, $\mathrm{diam}(n, k) = \Theta(n^2)$ as $n \to \infty$. Moreover, Theorem~\ref{thm:lower} strictly beats the information-theoretic $\Omega(n \log n)$ degree-$3$ tree bound whenever $k = o(\sqrt{n / \log n})$.
+\end{corollary}
+
+\section{Proof Methods}
+
+\subsection{Cyclic-Triple Invariant, the \texorpdfstring{$PS_n$}{PSn} Parity Obstruction, and Circular Lee Dominance}
+
+Under right multiplication on $S_n$, replacing $\sigma$ by $\sigma g$ maps each element's track position $x = \sigma^{-1}(a)$ to $g^{-1}(x)$. Because $\tau^{\mp 1}$ rotates $\mathbb{Z}_n$ rigidly, cyclic orientation $\mathrm{CycRev}$ is preserved on every triple, establishing Theorem~\ref{thm:lower}(i). If $\{x, y, z\} = \{\sigma^{-1}(a), \sigma^{-1}(b), \sigma^{-1}(c)\}$ meets the turnstile window $L_k = \{0, \dots, k-1\}$ in at most one position, reversing $L_k$ preserves the cyclic order of $(x, y, z)$, so $\mathrm{CycRev}$ flips on at most $\binom{k}{2}(n-k) + \binom{k}{3} = M_{n,k}$ triples (Theorem~\ref{thm:lower}(ii)). Cancelling adjacent $\phi_k$'s via $\phi_k^2 = \mathrm{id}$ yields $2\,\#_{\phi}(w') \le |w'| + 1$ and $|w| \ge 2\lceil I_{\mathrm{cyc}}(\sigma) / M_{n,k}\rceil - 1$ (Theorem~\ref{thm:lower}(iii)).
+
+\paragraph{Primitive Regimes vs.\ Imprimitive Parity Obstruction.} The full reflection $\rho_{\mathrm{odd}}(i) = n - 1 - i$ reverses all $\binom{n}{3}$ triples, while $\sigma_{\mathrm{adj}} = (0\; 1)\,\rho_{\mathrm{odd}}$ has opposite sign and reverses $\binom{n}{3} - (n - 2)$ triples. In all primitive regimes ($k = 2$, $n$ odd, or $k$ even), our constructive sorting proof shows $A_n \le OT_{n,k}$, so either $\rho_{\mathrm{odd}}$ or $\sigma_{\mathrm{adj}}$ lies in $OT_{n,k}$.
+
+When $n = 2m$ is even and $k = 2q + 1$ is odd ($OT_{n,k} \le PS_n$), adjacent swaps $(0\; 1)$ are forbidden. Whenever $OT_{n,k}$ contains no reflection---for example $(n, k) = (8, 5)$ ($|OT_{8,5}| = 576$)---the global maximum of $I_{\mathrm{cyc}}$ on $OT_{n,k}$ drops strictly below $\binom{n}{3} - (n - 2)$ ($\max_{OT_{8,5}} I_{\mathrm{cyc}} = 40 < 50$), so $I_{\mathrm{cyc}}$ alone gives only $\binom{n}{3} - M_{n,4}$ (`diam\_lower\_bound\_unconditional`). Crucially, failure of $I_{\mathrm{cyc}}$ to reach $\binom{n}{3} - (n - 2)$ does \emph{not} falsify Theorem~\ref{thm:lower}(iv)! We close every imprimitive case via four exact ingredients:
+\begin{enumerate}
+  \item \textbf{Exact reflection for $k = 3$:} Since $\phi_{n,3} = (0\; 2)$ and $\tau \phi_{n,3} \tau^{-1} = (1\; 3)$ generate all four parity-class sign pairs in $\mathbb{Z}_2 \times \mathbb{Z}_2$, the parity-preserving reflection $\rho_0 = \rho_{\mathrm{odd}} \tau^{-1}$ lies in $OT_{n,3}$ for all even $n \ge 6$, giving $I_{\mathrm{cyc}}(\rho_0) = \binom{n}{3}$.
+  \item \textbf{Universal radius-$2$ exclusion for $m \le 2q + 1$:} Whenever $q + 2 \le m \le 2q + 1$, setting $u = m - q - 2 \ge 0$ and $v = 2q + 1 - m \ge 0$ yields the positive-coefficient identity $3 B_n + (12 + 44v + 30v^2 + 4v^3 + 12u + 60uv + 24uv^2 + 24u^2 v) = 6 M_{2m, 2q+1}$, so $\lceil B_n / M_{n,k} \rceil \le 2$ ($2\lceil B_n / M_{n,k} \rceil - 1 \le 3$). Direct inspection of all $13$ words of length $\le 2$ against $\gamma_{n,k} = (0\; 2\; k+1) \in OT_{n,k}$ proves $\mathrm{diam}(n, k) \ge 3$ for all $n \ge 5$.
+  \item \textbf{Shift-invariant circular Lee potential for $q \ge 2$, $m \ge 2q + 2$:} Tracking the net shift $\rho_w \in \langle \tau \rangle$ alongside $\sigma = \mathrm{eval}(w)$, the relative circular $L_1$ (Lee) distance $L(\sigma, \rho) = \sum_{i=0}^{n-1} \min(|\sigma^{-1}(i) - \rho^{-1}(i)|, n - |\sigma^{-1}(i) - \rho^{-1}(i)|)$ is strictly invariant under $\tau^{\pm 1}$ and changes by at most $\sum_{j=0}^{2q} |2q - 2j| = 2q(q+1) = \frac{k^2 - 1}{2}$ per $\phi_k$ move. Multiplying $\rho_0$ on the right by $\mu \in \{\mathrm{id}, (0\; 2), (1\; 3), (0\; 2)(1\; 3)\}$ places $\sigma^* = \rho_0 \mu \in A_E \times A_O \le OT_{n,k}$ with Lee displacement $\le 8$ from $\rho_0$, while exact parity-bijection summation proves $L(\rho_0, \tau^{-t}) \ge m^2 - 1$ for every $t \in \mathbb{N}$, yielding $L(\sigma^*, \tau^{-t}) \ge m^2 - 9$ and $\mathrm{diam}(2m, 2q+1) \ge 2\lceil (m^2 - 9) / (2q(q+1)) \rceil - 1$.
+  \item \textbf{Asymptotic $\frac{1}{2}$ vs.\ $\frac{1}{3}$ polynomial dominance:} Because $\frac{m^2}{2q^2} > \frac{m^2}{3q^2}$ asymptotically, expanding $3(m^2 - 9) M_{2m, 2q+1} - 3 B_{2m} \cdot 2q(q+1)$ in shifted non-negative variables proves $(m^2 - 9) / (2q(q+1)) \ge B_{2m} / M_{2m, 2q+1}$ for all $q \ge 2$, $m \ge 2q + 2$ outside seven small boundary pairs. On six of those pairs ($\{(12,5),(14,5),(16,7),(20,9),(24,11),(28,13)\}$) the ceilings coincide directly, while at the sole remaining pair $(18, 7)$, $\rho_0$ factors into $4$ even swaps and $4$ odd swaps ($\mathrm{sgn}|_E = \mathrm{sgn}|_O = +1$), so $\rho_0 \in A_E \times A_O \le OT_{18,7}$ gives $I_{\mathrm{cyc}}(\rho_0) = \binom{18}{3}$.
+\end{enumerate}
+
+\subsection{Interior Shift Cancellation and Uniform \texorpdfstring{$O(n^2)$}{O(n^2)} Constructive Sorting}
+
+Evaluating $\pi_{n,k} = \tau \phi_k \tau^{-1} \phi_k$ piecewise for $2 \le k < n$ gives
+\[
+  \pi_{n,k}(i) = \begin{cases}
+    i + 2 & \text{if } i + 2 \le k, \\
+    0 & \text{if } i = k - 1, \\
+    1 & \text{if } i = k, \\
+    i & \text{if } i > k.
+  \end{cases}
+\]
+Conjugating $\pi_{n,k}^{-1}$ by $\tau$ sends every interior index $3 \le i \le k$ to $i - 2$, which is \emph{exact inverse} to $\pi_{n,k}(y) = y + 2$ regardless of whether $k$ is odd or even! All interior indices $3 \le i \le k$, index $1$, and all exterior indices $i \ge k + 2$ cancel identically in $\gamma_{n,k} = \pi_{n,k} \tau \pi_{n,k}^{-1} \tau^{-1}$, leaving only the $3$-cycle $(0\; 2\; k+1)$ of constant length $10$. For $k \ge 3$, conjugating $\gamma_{n,k}^{-1}$ by $\phi_k$ maps $(2, 0, k+1) \mapsto (k-3, k-1, k+1)$, producing the stride-$2$ consecutive $3$-cycle $\delta_{n,k}$ in $12$ moves.
+
+\paragraph{Telescoping Orbit Reduction and Four-Regime Synthesis.} Given any shift $T \in OT_{n,k}$ of word length $L_T$ and $3$-cycle $C = (x_0\; T x_0\; T^2 x_0)$ of word length $L_C$ on a $T$-orbit $x_j = T^j x_0$ ($0 \le j < m$, $m \ge 3$), the product $\prod_{s=0}^{r-1} T^{p+2s} C T^{-(p+2s)} = T^p (C T^2)^{r-1} C T^{-(p+2(r-1))}$ telescopes intermediate shifts, transporting any $x_q \mapsto x_p$ ($p \le q$, $2 \le q < m$) in $(4 L_T + 2 L_C) m$ moves and reducing the orbit to $\{x_0, x_1\}$ in $(4 L_T + 2 L_C) m^2$ moves. Across all four parity regimes:
+\begin{enumerate}
+  \item \textbf{$k = 2$:} $\pi_{n,2}^{-1} = (0\; 1\; 2)$ ($L_C = 4$, $T = \tau$, $L_T = 1$, $m = n$) sorts $A_n$ in $12\,n^2$ moves and $OT_{n,2}$ in $\le 13\,n^2$ moves.
+  \item \textbf{Odd $n \ge 5$, $k \ge 3$:} Since $\gcd(2, n) = 1$, $T = \tau^2$ ($L_T = 2$) visits all $m = n$ positions and $\delta_{n,k}$ ($L_C = 12$) sorts $A_n$ in $32\,n^2$ moves and $OT_{n,k}$ in $\le 33\,n^2$ moves.
+  \item \textbf{Even $n \ge 6$, even $k \ge 4$:} $T = \tau^2$ splits $\mathrm{Fin}\, n$ into even and odd orbits $E, O$ of size $m = n/2$. Mixed-parity applications of $\gamma_{n,k} = (0\; 2\; k+1)$ align parity in $\le 10\,n^2$ moves; reducing $E$ ($9\,n^2$), cancelling any residual swap on $E$ via a $\tau^2$-conjugate of the length-$26$ double swap $(0\; 2)(k-1\; k+1)$ ($\le 2\,n^2$), and reducing $O$ ($8\,n^2$) sorts $A_n$ in $29\,n^2$ moves and $OT_{n,k}$ in $\le 30\,n^2$ moves.
+  \item \textbf{Even $n \ge 6$, odd $k \ge 3$:} Schreier right-induction decomposes $\sigma \in OT_{n,k}$ into $h$ or $h \tau^{-1}$ with $(\mathrm{sgn}(h|_E), \mathrm{sgn}(h|_O))$ matched in $\le 6$ moves by a subset product of $\{\phi_k, \tau \phi_k \tau^{-1}, \tau^2\}$, after which independent orbit reductions on $E$ ($8\,n^2$) and $O$ ($9\,n^2$) sort $OT_{n,k}$ in $\le 18\,n^2$ moves.
+\end{enumerate}
+
+\section{Lean 4 Formalization and Axiom Audit}
+
+The complete proof is formalized in Lean~4 (`v4.36.0`) with Mathlib (`v4.36.0`) inside the standalone Lake package \texttt{OvalTrackMoveBounds}. Table~\ref{tab:lean} maps each mathematical result to its verified Lean declaration.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}p{.37\linewidth}p{.53\linewidth}@{}}
+\toprule
+\textbf{Mathematical result} & \textbf{Module and Lean declaration} \\
+\midrule
+Puzzle group $OT_{n,k}$ \& diameter $\mathrm{diam}(n,k)$ & \texttt{Defs.lean}
+\newline \texttt{OT}, \texttt{moveDist}, \texttt{diam} \\
+Shift invariance \& turnstile capacity $M_{n,k}$ & \texttt{LowerBound.lean}
+\newline \texttt{cyclic\_\allowbreak{}triple\_\allowbreak{}potential\_\allowbreak{}properties} \\
+Cyclic-triple word bound $2\lceil B / M_{n,k}\rceil - 1$ & \texttt{LowerBound.lean}
+\newline \texttt{moveDist\_\allowbreak{}lower\_\allowbreak{}bound\_\allowbreak{}of\_\allowbreak{}icyc} \\
+Circular Lee potential \& $(m^2 - 9)$ bound & \texttt{LeePotential.lean}
+\newline \texttt{diam\_\allowbreak{}lower\_\allowbreak{}bound\_\allowbreak{}lee\_\allowbreak{}even\_\allowbreak{}odd} \\
+Imprimitive lower bound ($n$ even, $k$ odd) & \texttt{ImprimitiveLowerBound.lean}
+\newline \texttt{diam\_\allowbreak{}lower\_\allowbreak{}bound\_\allowbreak{}imprimitive} \\
+All-regime lower bound (Thm.~\ref{thm:lower}(iv)) & \texttt{OvalTrackMoveBounds.lean}
+\newline \texttt{diam\_\allowbreak{}lower\_\allowbreak{}bound\_\allowbreak{}universal} \\
+Length-$10$ $3$-cycle $\gamma_{n,k} = (0\;2\;k+1)$ & \texttt{Commutator.lean}
+\newline \texttt{uniform\_\allowbreak{}length10\_\allowbreak{}threeCycle} \\
+Length-$12$ $3$-cycle $\delta_{n,k} = (k{-}3\;k{-}1\;k{+}1)$ & \texttt{Commutator.lean}
+\newline \texttt{deltaPerm\_\allowbreak{}eq\_\allowbreak{}threeCycle} \\
+Telescoping orbit reduction & \texttt{CycleSort.lean}
+\newline \texttt{exists\_\allowbreak{}reduceOrbitAboveTwo} \\
+Regimes 1 \& 2 ($k=2$; odd $n$) & \texttt{SingleOrbitBound.lean}
+\newline \texttt{reachableIn\_\allowbreak{}of\_\allowbreak{}mem\_\allowbreak{}OT\_\allowbreak{}odd\_\allowbreak{}n} \\
+Regime 3 ($n, k$ even, $30\,n^2$) & \texttt{EvenTrackEvenK.lean}
+\newline \texttt{reachableIn\_\allowbreak{}of\_\allowbreak{}mem\_\allowbreak{}OT\_\allowbreak{}even\_\allowbreak{}n\_\allowbreak{}even\_\allowbreak{}k} \\
+Regime 4 ($n$ even, $k$ odd, $18\,n^2$) & \texttt{EvenTrackOddK.lean}
+\newline \texttt{reachableIn\_\allowbreak{}of\_\allowbreak{}mem\_\allowbreak{}OT\_\allowbreak{}even\_\allowbreak{}n\_\allowbreak{}odd\_\allowbreak{}k} \\
+Universal bound $\mathrm{diam}(n,k) \le 33\,n^2$ & \texttt{OvalTrackMoveBounds.lean}
+\newline \texttt{diam\_\allowbreak{}le\_\allowbreak{}universal\_\allowbreak{}quadratic} \\
+Combined two-sided theorem & \texttt{OvalTrackMoveBounds.lean}
+\newline \texttt{oval\_\allowbreak{}track\_\allowbreak{}universal\_\allowbreak{}two\_\allowbreak{}sided\_\allowbreak{}bounds} \\
+\bottomrule
+\end{tabular}
+\caption{Correspondence between mathematical theorems and Lean~4 declarations.}\label{tab:lean}
+\end{table}
+
+The nine main declarations use only Lean's standard axioms:
+\texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}.
+The proof does not use \texttt{sorry}, \texttt{admit}, or \texttt{native\_decide}.
+
+\section{Limitations and Open Questions}
+
+\begin{enumerate}
+  \item \textbf{Regime when $k$ grows with $n$:} Theorem~\ref{thm:lower} gives $\mathrm{diam}(n, k) = \Omega(n^2 / k^2)$ while Theorem~\ref{thm:upper} gives $\mathrm{diam}(n, k) \le 33\,n^2$. For fixed $k$, both bounds match at $\Theta(n^2)$; however, when $k = \Theta(n)$ (e.g., $k = \lfloor n/2 \rfloor$), closing the gap between the information-theoretic $\Omega(n \log n)$ lower bound and our $O(n^2)$ upper bound remains open.
+  \item \textbf{Leading Constant Optimization:} Our uniform constant $C = 33$ prioritizes proof uniformity across all four parity regimes without extra case-splitting. Multi-element block transport or bidirectional cycle synthesis could substantially reduce the leading constant, and tightening the linear term of $\mathrm{diam}(n, 2) = \frac{n(n-1)}{2} + O(n)$ remains an attractive direction.
+\end{enumerate}
+
+\paragraph{AI-use disclosure.} Gemini Carbon 4 assisted with the proof development, Lean implementation, and manuscript. The paper reports upper and lower bounds, not the exact diameter or a claim of priority.
+
+\begin{thebibliography}{9}
+
+\bibitem{AdinAlonRoichman2025}
+R.~M. Adin, N.~Alon, and Y.~Roichman,
+\emph{Circular sorting},
+arXiv:2502.14398 (2025).
+
+\bibitem{Antiufeev2026}
+G.~Antiufeev,
+\emph{A lower bound for the diameter of Cayley graph of the symmetric group $S_n$ generated by $(12), (12 \dots n), (1n \dots 2)$},
+arXiv:2601.08715 (2026).
+
+\bibitem{Baramykov2026}
+Y.~Baramykov,
+\emph{CayleyR: Solving the TopSpin puzzle via cycle intersection},
+arXiv:2607.13219 (2026).
+
+\bibitem{ChenSkiena1996}
+T.~Chen and S.~S. Skiena,
+\emph{Sorting with fixed-length reversals},
+Discrete Applied Mathematics \textbf{71} (1996), 269--295.
+
+\bibitem{ChervovGrowth2025}
+A.~Chervov, D.~Fedoriaka, E.~Konstantinova, et al.,
+\emph{CayleyPy Growth: Efficient growth computations and hundreds of new conjectures on Cayley graphs},
+arXiv:2509.19162 (2025).
+
+\bibitem{ChervovRL2026}
+A.~Chervov, M.~Obozov, A.~Soibelman, et al.,
+\emph{CayleyPy RL: Pathfinding and reinforcement learning on Cayley graphs},
+Advances in Theoretical and Mathematical Physics \textbf{30} (2026), arXiv:2502.18663.
+
+\bibitem{FerreriSwartzWerner2026}
+M.~Ferreri, E.~Swartz, and N.~J. Werner,
+\emph{Circular sorting in the alternating group},
+arXiv:2608.06338 (2026).
+
+\bibitem{NashRandall2018}
+D.~A. Nash and S.~Randall,
+\emph{How do you fix an Oval Track Puzzle?},
+Mathematics Magazine \textbf{91} (2018), no.~1, 43--52, arXiv:1612.04476.
+
+\end{thebibliography}
+
+\end{document}

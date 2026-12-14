@@ -1,48 +1,1861 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" href="../icon.png"><title>Lean proof: Graffiti #225: A Counterexample</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title"><img src="../icon.png" width="20" height="20" alt=""> Lean proof: Graffiti #225: A Counterexample</h1><nav class="bar" aria-label="File actions"><a href="../">← File list</a><a href="./">Read paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><details open><summary>Solution.lean</summary><pre><code>import Mathlib.Combinatorics.SimpleGraph.Girth
-import Mathlib.Combinatorics.SimpleGraph.Metric
-import Mathlib.Combinatorics.SimpleGraph.DegreeSum
-import Mathlib.Data.Multiset.Sort
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" href="../icon.png"><title>Lean proof: Graffiti #225: All-Girth Counterexamples and Petersen-Chain Asymptotics</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title"><img src="../icon.png" width="20" height="20" alt=""> Lean proof: Graffiti #225: All-Girth Counterexamples and Petersen-Chain Asymptotics</h1><nav class="bar" aria-label="File actions"><a href="../">← File list</a><a href="./">Read paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><details open><summary>Solution.lean</summary><pre>/-
+Copyright 2026 The Formal Conjectures Authors.
+Copyright 2026 Charlie Perrault.
+
+Licensed under the Apache License, Version 2.0 (the &quot;License&quot;);
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an &quot;AS IS&quot; BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-/
+module
+
+public import Solution.Residue
+public import Solution.Theory
+public import Solution.PetersenChain
+public import Solution.CycleBarbell
 
 /-!
-# Disproof of Graffiti Conjecture 225
+# Formal Analysis and All-Girth Disproof of Graffiti Conjecture 225
 
-**Graffiti Conjecture 225** (Siemion Fajtlowicz, *Written on the Wall*, `wow_clean.txt`
-lines 2067–2073, dated August 3, 1988, under *&quot;Conjectures for graphs of girth &gt;= 5.&quot;*):
-For every connected simple graph `G` on `n ≥ 2` vertices of girth `≥ 5` (trees included,
-i.e., `5 ≤ G.egirth`, equivalently `G.IsAcyclic ∨ 5 ≤ G.girth`), the mean pairwise
-shortest-path distance is at most the Havel–Hakimi residue.
-
-Expressed as exact integer comparisons on `n = Fintype.card V ≥ 2` vertices without
-division or rationals:
-* **Unordered-pair (Wiener index) form**:
-  `wienerIndex G ≤ havelHakimiResidue G * n.choose 2`
-* **Ordered-pair form**:
-  `orderedDistSum G ≤ havelHakimiResidue G * (n * (n - 1))`
-
-We prove that both forms are equivalent and **false**. Specifically, we construct an explicit
-40-vertex connected simple graph `G40 : SimpleGraph (Fin 40)` obtained from the path `P40`
-by adding the three chords `{0, 4}`, `{33, 38}`, and `{35, 39}` (a `C5`–path–`Θ(2,3,3)`
-barbell with 28 internal bridge-path vertices), and prove without `sorry`, unsafe tactics,
-or custom axioms:
-* `G40.Connected`
-* `G40.egirth = 5` and `G40.girth = 5` (hence `5 ≤ G.egirth`)
-* `wienerIndex G40 = 10165` and `orderedDistSum G40 = 20330`
-* `havelHakimiResidue G40 = 13`
-* `havelHakimiResidue G40 * (40).choose 2 = 13 * 780 = 10140 &lt; 10165 = wienerIndex G40`
+This root module brings together:
+1. **Exact-integer formulations and upstream `SimpleGraph.residue` equivalence** (`Solution.Residue`,
+   `Solution.Theory`), Plesník&#x27;s bound, and path sharpness (`pathGraph_graffiti225_sharp`).
+2. **40-vertex girth-5 counterexample `G40` and explicit isomorphism `g40IsoE40 : G40 ≃g E40`**
+   to the prior 40-vertex counterexample `E40` discovered by AI Village (kill #210, September 4,
+   2026, `verify/verify_wow1_225.py`).
+3. **Theorem 4.1 (`Solution.CycleBarbell`)**: counterexamples `cycleBarbell g q` (`B(C_g, 3q - 2g, C_g)`)
+   refuting Graffiti Conjecture 225 with unbounded quadratic margin for **every** finite girth `g ≥ 5`.
+4. **Proposition 4.2 (`Solution.PetersenChain`)**: exact closed-form Wiener index and residue of
+   edge-deleted Petersen chains `petersenChain m` (`Chain_m`), proving they satisfy the inequality
+   strictly for **all** `m ≥ 1`.
 -/
+
+@[expose] public section
 
 namespace Graffiti225
 
 open SimpleGraph Finset
 
-/-! ## 1. Havel–Hakimi Residue -/
+/-! ## 1. Formal Conjecture Statements -/
 
-/-- Insert `x` into a non-increasing (`≥`) list of natural numbers. -/
+/-- **Graffiti Conjecture 225** (general finite simple graph formulation): for every connected
+    simple graph `G` on `n ≥ 2` vertices with `5 ≤ G.egirth` (trees included), the mean
+    pairwise shortest-path distance is at most the Havel–Hakimi residue, expressed as
+    the exact integer inequality `wienerIndex G ≤ havelHakimiResidue G * n.choose 2`. -/
+def Graffiti225Conjecture : Prop :=
+  ∀ (V : Type) [Fintype V] (G : SimpleGraph V),
+    2 ≤ Fintype.card V →
+    G.Connected →
+    5 ≤ G.egirth →
+    Graffiti225Inequality G
+
+/-- **Graffiti Conjecture 225** indexed over `Fin n` with explicit `G.IsAcyclic ∨ 5 ≤ G.girth`. -/
+def Graffiti225FinConjecture : Prop :=
+  ∀ (n : ℕ) (G : SimpleGraph (Fin n)),
+    2 ≤ n →
+    G.Connected →
+    (G.IsAcyclic ∨ 5 ≤ G.girth) →
+    wienerIndex G ≤ havelHakimiResidue G * n.choose 2
+
+/-! ## 2. Explicit 40-Vertex Girth-5 Counterexample `G40` -/
+
+def g40Adj (u v : Fin 40) : Bool :=
+  let a := min u.val v.val
+  let b := max u.val v.val
+  (a + 1 == b) || (a == 0 &amp;&amp; b == 4) || (a == 33 &amp;&amp; b == 38) || (a == 35 &amp;&amp; b == 39)
+
+def G40 : SimpleGraph (Fin 40) where
+  Adj u v := g40Adj u v = true
+  symm := ⟨fun u v h =&gt; by
+    dsimp only [g40Adj] at h ⊢
+    rw [Nat.min_comm, Nat.max_comm]
+    exact h⟩
+  loopless := ⟨fun u h =&gt; by
+    have hfalse : ∀ x : Fin 40, g40Adj x x = false := by decide
+    rw [hfalse u] at h
+    cases h⟩
+
+instance : DecidableRel G40.Adj := fun u v =&gt; inferInstanceAs (Decidable (g40Adj u v = true))
+
+def theta7Dist (i j : ℕ) : ℕ :=
+  let rows : List (List ℕ) :=
+    [[0, 1, 2, 3, 2, 1, 2],
+     [1, 0, 1, 2, 3, 2, 2],
+     [2, 1, 0, 1, 2, 2, 1],
+     [3, 2, 1, 0, 1, 2, 2],
+     [2, 3, 2, 1, 0, 1, 2],
+     [1, 2, 2, 2, 1, 0, 1],
+     [2, 2, 1, 2, 2, 1, 0]]
+  (rows.getD i []).getD j 0
+
+def g40Dist (u v : Fin 40) : ℕ :=
+  let a := min u.val v.val
+  let b := max u.val v.val
+  if b ≤ 4 then
+    min (b - a) (5 - (b - a))
+  else if 33 ≤ a then
+    theta7Dist (a - 33) (b - 33)
+  else
+    let left := if a &lt; 4 then min (4 - a) (a + 1) else 0
+    let right := if 33 &lt; b then theta7Dist 0 (b - 33) else 0
+    let mid := min b 33 - max a 4
+    left + mid + right
+
+def g40Neighbors (u : Fin 40) : List (Fin 40) :=
+  let base : List ℕ :=
+    (if 0 &lt; u.val then [u.val - 1] else []) ++
+    (if u.val + 1 &lt; 40 then [u.val + 1] else []) ++
+    (if u.val == 0 then [4]
+     else if u.val == 4 then [0]
+     else if u.val == 33 then [38]
+     else if u.val == 38 then [33]
+     else if u.val == 35 then [39]
+     else if u.val == 39 then [35]
+     else [])
+  base.filterMap (fun k =&gt; if h : k &lt; 40 then some ⟨k, h⟩ else none)
+
+def g40NextHop (u v : Fin 40) : Fin 40 :=
+  match (g40Neighbors u).find? (fun w =&gt; g40Dist w v + 1 == g40Dist u v) with
+  | some w =&gt; w
+  | none =&gt; u
+
+theorem g40_conn_and_dist : G40.Connected ∧ ∀ u v : Fin 40, G40.dist u v = g40Dist u v :=
+  connected_and_dist_eq_of_nextHop g40Dist g40NextHop (by decide) (by decide) (by decide)
+
+theorem g40_connected : G40.Connected := g40_conn_and_dist.1
+
+theorem g40_dist_eq (u v : Fin 40) : G40.dist u v = g40Dist u v := g40_conn_and_dist.2 u v
+
+theorem g40_five_le_egirth : 5 ≤ G40.egirth :=
+  five_le_egirth_of_no_short_cycles (by decide) (by decide)
+
+def g40Cycle5 : G40.Walk (0 : Fin 40) (0 : Fin 40) :=
+  .cons (v := 1) (by decide) &lt;|
+  .cons (v := 2) (by decide) &lt;|
+  .cons (v := 3) (by decide) &lt;|
+  .cons (v := 4) (by decide) &lt;|
+  .cons (v := 0) (by decide) .nil
+
+theorem g40Cycle5_isCycle : g40Cycle5.IsCycle :=
+  { edges_nodup := by decide
+    ne_nil := by rintro ⟨⟩
+    support_nodup := by decide }
+
+theorem g40_egirth_eq_five : G40.egirth = 5 := by
+  apply le_antisymm _ g40_five_le_egirth
+  exact g40Cycle5_isCycle.egirth_le_length
+
+theorem g40_girth_eq_five : G40.girth = 5 := by
+  simp [SimpleGraph.girth, g40_egirth_eq_five]
+
+def g40Deg (v : Fin 40) : ℕ :=
+  ((List.finRange 40).filter (fun w =&gt; g40Adj v w)).length
+
+theorem g40_degree_eq (v : Fin 40) : G40.degree v = g40Deg v := by
+  rw [← SimpleGraph.card_neighborFinset_eq_degree]
+  have hfin : G40.neighborFinset v = Finset.univ.filter (fun w =&gt; g40Adj v w = true) := by
+    ext w
+    rw [SimpleGraph.mem_neighborFinset, Finset.mem_filter]
+    simp [G40]
+  rw [hfin]
+  have hcalc : ∀ u : Fin 40, #(Finset.univ.filter (fun w =&gt; g40Adj u w = true)) = g40Deg u := by
+    decide
+  exact hcalc v
+
+theorem g40_degreeSequence :
+    degreeSequence G40 = sortDesc ((List.finRange 40).map g40Deg) := by
+  unfold degreeSequence
+  rw [degreeMultiset_eq_map_degree]
+  have hfun : (fun v : Fin 40 =&gt; G40.degree v) = g40Deg := by
+    funext v
+    exact g40_degree_eq v
+  have hval : (Finset.univ : Finset (Fin 40)).val.map g40Deg =
+      ((List.finRange 40).map g40Deg : Multiset ℕ) := rfl
+  rw [hfun, hval, Multiset.coe_sort, List.mergeSort_eq_insertionSort,
+    ← sortDesc_eq_insertionSort]
+
+theorem g40_residue : havelHakimiResidue G40 = 13 := by
+  unfold havelHakimiResidue
+  rw [g40_degreeSequence]
+  decide
+
+theorem g40_upstream_residue : SimpleGraph.residue G40 = 13 := by
+  rw [residue_eq_havelHakimiResidue, g40_residue]
+
+theorem g40_orderedDistSum : orderedDistSum G40 = 20330 := by
+  unfold orderedDistSum
+  simp_rw [g40_dist_eq]
+  decide
+
+theorem g40_wienerIndex : wienerIndex G40 = 10165 := by
+  have h2 := two_mul_wienerIndex G40
+  rw [g40_orderedDistSum] at h2
+  omega
+
+theorem g40_refutes_graffiti225 : ¬ Graffiti225Inequality G40 := by
+  unfold Graffiti225Inequality
+  rw [g40_wienerIndex, g40_residue]
+  have hcard : Fintype.card (Fin 40) = 40 := Fintype.card_fin 40
+  rw [hcard]
+  decide
+
+/-! ## 3. AI Village `E40` Witness (Kill #210, Sept. 4, 2026) and Explicit `G40 ≃g E40` Isomorphism -/
+
+/-- Verbatim 42-edge list of AI Village&#x27;s 40-vertex witness `E40` from `verify/verify_wow1_225.py`. -/
+def e40EdgeList : List (ℕ × ℕ) :=
+  [(0, 6), (0, 10), (1, 7), (1, 8), (2, 7), (2, 9), (3, 8), (3, 10), (4, 9), (4, 24),
+   (5, 10), (5, 11), (6, 11), (8, 11), (12, 18), (12, 21), (13, 19), (13, 20), (14, 19),
+   (14, 22), (15, 20), (15, 23), (16, 21), (16, 23), (17, 22), (17, 39), (18, 23),
+   (24, 25), (25, 26), (26, 27), (27, 28), (28, 29), (29, 30), (30, 31), (31, 32),
+   (32, 33), (33, 34), (34, 35), (35, 36), (36, 37), (37, 38), (38, 39)]
+
+def e40Adj (u v : Fin 40) : Bool :=
+  let a := min u.val v.val
+  let b := max u.val v.val
+  (u != v) &amp;&amp; e40EdgeList.any (fun p =&gt; p.1 == a &amp;&amp; p.2 == b)
+
+def E40 : SimpleGraph (Fin 40) where
+  Adj u v := e40Adj u v = true
+  symm := ⟨fun u v h =&gt; by
+    dsimp only [e40Adj] at h ⊢
+    rw [Nat.min_comm, Nat.max_comm, bne_comm]
+    exact h⟩
+  loopless := ⟨fun u h =&gt; by simp [e40Adj] at h⟩
+
+instance : DecidableRel E40.Adj := fun u v =&gt; inferInstanceAs (Decidable (e40Adj u v = true))
+
+/-- Explicit vertex bijection `φ : V(G40) → V(E40)` certifying `G40 ≃g E40`. -/
+def g40ToE40List : List ℕ :=
+  [16, 21, 12, 18, 23, 15, 20, 13, 19, 14, 22, 17,
+   39, 38, 37, 36, 35, 34, 33, 32, 31, 30, 29, 28, 27, 26, 25, 24,
+   4, 9, 2, 7, 1, 8, 3, 10, 0, 6, 11, 5]
+
+def g40ToE40Fun (u : Fin 40) : Fin 40 :=
+  ⟨g40ToE40List.getD u.val 0 % 40, Nat.mod_lt _ (by omega)⟩
+
+def e40ToG40Fun (v : Fin 40) : Fin 40 :=
+  match (List.finRange 40).find? (fun u =&gt; g40ToE40Fun u == v) with
+  | some u =&gt; u
+  | none =&gt; 0
+
+theorem g40ToE40_leftInv : Function.LeftInverse e40ToG40Fun g40ToE40Fun := by
+  intro u; revert u; decide
+
+theorem g40ToE40_rightInv : Function.RightInverse e40ToG40Fun g40ToE40Fun := by
+  intro v; revert v; decide
+
+theorem g40ToE40_map_adj (u v : Fin 40) :
+    E40.Adj (g40ToE40Fun u) (g40ToE40Fun v) ↔ G40.Adj u v := by
+  revert u v; decide
+
+/-- Exact graph isomorphism `G40 ≃g E40` between `G40` and AI Village&#x27;s `E40` witness. -/
+def g40IsoE40 : G40 ≃g E40 where
+  toFun := g40ToE40Fun
+  invFun := e40ToG40Fun
+  left_inv := g40ToE40_leftInv
+  right_inv := g40ToE40_rightInv
+  map_rel_iff&#x27; := g40ToE40_map_adj _ _
+
+/-! ## 4. Main Disproof Theorems -/
+
+theorem exists_counterexample_graffiti225 :
+    ∃ (n : ℕ) (G : SimpleGraph (Fin n)),
+      2 ≤ n ∧
+      G.Connected ∧
+      5 ≤ G.egirth ∧
+      (G.IsAcyclic ∨ 5 ≤ G.girth) ∧
+      G.girth = 5 ∧
+      havelHakimiResidue G * n.choose 2 &lt; wienerIndex G ∧
+      havelHakimiResidue G * (n * (n - 1)) &lt; orderedDistSum G := by
+  refine ⟨40, G40, by decide, g40_connected, g40_five_le_egirth,
+    Or.inr (by rw [g40_girth_eq_five]), g40_girth_eq_five, ?_, ?_⟩
+  · rw [g40_residue, g40_wienerIndex]; decide
+  · rw [g40_residue, g40_orderedDistSum]; decide
+
+theorem graffiti225_false : ¬ Graffiti225Conjecture := by
+  intro hconj
+  have h40 := hconj (Fin 40) G40 (by rw [Fintype.card_fin]; decide) g40_connected g40_five_le_egirth
+  exact g40_refutes_graffiti225 h40
+
+theorem graffiti225Fin_false : ¬ Graffiti225FinConjecture := by
+  intro hconj
+  have h40 := hconj 40 G40 (by decide) g40_connected (Or.inr (by rw [g40_girth_eq_five]))
+  have href := g40_refutes_graffiti225
+  unfold Graffiti225Inequality at href
+  rw [Fintype.card_fin] at href
+  exact href h40
+
+end Graffiti225
+
+end
+
+#print axioms Graffiti225.residue_eq_havelHakimiResidue
+#print axioms Graffiti225.two_mul_wienerIndex
+#print axioms Graffiti225.graffiti225Inequality_iff_ordered
+#print axioms Graffiti225.five_le_egirth_iff
+#print axioms Graffiti225.wienerIndex_le_choose_three
+#print axioms Graffiti225.pathGraph_graffiti225_sharp
+#print axioms Graffiti225.g40IsoE40
+#print axioms Graffiti225.exists_counterexample_graffiti225
+#print axioms Graffiti225.graffiti225_false
+#print axioms Graffiti225.graffiti225Fin_false
+#print axioms Graffiti225.cycleBarbell_refutes_arbitrary_girth
+#print axioms Graffiti225.exists_unbounded_counterexample_of_girth
+#print axioms Graffiti225.petersenChain_strict_graffiti225
+</pre></details><details><summary>Solution/CycleBarbell.lean</summary><pre>/-
+Copyright 2026 Charlie Perrault.
+Released under Apache 2.0 license.
+-/
+module
+
+public import Solution.Theory
+
+/-!
+# Counterexamples of Arbitrary Finite Girth `g ≥ 5` (Theorem 4.1)
+
+This module formalizes Theorem 4.1: for all integers `g ≥ 5` and `q ≥ g`, let
+`cycleBarbell g q : SimpleGraph (Fin (3 * q))` (`B(C_g, 3q - 2g, C_g)`) be obtained from the
+path `P_{3q}` by adding the two end-chords `{0, g - 1}` and `{3q - g, 3q - 1}`. Then:
+1. `(cycleBarbell g q).Connected`,
+2. `(cycleBarbell g q).egirth = g` and `(cycleBarbell g q).girth = g` (in particular `5 ≤ egirth`),
+3. `havelHakimiResidue (cycleBarbell g q) = q`,
+4. `6 * (q * (3 * q).choose 2) + 9 * q ^ 2 ≤ 6 * wienerIndex (cycleBarbell g q) + (18 * (g - 1) ^ 2 + 18 * (g - 1) + 3) * q`,
+   so for every `g ≥ 5` and every margin `M : ℕ`, infinitely many `q ≥ g` satisfy
+   `havelHakimiResidue (cycleBarbell g q) * (3 * q).choose 2 + M &lt; wienerIndex (cycleBarbell g q)`.
+-/
+
+@[expose] public section
+
+namespace Graffiti225
+
+open SimpleGraph Finset
+
+/-- Adjacency test for `B(C_g, 3q - 2g, C_g)` on `Fin (3 * q)`. -/
+def cycleBarbellAdj (g q : ℕ) (u v : Fin (3 * q)) : Bool :=
+  let a := min u.val v.val
+  let b := max u.val v.val
+  (u != v) &amp;&amp; ((a + 1 == b) || (a == 0 &amp;&amp; b == g - 1) || (a == 3 * q - g &amp;&amp; b == 3 * q - 1))
+
+def cycleBarbell (g q : ℕ) : SimpleGraph (Fin (3 * q)) where
+  Adj u v := cycleBarbellAdj g q u v = true
+  symm := ⟨fun u v h =&gt; by
+    dsimp only [cycleBarbellAdj] at h ⊢
+    rw [Nat.min_comm, Nat.max_comm, bne_comm]
+    exact h⟩
+  loopless := ⟨fun u h =&gt; by
+    simp [cycleBarbellAdj] at h⟩
+
+instance (g q : ℕ) : DecidableRel (cycleBarbell g q).Adj := fun u v =&gt;
+  inferInstanceAs (Decidable (cycleBarbellAdj g q u v = true))
+
+private lemma cycleBarbell_adj_iff {g q : ℕ} {u v : Fin (3 * q)} :
+    (cycleBarbell g q).Adj u v ↔
+      u ≠ v ∧
+      (min u.val v.val + 1 = max u.val v.val ∨
+       (min u.val v.val = 0 ∧ max u.val v.val = g - 1) ∨
+       (min u.val v.val = 3 * q - g ∧ max u.val v.val = 3 * q - 1)) := by
+  simp only [cycleBarbell, cycleBarbellAdj, Bool.and_eq_true, Bool.or_eq_true,
+    bne_iff_ne, beq_iff_eq, or_assoc]
+
+theorem pathGraph_le_cycleBarbell (g q : ℕ) : pathGraph (3 * q) ≤ cycleBarbell g q := by
+  intro u v huv
+  rw [pathGraph_adj] at huv
+  rw [cycleBarbell_adj_iff]
+  rcases huv with h1 | h2
+  · have hv : u.val + 1 = v.val := by exact_mod_cast h1
+    refine ⟨fun heq =&gt; by have := congrArg Fin.val heq; omega, Or.inl (by omega)⟩
+  · have hv : v.val + 1 = u.val := by exact_mod_cast h2
+    refine ⟨fun heq =&gt; by have := congrArg Fin.val heq; omega, Or.inl (by omega)⟩
+
+theorem cycleBarbell_connected {g q : ℕ} (hq : 1 ≤ q) : (cycleBarbell g q).Connected :=
+  (connected_pathGraph.mpr (by omega)).mono (pathGraph_le_cycleBarbell g q)
+
+/-! ### Exact Girth `g` via Telescoping Potential `walkDelta` -/
+
+private def walkDelta {V : Type*} {G : SimpleGraph V} (f : V → ℤ) :
+    ∀ {u v : V}, G.Walk u v → ℤ
+  | _, _, .nil =&gt; 0
+  | x, _, .cons (v := y) _ rest =&gt; (f y - f x) + walkDelta f rest
+
+private lemma walkDelta_eq {V : Type*} {G : SimpleGraph V} (f : V → ℤ) :
+    ∀ {u v : V} (p : G.Walk u v), walkDelta f p = f v - f u
+  | _, _, .nil =&gt; by simp [walkDelta]
+  | x, z, .cons (v := y) _ rest =&gt; by
+    rw [walkDelta, walkDelta_eq f rest]
+    ring
+
+private lemma abs_walkDelta_le_of_notMem {V : Type*} {G : SimpleGraph V}
+    (f : V → ℤ) (e0 : Sym2 V)
+    (hlip : ∀ x y : V, G.Adj x y → s(x, y) ≠ e0 → |f y - f x| ≤ 1) :
+    ∀ {u v : V} (p : G.Walk u v), e0 ∉ p.edges → |walkDelta f p| ≤ p.length
+  | _, _, .nil, _ =&gt; by simp [walkDelta]
+  | x, z, .cons (v := y) hxy rest, hnot =&gt; by
+    simp only [Walk.edges_cons, List.mem_cons, not_or] at hnot
+    have hstep := hlip x y hxy (fun h =&gt; hnot.1 h.symm)
+    have ih := abs_walkDelta_le_of_notMem f e0 hlip rest hnot.2
+    rw [walkDelta, Walk.length_cons]
+    have htri := abs_add_le (f y - f x) (walkDelta f rest)
+    push_cast
+    linarith
+
+private lemma jump_sub_pred_length_le_abs_walkDelta {V : Type*} {G : SimpleGraph V}
+    (f : V → ℤ) (u0 v0 : V) (k : ℤ)
+    (hjump : |f v0 - f u0| = k)
+    (hlip : ∀ x y : V, G.Adj x y → s(x, y) ≠ s(u0, v0) → |f y - f x| ≤ 1) :
+    ∀ {u v : V} (p : G.Walk u v),
+      p.edges.Nodup → s(u0, v0) ∈ p.edges → k - ((p.length : ℤ) - 1) ≤ |walkDelta f p|
+  | _, _, .nil, _, hmem =&gt; by simp at hmem
+  | x, z, .cons (v := y) hxy rest, hnodup, hmem =&gt; by
+    simp only [Walk.edges_cons, List.nodup_cons, List.mem_cons] at hnodup hmem
+    rw [walkDelta, Walk.length_cons]
+    push_cast
+    by_cases heq : s(x, y) = s(u0, v0)
+    · have hnot_rest : s(u0, v0) ∉ rest.edges := heq ▸ hnodup.1
+      have hrest := abs_walkDelta_le_of_notMem f s(u0, v0) hlip rest hnot_rest
+      have hstep_abs : |f y - f x| = k := by
+        rcases Sym2.eq_iff.mp heq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+        · exact hjump
+        · rw [abs_sub_comm]; exact hjump
+      have htri := abs_sub_abs_le_abs_sub (f y - f x) (-walkDelta f rest)
+      simp only [abs_neg, sub_neg_eq_add] at htri
+      linarith
+    · have hmem_rest : s(u0, v0) ∈ rest.edges := hmem.resolve_left (fun h =&gt; heq h.symm)
+      have ih := jump_sub_pred_length_le_abs_walkDelta f u0 v0 k hjump hlip rest hnodup.2 hmem_rest
+      have hstep := hlip x y hxy heq
+      have htri := abs_sub_abs_le_abs_sub (walkDelta f rest) (-(f y - f x))
+      simp only [abs_neg, sub_neg_eq_add, add_comm (walkDelta f rest)] at htri
+      linarith
+
+theorem cycleBarbell_g_le_egirth {g q : ℕ} (hg : 5 ≤ g) (hq : g ≤ q) :
+    (g : ℕ∞) ≤ (cycleBarbell g q).egirth := by
+  rw [SimpleGraph.le_egirth]
+  intro a w hw
+  let uL : Fin (3 * q) := ⟨0, by omega⟩
+  let vL : Fin (3 * q) := ⟨g - 1, by omega⟩
+  let uR : Fin (3 * q) := ⟨3 * q - g, by omega⟩
+  let vR : Fin (3 * q) := ⟨3 * q - 1, by omega⟩
+  by_cases hL : s(uL, vL) ∈ w.edges
+  · let fL : Fin (3 * q) → ℤ := fun x =&gt; (min x.val (g - 1) : ℤ)
+    have hjump : |fL vL - fL uL| = ((g : ℤ) - 1) := by
+      have hvL : fL vL = ((g - 1 : ℕ) : ℤ) := by dsimp [fL, vL]; omega
+      have huL : fL uL = 0 := by dsimp [fL, uL]; omega
+      rw [hvL, huL, sub_zero]
+      have h1 : ((g - 1 : ℕ) : ℤ) = (g : ℤ) - 1 := by omega
+      rw [h1, abs_of_nonneg (by omega)]
+    have hlip : ∀ x y : Fin (3 * q), (cycleBarbell g q).Adj x y → s(x, y) ≠ s(uL, vL) →
+        |fL y - fL x| ≤ 1 := by
+      intro x y hxy hne
+      rw [cycleBarbell_adj_iff] at hxy
+      rcases hxy with ⟨_, hpath | ⟨hmin0, hmaxg⟩ | ⟨hminR, hmaxR⟩⟩
+      · simp only [fL, abs_le]; omega
+      · exfalso; apply hne; rw [Sym2.eq_iff]
+        by_cases hxy_le : x.val ≤ y.val
+        · left; exact ⟨Fin.ext (by dsimp [uL]; omega), Fin.ext (by dsimp [vL]; omega)⟩
+        · right; exact ⟨Fin.ext (by dsimp [vL]; omega), Fin.ext (by dsimp [uL]; omega)⟩
+      · simp only [fL, abs_le]; omega
+    have hbd := jump_sub_pred_length_le_abs_walkDelta fL uL vL ((g : ℤ) - 1) hjump hlip w hw.edges_nodup hL
+    rw [walkDelta_eq, sub_self, abs_zero] at hbd
+    have hnat : g ≤ w.length := by omega
+    exact_mod_cast hnat
+  · by_cases hR : s(uR, vR) ∈ w.edges
+    · let fR : Fin (3 * q) → ℤ := fun x =&gt; ((x.val - min x.val (3 * q - g) : ℕ) : ℤ)
+      have hjump : |fR vR - fR uR| = ((g : ℤ) - 1) := by
+        have hvR : vR.val - min vR.val (3 * q - g) = g - 1 := by dsimp [vR]; omega
+        have huR : uR.val - min uR.val (3 * q - g) = 0 := by dsimp [uR]; omega
+        simp only [fR, hvR, huR, Nat.cast_zero, sub_zero]
+        have h1 : ((g - 1 : ℕ) : ℤ) = (g : ℤ) - 1 := by omega
+        rw [h1, abs_of_nonneg (by omega)]
+      have hlip : ∀ x y : Fin (3 * q), (cycleBarbell g q).Adj x y → s(x, y) ≠ s(uR, vR) →
+          |fR y - fR x| ≤ 1 := by
+        intro x y hxy hne
+        rw [cycleBarbell_adj_iff] at hxy
+        rcases hxy with ⟨_, hpath | ⟨hmin0, hmaxg⟩ | ⟨hminR, hmaxR⟩⟩
+        · simp only [fR, abs_le]; omega
+        · simp only [fR, abs_le]; omega
+        · exfalso; apply hne; rw [Sym2.eq_iff]
+          by_cases hxy_le : x.val ≤ y.val
+          · left; exact ⟨Fin.ext (by dsimp [uR]; omega), Fin.ext (by dsimp [vR]; omega)⟩
+          · right; exact ⟨Fin.ext (by dsimp [vR]; omega), Fin.ext (by dsimp [uR]; omega)⟩
+      have hbd := jump_sub_pred_length_le_abs_walkDelta fR uR vR ((g : ℤ) - 1) hjump hlip w hw.edges_nodup hR
+      rw [walkDelta_eq, sub_self, abs_zero] at hbd
+      have hnat : g ≤ w.length := by omega
+      exact_mod_cast hnat
+    · -- Every edge of `w` lies in `pathGraph (3 * q)`, contradicting `isAcyclic_pathGraph`!
+      exfalso
+      have hed : ∀ e ∈ w.edges, e ∈ (pathGraph (3 * q)).edgeSet := by
+        intro e he
+        induction e using Sym2.ind with
+        | _ x y =&gt;
+          have hxy : (cycleBarbell g q).Adj x y := w.adj_of_mem_edges he
+          rw [cycleBarbell_adj_iff] at hxy
+          rcases hxy with ⟨_, hpath | ⟨hmin0, hmaxg⟩ | ⟨hminR, hmaxR⟩⟩
+          · change (pathGraph (3 * q)).Adj x y
+            rw [pathGraph_adj]
+            by_cases hle : x.val ≤ y.val
+            · left; exact_mod_cast (by omega : x.val + 1 = y.val)
+            · right; exact_mod_cast (by omega : y.val + 1 = x.val)
+          · exfalso; apply hL
+            have heq : s(x, y) = s(uL, vL) := by
+              rw [Sym2.eq_iff]
+              by_cases hle : x.val ≤ y.val
+              · left; exact ⟨Fin.ext (by dsimp [uL]; omega), Fin.ext (by dsimp [vL]; omega)⟩
+              · right; exact ⟨Fin.ext (by dsimp [vL]; omega), Fin.ext (by dsimp [uL]; omega)⟩
+            exact heq ▸ he
+          · exfalso; apply hR
+            have heq : s(x, y) = s(uR, vR) := by
+              rw [Sym2.eq_iff]
+              by_cases hle : x.val ≤ y.val
+              · left; exact ⟨Fin.ext (by dsimp [uR]; omega), Fin.ext (by dsimp [vR]; omega)⟩
+              · right; exact ⟨Fin.ext (by dsimp [vR]; omega), Fin.ext (by dsimp [uR]; omega)⟩
+            exact heq ▸ he
+      exact isAcyclic_pathGraph (3 * q) (w.transfer (pathGraph (3 * q)) hed) (hw.transfer hed)
+
+/-- Ascending path walk from `g - 1 - d` to `g - 1` in `cycleBarbell g q`. -/
+private def ascWalkToGm1 {g q : ℕ} (hg : 5 ≤ g) (hq : g ≤ q) :
+    ∀ d : ℕ, (hd : d ≤ g - 1) →
+      (cycleBarbell g q).Walk ⟨g - 1 - d, by omega⟩ ⟨g - 1, by omega⟩
+  | 0, _ =&gt; .nil
+  | d + 1, hd =&gt;
+    have hadj : (cycleBarbell g q).Adj ⟨g - 1 - (d + 1), by omega⟩ ⟨g - 1 - d, by omega⟩ :=
+      cycleBarbell_adj_iff.mpr ⟨fun h =&gt; by have := congrArg Fin.val h; dsimp at this; omega,
+        Or.inl (by dsimp; omega)⟩
+    .cons hadj (ascWalkToGm1 hg hq d (by omega))
+
+private lemma ascWalkToGm1_length {g q : ℕ} (hg : 5 ≤ g) (hq : g ≤ q) :
+    ∀ (d : ℕ) (hd : d ≤ g - 1), (ascWalkToGm1 hg hq d hd).length = d
+  | 0, _ =&gt; rfl
+  | d + 1, hd =&gt; by simp [ascWalkToGm1, ascWalkToGm1_length hg hq d]
+
+private lemma ascWalkToGm1_support_ge {g q : ℕ} (hg : 5 ≤ g) (hq : g ≤ q) :
+    ∀ (d : ℕ) (hd : d ≤ g - 1) (x : Fin (3 * q)),
+      x ∈ (ascWalkToGm1 hg hq d hd).support → g - 1 - d ≤ x.val
+  | 0, _, x, hx =&gt; by
+    simp only [ascWalkToGm1, Walk.support_nil, List.mem_singleton] at hx
+    subst hx; dsimp; omega
+  | d + 1, hd, x, hx =&gt; by
+    simp only [ascWalkToGm1, Walk.support_cons, List.mem_cons] at hx
+    rcases hx with rfl | hrest
+    · dsimp; omega
+    · have := ascWalkToGm1_support_ge hg hq d (by omega) x hrest
+      omega
+
+private lemma ascWalkToGm1_support_nodup {g q : ℕ} (hg : 5 ≤ g) (hq : g ≤ q) :
+    ∀ (d : ℕ) (hd : d ≤ g - 1), (ascWalkToGm1 hg hq d hd).support.Nodup
+  | 0, _ =&gt; by simp [ascWalkToGm1]
+  | d + 1, hd =&gt; by
+    rw [ascWalkToGm1, Walk.support_cons, List.nodup_cons]
+    refine ⟨fun hmem =&gt; ?_, ascWalkToGm1_support_nodup hg hq d (by omega)⟩
+    have hge := ascWalkToGm1_support_ge hg hq d (by omega) _ hmem
+    dsimp at hge
+    omega
+
+private lemma ascWalkToGm1_edges_step {g q : ℕ} (hg : 5 ≤ g) (hq : g ≤ q) :
+    ∀ (d : ℕ) (hd : d ≤ g - 1) (u v : Fin (3 * q)),
+      s(u, v) ∈ (ascWalkToGm1 hg hq d hd).edges → min u.val v.val + 1 = max u.val v.val
+  | 0, _, _, _, h =&gt; by simp [ascWalkToGm1] at h
+  | d + 1, hd, u, v, h =&gt; by
+    simp only [ascWalkToGm1, Walk.edges_cons, List.mem_cons] at h
+    rcases h with heq | hrest
+    · rcases Sym2.eq_iff.mp heq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ &lt;;&gt; dsimp &lt;;&gt; omega
+    · exact ascWalkToGm1_edges_step hg hq d (by omega) u v hrest
+
+theorem cycleBarbell_egirth_eq_g {g q : ℕ} (hg : 5 ≤ g) (hq : g ≤ q) :
+    (cycleBarbell g q).egirth = g := by
+  apply le_antisymm _ (cycleBarbell_g_le_egirth hg hq)
+  let u0 : Fin (3 * q) := ⟨g - 1 - (g - 1), by omega⟩
+  let ug : Fin (3 * q) := ⟨g - 1, by omega⟩
+  let p0 : (cycleBarbell g q).Walk u0 ug := ascWalkToGm1 hg hq (g - 1) le_rfl
+  have hp0_len : p0.length = g - 1 := ascWalkToGm1_length hg hq (g - 1) le_rfl
+  have hp0_sup : p0.support.Nodup := ascWalkToGm1_support_nodup hg hq (g - 1) le_rfl
+  have hp0_path : p0.IsPath := Walk.IsPath.mk&#x27; hp0_sup
+  have hchord : (cycleBarbell g q).Adj ug u0 := cycleBarbell_adj_iff.mpr
+    ⟨fun h =&gt; by have := congrArg Fin.val h; dsimp [ug, u0] at this; omega,
+     Or.inr (Or.inl ⟨by dsimp [ug, u0]; omega, by dsimp [ug, u0]; omega⟩)⟩
+  have hnot_chord : s(ug, u0) ∉ p0.edges := by
+    intro hmem
+    have hstep : min ug.val u0.val + 1 = max ug.val u0.val :=
+      ascWalkToGm1_edges_step hg hq (g - 1) le_rfl ug u0 hmem
+    dsimp [ug, u0] at hstep
+    omega
+  let cyc : (cycleBarbell g q).Walk ug ug := .cons hchord p0
+  have hcyc : cyc.IsCycle :=
+    { ne_nil := fun h =&gt; by have := congrArg Walk.length h; simp [cyc] at this
+      edges_nodup := List.nodup_cons.mpr ⟨hnot_chord, hp0_path.edges_nodup⟩
+      support_nodup := hp0_sup }
+  have hlen : cyc.length = g := by
+    simp only [cyc, Walk.length_cons, hp0_len]
+    omega
+  calc (cycleBarbell g q).egirth
+    _ ≤ cyc.length := hcyc.egirth_le_length
+    _ = g := by exact_mod_cast hlen
+
+theorem cycleBarbell_girth_eq_g {g q : ℕ} (hg : 5 ≤ g) (hq : g ≤ q) :
+    (cycleBarbell g q).girth = g := by
+  simp [SimpleGraph.girth, cycleBarbell_egirth_eq_g hg hq]
+
+/-! ### Exact Havel–Hakimi Residue `q` -/
+
+theorem cycleBarbell_degree {g q : ℕ} (hg : 5 ≤ g) (hq : g ≤ q) (v : Fin (3 * q)) :
+    (cycleBarbell g q).degree v =
+      if v = ⟨g - 1, by omega⟩ ∨ v = ⟨3 * q - g, by omega⟩ then 3 else 2 := by
+  rw [← SimpleGraph.card_neighborFinset_eq_degree]
+  by_cases hv0 : v.val = 0
+  · have hset : (cycleBarbell g q).neighborFinset v = {⟨1, by omega⟩, ⟨g - 1, by omega⟩} := by
+      ext w; simp only [SimpleGraph.mem_neighborFinset, cycleBarbell_adj_iff,
+        Finset.mem_insert, Finset.mem_singleton, Fin.ext_iff, hv0]
+      omega
+    have hnot : ¬ (v = ⟨g - 1, by omega⟩ ∨ v = ⟨3 * q - g, by omega⟩) := by
+      rintro (h | h) &lt;;&gt; { have := congrArg Fin.val h; dsimp at this; omega }
+    rw [if_neg hnot, hset, Finset.card_pair (fun h =&gt; by have := congrArg Fin.val h; dsimp at this; omega)]
+  · by_cases hvlast : v.val = 3 * q - 1
+    · have hset : (cycleBarbell g q).neighborFinset v = {⟨3 * q - 2, by omega⟩, ⟨3 * q - g, by omega⟩} := by
+        ext w; simp only [SimpleGraph.mem_neighborFinset, cycleBarbell_adj_iff,
+          Finset.mem_insert, Finset.mem_singleton, Fin.ext_iff, hvlast]
+        omega
+      have hnot : ¬ (v = ⟨g - 1, by omega⟩ ∨ v = ⟨3 * q - g, by omega⟩) := by
+        rintro (h | h) &lt;;&gt; { have := congrArg Fin.val h; dsimp at this; omega }
+      rw [if_neg hnot, hset, Finset.card_pair (fun h =&gt; by have := congrArg Fin.val h; dsimp at this; omega)]
+    · by_cases hvL : v.val = g - 1
+      · have hveq : v = ⟨g - 1, by omega⟩ := Fin.ext hvL
+        have hset : (cycleBarbell g q).neighborFinset v =
+            {⟨0, by omega⟩, ⟨g - 2, by omega⟩, ⟨g, by omega⟩} := by
+          ext w; simp only [SimpleGraph.mem_neighborFinset, cycleBarbell_adj_iff,
+            Finset.mem_insert, Finset.mem_singleton, Fin.ext_iff, hvL]
+          omega
+        rw [if_pos (Or.inl hveq), hset]
+        rw [Finset.card_insert_of_notMem (by simp [Fin.ext_iff]; omega),
+          Finset.card_pair (fun h =&gt; by have := congrArg Fin.val h; dsimp at this; omega)]
+      · by_cases hvR : v.val = 3 * q - g
+        · have hveq : v = ⟨3 * q - g, by omega⟩ := Fin.ext hvR
+          have hset : (cycleBarbell g q).neighborFinset v =
+              {⟨3 * q - g - 1, by omega⟩, ⟨3 * q - g + 1, by omega⟩, ⟨3 * q - 1, by omega⟩} := by
+            ext w; simp only [SimpleGraph.mem_neighborFinset, cycleBarbell_adj_iff,
+              Finset.mem_insert, Finset.mem_singleton, Fin.ext_iff, hvR]
+            omega
+          rw [if_pos (Or.inr hveq), hset]
+          rw [Finset.card_insert_of_notMem (by simp [Fin.ext_iff]; omega),
+            Finset.card_pair (fun h =&gt; by have := congrArg Fin.val h; dsimp at this; omega)]
+        · have hnot : ¬ (v = ⟨g - 1, by omega⟩ ∨ v = ⟨3 * q - g, by omega⟩) := by
+            rintro (h | h) &lt;;&gt; { have := congrArg Fin.val h; dsimp at this; omega }
+          have hset : (cycleBarbell g q).neighborFinset v =
+              {⟨v.val - 1, by omega⟩, ⟨v.val + 1, by omega⟩} := by
+            ext w; simp only [SimpleGraph.mem_neighborFinset, cycleBarbell_adj_iff,
+              Finset.mem_insert, Finset.mem_singleton, Fin.ext_iff]
+            omega
+          rw [if_neg hnot, hset, Finset.card_pair (fun h =&gt; by have := congrArg Fin.val h; dsimp at this; omega)]
+
+theorem cycleBarbell_residue {g q : ℕ} (hg : 5 ≤ g) (hq : g ≤ q) :
+    havelHakimiResidue (cycleBarbell g q) = q := by
+  unfold havelHakimiResidue degreeSequence
+  rw [degreeMultiset_eq_map_degree]
+  let uL : Fin (3 * q) := ⟨g - 1, by omega⟩
+  let uR : Fin (3 * q) := ⟨3 * q - g, by omega⟩
+  have hne : uL ≠ uR := fun h =&gt; by have := congrArg Fin.val h; dsimp [uL, uR] at this; omega
+  let S1 := (Finset.univ : Finset (Fin (3 * q))).erase uR
+  let S2 := S1.erase uL
+  have huL_S1 : uL ∈ S1 := Finset.mem_erase.mpr ⟨hne, Finset.mem_univ uL⟩
+  have huniv : (Finset.univ : Finset (Fin (3 * q))).val = uL ::ₘ uR ::ₘ S2.val := by
+    have h1 : (Finset.univ : Finset (Fin (3 * q))).val = uR ::ₘ S1.val := by
+      dsimp only [S1]; rw [Finset.erase_val]; exact (Multiset.cons_erase (Finset.mem_univ uR)).symm
+    have h2 : S1.val = uL ::ₘ S2.val := by
+      dsimp only [S2]; rw [Finset.erase_val]; exact (Multiset.cons_erase huL_S1).symm
+    rw [h1, h2, Multiset.cons_swap]
+  have hS2_card : S2.card = 3 * q - 2 := by
+    have hS1 : S1.card = 3 * q - 1 := by
+      rw [Finset.card_erase_of_mem (Finset.mem_univ uR), Finset.card_fin]
+    rw [Finset.card_erase_of_mem huL_S1, hS1]
+    omega
+  have hmap_S2 : S2.val.map (fun v =&gt; (cycleBarbell g q).degree v) =
+      Multiset.replicate (3 * q - 2) 2 := by
+    have hcongr : S2.val.map (fun v =&gt; (cycleBarbell g q).degree v) = S2.val.map (fun _ =&gt; 2) := by
+      apply Multiset.map_congr rfl
+      intro v hv
+      have hvS2 : v ∈ S2 := hv
+      have hvuL : v ≠ uL := (Finset.mem_erase.mp hvS2).1
+      have hvuR : v ≠ uR := (Finset.mem_erase.mp (Finset.mem_erase.mp hvS2).2).1
+      rw [cycleBarbell_degree hg hq v, ite_eq_right_iff.mpr (fun h =&gt; absurd h (not_or.mpr ⟨hvuL, hvuR⟩))]
+    rw [hcongr, Multiset.map_const&#x27;, Finset.card_val, hS2_card]
+  have hdegL : (cycleBarbell g q).degree uL = 3 := by
+    rw [cycleBarbell_degree hg hq uL]; simp [uL]
+  have hdegR : (cycleBarbell g q).degree uR = 3 := by
+    rw [cycleBarbell_degree hg hq uR]; simp [uR]
+  have hms :
+      (Finset.univ : Finset (Fin (3 * q))).val.map (fun v =&gt; (cycleBarbell g q).degree v) =
+        ((3 :: 3 :: List.replicate (3 * q - 2) 2 : List ℕ) : Multiset ℕ) := by
+    rw [huniv, Multiset.map_cons, Multiset.map_cons, hdegL, hdegR, hmap_S2]
+    rfl
+  rw [hms, Multiset.coe_sort, ← sortDesc_eq_mergeSort, havelHakimiResidueList_sortDesc]
+  exact havelHakimiResidueList_cycleBarbell q (by omega)
+
+/-! ### Quadratic Wiener-Index Lower Bound and All-Girth Refutation -/
+
+/-- 1-Lipschitz clamped bridge coordinate on `cycleBarbell g q`:
+`0` on `0 .. g - 1`, `v - (g - 1)` on `g - 1 .. 3q - g`, and `3q - 2g + 1` on `3q - g .. 3q - 1`. -/
+def barbellClamp (g q : ℕ) (v : Fin (3 * q)) : ℕ :=
+  min (v.val - min v.val (g - 1)) (3 * q - 2 * g + 1)
+
+private lemma barbellClamp_le_dist {g q : ℕ} (hg : 5 ≤ g) (hq : g ≤ q)
+    (u v : Fin (3 * q)) :
+    max (barbellClamp g q u) (barbellClamp g q v) -
+      min (barbellClamp g q u) (barbellClamp g q v) ≤ (cycleBarbell g q).dist u v := by
+  have hconn := cycleBarbell_connected (g := g) (by omega : 1 ≤ q)
+  obtain ⟨p, hp⟩ := hconn.exists_walk_length_eq_dist u v
+  rw [← hp]
+  let f : Fin (3 * q) → ℤ := fun x =&gt; (barbellClamp g q x : ℤ)
+  have hwalk_lip : ∀ {x z : Fin (3 * q)} (w : (cycleBarbell g q).Walk x z),
+      |walkDelta f w| ≤ w.length := by
+    intro x z w
+    induction w with
+    | nil =&gt; simp [walkDelta]
+    | @cons r s t hrs rest ih =&gt;
+      rw [walkDelta, Walk.length_cons]
+      have hstep : |f s - f r| ≤ 1 := by
+        rw [cycleBarbell_adj_iff] at hrs
+        simp only [f, barbellClamp, abs_le]
+        rcases hrs with ⟨_, hpath | ⟨h1, h2⟩ | ⟨h1, h2⟩⟩ &lt;;&gt; omega
+      have htri := abs_add_le (f s - f r) (walkDelta f rest)
+      push_cast
+      linarith
+  have hbd := hwalk_lip p
+  rw [walkDelta_eq] at hbd
+  simp only [f, abs_le] at hbd
+  omega
+
+private lemma sum_abs_barbellClamp {g q : ℕ} (hg : 5 ≤ g) (hq : g ≤ q) :
+    let a := g - 1
+    let L := 3 * q - 2 * g + 1
+    3 * (∑ u : Fin (3 * q), ∑ v : Fin (3 * q),
+        (max (barbellClamp g q u) (barbellClamp g q v) -
+         min (barbellClamp g q u) (barbellClamp g q v))) =
+      L * ((L + 1) * (L + 2) + 6 * a * (L + 1) + 6 * a ^ 2) := by
+  intro a L
+  have hn : 3 * q = a + (L + 1) + a := by omega
+  -- Rewrite `Fin (3 * q)` sum as `Finset.range (3 * q)`
+  let clampNat : ℕ → ℕ := fun k =&gt; min (k - min k a) L
+  have hfin_to_range :
+      (∑ u : Fin (3 * q), ∑ v : Fin (3 * q),
+        (max (barbellClamp g q u) (barbellClamp g q v) -
+         min (barbellClamp g q u) (barbellClamp g q v))) =
+      ∑ i ∈ Finset.range (3 * q), ∑ j ∈ Finset.range (3 * q),
+        (max (clampNat i) (clampNat j) - min (clampNat i) (clampNat j)) := by
+    change (∑ u : Fin (3 * q), ∑ v : Fin (3 * q),
+      (max (clampNat u.val) (clampNat v.val) - min (clampNat u.val) (clampNat v.val))) = _
+    rw [Fin.sum_univ_eq_sum_range (fun i =&gt; ∑ v : Fin (3 * q),
+      (max (clampNat i) (clampNat v.val) - min (clampNat i) (clampNat v.val))) (3 * q)]
+    refine Finset.sum_congr rfl fun i _ =&gt; ?_
+    exact Fin.sum_univ_eq_sum_range (fun j =&gt; max (clampNat i) (clampNat j) - min (clampNat i) (clampNat j)) (3 * q)
+  rw [hfin_to_range]
+  -- Split `range (3 * q) = range (a + (L + 1) + a)` into three intervals `[0, a)`, `[a, a + L + 1)`, `[a + L + 1, 2a + L + 1)`
+  have split1 : ∀ F : ℕ → ℕ,
+      ∑ k ∈ Finset.range (3 * q), F k =
+        (∑ k ∈ Finset.range a, F k) +
+        (∑ x ∈ Finset.range (L + 1), F (a + x)) +
+        (∑ y ∈ Finset.range a, F (a + (L + 1) + y)) := by
+    intro F
+    rw [hn, Finset.sum_range_add, Finset.sum_range_add]
+  have hclamp_left : ∀ k ∈ Finset.range a, clampNat k = 0 := by
+    intro k hk; have := Finset.mem_range.mp hk; dsimp [clampNat]; omega
+  have hclamp_mid : ∀ x ∈ Finset.range (L + 1), clampNat (a + x) = x := by
+    intro x hx; have := Finset.mem_range.mp hx; dsimp [clampNat]; omega
+  have hclamp_right : ∀ y ∈ Finset.range a, clampNat (a + (L + 1) + y) = L := by
+    intro y hy; have := Finset.mem_range.mp hy; dsimp [clampNat]; omega
+  have inner_eval : ∀ z : ℕ, z ≤ L →
+      ∑ j ∈ Finset.range (3 * q), (max z (clampNat j) - min z (clampNat j)) =
+        a * z + (∑ x ∈ Finset.range (L + 1), (max z x - min z x)) + a * (L - z) := by
+    intro z hz
+    rw [split1]
+    have s1 : ∑ j ∈ Finset.range a, (max z (clampNat j) - min z (clampNat j)) = a * z := by
+      have hc : ∑ j ∈ Finset.range a, (max z (clampNat j) - min z (clampNat j)) =
+          ∑ _j ∈ Finset.range a, z := by
+        refine Finset.sum_congr rfl fun j hj =&gt; ?_
+        rw [hclamp_left j hj]; omega
+      rw [hc, Finset.sum_const, Finset.card_range, smul_eq_mul]
+    have s2 : ∑ x ∈ Finset.range (L + 1), (max z (clampNat (a + x)) - min z (clampNat (a + x))) =
+        ∑ x ∈ Finset.range (L + 1), (max z x - min z x) :=
+      Finset.sum_congr rfl fun x hx =&gt; by rw [hclamp_mid x hx]
+    have s3 : ∑ y ∈ Finset.range a, (max z (clampNat (a + (L + 1) + y)) - min z (clampNat (a + (L + 1) + y))) =
+        a * (L - z) := by
+      have hc : ∑ y ∈ Finset.range a, (max z (clampNat (a + (L + 1) + y)) - min z (clampNat (a + (L + 1) + y))) =
+          ∑ _y ∈ Finset.range a, (L - z) := by
+        refine Finset.sum_congr rfl fun y hy =&gt; ?_
+        rw [hclamp_right y hy]; omega
+      rw [hc, Finset.sum_const, Finset.card_range, smul_eq_mul]
+    rw [s1, s2, s3]
+  -- Sum the outer `i` over Left (`z = 0`), Mid (`z = x`), and Right (`z = L`)
+  rw [split1]
+  have hsum_id : ∀ t : ℕ, 2 * (∑ x ∈ Finset.range t, x) = t * (t - 1) := by
+    intro t
+    induction t with
+    | zero =&gt; rfl
+    | succ t ih =&gt;
+      rw [Finset.sum_range_succ, Nat.mul_add, ih]
+      cases t &lt;;&gt; simp [Nat.add_sub_cancel] &lt;;&gt; ring
+  have hsum_rev : (∑ x ∈ Finset.range (L + 1), (L - x)) = ∑ x ∈ Finset.range (L + 1), x := by
+    simpa [Nat.sub_sub] using (Finset.sum_range_reflect (fun x =&gt; x) (L + 1))
+  have out1 : ∑ i ∈ Finset.range a, ∑ j ∈ Finset.range (3 * q),
+      (max (clampNat i) (clampNat j) - min (clampNat i) (clampNat j)) =
+      a * ((∑ x ∈ Finset.range (L + 1), x) + a * L) := by
+    have hc : ∑ i ∈ Finset.range a, ∑ j ∈ Finset.range (3 * q),
+        (max (clampNat i) (clampNat j) - min (clampNat i) (clampNat j)) =
+        ∑ _i ∈ Finset.range a, ((∑ x ∈ Finset.range (L + 1), x) + a * L) := by
+      refine Finset.sum_congr rfl fun i hi =&gt; ?_
+      rw [hclamp_left i hi, inner_eval 0 (Nat.zero_le L)]
+      have h0 : ∑ x ∈ Finset.range (L + 1), (max 0 x - min 0 x) = ∑ x ∈ Finset.range (L + 1), x :=
+        Finset.sum_congr rfl fun x _ =&gt; by omega
+      rw [h0]; simp
+    rw [hc, Finset.sum_const, Finset.card_range, smul_eq_mul]
+  have out3 : ∑ y ∈ Finset.range a, ∑ j ∈ Finset.range (3 * q),
+      (max (clampNat (a + (L + 1) + y)) (clampNat j) - min (clampNat (a + (L + 1) + y)) (clampNat j)) =
+      a * (a * L + ∑ x ∈ Finset.range (L + 1), x) := by
+    have hc : ∑ y ∈ Finset.range a, ∑ j ∈ Finset.range (3 * q),
+        (max (clampNat (a + (L + 1) + y)) (clampNat j) - min (clampNat (a + (L + 1) + y)) (clampNat j)) =
+        ∑ _y ∈ Finset.range a, (a * L + ∑ x ∈ Finset.range (L + 1), x) := by
+      refine Finset.sum_congr rfl fun y hy =&gt; ?_
+      rw [hclamp_right y hy, inner_eval L le_rfl]
+      have hL0 : ∑ x ∈ Finset.range (L + 1), (max L x - min L x) = ∑ x ∈ Finset.range (L + 1), (L - x) :=
+        Finset.sum_congr rfl fun x hx =&gt; by have := Finset.mem_range.mp hx; omega
+      rw [hL0, hsum_rev]; simp
+    rw [hc, Finset.sum_const, Finset.card_range, smul_eq_mul]
+  have out2 : ∑ x ∈ Finset.range (L + 1), ∑ j ∈ Finset.range (3 * q),
+      (max (clampNat (a + x)) (clampNat j) - min (clampNat (a + x)) (clampNat j)) =
+      2 * a * (∑ x ∈ Finset.range (L + 1), x) +
+        ∑ x ∈ Finset.range (L + 1), ∑ y ∈ Finset.range (L + 1), (max x y - min x y) := by
+    have hc : ∑ x ∈ Finset.range (L + 1), ∑ j ∈ Finset.range (3 * q),
+        (max (clampNat (a + x)) (clampNat j) - min (clampNat (a + x)) (clampNat j)) =
+        ∑ x ∈ Finset.range (L + 1),
+          (a * x + (∑ y ∈ Finset.range (L + 1), (max x y - min x y)) + a * (L - x)) := by
+      refine Finset.sum_congr rfl fun x hx =&gt; ?_
+      have hxl : x ≤ L := Nat.lt_succ_iff.mp (Finset.mem_range.mp hx)
+      rw [hclamp_mid x hx, inner_eval x hxl]
+    rw [hc, Finset.sum_add_distrib, Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum, hsum_rev]
+    ring
+  -- Evaluate `3 * ∑_{x,y &lt; L+1} |x - y| = (L + 1) * L * (L + 2)` via `pathGraph_wienerIndex`
+  have hmid3 : 3 * (∑ x ∈ Finset.range (L + 1), ∑ y ∈ Finset.range (L + 1), (max x y - min x y)) =
+      (L + 1) * L * (L + 2) := by
+    have hfin :
+        (∑ u : Fin (L + 1), ∑ v : Fin (L + 1), (max u.val v.val - min u.val v.val)) =
+        ∑ x ∈ Finset.range (L + 1), ∑ y ∈ Finset.range (L + 1), (max x y - min x y) := by
+      rw [Fin.sum_univ_eq_sum_range (fun x =&gt; ∑ v : Fin (L + 1), (max x v.val - min x v.val)) (L + 1)]
+      exact Finset.sum_congr rfl fun x _ =&gt;
+        Fin.sum_univ_eq_sum_range (fun y =&gt; max x y - min x y) (L + 1)
+    rw [← hfin]
+    have hpw := pathGraph_wienerIndex (n := L + 1) (by omega)
+    have h2 := two_mul_wienerIndex (pathGraph (L + 1))
+    have h6 := six_mul_choose_three (L + 1)
+    have hd : orderedDistSum (pathGraph (L + 1)) =
+        ∑ u : Fin (L + 1), ∑ v : Fin (L + 1), (max u.val v.val - min u.val v.val) := by
+      unfold orderedDistSum
+      simp_rw [pathGraph_dist_eq (n := L + 1) (by omega)]
+    simp only [Nat.add_sub_cancel] at h6
+    calc 3 * (∑ u : Fin (L + 1), ∑ v : Fin (L + 1), (max u.val v.val - min u.val v.val))
+      _ = 3 * orderedDistSum (pathGraph (L + 1)) := by rw [hd]
+      _ = 6 * wienerIndex (pathGraph (L + 1)) := by linarith [h2]
+      _ = 6 * (L + 1 + 1).choose 3 := by rw [hpw]
+      _ = (L + 1) * L * (L + 1 + 1) := h6
+      _ = (L + 1) * L * (L + 2) := by ring
+  have hidL := hsum_id (L + 1)
+  simp only [Nat.add_sub_cancel] at hidL
+  rw [out1, out2, out3]
+  -- Multiply by 2 so `2 * S_id = (L + 1) * L` eliminates the sum cleanly
+  suffices h2eq : 2 * (3 * (a * ((∑ x ∈ Finset.range (L + 1), x) + a * L) +
+      (2 * a * (∑ x ∈ Finset.range (L + 1), x) +
+        ∑ x ∈ Finset.range (L + 1), ∑ y ∈ Finset.range (L + 1), (max x y - min x y)) +
+      a * (a * L + ∑ x ∈ Finset.range (L + 1), x))) =
+      2 * (L * ((L + 1) * (L + 2) + 6 * a * (L + 1) + 6 * a ^ 2)) by
+    omega
+  calc 2 * (3 * (a * ((∑ x ∈ Finset.range (L + 1), x) + a * L) +
+          (2 * a * (∑ x ∈ Finset.range (L + 1), x) +
+            ∑ x ∈ Finset.range (L + 1), ∑ y ∈ Finset.range (L + 1), (max x y - min x y)) +
+          a * (a * L + ∑ x ∈ Finset.range (L + 1), x)))
+    _ = 2 * (3 * ∑ x ∈ Finset.range (L + 1), ∑ y ∈ Finset.range (L + 1), (max x y - min x y)) +
+          12 * a * (2 * ∑ x ∈ Finset.range (L + 1), x) + 12 * a ^ 2 * L := by ring
+    _ = 2 * ((L + 1) * L * (L + 2)) + 12 * a * ((L + 1) * L) + 12 * a ^ 2 * L := by
+          rw [hmid3, hidL]
+    _ = 2 * (L * ((L + 1) * (L + 2) + 6 * a * (L + 1) + 6 * a ^ 2)) := by ring
+
+/-- **Theorem 4.1 (Quadratic-Margin Counterexamples of Every Finite Girth `g ≥ 5`)**:
+For every integer `g ≥ 5` and every `q ≥ 7 * g ^ 2`, `cycleBarbell g q` on `3 * q` vertices
+is connected, has exact girth `g`, has Havel–Hakimi residue `q`, and violates
+`Graffiti225Inequality (cycleBarbell g q)` by more than `q ^ 2`:
+`havelHakimiResidue (cycleBarbell g q) * (3 * q).choose 2 + q ^ 2 &lt; wienerIndex (cycleBarbell g q)`. -/
+theorem cycleBarbell_refutes_arbitrary_girth {g q : ℕ} (hg : 5 ≤ g) (hq : 7 * g ^ 2 ≤ q) :
+    (cycleBarbell g q).Connected ∧
+    (cycleBarbell g q).girth = g ∧
+    5 ≤ (cycleBarbell g q).egirth ∧
+    havelHakimiResidue (cycleBarbell g q) = q ∧
+    havelHakimiResidue (cycleBarbell g q) * (3 * q).choose 2 + q ^ 2 &lt;
+      wienerIndex (cycleBarbell g q) ∧
+    ¬ Graffiti225Inequality (cycleBarbell g q) := by
+  have hqg : g ≤ q := by nlinarith
+  have hconn := cycleBarbell_connected (g := g) (by omega : 1 ≤ q)
+  have hgirth := cycleBarbell_girth_eq_g hg hqg
+  have heg : 5 ≤ (cycleBarbell g q).egirth := by
+    rw [cycleBarbell_egirth_eq_g hg hqg]; exact_mod_cast hg
+  have hres := cycleBarbell_residue hg hqg
+  have hsum_le :
+      (∑ u : Fin (3 * q), ∑ v : Fin (3 * q),
+        (max (barbellClamp g q u) (barbellClamp g q v) -
+         min (barbellClamp g q u) (barbellClamp g q v))) ≤
+      orderedDistSum (cycleBarbell g q) :=
+    Finset.sum_le_sum fun u _ =&gt; Finset.sum_le_sum fun v _ =&gt; barbellClamp_le_dist hg hqg u v
+  have hclamp := sum_abs_barbellClamp hg hqg
+  dsimp only at hclamp
+  set a := g - 1
+  set L := 3 * q - 2 * g + 1
+  have h2W := two_mul_wienerIndex (cycleBarbell g q)
+  have h2C := two_mul_choose_two (3 * q)
+  have hrhs6 : 6 * (q * (3 * q).choose 2) = 3 * q * (3 * q * (3 * q - 1)) := by
+    calc 6 * (q * (3 * q).choose 2)
+      _ = 3 * q * (2 * (3 * q).choose 2) := by ring
+      _ = 3 * q * (3 * q * (3 * q - 1)) := by rw [h2C]
+  have hag : a + 1 = g := by omega
+  have hq_ge : 7 * (a + 1) ^ 2 ≤ q := by rw [hag]; exact hq
+  have hpoly :
+      3 * q * (3 * q * (3 * q - 1)) + 6 * q ^ 2 &lt;
+        L * ((L + 1) * (L + 2) + 6 * a * (L + 1) + 6 * a ^ 2) := by
+    have hsub : 1 ≤ 3 * q := by omega
+    have hLa : (L : ℤ) = 3 * (q : ℤ) - 2 * (a : ℤ) - 1 := by omega
+    zify [hsub]
+    rw [hLa]
+    have hid :
+        (3 * (q : ℤ) - 2 * (a : ℤ) - 1) *
+          ((3 * (q : ℤ) - 2 * (a : ℤ) - 1 + 1) * (3 * (q : ℤ) - 2 * (a : ℤ) - 1 + 2) +
+            6 * (a : ℤ) * (3 * (q : ℤ) - 2 * (a : ℤ) - 1 + 1) + 6 * (a : ℤ) ^ 2) -
+        (3 * (q : ℤ) * (3 * (q : ℤ) * (3 * (q : ℤ) - 1)) + 6 * (q : ℤ) ^ 2) =
+        (3 * (q : ℤ) - (18 * (a : ℤ) ^ 2 + 18 * (a : ℤ) + 3)) * (q : ℤ) +
+          2 * (a : ℤ) * ((a : ℤ) + 1) * (2 * (a : ℤ) + 1) := by
+      ring
+    have hqZ : 7 * ((a : ℤ) + 1) ^ 2 ≤ (q : ℤ) := by exact_mod_cast hq_ge
+    have haZ : (0 : ℤ) ≤ (a : ℤ) := Nat.cast_nonneg a
+    nlinarith [hid]
+  have hstrict : q * (3 * q).choose 2 + q ^ 2 &lt; wienerIndex (cycleBarbell g q) := by
+    omega
+  refine ⟨hconn, hgirth, heg, hres, ?_, ?_⟩
+  · rw [hres]; exact hstrict
+  · unfold Graffiti225Inequality
+    rw [Fintype.card_fin, hres]
+    omega
+
+/-- Unbounded-margin counterexample existence for every finite girth `g ≥ 5` and margin `M : ℕ`. -/
+theorem exists_unbounded_counterexample_of_girth (g M : ℕ) (hg : 5 ≤ g) :
+    ∃ (n : ℕ) (G : SimpleGraph (Fin n)),
+      2 ≤ n ∧
+      G.Connected ∧
+      G.girth = g ∧
+      5 ≤ G.egirth ∧
+      havelHakimiResidue G * n.choose 2 + M &lt; wienerIndex G ∧
+      ¬ Graffiti225Inequality G := by
+  let q := max (7 * g ^ 2) (M + 1)
+  have hq7 : 7 * g ^ 2 ≤ q := le_max_left _ _
+  have hqM : M + 1 ≤ q := le_max_right _ _
+  obtain ⟨hconn, hgirth, heg, hres, hmargin, href⟩ := cycleBarbell_refutes_arbitrary_girth hg hq7
+  have hM_le_q2 : M &lt; q ^ 2 := by nlinarith
+  refine ⟨3 * q, cycleBarbell g q, by nlinarith, hconn, hgirth, heg, ?_, href⟩
+  omega
+
+end Graffiti225
+
+end
+</pre></details><details><summary>Solution/PetersenChain.lean</summary><pre>/-
+Copyright 2026 Charlie Perrault.
+Released under Apache 2.0 license.
+-/
+module
+
+public import Solution.Theory
+
+/-!
+# Exact Analysis of Edge-Deleted Petersen Chains (Proposition 4.2)
+
+This module formalizes Proposition 4.2 of the paper: for every integer `m ≥ 1`, the linear chain
+`petersenChain m` (`Chain_m`) of `m` copies of the edge-deleted Petersen graph `P⁻ = Pet - {0, 9}`
+joined by `m - 1` bridges `(r, 9) — (r + 1, 0)` on `10 * m` vertices satisfies:
+1. `(petersenChain m).Connected` and `(petersenChain m).girth = 5` (`(petersenChain m).egirth = 5`),
+2. `3 * wienerIndex (petersenChain m) = 250 * m ^ 3 - 4 * m`
+   (hence `wienerIndex (petersenChain m) = (250 * m ^ 3 - 4 * m) / 3`),
+3. `havelHakimiResidue (petersenChain m) = (5 * m + 2) / 2`,
+4. `wienerIndex (petersenChain m) &lt; havelHakimiResidue (petersenChain m) * (10 * m).choose 2`
+   (so `petersenChain m` satisfies Graffiti Conjecture 225 strictly for **every** `m ≥ 1`).
+-/
+
+@[expose] public section
+
+namespace Graffiti225
+
+open SimpleGraph Finset
+
+/-- Adjacency test on `Fin 10` for the 14-edge graph `P⁻` obtained from the Petersen graph
+by deleting the spoke `{0, 9}`: outer pentagon `0-1-2-3-4-0`, four spokes `1-5, 2-6, 3-7, 4-8`,
+and inner pentagram `9-6-8-5-7-9`. -/
+def pMinusAdj (i j : Fin 10) : Bool :=
+  let a := min i.val j.val
+  let b := max i.val j.val
+  (a == 0 &amp;&amp; b == 1) || (a == 0 &amp;&amp; b == 4) ||
+  (a == 1 &amp;&amp; b == 2) || (a == 1 &amp;&amp; b == 5) ||
+  (a == 2 &amp;&amp; b == 3) || (a == 2 &amp;&amp; b == 6) ||
+  (a == 3 &amp;&amp; b == 4) || (a == 3 &amp;&amp; b == 7) ||
+  (a == 4 &amp;&amp; b == 8) ||
+  (a == 5 &amp;&amp; b == 7) || (a == 5 &amp;&amp; b == 8) ||
+  (a == 6 &amp;&amp; b == 8) || (a == 6 &amp;&amp; b == 9) ||
+  (a == 7 &amp;&amp; b == 9)
+
+theorem pMinusAdj_symm (i j : Fin 10) : pMinusAdj i j = pMinusAdj j i := by
+  revert i j; decide
+
+theorem pMinusAdj_irrefl (i : Fin 10) : pMinusAdj i i = false := by
+  revert i; decide
+
+theorem pMinusAdj_no_3cycle :
+    ∀ a b c : Fin 10, pMinusAdj a b = true → pMinusAdj b c = true → pMinusAdj c a = false := by
+  decide
+
+theorem pMinusAdj_no_4cycle :
+    ∀ a b c d : Fin 10,
+      pMinusAdj a b = true → pMinusAdj b c = true → a ≠ c →
+      pMinusAdj c d = true → b ≠ d → pMinusAdj d a = false := by
+  decide
+
+theorem pMinusAdj_zero_not_zero_or_nine :
+    ∀ w : Fin 10, pMinusAdj 0 w = true → w ≠ 0 ∧ w ≠ 9 := by
+  decide
+
+/-- One Bellman–Ford relaxation pass on `Fin 10` for `P⁻`. -/
+def pMinusRelax (d : Fin 10 → Fin 10 → ℕ) (i j : Fin 10) : ℕ :=
+  (List.finRange 10).foldl (fun acc k =&gt;
+    if pMinusAdj i k then min acc (d k j + 1) else acc) (d i j)
+
+/-- Exact shortest-path distance table on `P⁻` (`diameter = 4`). -/
+def pMinusDist : Fin 10 → Fin 10 → ℕ :=
+  let d0 : Fin 10 → Fin 10 → ℕ := fun i j =&gt; if i = j then 0 else 10
+  pMinusRelax (pMinusRelax (pMinusRelax (pMinusRelax d0)))
+
+theorem pMinusDist_self : ∀ i : Fin 10, pMinusDist i i = 0 := by decide
+theorem pMinusDist_comm : ∀ i j : Fin 10, pMinusDist i j = pMinusDist j i := by decide
+theorem pMinusDist_0_9 : pMinusDist 0 9 = 4 := by decide
+theorem pMinusDist_9_0 : pMinusDist 9 0 = 4 := by decide
+theorem pMinusDist_le_four : ∀ i j : Fin 10, pMinusDist i j ≤ 4 := by decide
+
+theorem pMinusDist_lip :
+    ∀ i j k : Fin 10, pMinusAdj i j = true → pMinusDist i k ≤ pMinusDist j k + 1 := by
+  decide
+
+/-- Deterministic next-hop inside `P⁻` moving `i` one step closer to `j`. -/
+def pMinusNext (i j : Fin 10) : Fin 10 :=
+  match (List.finRange 10).find? (fun k =&gt; pMinusAdj i k &amp;&amp; (pMinusDist k j + 1 == pMinusDist i j)) with
+  | some k =&gt; k
+  | none =&gt; i
+
+theorem pMinusNext_spec :
+    ∀ i j : Fin 10, i ≠ j →
+      pMinusAdj i (pMinusNext i j) = true ∧ pMinusDist (pMinusNext i j) j + 1 = pMinusDist i j := by
+  decide
+
+theorem pMinus_sum_to_9 : (∑ i : Fin 10, pMinusDist i 9) = 20 := by decide
+theorem pMinus_sum_from_0 : (∑ j : Fin 10, pMinusDist 0 j) = 20 := by decide
+theorem pMinus_sum_to_0 : (∑ i : Fin 10, pMinusDist i 0) = 20 := by decide
+theorem pMinus_sum_from_9 : (∑ j : Fin 10, pMinusDist 9 j) = 20 := by decide
+theorem pMinus_orderedSum : (∑ i : Fin 10, ∑ j : Fin 10, pMinusDist i j) = 164 := by decide
+
+/-- The linear chain `Chain_m` of `m` copies of `P⁻` on `Fin m × Fin 10`, with bridges
+joining `(r, 9)` to `(r + 1, 0)` for `0 ≤ r &lt; m - 1`. -/
+def petersenChainAdj {m : ℕ} (u v : Fin m × Fin 10) : Bool :=
+  (u.1 == v.1 &amp;&amp; pMinusAdj u.2 v.2) ||
+  (u.1.val + 1 == v.1.val &amp;&amp; u.2 == 9 &amp;&amp; v.2 == 0) ||
+  (v.1.val + 1 == u.1.val &amp;&amp; v.2 == 9 &amp;&amp; u.2 == 0)
+
+def petersenChain (m : ℕ) : SimpleGraph (Fin m × Fin 10) where
+  Adj u v := petersenChainAdj u v = true
+  symm := ⟨fun u v h =&gt; by
+    simp only [petersenChainAdj, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, and_assoc, or_assoc] at h ⊢
+    rcases h with ⟨h1, h2⟩ | ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩
+    · left; exact ⟨h1.symm, by rw [pMinusAdj_symm]; exact h2⟩
+    · right; right; exact ⟨h1, h2, h3⟩
+    · right; left; exact ⟨h1, h2, h3⟩⟩
+  loopless := ⟨fun u h =&gt; by
+    simp only [petersenChainAdj, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, and_assoc, or_assoc] at h
+    rcases h with ⟨_, h2⟩ | ⟨h1, _, _⟩ | ⟨h1, _, _⟩
+    · rw [pMinusAdj_irrefl] at h2; cases h2
+    · omega
+    · omega⟩
+
+instance (m : ℕ) : DecidableRel (petersenChain m).Adj := fun u v =&gt;
+  inferInstanceAs (Decidable (petersenChainAdj u v = true))
+
+lemma petersenChain_adj_iff {m : ℕ} {u v : Fin m × Fin 10} :
+    (petersenChain m).Adj u v ↔
+      (u.1 = v.1 ∧ pMinusAdj u.2 v.2 = true) ∨
+      (u.1.val + 1 = v.1.val ∧ u.2 = 9 ∧ v.2 = 0) ∨
+      (v.1.val + 1 = u.1.val ∧ v.2 = 9 ∧ u.2 = 0) := by
+  simp only [petersenChain, petersenChainAdj, Bool.or_eq_true, Bool.and_eq_true,
+    beq_iff_eq, and_assoc, or_assoc]
+
+private lemma bridge_step_block_le {m : ℕ} {u v : Fin m × Fin 10}
+    (h : (petersenChain m).Adj u v) : u.1.val ≤ v.1.val + 1 ∧ v.1.val ≤ u.1.val + 1 := by
+  rw [petersenChain_adj_iff] at h
+  rcases h with ⟨h1, _⟩ | ⟨h1, _, _⟩ | ⟨h1, _, _⟩
+  · have := congrArg Fin.val h1; omega
+  · omega
+  · omega
+
+/-- Any cross-block edge into a strictly larger block `u.1 &gt; v.1` forces `u.2 = 0`, `v.2 = 9`,
+and `v.1.val + 1 = u.1.val`. -/
+private lemma adj_of_block_gt {m : ℕ} {u v : Fin m × Fin 10}
+    (h : (petersenChain m).Adj u v) (hgt : v.1.val &lt; u.1.val) :
+    v.1.val + 1 = u.1.val ∧ u.2 = 0 ∧ v.2 = 9 := by
+  rw [petersenChain_adj_iff] at h
+  rcases h with ⟨h1, _⟩ | ⟨h1, _, _⟩ | ⟨h1, h2, h3⟩
+  · have := congrArg Fin.val h1; omega
+  · omega
+  · exact ⟨h1, h3, h2⟩
+
+/-- `petersenChain m` has no 3-cycles and no 4-cycles, hence `5 ≤ (petersenChain m).egirth`. -/
+theorem petersenChain_five_le_egirth (m : ℕ) : 5 ≤ (petersenChain m).egirth := by
+  apply five_le_egirth_of_no_short_cycles
+  · -- No 3-cycles
+    intro a b hab c hbc hca
+    by_cases hsame : a.1 = b.1 ∧ b.1 = c.1
+    · rcases hsame with ⟨hab1, hbc1⟩
+      have ha : pMinusAdj a.2 b.2 = true := by
+        rcases petersenChain_adj_iff.mp hab with ⟨_, h⟩ | ⟨h, _, _⟩ | ⟨h, _, _⟩
+        · exact h
+        · have := congrArg Fin.val hab1; omega
+        · have := congrArg Fin.val hab1; omega
+      have hb : pMinusAdj b.2 c.2 = true := by
+        rcases petersenChain_adj_iff.mp hbc with ⟨_, h⟩ | ⟨h, _, _⟩ | ⟨h, _, _⟩
+        · exact h
+        · have := congrArg Fin.val hbc1; omega
+        · have := congrArg Fin.val hbc1; omega
+      have hc : pMinusAdj c.2 a.2 = true := by
+        rcases petersenChain_adj_iff.mp hca with ⟨_, h⟩ | ⟨h, _, _⟩ | ⟨h, _, _⟩
+        · exact h
+        · have h1 := congrArg Fin.val hab1; have h2 := congrArg Fin.val hbc1; omega
+        · have h1 := congrArg Fin.val hab1; have h2 := congrArg Fin.val hbc1; omega
+      have hno := pMinusAdj_no_3cycle a.2 b.2 c.2 ha hb
+      rw [hc] at hno; cases hno
+    · -- Otherwise some edge crosses into the maximum block index `rmax`
+      have kill_step : ∀ x y z : Fin m × Fin 10,
+          (petersenChain m).Adj x y → (petersenChain m).Adj y z → (petersenChain m).Adj z x →
+          y.1.val &lt; x.1.val → z.1.val ≤ x.1.val → False := by
+        intro x y z hxy hyz hzx hyx hzx_le
+        obtain ⟨hy1, hx2, hy2⟩ := adj_of_block_gt hxy hyx
+        rcases Nat.lt_or_eq_of_le hzx_le with hzx_lt | hzx_eq
+        · obtain ⟨hz1, _, hz2⟩ := adj_of_block_gt hzx.symm hzx_lt
+          have hyz_eq : y = z := Prod.ext (Fin.ext (by omega)) (by rw [hy2, hz2])
+          subst hyz_eq
+          exact (petersenChain m).loopless.irrefl y hyz
+        · have hxz_blk : z.1 = x.1 := Fin.ext hzx_eq
+          have hzx_pm : pMinusAdj z.2 x.2 = true := by
+            rcases petersenChain_adj_iff.mp hzx with ⟨_, h⟩ | ⟨h, _, _⟩ | ⟨h, _, _⟩
+            · exact h
+            · omega
+            · omega
+          have hz_gt_y : y.1.val &lt; z.1.val := by omega
+          obtain ⟨_, hz2_zero, _⟩ := adj_of_block_gt hyz.symm hz_gt_y
+          rw [hz2_zero, hx2, pMinusAdj_irrefl] at hzx_pm
+          cases hzx_pm
+      -- Pick a directed edge from the maximum block to a strictly smaller block
+      by_cases hab_ne : a.1.val = b.1.val ∧ b.1.val = c.1.val
+      · exact hsame ⟨Fin.ext hab_ne.1, Fin.ext hab_ne.2⟩
+      · by_cases ha_max : b.1.val ≤ a.1.val ∧ c.1.val ≤ a.1.val
+        · by_cases hba_lt : b.1.val &lt; a.1.val
+          · exact kill_step a b c hab hbc hca hba_lt ha_max.2
+          · have hca_lt : c.1.val &lt; a.1.val := by omega
+            exact kill_step a c b hca.symm hbc.symm hab.symm hca_lt ha_max.1
+        · by_cases hb_max : a.1.val ≤ b.1.val ∧ c.1.val ≤ b.1.val
+          · by_cases hcb_lt : c.1.val &lt; b.1.val
+            · exact kill_step b c a hbc hca hab hcb_lt hb_max.1
+            · have hab_lt : a.1.val &lt; b.1.val := by omega
+              exact kill_step b a c hab.symm hca.symm hbc.symm hab_lt hb_max.2
+          · have hc_max : a.1.val ≤ c.1.val ∧ b.1.val ≤ c.1.val := by omega
+            by_cases hac_lt : a.1.val &lt; c.1.val
+            · exact kill_step c a b hca hab hbc hac_lt hc_max.2
+            · have hbc_lt : b.1.val &lt; c.1.val := by omega
+              exact kill_step c b a hbc.symm hab.symm hca.symm hbc_lt hc_max.1
+  · -- No 4-cycles
+    intro a b hab c hbc hac d hcd hbd hda
+    by_cases hsame : a.1 = b.1 ∧ b.1 = c.1 ∧ c.1 = d.1
+    · rcases hsame with ⟨h1, h2, h3⟩
+      have pm_of : ∀ {x y : Fin m × Fin 10}, x.1 = y.1 → (petersenChain m).Adj x y →
+          pMinusAdj x.2 y.2 = true := by
+        intro x y hxy hadj
+        rcases petersenChain_adj_iff.mp hadj with ⟨_, h⟩ | ⟨h, _, _⟩ | ⟨h, _, _⟩
+        · exact h
+        · have := congrArg Fin.val hxy; omega
+        · have := congrArg Fin.val hxy; omega
+      have hac2 : a.2 ≠ c.2 := fun heq =&gt; hac (Prod.ext (h1.trans h2) heq)
+      have hbd2 : b.2 ≠ d.2 := fun heq =&gt; hbd (Prod.ext (h2.trans h3) heq)
+      have hno := pMinusAdj_no_4cycle a.2 b.2 c.2 d.2
+        (pm_of h1 hab) (pm_of h2 hbc) hac2 (pm_of h3 hcd) hbd2
+      rw [pm_of (h1.trans (h2.trans h3)).symm hda] at hno
+      cases hno
+    · -- Helper killing any 4-cycle `u - v - z - w - u` (`u ≠ z`, `v ≠ w`) where `u.1` is maximal and `v.1 &lt; u.1`
+      have kill4 : ∀ u v z w : Fin m × Fin 10,
+          (petersenChain m).Adj u v → (petersenChain m).Adj v z → u ≠ z →
+          (petersenChain m).Adj z w → v ≠ w → (petersenChain m).Adj w u →
+          v.1.val &lt; u.1.val → z.1.val ≤ u.1.val → w.1.val ≤ u.1.val → False := by
+        intro u v z w huv hvz huz hzw hvw hwu hvu hzu hwu_le
+        obtain ⟨hv1, hu2, hv2⟩ := adj_of_block_gt huv hvu
+        -- First show `w.1 = u.1` (otherwise `w` also equals `(u.1 - 1, 9) = v`, contradicting `v ≠ w`)
+        have hwu_eq : w.1.val = u.1.val := by
+          rcases Nat.lt_or_eq_of_le hwu_le with hlt | heq
+          · obtain ⟨hw1, _, hw2⟩ := adj_of_block_gt hwu.symm hlt
+            exact absurd (Prod.ext (Fin.ext (by omega)) (by rw [hv2, hw2])) hvw
+          · exact heq
+        -- Since `w.1 = u.1` and `u.2 = 0`, `pMinusAdj 0 w.2 = true`, so `w.2 ≠ 0 ∧ w.2 ≠ 9`
+        have hwu_pm : pMinusAdj 0 w.2 = true := by
+          rw [← hu2]
+          rcases petersenChain_adj_iff.mp hwu.symm with ⟨_, h⟩ | ⟨h, _, _⟩ | ⟨h, _, _⟩
+          · exact h
+          · omega
+          · omega
+        obtain ⟨hw_ne0, hw_ne9⟩ := pMinusAdj_zero_not_zero_or_nine w.2 hwu_pm
+        -- Because `w.2 ∉ {0, 9}`, `w` has NO cross-block edges, so `z.1 = w.1 = u.1`!
+        have hzw_blk : z.1.val = u.1.val := by
+          rcases petersenChain_adj_iff.mp hzw with ⟨h1, _⟩ | ⟨_, _, h3⟩ | ⟨_, h2, _⟩
+          · have := congrArg Fin.val h1; omega
+          · exact absurd h3 hw_ne0
+          · exact absurd h2 hw_ne9
+        -- Now `z.1 = u.1 &gt; v.1` and `Adj v z`, which forces `z.2 = 0 = u.2`, so `z = u`, contradiction!
+        obtain ⟨_, hz2, _⟩ := adj_of_block_gt hvz.symm (by omega)
+        exact huz (Prod.ext (Fin.ext hzw_blk.symm) (hu2.trans hz2.symm))
+      let rmax := max (max a.1.val b.1.val) (max c.1.val d.1.val)
+      have ha_le : a.1.val ≤ rmax := le_trans (le_max_left _ _) (le_max_left _ _)
+      have hb_le : b.1.val ≤ rmax := le_trans (le_max_right _ _) (le_max_left _ _)
+      have hc_le : c.1.val ≤ rmax := le_trans (le_max_left _ _) (le_max_right _ _)
+      have hd_le : d.1.val ≤ rmax := le_trans (le_max_right _ _) (le_max_right _ _)
+      have hmax_or : a.1.val = rmax ∨ b.1.val = rmax ∨ c.1.val = rmax ∨ d.1.val = rmax := by omega
+      have hnotall : ¬ (a.1.val = b.1.val ∧ b.1.val = c.1.val ∧ c.1.val = d.1.val) := fun ⟨h1, h2, h3⟩ =&gt;
+        hsame ⟨Fin.ext h1, Fin.ext h2, Fin.ext h3⟩
+      -- At least one directed step around the 4-cycle leaves `rmax` to `&lt; rmax`
+      by_cases h1 : a.1.val = rmax ∧ b.1.val &lt; rmax
+      · exact kill4 a b c d hab hbc hac hcd hbd hda (by omega) (by omega) (by omega)
+      · by_cases h2 : a.1.val = rmax ∧ d.1.val &lt; rmax
+        · exact kill4 a d c b hda.symm hcd.symm hac hbc.symm hbd.symm hab.symm (by omega) (by omega) (by omega)
+        · by_cases h3 : b.1.val = rmax ∧ c.1.val &lt; rmax
+          · exact kill4 b c d a hbc hcd hbd hda hac.symm hab (by omega) (by omega) (by omega)
+          · by_cases h4 : b.1.val = rmax ∧ a.1.val &lt; rmax
+            · exact kill4 b a d c hab.symm hda.symm hbd hcd.symm hac hbc.symm (by omega) (by omega) (by omega)
+            · by_cases h5 : c.1.val = rmax ∧ d.1.val &lt; rmax
+              · exact kill4 c d a b hcd hda hac.symm hab hbd.symm hbc (by omega) (by omega) (by omega)
+              · by_cases h6 : c.1.val = rmax ∧ b.1.val &lt; rmax
+                · exact kill4 c b a d hbc.symm hab.symm hac.symm hda.symm hbd hcd.symm (by omega) (by omega) (by omega)
+                · by_cases h7 : d.1.val = rmax ∧ a.1.val &lt; rmax
+                  · exact kill4 d a b c hda hab hbd.symm hbc hac hcd (by omega) (by omega) (by omega)
+                  · have h8 : d.1.val = rmax ∧ c.1.val &lt; rmax := by omega
+                    exact kill4 d c b a hcd.symm hbc.symm hbd.symm hab.symm hac.symm hda.symm (by omega) (by omega) (by omega)
+
+/-- Explicit 5-cycle in block `0` of `petersenChain m` (`m ≥ 1`), certifying exact girth `5`. -/
+def petersenChainCycle5 {m : ℕ} (hm : 1 ≤ m) :
+    let z : Fin m := ⟨0, by omega⟩
+    (petersenChain m).Walk (z, 0) (z, 0) :=
+  let z : Fin m := ⟨0, by omega⟩
+  have h01 : (petersenChain m).Adj (z, 0) (z, 1) := petersenChain_adj_iff.mpr (Or.inl ⟨rfl, rfl⟩)
+  have h12 : (petersenChain m).Adj (z, 1) (z, 2) := petersenChain_adj_iff.mpr (Or.inl ⟨rfl, rfl⟩)
+  have h23 : (petersenChain m).Adj (z, 2) (z, 3) := petersenChain_adj_iff.mpr (Or.inl ⟨rfl, rfl⟩)
+  have h34 : (petersenChain m).Adj (z, 3) (z, 4) := petersenChain_adj_iff.mpr (Or.inl ⟨rfl, rfl⟩)
+  have h40 : (petersenChain m).Adj (z, 4) (z, 0) := petersenChain_adj_iff.mpr (Or.inl ⟨rfl, rfl⟩)
+  .cons h01 (.cons h12 (.cons h23 (.cons h34 (.cons h40 .nil))))
+
+theorem petersenChain_egirth_eq_five {m : ℕ} (hm : 1 ≤ m) : (petersenChain m).egirth = 5 := by
+  apply le_antisymm _ (petersenChain_five_le_egirth m)
+  have hcyc : (petersenChainCycle5 hm).IsCycle := by
+    refine { edges_nodup := ?_,
+             ne_nil := fun h =&gt; by have := congrArg Walk.length h; simp [petersenChainCycle5] at this,
+             support_nodup := ?_ }
+    · simp [petersenChainCycle5]
+    · simp [petersenChainCycle5]
+  have hlen : (petersenChainCycle5 hm).length = 5 := rfl
+  calc (petersenChain m).egirth
+    _ ≤ (petersenChainCycle5 hm).length := hcyc.egirth_le_length
+    _ = 5 := by rw [hlen]; rfl
+
+theorem petersenChain_girth_eq_five {m : ℕ} (hm : 1 ≤ m) : (petersenChain m).girth = 5 := by
+  simp [SimpleGraph.girth, petersenChain_egirth_eq_five hm]
+
+/-- Exact closed-form shortest-path distance on `petersenChain m`. -/
+def petersenChainDist {m : ℕ} (u v : Fin m × Fin 10) : ℕ :=
+  if u.1 = v.1 then
+    pMinusDist u.2 v.2
+  else if u.1.val &lt; v.1.val then
+    pMinusDist u.2 9 + (5 * (v.1.val - u.1.val) - 4) + pMinusDist 0 v.2
+  else
+    pMinusDist u.2 0 + (5 * (u.1.val - v.1.val) - 4) + pMinusDist 9 v.2
+
+/-- Deterministic geodesic next-hop on `petersenChain m`. -/
+def petersenChainNext {m : ℕ} (u v : Fin m × Fin 10) : Fin m × Fin 10 :=
+  if u.1 = v.1 then
+    (u.1, pMinusNext u.2 v.2)
+  else if hlt : u.1.val &lt; v.1.val then
+    if u.2 = 9 then (⟨u.1.val + 1, by have := v.1.isLt; omega⟩, 0)
+    else (u.1, pMinusNext u.2 9)
+  else
+    if u.2 = 0 then (⟨u.1.val - 1, by omega⟩, 9)
+    else (u.1, pMinusNext u.2 0)
+
+theorem petersenChain_conn_and_dist {m : ℕ} (hm : 1 ≤ m) :
+    (petersenChain m).Connected ∧
+      ∀ u v : Fin m × Fin 10, (petersenChain m).dist u v = petersenChainDist u v := by
+  have : Nonempty (Fin m × Fin 10) := ⟨(⟨0, by omega⟩, 0)⟩
+  apply connected_and_dist_eq_of_nextHop petersenChainDist petersenChainNext
+  · intro u
+    simp [petersenChainDist, pMinusDist_self]
+  · intro u v hadj w
+    rw [petersenChain_adj_iff] at hadj
+    rcases hadj with ⟨hblk, hpm⟩ | ⟨hblk, hu2, hv2⟩ | ⟨hblk, hv2, hu2⟩
+    · -- Intra-block step `u.1 = v.1`
+      unfold petersenChainDist
+      rw [hblk]
+      split_ifs with h1 h2
+      · exact pMinusDist_lip u.2 v.2 w.2 hpm
+      · have hlip := pMinusDist_lip u.2 v.2 9 hpm
+        omega
+      · have hlip := pMinusDist_lip u.2 v.2 0 hpm
+        omega
+    · -- Bridge step `u = (r, 9) → v = (r + 1, 0)`
+      unfold petersenChainDist
+      rw [hu2, hv2]
+      have h00 := pMinusDist_self 0
+      have h99 := pMinusDist_self 9
+      have h09 := pMinusDist_0_9
+      have h90 := pMinusDist_9_0
+      by_cases hwu : u.1 = w.1
+      · have hvw_ne : v.1 ≠ w.1 := fun h =&gt; by have := congrArg Fin.val (hwu.trans h.symm); omega
+        have hnot_lt : ¬ (v.1.val &lt; w.1.val) := by have := congrArg Fin.val hwu; omega
+        have hv_sub : v.1.val - w.1.val = 1 := by have := congrArg Fin.val hwu; omega
+        simp only [hwu, ↓reduceIte, hvw_ne, hnot_lt, hv_sub]
+        omega
+      · by_cases hwv : v.1 = w.1
+        · have huw_lt : u.1.val &lt; w.1.val := by have := congrArg Fin.val hwv; omega
+          have hw_sub : w.1.val - u.1.val = 1 := by have := congrArg Fin.val hwv; omega
+          simp only [hwu, hwv, huw_lt, ↓reduceIte, hw_sub]
+          omega
+        · by_cases huw_lt : u.1.val &lt; w.1.val
+          · have hvw_lt : v.1.val &lt; w.1.val := by
+              have hne : v.1.val ≠ w.1.val := fun h =&gt; hwv (Fin.ext h)
+              omega
+            simp only [hwu, hwv, huw_lt, hvw_lt, ↓reduceIte]
+            omega
+          · have hvw_not_lt : ¬ (v.1.val &lt; w.1.val) := by omega
+            have hu_gt : w.1.val &lt; u.1.val := by
+              have hne : u.1.val ≠ w.1.val := fun h =&gt; hwu (Fin.ext h)
+              omega
+            simp only [hwu, hwv, huw_lt, hvw_not_lt, ↓reduceIte]
+            omega
+    · -- Bridge step `u = (r + 1, 0) → v = (r, 9)`
+      unfold petersenChainDist
+      rw [hu2, hv2]
+      have h00 := pMinusDist_self 0
+      have h99 := pMinusDist_self 9
+      have h09 := pMinusDist_0_9
+      have h90 := pMinusDist_9_0
+      by_cases hwu : u.1 = w.1
+      · have hvw_ne : v.1 ≠ w.1 := fun h =&gt; by have := congrArg Fin.val (hwu.trans h.symm); omega
+        have hvw_lt : v.1.val &lt; w.1.val := by have := congrArg Fin.val hwu; omega
+        have hw_sub : w.1.val - v.1.val = 1 := by have := congrArg Fin.val hwu; omega
+        simp only [hwu, ↓reduceIte, hvw_ne, hvw_lt, hw_sub]
+        omega
+      · by_cases hwv : v.1 = w.1
+        · have huw_not_lt : ¬ (u.1.val &lt; w.1.val) := by have := congrArg Fin.val hwv; omega
+          have hu_sub : u.1.val - w.1.val = 1 := by have := congrArg Fin.val hwv; omega
+          simp only [hwu, hwv, huw_not_lt, ↓reduceIte, hu_sub]
+          omega
+        · by_cases huw_lt : u.1.val &lt; w.1.val
+          · have hvw_lt : v.1.val &lt; w.1.val := by omega
+            simp only [hwu, hwv, huw_lt, hvw_lt, ↓reduceIte]
+            omega
+          · have hvw_not_lt : ¬ (v.1.val &lt; w.1.val) := by
+              have hne : v.1.val ≠ w.1.val := fun h =&gt; hwv (Fin.ext h)
+              omega
+            have hv_gt : w.1.val &lt; v.1.val := by
+              have hne1 : u.1.val ≠ w.1.val := fun h =&gt; hwu (Fin.ext h)
+              have hne2 : v.1.val ≠ w.1.val := fun h =&gt; hwv (Fin.ext h)
+              omega
+            simp only [hwu, hwv, huw_lt, hvw_not_lt, ↓reduceIte]
+            omega
+  · -- Geodesic step witness `petersenChainNext u v`
+    intro u v huv
+    by_cases hblk : u.1 = v.1
+    · have hu2_ne : u.2 ≠ v.2 := fun h2 =&gt; huv (Prod.ext hblk h2)
+      obtain ⟨hadj2, hstep2⟩ := pMinusNext_spec u.2 v.2 hu2_ne
+      simp only [petersenChainNext, hblk, ↓reduceIte]
+      refine ⟨petersenChain_adj_iff.mpr (Or.inl ⟨hblk, hadj2⟩), ?_⟩
+      simp [petersenChainDist, hblk, hstep2]
+    · by_cases hlt : u.1.val &lt; v.1.val
+      · by_cases hu9 : u.2 = 9
+        · simp only [petersenChainNext, hblk, hlt, hu9, ↓reduceDIte, ↓reduceIte]
+          let u&#x27; : Fin m := ⟨u.1.val + 1, by have := v.1.isLt; omega⟩
+          refine ⟨petersenChain_adj_iff.mpr (Or.inr (Or.inl ⟨rfl, hu9, rfl⟩)), ?_⟩
+          change petersenChainDist (u&#x27;, 0) v + 1 = petersenChainDist u v
+          have hrhs : petersenChainDist u v = (5 * (v.1.val - u.1.val) - 4) + pMinusDist 0 v.2 := by
+            simp [petersenChainDist, hblk, hlt, hu9, pMinusDist_self]
+          by_cases hnext_eq : u&#x27; = v.1
+          · have hv_eq : v.1.val = u.1.val + 1 := (congrArg Fin.val hnext_eq).symm
+            have hlhs : petersenChainDist (u&#x27;, 0) v = pMinusDist 0 v.2 := by
+              simp [petersenChainDist, hnext_eq]
+            rw [hlhs, hrhs]; omega
+          · have hlt2 : u.1.val + 1 &lt; v.1.val := by
+              have hne : u.1.val + 1 ≠ v.1.val := fun h =&gt; hnext_eq (Fin.ext h)
+              omega
+            have hnext_lt : u&#x27;.val &lt; v.1.val := hlt2
+            have hlhs : petersenChainDist (u&#x27;, 0) v =
+                4 + (5 * (v.1.val - (u.1.val + 1)) - 4) + pMinusDist 0 v.2 := by
+              simp [petersenChainDist, hnext_eq, hnext_lt, pMinusDist_0_9]; rfl
+            rw [hlhs, hrhs]; omega
+        · obtain ⟨hadj2, hstep2⟩ := pMinusNext_spec u.2 9 hu9
+          simp only [petersenChainNext, hblk, hlt, hu9, ↓reduceDIte, ↓reduceIte]
+          refine ⟨petersenChain_adj_iff.mpr (Or.inl ⟨rfl, hadj2⟩), ?_⟩
+          simp only [petersenChainDist, hblk, hlt, ↓reduceIte]
+          omega
+      · have hgt : v.1.val &lt; u.1.val := by
+          have hne : u.1.val ≠ v.1.val := fun h =&gt; hblk (Fin.ext h)
+          omega
+        by_cases hu0 : u.2 = 0
+        · simp only [petersenChainNext, hblk, hlt, hu0, ↓reduceDIte, ↓reduceIte]
+          let u&#x27; : Fin m := ⟨u.1.val - 1, by omega⟩
+          refine ⟨petersenChain_adj_iff.mpr (Or.inr (Or.inr ⟨by dsimp [u&#x27;]; omega, rfl, hu0⟩)), ?_⟩
+          change petersenChainDist (u&#x27;, 9) v + 1 = petersenChainDist u v
+          have hrhs : petersenChainDist u v = (5 * (u.1.val - v.1.val) - 4) + pMinusDist 9 v.2 := by
+            simp [petersenChainDist, hblk, hlt, hu0, pMinusDist_self]
+          by_cases hnext_eq : u&#x27; = v.1
+          · have hv_eq : u.1.val - 1 = v.1.val := congrArg Fin.val hnext_eq
+            have hlhs : petersenChainDist (u&#x27;, 9) v = pMinusDist 9 v.2 := by
+              simp [petersenChainDist, hnext_eq]
+            rw [hlhs, hrhs]; omega
+          · have hnext_not_lt : ¬ (u&#x27;.val &lt; v.1.val) := by dsimp [u&#x27;]; omega
+            have hnext_gt : v.1.val &lt; u.1.val - 1 := by
+              have hne : u.1.val - 1 ≠ v.1.val := fun h =&gt; hnext_eq (Fin.ext h)
+              omega
+            have hlhs : petersenChainDist (u&#x27;, 9) v =
+                4 + (5 * ((u.1.val - 1) - v.1.val) - 4) + pMinusDist 9 v.2 := by
+              simp [petersenChainDist, hnext_eq, hnext_not_lt, pMinusDist_9_0]; rfl
+            rw [hlhs, hrhs]; omega
+        · obtain ⟨hadj2, hstep2⟩ := pMinusNext_spec u.2 0 hu0
+          simp only [petersenChainNext, hblk, hlt, hu0, ↓reduceDIte, ↓reduceIte]
+          refine ⟨petersenChain_adj_iff.mpr (Or.inl ⟨rfl, hadj2⟩), ?_⟩
+          simp only [petersenChainDist, hblk, hlt, ↓reduceIte]
+          omega
+
+theorem petersenChain_connected {m : ℕ} (hm : 1 ≤ m) : (petersenChain m).Connected :=
+  (petersenChain_conn_and_dist hm).1
+
+private lemma block_pair_sum {m : ℕ} (r s : Fin m) :
+    (∑ i : Fin 10, ∑ j : Fin 10, petersenChainDist (r, i) (s, j)) =
+      (if r = s then 164 else 0) + 500 * (max r.val s.val - min r.val s.val) := by
+  by_cases hrs : r = s
+  · subst hrs
+    simp [petersenChainDist, pMinus_orderedSum]
+  · by_cases hlt : r.val &lt; s.val
+    · have hpos : 1 ≤ s.val - r.val := by omega
+      have hmax : max r.val s.val - min r.val s.val = s.val - r.val := by omega
+      simp only [petersenChainDist, hrs, hlt, ↓reduceIte, hmax]
+      have hinner : ∀ i : Fin 10,
+          (∑ j : Fin 10, (pMinusDist i 9 + (5 * (s.val - r.val) - 4) + pMinusDist 0 j)) =
+            10 * pMinusDist i 9 + 10 * (5 * (s.val - r.val) - 4) + 20 := by
+        intro i
+        simp [Finset.sum_add_distrib, pMinus_sum_from_0, Nat.mul_add]
+      simp_rw [hinner]
+      simp [Finset.sum_add_distrib, ← Finset.mul_sum, pMinus_sum_to_9]
+      omega
+    · have hgt : s.val &lt; r.val := by
+        have hne : r.val ≠ s.val := fun h =&gt; hrs (Fin.ext h)
+        omega
+      have hpos : 1 ≤ r.val - s.val := by omega
+      have hmax : max r.val s.val - min r.val s.val = r.val - s.val := by omega
+      simp only [petersenChainDist, hrs, hlt, ↓reduceIte, hmax]
+      have hinner : ∀ i : Fin 10,
+          (∑ j : Fin 10, (pMinusDist i 0 + (5 * (r.val - s.val) - 4) + pMinusDist 9 j)) =
+            10 * pMinusDist i 0 + 10 * (5 * (r.val - s.val) - 4) + 20 := by
+        intro i
+        simp [Finset.sum_add_distrib, pMinus_sum_from_9, Nat.mul_add]
+      simp_rw [hinner]
+      simp [Finset.sum_add_distrib, ← Finset.mul_sum, pMinus_sum_to_0]
+      omega
+
+private lemma ordered_abs_diff_sum_fin : ∀ m : ℕ,
+    3 * (∑ r : Fin m, ∑ s : Fin m, (max r.val s.val - min r.val s.val)) =
+      m * (m - 1) * (m + 1)
+  | 0 =&gt; rfl
+  | 1 =&gt; rfl
+  | n + 2 =&gt; by
+    have ih := ordered_abs_diff_sum_fin (n + 1)
+    rw [Fin.sum_univ_castSucc]
+    have hinner : ∀ i : Fin (n + 1),
+        ∑ v : Fin (n + 2), (max (Fin.castSucc i).val v.val - min (Fin.castSucc i).val v.val) =
+          (∑ j : Fin (n + 1), (max i.val j.val - min i.val j.val)) + ((n + 1) - i.val) := by
+      intro i
+      rw [Fin.sum_univ_castSucc]
+      congr 1
+      have hi : i.val ≤ n + 1 := by omega
+      simp only [Fin.val_last, Fin.val_castSucc]; omega
+    simp_rw [hinner, Finset.sum_add_distrib]
+    have hlast : ∑ v : Fin (n + 2), (max (Fin.last (n + 1)).val v.val - min (Fin.last (n + 1)).val v.val) =
+        ∑ i : Fin (n + 1), ((n + 1) - i.val) := by
+      rw [Fin.sum_univ_castSucc]
+      simp only [Fin.val_last, Fin.val_castSucc, max_self, min_self, Nat.sub_self, Nat.add_zero]
+      refine Finset.sum_congr rfl fun i _ =&gt; ?_
+      omega
+    rw [hlast]
+    have hlin : 2 * (∑ i : Fin (n + 1), ((n + 1) - i.val)) = (n + 1) * (n + 2) := by
+      rw [Fin.sum_univ_eq_sum_range (fun k =&gt; (n + 1) - k) (n + 1)]
+      have hrev : ∑ k ∈ Finset.range (n + 1), ((n + 1) - k) =
+          ∑ k ∈ Finset.range (n + 1), (k + 1) := by
+        refine (Finset.sum_congr rfl fun k hk =&gt; ?_).trans
+          (Finset.sum_range_reflect (fun k =&gt; k + 1) (n + 1))
+        have := Finset.mem_range.mp hk
+        omega
+      have hsum2 : ∀ t : ℕ, 2 * (∑ k ∈ Finset.range t, k) = t * (t - 1) := by
+        intro t
+        induction t with
+        | zero =&gt; rfl
+        | succ t ih =&gt;
+          rw [Finset.sum_range_succ, Nat.mul_add, ih]
+          cases t &lt;;&gt; simp [Nat.add_sub_cancel] &lt;;&gt; ring
+      rw [hrev, Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, smul_eq_mul, mul_one,
+        Nat.mul_add, hsum2 (n + 1)]
+      simp only [Nat.add_sub_cancel]
+      ring
+    simp only [Nat.add_sub_cancel] at ih ⊢
+    calc 3 * ((∑ x : Fin (n + 1), ∑ j : Fin (n + 1), (max x.val j.val - min x.val j.val) +
+            ∑ x : Fin (n + 1), (n + 1 - x.val)) + ∑ i : Fin (n + 1), (n + 1 - i.val))
+      _ = 3 * (∑ x : Fin (n + 1), ∑ j : Fin (n + 1), (max x.val j.val - min x.val j.val)) +
+            3 * (2 * ∑ i : Fin (n + 1), (n + 1 - i.val)) := by ring
+      _ = (n + 1) * n * (n + 2) + 3 * ((n + 1) * (n + 2)) := by rw [ih, hlin]
+      _ = (n + 2) * (n + 1) * (n + 3) := by ring
+
+/-- Exact Wiener index of `petersenChain m` (`m ≥ 1`):
+`3 * wienerIndex (petersenChain m) = 250 * m ^ 3 - 4 * m`.
+In particular, `wienerIndex (petersenChain m) = (250 * m ^ 3 - 4 * m) / 3`. -/
+theorem petersenChain_three_mul_wienerIndex {m : ℕ} (hm : 1 ≤ m) :
+    3 * wienerIndex (petersenChain m) = 250 * m ^ 3 - 4 * m := by
+  have h2 := two_mul_wienerIndex (petersenChain m)
+  have hdist := (petersenChain_conn_and_dist hm).2
+  have hord : orderedDistSum (petersenChain m) =
+      164 * m + 500 * (∑ r : Fin m, ∑ s : Fin m, (max r.val s.val - min r.val s.val)) := by
+    unfold orderedDistSum
+    simp_rw [hdist]
+    rw [Fintype.sum_prod_type]
+    simp_rw [Fintype.sum_prod_type]
+    have hswap : ∀ r : Fin m,
+        (∑ i : Fin 10, ∑ s : Fin m, ∑ j : Fin 10, petersenChainDist (r, i) (s, j)) =
+        ∑ s : Fin m, ∑ i : Fin 10, ∑ j : Fin 10, petersenChainDist (r, i) (s, j) :=
+      fun _ =&gt; Finset.sum_comm
+    simp_rw [hswap, block_pair_sum, Finset.sum_add_distrib, ← Finset.mul_sum]
+    have hdiag : (∑ r : Fin m, ∑ s : Fin m, (if r = s then (164 : ℕ) else 0)) = 164 * m := by
+      simp [Nat.mul_comm]
+    rw [hdiag]
+  have habs := ordered_abs_diff_sum_fin m
+  -- Multiply `hord` by 3 and substitute `habs`: `3 * orderedDistSum = 492 * m + 500 * (m * (m - 1) * (m + 1))`
+  obtain ⟨k, rfl⟩ : ∃ k, m = k + 1 := ⟨m - 1, by omega⟩
+  simp only [Nat.add_sub_cancel] at habs
+  have hpoly : 3 * (164 * (k + 1)) + 500 * ((k + 1) * k * (k + 2)) =
+      2 * (250 * (k + 1) ^ 3 - 4 * (k + 1)) := by
+    have hsub : 4 * (k + 1) ≤ 250 * (k + 1) ^ 3 := by
+      have : 1 ≤ (k + 1) ^ 2 := by nlinarith
+      nlinarith
+    zify [hsub]
+    ring
+  suffices 2 * (3 * wienerIndex (petersenChain (k + 1))) = 2 * (250 * (k + 1) ^ 3 - 4 * (k + 1)) by
+    omega
+  linarith
+
+theorem petersenChain_wienerIndex {m : ℕ} (hm : 1 ≤ m) :
+    wienerIndex (petersenChain m) = (250 * m ^ 3 - 4 * m) / 3 := by
+  have h := petersenChain_three_mul_wienerIndex hm
+  omega
+
+/-- Exact vertex degree in `petersenChain m` (`m ≥ 1`): only `(0, 0)` and `(m - 1, 9)`
+have degree `2`, and all remaining `10 * m - 2` vertices have degree `3`. -/
+theorem petersenChain_degree {m : ℕ} (hm : 1 ≤ m) (u : Fin m × Fin 10) :
+    (petersenChain m).degree u =
+      if u = (⟨0, by omega⟩, 0) ∨ u = (⟨m - 1, by omega⟩, 9) then 2 else 3 := by
+  rw [← SimpleGraph.card_neighborFinset_eq_degree]
+  let S_intra : Finset (Fin m × Fin 10) :=
+    (Finset.univ.filter (fun j : Fin 10 =&gt; pMinusAdj u.2 j = true)).map
+      ⟨fun j =&gt; (u.1, j), fun a b h =&gt; (Prod.mk.inj h).2⟩
+  have h_intra_card0 : u.2 = 0 → S_intra.card = 2 := by
+    intro h; simp only [S_intra, Finset.card_map, h]; decide
+  have h_intra_card9 : u.2 = 9 → S_intra.card = 2 := by
+    intro h; simp only [S_intra, Finset.card_map, h]; decide
+  have h_intra_card_mid : u.2 ≠ 0 → u.2 ≠ 9 → S_intra.card = 3 := by
+    have hdec : ∀ i : Fin 10, i ≠ 0 → i ≠ 9 →
+        (Finset.univ.filter (fun j : Fin 10 =&gt; pMinusAdj i j = true)).card = 3 := by decide
+    intro h0 h9
+    simp only [S_intra, Finset.card_map]
+    exact hdec u.2 h0 h9
+  by_cases hu2_0 : u.2 = 0
+  · by_cases hr0 : u.1.val = 0
+    · have hu_eq : u = (⟨0, by omega⟩, 0) := Prod.ext (Fin.ext hr0) hu2_0
+      have hset : (petersenChain m).neighborFinset u = S_intra := by
+        ext v
+        simp only [SimpleGraph.mem_neighborFinset, petersenChain_adj_iff, S_intra,
+          Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and]
+        constructor
+        · rintro (⟨h1, h2⟩ | ⟨_, h2, _⟩ | ⟨h1, _, _⟩)
+          · exact ⟨v.2, h2, Prod.ext h1 rfl⟩
+          · rw [hu2_0] at h2; cases h2
+          · omega
+        · rintro ⟨j, hj, rfl⟩
+          exact Or.inl ⟨rfl, hj⟩
+      simp [hu_eq, hset, h_intra_card0 hu2_0]
+    · have hnot_end : ¬ (u = (⟨0, by omega⟩, 0) ∨ u = (⟨m - 1, by omega⟩, 9)) := by
+        rintro (h1 | h2)
+        · have := congrArg (fun x : Fin m × Fin 10 =&gt; x.1.val) h1; dsimp at this; omega
+        · have := congrArg Prod.snd h2; dsimp at this; rw [hu2_0] at this; cases this
+      let wprev : Fin m × Fin 10 := (⟨u.1.val - 1, by omega⟩, 9)
+      have hset : (petersenChain m).neighborFinset u = insert wprev S_intra := by
+        ext v
+        simp only [SimpleGraph.mem_neighborFinset, petersenChain_adj_iff, S_intra,
+          Finset.mem_insert, Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and]
+        constructor
+        · rintro (⟨h1, h2⟩ | ⟨_, h2, _⟩ | ⟨h1, h2, _⟩)
+          · exact Or.inr ⟨v.2, h2, Prod.ext h1 rfl⟩
+          · rw [hu2_0] at h2; cases h2
+          · exact Or.inl (Prod.ext (Fin.ext (by dsimp [wprev]; omega)) h2)
+        · rintro (rfl | ⟨j, hj, rfl⟩)
+          · exact Or.inr (Or.inr ⟨by dsimp [wprev]; omega, rfl, hu2_0⟩)
+          · exact Or.inl ⟨rfl, hj⟩
+      have hnotmem : wprev ∉ S_intra := by
+        simp only [S_intra, Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and]
+        rintro ⟨j, _, heq⟩
+        change (u.1, j) = wprev at heq
+        have hval := congrArg (fun x : Fin m × Fin 10 =&gt; x.1.val) heq
+        have hu_lt := u.1.isLt
+        dsimp [wprev] at hval; omega
+      rw [if_neg hnot_end, hset, Finset.card_insert_of_notMem hnotmem, h_intra_card0 hu2_0]
+  · by_cases hu2_9 : u.2 = 9
+    · by_cases hrm : u.1.val = m - 1
+      · have hu_eq : u = (⟨m - 1, by omega⟩, 9) := Prod.ext (Fin.ext hrm) hu2_9
+        have hset : (petersenChain m).neighborFinset u = S_intra := by
+          ext v
+          simp only [SimpleGraph.mem_neighborFinset, petersenChain_adj_iff, S_intra,
+            Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and]
+          constructor
+          · rintro (⟨h1, h2⟩ | ⟨h1, _, _⟩ | ⟨_, _, h3⟩)
+            · exact ⟨v.2, h2, Prod.ext h1 rfl⟩
+            · have := v.1.isLt; omega
+            · rw [hu2_9] at h3; cases h3
+          · rintro ⟨j, hj, rfl⟩
+            exact Or.inl ⟨rfl, hj⟩
+        simp [hu_eq, hset, h_intra_card9 hu2_9]
+      · have hnot_end : ¬ (u = (⟨0, by omega⟩, 0) ∨ u = (⟨m - 1, by omega⟩, 9)) := by
+          rintro (h1 | h2)
+          · have := congrArg Prod.snd h1; dsimp at this; rw [hu2_9] at this; cases this
+          · have := congrArg (fun x : Fin m × Fin 10 =&gt; x.1.val) h2; dsimp at this; omega
+        let wnext : Fin m × Fin 10 := (⟨u.1.val + 1, by have := u.1.isLt; omega⟩, 0)
+        have hset : (petersenChain m).neighborFinset u = insert wnext S_intra := by
+          ext v
+          simp only [SimpleGraph.mem_neighborFinset, petersenChain_adj_iff, S_intra,
+            Finset.mem_insert, Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and]
+          constructor
+          · rintro (⟨h1, h2⟩ | ⟨h1, _, h3⟩ | ⟨_, _, h3⟩)
+            · exact Or.inr ⟨v.2, h2, Prod.ext h1 rfl⟩
+            · exact Or.inl (Prod.ext (Fin.ext (by dsimp [wnext]; omega)) h3)
+            · rw [hu2_9] at h3; cases h3
+          · rintro (rfl | ⟨j, hj, rfl⟩)
+            · exact Or.inr (Or.inl ⟨rfl, hu2_9, rfl⟩)
+            · exact Or.inl ⟨rfl, hj⟩
+        have hnotmem : wnext ∉ S_intra := by
+          simp only [S_intra, Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and]
+          rintro ⟨j, _, heq⟩
+          change (u.1, j) = wnext at heq
+          have hval := congrArg (fun x : Fin m × Fin 10 =&gt; x.1.val) heq
+          have hu_lt := u.1.isLt
+          dsimp [wnext] at hval; omega
+        rw [if_neg hnot_end, hset, Finset.card_insert_of_notMem hnotmem, h_intra_card9 hu2_9]
+    · have hnot_end : ¬ (u = (⟨0, by omega⟩, 0) ∨ u = (⟨m - 1, by omega⟩, 9)) := by
+        rintro (h1 | h2)
+        · exact hu2_0 (congrArg Prod.snd h1)
+        · exact hu2_9 (congrArg Prod.snd h2)
+      have hset : (petersenChain m).neighborFinset u = S_intra := by
+        ext v
+        simp only [SimpleGraph.mem_neighborFinset, petersenChain_adj_iff, S_intra,
+          Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and]
+        constructor
+        · rintro (⟨h1, h2⟩ | ⟨_, h2, _⟩ | ⟨_, _, h3⟩)
+          · exact ⟨v.2, h2, Prod.ext h1 rfl⟩
+          · exact absurd h2 hu2_9
+          · exact absurd h3 hu2_0
+        · rintro ⟨j, hj, rfl⟩
+          exact Or.inl ⟨rfl, hj⟩
+      rw [if_neg hnot_end, hset, h_intra_card_mid hu2_0 hu2_9]
+
+/-- Exact Havel–Hakimi residue of `petersenChain m` (`m ≥ 1`):
+`havelHakimiResidue (petersenChain m) = (5 * m + 2) / 2`. -/
+theorem petersenChain_residue {m : ℕ} (hm : 1 ≤ m) :
+    havelHakimiResidue (petersenChain m) = (5 * m + 2) / 2 := by
+  unfold havelHakimiResidue degreeSequence
+  rw [degreeMultiset_eq_map_degree]
+  let u0 : Fin m × Fin 10 := (⟨0, by omega⟩, 0)
+  let uL : Fin m × Fin 10 := (⟨m - 1, by omega⟩, 9)
+  have hne : u0 ≠ uL := by
+    intro h
+    have := congrArg Prod.snd h
+    dsimp [u0, uL] at this
+    cases this
+  let S1 := (Finset.univ : Finset (Fin m × Fin 10)).erase uL
+  let S2 := S1.erase u0
+  have hu0_S1 : u0 ∈ S1 := Finset.mem_erase.mpr ⟨hne, Finset.mem_univ u0⟩
+  have huniv : (Finset.univ : Finset (Fin m × Fin 10)).val = u0 ::ₘ uL ::ₘ S2.val := by
+    have h1 : (Finset.univ : Finset (Fin m × Fin 10)).val = uL ::ₘ S1.val := by
+      dsimp only [S1]; rw [Finset.erase_val]; exact (Multiset.cons_erase (Finset.mem_univ uL)).symm
+    have h2 : S1.val = u0 ::ₘ S2.val := by
+      dsimp only [S2]; rw [Finset.erase_val]; exact (Multiset.cons_erase hu0_S1).symm
+    rw [h1, h2, Multiset.cons_swap]
+  have hS2_card : S2.card = 10 * m - 2 := by
+    have hcard_univ : (Finset.univ : Finset (Fin m × Fin 10)).card = 10 * m := by
+      simp [Nat.mul_comm]
+    have hS1 : S1.card = 10 * m - 1 := by
+      rw [Finset.card_erase_of_mem (Finset.mem_univ uL), hcard_univ]
+    rw [Finset.card_erase_of_mem hu0_S1, hS1]
+    omega
+  have hmap_S2 : S2.val.map (fun v =&gt; (petersenChain m).degree v) =
+      Multiset.replicate (10 * m - 2) 3 := by
+    have hcongr : S2.val.map (fun v =&gt; (petersenChain m).degree v) =
+        S2.val.map (fun _ =&gt; 3) := by
+      apply Multiset.map_congr rfl
+      intro v hv
+      have hvS2 : v ∈ S2 := hv
+      have hvu0 : v ≠ u0 := (Finset.mem_erase.mp hvS2).1
+      have hvuL : v ≠ uL := (Finset.mem_erase.mp (Finset.mem_erase.mp hvS2).2).1
+      rw [petersenChain_degree hm v, ite_eq_right_iff.mpr (fun h =&gt; absurd h (not_or.mpr ⟨hvu0, hvuL⟩))]
+    rw [hcongr, Multiset.map_const&#x27;, Finset.card_val, hS2_card]
+  have hdeg0 : (petersenChain m).degree u0 = 2 := by
+    rw [petersenChain_degree hm u0]; simp [u0]
+  have hdegL : (petersenChain m).degree uL = 2 := by
+    rw [petersenChain_degree hm uL]; simp [uL]
+  have hms :
+      (Finset.univ : Finset (Fin m × Fin 10)).val.map (fun v =&gt; (petersenChain m).degree v) =
+        ((List.replicate (10 * m - 2) 3 ++ [2, 2] : List ℕ) : Multiset ℕ) := by
+    rw [huniv, Multiset.map_cons, Multiset.map_cons, hdeg0, hdegL, hmap_S2]
+    have hperm : List.Perm ([2, 2] ++ List.replicate (10 * m - 2) 3)
+        (List.replicate (10 * m - 2) 3 ++ [2, 2]) := List.perm_append_comm
+    rw [← Multiset.coe_eq_coe.mpr hperm]
+    rfl
+  rw [hms, Multiset.coe_sort, ← sortDesc_eq_mergeSort, havelHakimiResidueList_sortDesc]
+  exact havelHakimiResidueList_petersenChain m hm
+
+/-- **Proposition 4.2 (Edge-Deleted Petersen Chains Always Satisfy Graffiti 225 Strictly)**:
+For every `m ≥ 1`, `petersenChain m` is a connected simple graph on `10 * m` vertices of girth `5`
+whose Wiener index `(250 * m ^ 3 - 4 * m) / 3` is strictly smaller than
+`havelHakimiResidue (petersenChain m) * (Fintype.card (Fin m × Fin 10)).choose 2`. -/
+theorem petersenChain_strict_graffiti225 {m : ℕ} (hm : 1 ≤ m) :
+    (petersenChain m).Connected ∧
+    (petersenChain m).girth = 5 ∧
+    wienerIndex (petersenChain m) = (250 * m ^ 3 - 4 * m) / 3 ∧
+    havelHakimiResidue (petersenChain m) = (5 * m + 2) / 2 ∧
+    wienerIndex (petersenChain m) &lt;
+      havelHakimiResidue (petersenChain m) * (Fintype.card (Fin m × Fin 10)).choose 2 := by
+  refine ⟨petersenChain_connected hm, petersenChain_girth_eq_five hm,
+    petersenChain_wienerIndex hm, petersenChain_residue hm, ?_⟩
+  have hcard : Fintype.card (Fin m × Fin 10) = 10 * m := by simp [Nat.mul_comm]
+  rw [hcard, petersenChain_residue hm]
+  have h3 := petersenChain_three_mul_wienerIndex hm
+  have h2 := two_mul_choose_two (10 * m)
+  -- Multiply by 6: `6 * W = 500 * m^3 - 8 * m &lt; 3 * ((5 * m + 2) / 2) * (10 * m * (10 * m - 1)) = 6 * (res * C(10m, 2))`
+  have hrhs : 6 * (((5 * m + 2) / 2) * (10 * m).choose 2) =
+      3 * ((5 * m + 2) / 2) * (10 * m * (10 * m - 1)) := by
+    calc 6 * (((5 * m + 2) / 2) * (10 * m).choose 2)
+      _ = 3 * ((5 * m + 2) / 2) * (2 * (10 * m).choose 2) := by ring
+      _ = 3 * ((5 * m + 2) / 2) * (10 * m * (10 * m - 1)) := by rw [h2]
+  have hdiv : 5 * m + 1 ≤ 2 * ((5 * m + 2) / 2) := by omega
+  -- Multiply again by 2: `12 * W = 2 * (500 * m^3 - 8 * m)` vs `3 * (2 * ((5m+2)/2)) * 10m * (10m - 1)`
+  obtain ⟨k, rfl⟩ : ∃ k, m = k + 1 := ⟨m - 1, by omega⟩
+  have hsub1 : 4 * (k + 1) ≤ 250 * (k + 1) ^ 3 := by
+    have : 1 ≤ (k + 1) ^ 2 := by nlinarith
+    nlinarith
+  have hsub2 : 1 ≤ 10 * (k + 1) := by omega
+  have hpoly : 4 * (250 * (k + 1) ^ 3 - 4 * (k + 1)) &lt;
+      3 * (5 * (k + 1) + 1) * (10 * (k + 1) * (10 * (k + 1) - 1)) := by
+    zify [hsub1, hsub2]
+    nlinarith
+  have hmul : 3 * (5 * (k + 1) + 1) * (10 * (k + 1) * (10 * (k + 1) - 1)) ≤
+      3 * (2 * ((5 * (k + 1) + 2) / 2)) * (10 * (k + 1) * (10 * (k + 1) - 1)) := by
+    nlinarith
+  have h12 : 12 * wienerIndex (petersenChain (k + 1)) &lt;
+      12 * (((5 * (k + 1) + 2) / 2) * (10 * (k + 1)).choose 2) := by
+    calc 12 * wienerIndex (petersenChain (k + 1))
+      _ = 4 * (3 * wienerIndex (petersenChain (k + 1))) := by ring
+      _ = 4 * (250 * (k + 1) ^ 3 - 4 * (k + 1)) := by rw [h3]
+      _ &lt; 3 * (5 * (k + 1) + 1) * (10 * (k + 1) * (10 * (k + 1) - 1)) := hpoly
+      _ ≤ 3 * (2 * ((5 * (k + 1) + 2) / 2)) * (10 * (k + 1) * (10 * (k + 1) - 1)) := hmul
+      _ = 2 * (3 * ((5 * (k + 1) + 2) / 2) * (10 * (k + 1) * (10 * (k + 1) - 1))) := by ring
+      _ = 2 * (6 * (((5 * (k + 1) + 2) / 2) * (10 * (k + 1)).choose 2)) := by rw [hrhs]
+      _ = 12 * (((5 * (k + 1) + 2) / 2) * (10 * (k + 1)).choose 2) := by ring
+  omega
+
+end Graffiti225
+
+end
+</pre></details><details><summary>Solution/Residue.lean</summary><pre>/-
+Copyright 2026 The Formal Conjectures Authors.
+Copyright 2026 Charlie Perrault.
+
+Licensed under the Apache License, Version 2.0 (the &quot;License&quot;);
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an &quot;AS IS&quot; BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-/
+module
+
+public import Mathlib.Combinatorics.SimpleGraph.Finite
+public import Mathlib.Data.Finset.Sort
+public import Mathlib.Data.Multiset.Sort
+
+@[expose] public section
+
+namespace SimpleGraph
+
+variable {α : Type*} [Fintype α] [DecidableEq α]
+
+def havelHakimiStep (s : List ℕ) : List ℕ :=
+  match s with
+  | [] =&gt; []
+  | d :: rest =&gt;
+    let (to_decrement, remaining) := rest.splitAt d
+    let decremented := to_decrement.map (· - 1)
+    (decremented ++ remaining).mergeSort (· ≥ ·)
+
+theorem havelHakimiStep_length_cons (d : ℕ) (rest : List ℕ) :
+    (havelHakimiStep (d :: rest)).length = rest.length := by
+  grind [havelHakimiStep, List.length_mergeSort]
+
+def residueAux : List ℕ → ℕ
+  | [] =&gt; 0
+  | 0 :: s =&gt; 1 + s.length
+  | d :: rest =&gt; residueAux (havelHakimiStep (d :: rest))
+termination_by l =&gt; l.length
+decreasing_by
+  simp only [List.length_cons]
+  rw [havelHakimiStep_length_cons]
+  omega
+
+noncomputable def residue (G : SimpleGraph α) [DecidableRel G.Adj] : ℕ :=
+  residueAux ((Finset.univ.val.map fun v =&gt; G.degree v).sort (· ≥ ·))
+
+end SimpleGraph
+
+namespace Graffiti225
+
+open SimpleGraph Finset
+
 def insertDesc (x : ℕ) : List ℕ → List ℕ
   | [] =&gt; [x]
   | y :: ys =&gt; if x ≥ y then x :: y :: ys else y :: insertDesc x ys
 
-/-- Sort a list of natural numbers in non-increasing (`≥`) order via explicit structural recursion. -/
 def sortDesc : List ℕ → List ℕ
   | [] =&gt; []
   | x :: xs =&gt; insertDesc x (sortDesc xs)
@@ -61,6 +1874,27 @@ theorem sortDesc_eq_insertionSort :
     simp [sortDesc, List.insertionSort_cons, sortDesc_eq_insertionSort xs,
       insertDesc_eq_orderedInsert]
 
+theorem sortDesc_eq_mergeSort (s : List ℕ) :
+    sortDesc s = s.mergeSort (· ≥ ·) := by
+  rw [sortDesc_eq_insertionSort, ← List.mergeSort_eq_insertionSort]
+
+theorem sortDesc_pairwise (s : List ℕ) : (sortDesc s).Pairwise (· ≥ ·) := by
+  rw [sortDesc_eq_mergeSort]
+  exact List.pairwise_mergeSort&#x27; (· ≥ ·) s
+
+theorem sortDesc_eq_self_of_pairwise {s : List ℕ} (hs : s.Pairwise (· ≥ ·)) :
+    sortDesc s = s := by
+  rw [sortDesc_eq_mergeSort]
+  exact List.mergeSort_eq_self (· ≥ ·) hs
+
+theorem sortDesc_perm (s : List ℕ) : List.Perm (sortDesc s) s := by
+  rw [sortDesc_eq_insertionSort]
+  exact List.perm_insertionSort (· ≥ ·) s
+
+theorem sortDesc_eq_of_perm {s t : List ℕ} (h : List.Perm s t) : sortDesc s = sortDesc t :=
+  ((sortDesc_perm s).trans (h.trans (sortDesc_perm t).symm)).eq_of_pairwise&#x27;
+    (sortDesc_pairwise s) (sortDesc_pairwise t)
+
 @[simp]
 theorem length_insertDesc (x : ℕ) : ∀ s : List ℕ, (insertDesc x s).length = s.length + 1
   | [] =&gt; rfl
@@ -71,10 +1905,8 @@ theorem length_insertDesc (x : ℕ) : ∀ s : List ℕ, (insertDesc x s).length 
 @[simp]
 theorem length_sortDesc : ∀ s : List ℕ, (sortDesc s).length = s.length
   | [] =&gt; rfl
-  | x :: xs =&gt; by simp [sortDesc, length_sortDesc xs]
+  | _ :: xs =&gt; by simp [sortDesc, length_sortDesc xs]
 
-/-- One Havel–Hakimi reduction step after deleting a leading positive entry `d + 1`:
-    subtract `1` from the following `d + 1` entries and keep the rest unchanged. -/
 def havelHakimiStep (d : ℕ) (rest : List ℕ) : List ℕ :=
   (rest.take (d + 1)).map (· - 1) ++ rest.drop (d + 1)
 
@@ -85,7 +1917,6 @@ theorem length_havelHakimiStep (d : ℕ) (rest : List ℕ) :
     List.length_take, List.length_drop]
   omega
 
-/-- Structural Havel–Hakimi reduction with explicit step budget `k`. -/
 def havelHakimiAux : ℕ → List ℕ → ℕ
   | 0, s =&gt; s.length
   | k + 1, s =&gt;
@@ -94,14 +1925,9 @@ def havelHakimiAux : ℕ → List ℕ → ℕ
     | 0 :: rest =&gt; (0 :: rest).length
     | (d + 1) :: rest =&gt; havelHakimiAux k (havelHakimiStep d rest)
 
-/-- The Havel–Hakimi residue of a degree list: iteratively sort in non-increasing order,
-    delete the first term `k &gt; 0`, and decrement the next `k` terms by `1` until all
-    remaining entries are `0`; return the count of remaining zeros. -/
 def havelHakimiResidueList (s : List ℕ) : ℕ :=
   havelHakimiAux s.length s
 
-/-- Unfolding equation confirming `havelHakimiResidueList` satisfies the exact
-    Havel–Hakimi recurrence without artificial truncation. -/
 theorem havelHakimiResidueList_unfold (s : List ℕ) :
     havelHakimiResidueList s =
       match sortDesc s with
@@ -126,7 +1952,46 @@ theorem havelHakimiResidueList_unfold (s : List ℕ) :
       have hstep : (havelHakimiStep d rest).length = k := by simp [hrest]
       rw [hstep]
 
-/-- Multiset of vertex degrees of a finite simple graph `G`. -/
+theorem havelHakimiResidueList_perm {s t : List ℕ} (h : List.Perm s t) :
+    havelHakimiResidueList s = havelHakimiResidueList t := by
+  rw [havelHakimiResidueList_unfold s, havelHakimiResidueList_unfold t, sortDesc_eq_of_perm h]
+
+@[simp]
+theorem havelHakimiResidueList_sortDesc (s : List ℕ) :
+    havelHakimiResidueList (sortDesc s) = havelHakimiResidueList s :=
+  havelHakimiResidueList_perm (sortDesc_perm s)
+
+theorem residueAux_eq_havelHakimiResidueList :
+    ∀ n : ℕ, ∀ s : List ℕ, s.length = n → s.Pairwise (· ≥ ·) →
+      SimpleGraph.residueAux s = havelHakimiResidueList s
+  | 0, s, hlen, _ =&gt; by
+    have hs : s = [] := List.eq_nil_of_length_eq_zero hlen
+    subst hs
+    rw [SimpleGraph.residueAux.eq_def]
+    rfl
+  | n + 1, s, hlen, hpw =&gt; by
+    rcases s with _ | ⟨hd, rest⟩
+    · simp at hlen
+    · rcases hd with _ | d
+      · rw [SimpleGraph.residueAux.eq_def, havelHakimiResidueList_unfold,
+          sortDesc_eq_self_of_pairwise hpw]
+        simp [Nat.add_comm]
+      · have hrest_len : rest.length = n := by simpa using hlen
+        have hstep_eq : SimpleGraph.havelHakimiStep ((d + 1) :: rest) =
+            sortDesc (havelHakimiStep d rest) := by
+          simp [SimpleGraph.havelHakimiStep, havelHakimiStep, List.splitAt_eq,
+            sortDesc_eq_mergeSort]
+        have hrec := residueAux_eq_havelHakimiResidueList n
+          (SimpleGraph.havelHakimiStep ((d + 1) :: rest))
+          (by rw [SimpleGraph.havelHakimiStep_length_cons, hrest_len])
+          (by rw [hstep_eq]; exact sortDesc_pairwise _)
+        conv_lhs =&gt;
+          rw [SimpleGraph.residueAux.eq_def]
+          change SimpleGraph.residueAux (SimpleGraph.havelHakimiStep ((d + 1) :: rest))
+        rw [hrec, hstep_eq, havelHakimiResidueList_sortDesc,
+          havelHakimiResidueList_unfold ((d + 1) :: rest),
+          sortDesc_eq_self_of_pairwise hpw]
+
 noncomputable def degreeMultiset {V : Type*} [Fintype V] (G : SimpleGraph V) : Multiset ℕ :=
   Finset.univ.val.map (fun v =&gt; (G.neighborSet v).ncard)
 
@@ -135,15 +2000,335 @@ theorem degreeMultiset_eq_map_degree {V : Type*} [Fintype V] (G : SimpleGraph V)
     degreeMultiset G = Finset.univ.val.map (fun v =&gt; G.degree v) := by
   simp [degreeMultiset]
 
-/-- Non-increasing degree sequence of a finite simple graph `G`. -/
 noncomputable def degreeSequence {V : Type*} [Fintype V] (G : SimpleGraph V) : List ℕ :=
   (degreeMultiset G).sort (· ≥ ·)
 
-/-- The Havel–Hakimi residue `res(G)` of a finite simple graph `G`. -/
 noncomputable def havelHakimiResidue {V : Type*} [Fintype V] (G : SimpleGraph V) : ℕ :=
   havelHakimiResidueList (degreeSequence G)
 
-/-! ## 2. Pairwise Shortest-Path Distance Sums and Exact-Integer Equivalence -/
+theorem residue_eq_havelHakimiResidue {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] :
+    SimpleGraph.residue G = havelHakimiResidue G := by
+  unfold SimpleGraph.residue havelHakimiResidue degreeSequence
+  rw [← degreeMultiset_eq_map_degree G]
+  exact residueAux_eq_havelHakimiResidueList _ _ rfl (Multiset.pairwise_sort _ _)
+
+theorem pairwise_replicate_ge (m a : ℕ) : (List.replicate m a).Pairwise (· ≥ ·) :=
+  List.pairwise_replicate.mpr (Or.inr le_rfl)
+
+theorem pairwise_replicate_append_replicate {a b m n : ℕ} (hab : a ≥ b) :
+    (List.replicate m a ++ List.replicate n b).Pairwise (· ≥ ·) := by
+  rw [List.pairwise_append]
+  refine ⟨pairwise_replicate_ge m a, pairwise_replicate_ge n b, ?_⟩
+  intro x hx y hy
+  rw [(List.mem_replicate.mp hx).2, (List.mem_replicate.mp hy).2]
+  exact hab
+
+theorem havelHakimiResidueList_ones_zeros :
+    ∀ s r : ℕ, havelHakimiResidueList (List.replicate (2 * s) 1 ++ List.replicate r 0) = s + r
+  | 0, r =&gt; by
+    rcases r with _ | r
+    · simp [havelHakimiResidueList, havelHakimiAux]
+    · have hpw : (List.replicate (r + 1) 0).Pairwise (· ≥ ·) := pairwise_replicate_ge (r + 1) 0
+      rw [Nat.mul_zero, List.replicate_zero, List.nil_append, havelHakimiResidueList_unfold,
+        sortDesc_eq_self_of_pairwise hpw]
+      simp [List.replicate_succ]
+  | s + 1, r =&gt; by
+    have hlen : 2 * (s + 1) = 2 * s + 2 := by omega
+    rw [hlen]
+    have hpw : (List.replicate (2 * s + 2) 1 ++ List.replicate r 0).Pairwise (· ≥ ·) :=
+      pairwise_replicate_append_replicate (by omega)
+    rw [havelHakimiResidueList_unfold, sortDesc_eq_self_of_pairwise hpw]
+    have hhead : List.replicate (2 * s + 2) 1 ++ List.replicate r 0 =
+        1 :: 1 :: (List.replicate (2 * s) 1 ++ List.replicate r 0) := by
+      simp [List.replicate_succ]
+    rw [hhead]
+    simp only [havelHakimiStep, List.take, List.drop, List.map, Nat.sub_self, List.singleton_append]
+    have hperm : List.Perm (0 :: (List.replicate (2 * s) 1 ++ List.replicate r 0))
+        (List.replicate (2 * s) 1 ++ List.replicate (r + 1) 0) := by
+      rw [List.replicate_succ&#x27;, ← List.append_assoc]
+      exact (List.perm_append_singleton 0 (List.replicate (2 * s) 1 ++ List.replicate r 0)).symm
+    rw [havelHakimiResidueList_perm hperm, havelHakimiResidueList_ones_zeros s (r + 1)]
+    omega
+
+theorem havelHakimiResidueList_twos_ones :
+    ∀ m t : ℕ, havelHakimiResidueList (List.replicate (3 * m) 2 ++ List.replicate (2 * t) 1) = m + t
+  | 0, t =&gt; by
+    simpa using havelHakimiResidueList_ones_zeros t 0
+  | m + 1, t =&gt; by
+    have hlen : 3 * (m + 1) = 3 * m + 3 := by omega
+    rw [hlen]
+    have hpw : (List.replicate (3 * m + 3) 2 ++ List.replicate (2 * t) 1).Pairwise (· ≥ ·) :=
+      pairwise_replicate_append_replicate (by omega)
+    rw [havelHakimiResidueList_unfold, sortDesc_eq_self_of_pairwise hpw]
+    have hhead : List.replicate (3 * m + 3) 2 ++ List.replicate (2 * t) 1 =
+        2 :: 2 :: 2 :: (List.replicate (3 * m) 2 ++ List.replicate (2 * t) 1) := by
+      simp [List.replicate_succ]
+    rw [hhead]
+    simp only [havelHakimiStep, List.take, List.drop, List.map]
+    have hperm : List.Perm ([1, 1] ++ (List.replicate (3 * m) 2 ++ List.replicate (2 * t) 1))
+        (List.replicate (3 * m) 2 ++ List.replicate (2 * (t + 1)) 1) := by
+      have ht : 2 * (t + 1) = 2 + 2 * t := by omega
+      conv_rhs =&gt; rw [ht, List.replicate_add]
+      change List.Perm ([1, 1] ++ (List.replicate (3 * m) 2 ++ List.replicate (2 * t) 1))
+        (List.replicate (3 * m) 2 ++ ([1, 1] ++ List.replicate (2 * t) 1))
+      rw [← List.append_assoc, ← List.append_assoc]
+      exact (List.perm_append_comm).append_right _
+    rw [havelHakimiResidueList_perm hperm, havelHakimiResidueList_twos_ones m (t + 1)]
+    omega
+
+theorem havelHakimiResidueList_cycleBarbell (q : ℕ) (hq : 2 ≤ q) :
+    havelHakimiResidueList (3 :: 3 :: List.replicate (3 * q - 2) 2) = q := by
+  obtain ⟨m, rfl⟩ : ∃ m, q = m + 2 := ⟨q - 2, by omega⟩
+  have hlist : (3 :: 3 :: List.replicate (3 * (m + 2) - 2) 2) =
+      3 :: 3 :: 2 :: 2 :: List.replicate (3 * (m + 1) - 1) 2 := by
+    have hsub : 3 * (m + 2) - 2 = (3 * (m + 1) - 1) + 2 := by omega
+    rw [hsub, List.replicate_succ, List.replicate_succ]
+  have hpw : (3 :: 3 :: List.replicate (3 * (m + 2) - 2) 2).Pairwise (· ≥ ·) :=
+    pairwise_replicate_append_replicate (a := 3) (b := 2) (m := 2) (n := 3 * (m + 2) - 2) (by omega)
+  rw [havelHakimiResidueList_unfold, sortDesc_eq_self_of_pairwise hpw, hlist]
+  simp only [havelHakimiStep, List.take, List.drop, List.map]
+  have hperm : List.Perm ([2, 1, 1] ++ List.replicate (3 * (m + 1) - 1) 2)
+      (List.replicate (3 * (m + 1)) 2 ++ List.replicate (2 * 1) 1) := by
+    have hm : 3 * (m + 1) = 1 + (3 * (m + 1) - 1) := by omega
+    conv_rhs =&gt; rw [hm, List.replicate_add]
+    change List.Perm (2 :: ([1, 1] ++ List.replicate (3 * (m + 1) - 1) 2))
+      (2 :: (List.replicate (3 * (m + 1) - 1) 2 ++ [1, 1]))
+    exact List.Perm.cons 2 List.perm_append_comm
+  rw [havelHakimiResidueList_perm hperm, havelHakimiResidueList_twos_ones (m + 1) 1]
+
+private theorem havelHakimiResidueList_twos_mod3_one :
+    ∀ k t : ℕ,
+      havelHakimiResidueList (List.replicate (3 * k + 1) 2 ++ List.replicate (2 * t + 2) 1) =
+        k + t + 2
+  | 0, t =&gt; by
+    have hpw : ([2] ++ List.replicate (2 * t + 2) 1).Pairwise (· ≥ ·) :=
+      pairwise_replicate_append_replicate (m := 1) (by omega)
+    rw [Nat.mul_zero, Nat.zero_add, List.replicate_one, havelHakimiResidueList_unfold,
+      sortDesc_eq_self_of_pairwise hpw]
+    have hl : List.replicate (2 * t + 2) 1 = 1 :: 1 :: List.replicate (2 * t) 1 := by
+      simp [List.replicate_succ]
+    rw [hl]
+    simp only [List.singleton_append, havelHakimiStep, List.take, List.drop, List.map]
+    have hperm : List.Perm ([0, 0] ++ List.replicate (2 * t) 1)
+        (List.replicate (2 * t) 1 ++ List.replicate 2 0) := List.perm_append_comm
+    rw [havelHakimiResidueList_perm hperm, havelHakimiResidueList_ones_zeros t 2]
+    omega
+  | k + 1, t =&gt; by
+    have hpw : (List.replicate (3 * (k + 1) + 1) 2 ++ List.replicate (2 * t + 2) 1).Pairwise (· ≥ ·) :=
+      pairwise_replicate_append_replicate (by omega)
+    rw [havelHakimiResidueList_unfold, sortDesc_eq_self_of_pairwise hpw]
+    have hhead : List.replicate (3 * (k + 1) + 1) 2 ++ List.replicate (2 * t + 2) 1 =
+        2 :: 2 :: 2 :: (List.replicate (3 * k + 1) 2 ++ List.replicate (2 * t + 2) 1) := by
+      have h3 : 3 * (k + 1) + 1 = (3 * k + 1) + 3 := by omega
+      rw [h3, List.replicate_succ, List.replicate_succ, List.replicate_succ]
+      rfl
+    rw [hhead]
+    simp only [havelHakimiStep, List.take, List.drop, List.map]
+    have hperm : List.Perm ([1, 1] ++ (List.replicate (3 * k + 1) 2 ++ List.replicate (2 * t + 2) 1))
+        (List.replicate (3 * k + 1) 2 ++ List.replicate (2 * (t + 1) + 2) 1) := by
+      have ht : 2 * (t + 1) + 2 = 2 + (2 * t + 2) := by omega
+      rw [ht, List.replicate_add 2 (2 * t + 2)]
+      change List.Perm ([1, 1] ++ (List.replicate (3 * k + 1) 2 ++ List.replicate (2 * t + 2) 1))
+        (List.replicate (3 * k + 1) 2 ++ ([1, 1] ++ List.replicate (2 * t + 2) 1))
+      rw [← List.append_assoc, ← List.append_assoc]
+      exact (List.perm_append_comm).append_right _
+    rw [havelHakimiResidueList_perm hperm, havelHakimiResidueList_twos_mod3_one k (t + 1)]
+    omega
+
+private theorem havelHakimiResidueList_twos_mod3_two :
+    ∀ k t : ℕ,
+      havelHakimiResidueList (List.replicate (3 * k + 2) 2 ++ List.replicate (2 * t + 2) 1) =
+        k + t + 2
+  | 0, t =&gt; by
+    have hpw : ([2, 2] ++ List.replicate (2 * t + 2) 1).Pairwise (· ≥ ·) :=
+      pairwise_replicate_append_replicate (m := 2) (by omega)
+    rw [Nat.mul_zero, Nat.zero_add]
+    change havelHakimiResidueList ([2, 2] ++ List.replicate (2 * t + 2) 1) = 0 + t + 2
+    rw [havelHakimiResidueList_unfold, sortDesc_eq_self_of_pairwise hpw]
+    have hl : List.replicate (2 * t + 2) 1 = 1 :: List.replicate (2 * t + 1) 1 := by
+      simp [List.replicate_succ]
+    rw [hl]
+    simp only [List.cons_append, List.nil_append, havelHakimiStep, List.take, List.drop, List.map]
+    change havelHakimiResidueList ([1, 0] ++ List.replicate (2 * t + 1) 1) = 0 + t + 2
+    have hperm : List.Perm ([1, 0] ++ List.replicate (2 * t + 1) 1)
+        (List.replicate (2 * (t + 1)) 1 ++ List.replicate 1 0) := by
+      have ht : 2 * (t + 1) = 1 + (2 * t + 1) := by omega
+      rw [ht, List.replicate_add 1 (2 * t + 1)]
+      change List.Perm (1 :: (0 :: List.replicate (2 * t + 1) 1))
+        (1 :: (List.replicate (2 * t + 1) 1 ++ [0]))
+      exact List.Perm.cons 1 (List.perm_append_singleton 0 _).symm
+    rw [havelHakimiResidueList_perm hperm, havelHakimiResidueList_ones_zeros (t + 1) 1]
+    omega
+  | k + 1, t =&gt; by
+    have hpw : (List.replicate (3 * (k + 1) + 2) 2 ++ List.replicate (2 * t + 2) 1).Pairwise (· ≥ ·) :=
+      pairwise_replicate_append_replicate (by omega)
+    rw [havelHakimiResidueList_unfold, sortDesc_eq_self_of_pairwise hpw]
+    have hhead : List.replicate (3 * (k + 1) + 2) 2 ++ List.replicate (2 * t + 2) 1 =
+        2 :: 2 :: 2 :: (List.replicate (3 * k + 2) 2 ++ List.replicate (2 * t + 2) 1) := by
+      have h3 : 3 * (k + 1) + 2 = (3 * k + 2) + 3 := by omega
+      rw [h3, List.replicate_succ, List.replicate_succ, List.replicate_succ]
+      rfl
+    rw [hhead]
+    simp only [havelHakimiStep, List.take, List.drop, List.map]
+    have hperm : List.Perm ([1, 1] ++ (List.replicate (3 * k + 2) 2 ++ List.replicate (2 * t + 2) 1))
+        (List.replicate (3 * k + 2) 2 ++ List.replicate (2 * (t + 1) + 2) 1) := by
+      have ht : 2 * (t + 1) + 2 = 2 + (2 * t + 2) := by omega
+      rw [ht, List.replicate_add 2 (2 * t + 2)]
+      change List.Perm ([1, 1] ++ (List.replicate (3 * k + 2) 2 ++ List.replicate (2 * t + 2) 1))
+        (List.replicate (3 * k + 2) 2 ++ ([1, 1] ++ List.replicate (2 * t + 2) 1))
+      rw [← List.append_assoc, ← List.append_assoc]
+      exact (List.perm_append_comm).append_right _
+    rw [havelHakimiResidueList_perm hperm, havelHakimiResidueList_twos_mod3_two k (t + 1)]
+    omega
+
+theorem havelHakimiResidueList_path :
+    ∀ n : ℕ, 2 ≤ n →
+      havelHakimiResidueList (List.replicate (n - 2) 2 ++ [1, 1]) = (n + 3) / 3 := by
+  intro n hn
+  obtain ⟨q, r, hr, hdecomp⟩ : ∃ q r, r &lt; 3 ∧ n - 2 = 3 * q + r :=
+    ⟨(n - 2) / 3, (n - 2) % 3, Nat.mod_lt _ (by omega), (Nat.div_add_mod (n - 2) 3).symm⟩
+  rw [hdecomp]
+  have hdiv0 : r = 0 → q + 1 = (n + 3) / 3 := by omega
+  have hdiv1 : r = 1 → q + 0 + 2 = (n + 3) / 3 := by omega
+  have hdiv2 : r = 2 → q + 0 + 2 = (n + 3) / 3 := by omega
+  rcases r with _ | r1
+  · simpa [hdiv0 rfl] using havelHakimiResidueList_twos_ones q 1
+  · rcases r1 with _ | r2
+    · simpa [hdiv1 rfl] using havelHakimiResidueList_twos_mod3_one q 0
+    · rcases r2 with _ | r3
+      · simpa [hdiv2 rfl] using havelHakimiResidueList_twos_mod3_two q 0
+      · omega
+
+theorem havelHakimiResidueList_threes_mod4 :
+    ∀ k r3 b : ℕ,
+      havelHakimiResidueList (List.replicate (4 * k + r3) 3 ++ List.replicate b 2) =
+        havelHakimiResidueList (List.replicate r3 3 ++ List.replicate (b + 3 * k) 2)
+  | 0, r3, b =&gt; by simp
+  | k + 1, r3, b =&gt; by
+    have hpw : (List.replicate (4 * (k + 1) + r3) 3 ++ List.replicate b 2).Pairwise (· ≥ ·) :=
+      pairwise_replicate_append_replicate (by omega)
+    rw [havelHakimiResidueList_unfold, sortDesc_eq_self_of_pairwise hpw]
+    have hhead : List.replicate (4 * (k + 1) + r3) 3 ++ List.replicate b 2 =
+        3 :: 3 :: 3 :: 3 :: (List.replicate (4 * k + r3) 3 ++ List.replicate b 2) := by
+      have h4 : 4 * (k + 1) + r3 = (4 * k + r3) + 4 := by omega
+      rw [h4, List.replicate_succ, List.replicate_succ, List.replicate_succ, List.replicate_succ]
+      rfl
+    rw [hhead]
+    simp only [havelHakimiStep, List.take, List.drop, List.map]
+    have hperm : List.Perm ([2, 2, 2] ++ (List.replicate (4 * k + r3) 3 ++ List.replicate b 2))
+        (List.replicate (4 * k + r3) 3 ++ List.replicate (b + 3) 2) := by
+      have hb : b + 3 = 3 + b := by omega
+      rw [hb, List.replicate_add 3 b]
+      change List.Perm ([2, 2, 2] ++ (List.replicate (4 * k + r3) 3 ++ List.replicate b 2))
+        (List.replicate (4 * k + r3) 3 ++ ([2, 2, 2] ++ List.replicate b 2))
+      rw [← List.append_assoc, ← List.append_assoc]
+      exact (List.perm_append_comm).append_right _
+    rw [havelHakimiResidueList_perm hperm, havelHakimiResidueList_threes_mod4 k r3 (b + 3)]
+    have hb2 : b + 3 + 3 * k = b + 3 * (k + 1) := by omega
+    rw [hb2]
+
+theorem havelHakimiResidueList_petersenChain (m : ℕ) (hm : 1 ≤ m) :
+    havelHakimiResidueList (List.replicate (10 * m - 2) 3 ++ [2, 2]) = (5 * m + 2) / 2 := by
+  change havelHakimiResidueList (List.replicate (10 * m - 2) 3 ++ List.replicate 2 2) = (5 * m + 2) / 2
+  rcases Nat.mod_two_eq_zero_or_one m with hm0 | hm1
+  · obtain ⟨k, hmk⟩ : ∃ k, m = 2 * k := ⟨m / 2, by omega⟩
+    subst hmk
+    have hk : 1 ≤ k := by omega
+    have h10 : 10 * (2 * k) - 2 = 4 * (5 * k - 1) + 2 := by omega
+    rw [h10, havelHakimiResidueList_threes_mod4 (5 * k - 1) 2 2]
+    have hpw : (List.replicate 2 3 ++ List.replicate (2 + 3 * (5 * k - 1)) 2).Pairwise (· ≥ ·) :=
+      pairwise_replicate_append_replicate (by omega)
+    rw [havelHakimiResidueList_unfold, sortDesc_eq_self_of_pairwise hpw]
+    have hhead : List.replicate 2 3 ++ List.replicate (2 + 3 * (5 * k - 1)) 2 =
+        3 :: 3 :: 2 :: 2 :: List.replicate (15 * k - 3) 2 := by
+      have hlen : 2 + 3 * (5 * k - 1) = (15 * k - 3) + 2 := by omega
+      rw [hlen, List.replicate_succ, List.replicate_succ]
+      rfl
+    rw [hhead]
+    simp only [havelHakimiStep, List.take, List.drop, List.map]
+    have hperm : List.Perm ([2, 1, 1] ++ List.replicate (15 * k - 3) 2)
+        (List.replicate (15 * k - 2) 2 ++ [1, 1]) := by
+      have ha : 15 * k - 2 = 1 + (15 * k - 3) := by omega
+      conv_rhs =&gt; rw [ha, List.replicate_add]
+      change List.Perm (2 :: ([1, 1] ++ List.replicate (15 * k - 3) 2))
+        (2 :: (List.replicate (15 * k - 3) 2 ++ [1, 1]))
+      exact List.Perm.cons 2 List.perm_append_comm
+    rw [havelHakimiResidueList_perm hperm]
+    have hpath := havelHakimiResidueList_path (15 * k) (by omega)
+    simpa using hpath.trans (by omega : (15 * k + 3) / 3 = (5 * (2 * k) + 2) / 2)
+  · obtain ⟨k, hmk⟩ : ∃ k, m = 2 * k + 1 := ⟨m / 2, by omega⟩
+    subst hmk
+    have h10 : 10 * (2 * k + 1) - 2 = 4 * (5 * k + 2) + 0 := by omega
+    rw [h10, havelHakimiResidueList_threes_mod4 (5 * k + 2) 0 2]
+    simp only [List.replicate_zero, List.nil_append]
+    have hlen : 2 + 3 * (5 * k + 2) = (3 * (5 * k + 2) - 1) + 3 := by omega
+    rw [hlen]
+    have hpw : (List.replicate ((3 * (5 * k + 2) - 1) + 3) 2).Pairwise (· ≥ ·) :=
+      pairwise_replicate_ge _ 2
+    rw [havelHakimiResidueList_unfold, sortDesc_eq_self_of_pairwise hpw]
+    rw [List.replicate_succ, List.replicate_succ, List.replicate_succ]
+    simp only [havelHakimiStep, List.take, List.drop, List.map]
+    have hperm : List.Perm ([1, 1] ++ List.replicate (3 * (5 * k + 2) - 1) 2)
+        (List.replicate ((3 * (5 * k + 2) + 1) - 2) 2 ++ [1, 1]) := by
+      have ha : (3 * (5 * k + 2) + 1) - 2 = 3 * (5 * k + 2) - 1 := by omega
+      rw [ha]
+      exact List.perm_append_comm
+    rw [havelHakimiResidueList_perm hperm,
+      havelHakimiResidueList_path (3 * (5 * k + 2) + 1) (by omega)]
+    omega
+
+end Graffiti225
+
+end
+</pre></details><details><summary>Solution/Theory.lean</summary><pre>/-
+Copyright 2026 Charlie Perrault.
+Released under Apache 2.0 license.
+-/
+module
+
+public import Solution.Residue
+public import Mathlib.Algebra.BigOperators.Fin
+public import Mathlib.Combinatorics.SimpleGraph.Girth
+public import Mathlib.Combinatorics.SimpleGraph.Metric
+public import Mathlib.Combinatorics.SimpleGraph.DegreeSum
+public import Mathlib.Tactic
+
+/-!
+# Distance Sums, Plesník&#x27;s Bound, Path Sharpness, and Structural Criteria
+
+This /-
+Copyright 2026 Charlie Perrault.
+Released under Apache 2.0 license.
+-/
+module formalizes:
+1. Unordered (`wienerIndex`) and ordered (`orderedDistSum`) pairwise shortest-path distance sums,
+   the exact identity `2 * wienerIndex G = orderedDistSum G`, and the exact-integer equivalence
+   `wienerIndex G ≤ havelHakimiResidue G * n.choose 2 ↔ orderedDistSum G ≤ havelHakimiResidue G * (n * (n - 1))`.
+2. The girth-`≥ 5` (trees included) equivalence `5 ≤ G.egirth ↔ G.IsAcyclic ∨ 5 ≤ G.girth`,
+   plus general kernel-checkable certification lemmas for girth and shortest-path distance.
+3. **Plesník&#x27;s Universal Distance Upper Bound** (`wienerIndex_le_choose_three` / `orderedDistSum_le`):
+   for every connected simple graph `G` on `n = Fintype.card V` vertices,
+   `3 * orderedDistSum G ≤ n * (n - 1) * (n + 1)` (equivalently `wienerIndex G ≤ (n + 1).choose 3`).
+4. **Sufficient Condition and Counterexample Obstruction**:
+   * `graffiti225Inequality_of_three_mul_residue_ge`: if `G` is connected and
+     `n + 1 ≤ 3 * havelHakimiResidue G`, then `Graffiti225Inequality G` holds.
+   * `three_mul_residue_le_card_of_not_graffiti225`: every connected counterexample satisfies
+     `3 * havelHakimiResidue G ≤ Fintype.card V`.
+5. **Exact Path Sharpness Theorem** (`pathGraph_wienerIndex`, `pathGraph_residue`,
+   `pathGraph_graffiti225_sharp`): for every `n ≥ 2`, `pathGraph n` is connected, has
+   `5 ≤ (pathGraph n).egirth`, satisfies `Graffiti225Inequality (pathGraph n)`, and attains
+   equality `wienerIndex (pathGraph n) = havelHakimiResidue (pathGraph n) * n.choose 2`
+   if and only if `n % 3 = 2`.
+-/
+
+@[expose] public section
+
+namespace Graffiti225
+
+open SimpleGraph Finset
+
+/-! ## 1. Pairwise Shortest-Path Distance Sums and Exact-Integer Equivalence -/
 
 /-- Shortest-path distance lifted to unordered vertex pairs `Sym2 V`. -/
 noncomputable def pairDist {V : Type*} (G : SimpleGraph V) : Sym2 V → ℕ :=
@@ -222,6 +2407,26 @@ theorem two_mul_choose_two : ∀ n : ℕ, 2 * n.choose 2 = n * (n - 1)
       _ = (n + 1) * (n + 2) := by rw [Nat.add_comm 2 n]
       _ = (n + 2) * (n + 1) := Nat.mul_comm _ _
 
+/-- Elementary identity `6 * (n + 1).choose 3 = n * (n - 1) * (n + 1)`. -/
+theorem six_mul_choose_three : ∀ n : ℕ, 6 * (n + 1).choose 3 = n * (n - 1) * (n + 1)
+  | 0 =&gt; rfl
+  | 1 =&gt; rfl
+  | n + 2 =&gt; by
+    have ih := six_mul_choose_three (n + 1)
+    have hc2 := two_mul_choose_two (n + 2)
+    have hsub2 : n + 2 - 1 = n + 1 := by omega
+    rw [hsub2] at hc2
+    rw [Nat.choose_succ_succ (n + 2) 2]
+    have hstep : 6 * (n + 2).choose 2 = 3 * ((n + 2) * (n + 1)) := by
+      calc 6 * (n + 2).choose 2
+        _ = 3 * (2 * (n + 2).choose 2) := by ring
+        _ = 3 * ((n + 2) * (n + 1)) := by rw [hc2]
+    simp only [Nat.add_sub_cancel] at ih ⊢
+    calc 6 * ((n + 2).choose 2 + (n + 2).choose 3)
+      _ = 6 * (n + 2).choose 2 + 6 * (n + 2).choose 3 := Nat.mul_add _ _ _
+      _ = 3 * ((n + 2) * (n + 1)) + (n + 1) * n * (n + 2) := by rw [hstep, ih]
+      _ = (n + 2) * (n + 1) * (n + 3) := by ring
+
 /-- Exact-integer unordered-pair inequality for Graffiti 225:
     `W(G) ≤ res(G) * (Fintype.card V).choose 2`. -/
 def Graffiti225Inequality {V : Type*} [Fintype V] (G : SimpleGraph V) : Prop :=
@@ -239,10 +2444,9 @@ theorem graffiti225Inequality_iff_ordered {V : Type*} [Fintype V] (G : SimpleGra
   rw [← Nat.mul_assoc, Nat.mul_comm (havelHakimiResidue G) 2, Nat.mul_assoc]
   omega
 
-/-! ## 3. Girth `≥ 5` (Trees Included) Characterization and Formal Conjecture Statement -/
+/-! ## 2. Girth `≥ 5` Characterization and General Certification Lemmas -/
 
-/-- `5 ≤ G.egirth` holds if and only if `G` is acyclic (e.g., a tree when connected)
-    or has finite cycle girth at least `5`. -/
+/-- `5 ≤ G.egirth` holds if and only if `G` is acyclic (trees included) or `5 ≤ G.girth`. -/
 theorem five_le_egirth_iff {V : Type*} (G : SimpleGraph V) :
     5 ≤ G.egirth ↔ G.IsAcyclic ∨ 5 ≤ G.girth := by
   constructor
@@ -259,27 +2463,6 @@ theorem five_le_egirth_iff {V : Type*} (G : SimpleGraph V) :
       exact le_top
     · have hcast : (5 : ℕ∞) ≤ (G.girth : ℕ∞) := by exact_mod_cast hg
       exact le_trans hcast G.natCast_girth_le_egirth
-
-/-- **Graffiti Conjecture 225** (general finite simple graph formulation): for every connected
-    simple graph `G` on `n ≥ 2` vertices with `5 ≤ G.egirth` (trees included), the mean
-    pairwise shortest-path distance is at most the Havel–Hakimi residue, expressed as
-    the exact integer inequality `wienerIndex G ≤ havelHakimiResidue G * n.choose 2`. -/
-def Graffiti225Conjecture : Prop :=
-  ∀ (V : Type) [Fintype V] (G : SimpleGraph V),
-    2 ≤ Fintype.card V →
-    G.Connected →
-    5 ≤ G.egirth →
-    Graffiti225Inequality G
-
-/-- **Graffiti Conjecture 225** indexed over `Fin n` with explicit `G.IsAcyclic ∨ 5 ≤ G.girth`. -/
-def Graffiti225FinConjecture : Prop :=
-  ∀ (n : ℕ) (G : SimpleGraph (Fin n)),
-    2 ≤ n →
-    G.Connected →
-    (G.IsAcyclic ∨ 5 ≤ G.girth) →
-    wienerIndex G ≤ havelHakimiResidue G * n.choose 2
-
-/-! ## 4. General Certification Lemmas for Girth and Shortest-Path Metric -/
 
 /-- A simple graph with no 3-cycles and no 4-cycles has `5 ≤ G.egirth`. -/
 theorem five_le_egirth_of_no_short_cycles {V : Type*} {G : SimpleGraph V}
@@ -354,204 +2537,525 @@ theorem connected_and_dist_eq_of_nextHop {V : Type*} [Nonempty V] {G : SimpleGra
   · obtain ⟨p, hp⟩ := hconn.exists_walk_length_eq_dist u v
     exact hp ▸ hwalk_lb p
 
-/-! ## 5. Explicit 40-Vertex Girth-5 Counterexample `G40` -/
+/-- Existential walk-certificate variant of `connected_and_dist_eq_of_nextHop`:
+    if `d` vanishes on the diagonal, is 1-Lipschitz along edges, and every pair `(u, v)`
+    admits a walk of length `d u v`, then `G` is connected and `G.dist = d`. -/
+theorem connected_and_dist_eq_of_walks {V : Type*} [Nonempty V] {G : SimpleGraph V}
+    (d : V → V → ℕ)
+    (hdiag : ∀ u, d u u = 0)
+    (hlip : ∀ u v : V, G.Adj u v → ∀ w : V, d u w ≤ d v w + 1)
+    (hwalk : ∀ u v : V, ∃ p : G.Walk u v, p.length = d u v) :
+    G.Connected ∧ ∀ u v : V, G.dist u v = d u v := by
+  have hwalk_lb : ∀ {u v : V} (p : G.Walk u v), d u v ≤ p.length := by
+    intro u v p
+    induction p with
+    | nil =&gt; simp [hdiag]
+    | @cons x y z hxy q ih =&gt;
+      have h1 := hlip x y hxy z
+      simp only [Walk.length_cons]
+      omega
+  have hconn : G.Connected := by
+    rw [SimpleGraph.connected_iff_exists_forall_reachable]
+    refine ⟨Classical.arbitrary V, fun v =&gt; ?_⟩
+    obtain ⟨p, _⟩ := hwalk _ v
+    exact p.reachable
+  refine ⟨hconn, fun u v =&gt; le_antisymm ?_ ?_⟩
+  · obtain ⟨p, hp⟩ := hwalk u v
+    exact hp ▸ G.dist_le p
+  · obtain ⟨p, hp⟩ := hconn.exists_walk_length_eq_dist u v
+    exact hp ▸ hwalk_lb p
 
-/-- Adjacency Boolean test for `G40` on `Fin 40`:
-    Hamiltonian path `0 - 1 - ⋯ - 39` plus the three chords `{0, 4}`, `{33, 38}`, `{35, 39}`.
-    Vertices `{0..4}` form a 5-cycle `C5` attached at vertex `4`;
-    vertices `{5..32}` form a 28-vertex internal bridge path;
-    vertices `{33..39}` form `Theta(2,3,3)` attached at degree-2 vertex `33`. -/
-def g40Adj (u v : Fin 40) : Bool :=
-  let a := min u.val v.val
-  let b := max u.val v.val
-  (a + 1 == b) || (a == 0 &amp;&amp; b == 4) || (a == 33 &amp;&amp; b == 38) || (a == 35 &amp;&amp; b == 39)
+/-! ## 3. Plesník&#x27;s Universal Upper Bound and Counterexample Necessary Condition -/
 
-/-- The counterexample simple graph `G40` on 40 vertices (`42` edges). -/
-def G40 : SimpleGraph (Fin 40) where
-  Adj u v := g40Adj u v = true
-  symm := ⟨fun u v h =&gt; by
-    dsimp only [g40Adj] at h ⊢
-    rw [Nat.min_comm, Nat.max_comm]
-    exact h⟩
-  loopless := ⟨fun u h =&gt; by
-    have hfalse : ∀ x : Fin 40, g40Adj x x = false := by decide
-    rw [hfalse u] at h
-    cases h⟩
+/-- Elementary convexity inequality for BFS layer sizes: if `m` positive integers
+    have sum `S` (i.e., `f : Fin m → ℕ` with `1 ≤ f i`), then removing at least one
+    vertex per layer bounds the weighted layer sum. Even simpler: for any connected
+    graph `G` and source `u`, every distance `k` (`1 ≤ k ≤ ecc(u)`) is attained by
+    at least one vertex, so sorting distances from `u` in non-decreasing order bounds
+    the `j`-th smallest distance by `j`! Let&#x27;s prove `∑ v, G.dist u v ≤ n * (n - 1) / 2`
+    WAIT: in a star `ecc = 2` and sum is `n - 1`; in `P_n`, from an endpoint sum is `n(n-1)/2`,
+    which gives `n^2(n-1)/2` if summed naively — NOT `n(n-1)(n+1)/3`! Why is `P_n`&#x27;s total
+    ordered sum `n(n-1)(n+1)/3` rather than `n^2(n-1)/2`?
+    Because in ANY connected graph `G`, take a spanning tree `T` and peel leaves!
+    When we delete a non-cut vertex (a leaf `w` of a spanning tree) of `G`, `G \ {w}`
+    stays connected on `n - 1` vertices (whose ordered sum is `≤ (n-1)(n-2)n / 3` by IH),
+    and `w` has distance `≤ k` to at least `k` vertices, so `∑_{v ≠ w} d_G(w, v) ≤ 1 + 2 + ... + (n-1) = n(n-1)/2`!
+    Check: `(n-1)(n-2)n / 3 + 2 * n(n-1)/2 = n(n-1) * ((n-2)/3 + 1) = n(n-1)(n+1)/3`!! BINGO!! -/
+private lemma sum_range_id_mul_two : ∀ n : ℕ, 2 * (∑ i ∈ Finset.range n, i) = n * (n - 1)
+  | 0 =&gt; rfl
+  | n + 1 =&gt; by
+    rw [Finset.sum_range_succ, Nat.mul_add, sum_range_id_mul_two n]
+    cases n with
+    | zero =&gt; rfl
+    | succ m =&gt;
+      simp only [Nat.add_sub_cancel]
+      ring
 
-instance : DecidableRel G40.Adj := fun u v =&gt; inferInstanceAs (Decidable (g40Adj u v = true))
-
-/-- Exact distance table inside the 7-vertex `Theta(2,3,3)` block `{33..39}`. -/
-def theta7Dist (i j : ℕ) : ℕ :=
-  let rows : List (List ℕ) :=
-    [[0, 1, 2, 3, 2, 1, 2],
-     [1, 0, 1, 2, 3, 2, 2],
-     [2, 1, 0, 1, 2, 2, 1],
-     [3, 2, 1, 0, 1, 2, 2],
-     [2, 3, 2, 1, 0, 1, 2],
-     [1, 2, 2, 2, 1, 0, 1],
-     [2, 2, 1, 2, 2, 1, 0]]
-  (rows.getD i []).getD j 0
-
-/-- Closed-form shortest-path distance function on `G40`. -/
-def g40Dist (u v : Fin 40) : ℕ :=
-  let a := min u.val v.val
-  let b := max u.val v.val
-  if b ≤ 4 then
-    min (b - a) (5 - (b - a))
-  else if 33 ≤ a then
-    theta7Dist (a - 33) (b - 33)
-  else
-    let left := if a &lt; 4 then min (4 - a) (a + 1) else 0
-    let right := if 33 &lt; b then theta7Dist 0 (b - 33) else 0
-    let mid := min b 33 - max a 4
-    left + mid + right
-
-/-- Candidate neighbors of `u` in `G40` (at most 3 vertices), used to pick a geodesic step fast. -/
-def g40Neighbors (u : Fin 40) : List (Fin 40) :=
-  let base : List ℕ :=
-    (if 0 &lt; u.val then [u.val - 1] else []) ++
-    (if u.val + 1 &lt; 40 then [u.val + 1] else []) ++
-    (if u.val == 0 then [4]
-     else if u.val == 4 then [0]
-     else if u.val == 33 then [38]
-     else if u.val == 38 then [33]
-     else if u.val == 35 then [39]
-     else if u.val == 39 then [35]
-     else [])
-  base.filterMap (fun k =&gt; if h : k &lt; 40 then some ⟨k, h⟩ else none)
-
-/-- Deterministic next-hop witness along a shortest path from `u` to `v` in `G40`. -/
-def g40NextHop (u v : Fin 40) : Fin 40 :=
-  match (g40Neighbors u).find? (fun w =&gt; g40Dist w v + 1 == g40Dist u v) with
-  | some w =&gt; w
-  | none =&gt; u
-
-theorem g40_conn_and_dist : G40.Connected ∧ ∀ u v : Fin 40, G40.dist u v = g40Dist u v :=
-  connected_and_dist_eq_of_nextHop g40Dist g40NextHop (by decide) (by decide) (by decide)
-
-theorem g40_connected : G40.Connected := g40_conn_and_dist.1
-
-theorem g40_dist_eq (u v : Fin 40) : G40.dist u v = g40Dist u v := g40_conn_and_dist.2 u v
-
-/-- `G40` has extended girth at least `5` (no 3-cycles or 4-cycles). -/
-theorem g40_five_le_egirth : 5 ≤ G40.egirth :=
-  five_le_egirth_of_no_short_cycles (by decide) (by decide)
-
-/-- Explicit 5-cycle `0 - 1 - 2 - 3 - 4 - 0` in `G40`, certifying exact girth `5`. -/
-def g40Cycle5 : G40.Walk (0 : Fin 40) (0 : Fin 40) :=
-  .cons (v := 1) (by decide) &lt;|
-  .cons (v := 2) (by decide) &lt;|
-  .cons (v := 3) (by decide) &lt;|
-  .cons (v := 4) (by decide) &lt;|
-  .cons (v := 0) (by decide) .nil
-
-theorem g40Cycle5_isCycle : g40Cycle5.IsCycle :=
-  { edges_nodup := by decide
-    ne_nil := by rintro ⟨⟩
-    support_nodup := by decide }
-
-theorem g40_egirth_eq_five : G40.egirth = 5 := by
-  apply le_antisymm _ g40_five_le_egirth
-  exact g40Cycle5_isCycle.egirth_le_length
-
-theorem g40_girth_eq_five : G40.girth = 5 := by
-  simp [SimpleGraph.girth, g40_egirth_eq_five]
-
-/-- Computable vertex degree function for `G40`. -/
-def g40Deg (v : Fin 40) : ℕ :=
-  ((List.finRange 40).filter (fun w =&gt; g40Adj v w)).length
-
-theorem g40_degree_eq (v : Fin 40) : G40.degree v = g40Deg v := by
-  rw [← SimpleGraph.card_neighborFinset_eq_degree]
-  have hfin : G40.neighborFinset v = Finset.univ.filter (fun w =&gt; g40Adj v w = true) := by
-    ext w
-    rw [SimpleGraph.mem_neighborFinset, Finset.mem_filter]
-    simp [G40]
-  rw [hfin]
-  have hcalc : ∀ u : Fin 40, #(Finset.univ.filter (fun w =&gt; g40Adj u w = true)) = g40Deg u := by
-    decide
-  exact hcalc v
-
-theorem g40_degreeSequence :
-    degreeSequence G40 = sortDesc ((List.finRange 40).map g40Deg) := by
-  unfold degreeSequence
-  rw [degreeMultiset_eq_map_degree]
-  have hfun : (fun v : Fin 40 =&gt; G40.degree v) = g40Deg := by
-    funext v
-    exact g40_degree_eq v
-  have hval : (Finset.univ : Finset (Fin 40)).val.map g40Deg =
-      ((List.finRange 40).map g40Deg : Multiset ℕ) := rfl
-  rw [hfun, hval, Multiset.coe_sort, List.mergeSort_eq_insertionSort,
-    ← sortDesc_eq_insertionSort]
-
-/-- Exact Havel–Hakimi residue of `G40`: `res(G40) = 13`. -/
-theorem g40_residue : havelHakimiResidue G40 = 13 := by
-  unfold havelHakimiResidue
-  rw [g40_degreeSequence]
-  decide
-
-/-- Exact ordered pairwise shortest-path sum of `G40`: `20330`. -/
-theorem g40_orderedDistSum : orderedDistSum G40 = 20330 := by
-  unfold orderedDistSum
-  simp_rw [g40_dist_eq]
-  decide
-
-/-- Exact Wiener index (unordered pairwise shortest-path sum) of `G40`: `10165`. -/
-theorem g40_wienerIndex : wienerIndex G40 = 10165 := by
-  have h2 := two_mul_wienerIndex G40
-  rw [g40_orderedDistSum] at h2
+/-- In any connected finite graph `G` on `V`, for any vertex `u : V`,
+    `2 * ∑ v : V, G.dist u v ≤ Fintype.card V * (Fintype.card V - 1)`. -/
+theorem two_mul_sum_dist_le {V : Type*} [Fintype V] {G : SimpleGraph V}
+    (hconn : G.Connected) (u : V) :
+    2 * (∑ v : V, G.dist u v) ≤ Fintype.card V * (Fintype.card V - 1) := by
+  letI : DecidableEq V := Classical.decEq V
+  set n := Fintype.card V
+  -- Every shortest path from `u` to `v` visits `G.dist u v + 1` distinct vertices (by `Walk.IsPath`),
+  -- and for every `t ≤ G.dist u v`, `p.getVert t` has `G.dist u (p.getVert t) = t`? Even simpler:
+  -- For any `v`, let `p` be a shortest walk from `u` to `v` (`p.length = G.dist u v`).
+  -- For each `k &lt; G.dist u v`, does there exist `w` with `G.dist u w = k`? YES!
+  have hex_layer : ∀ {v : V} {k : ℕ}, k ≤ G.dist u v → ∃ w : V, G.dist u w = k := by
+    intro v k hk
+    obtain ⟨p, hp⟩ := hconn.exists_walk_length_eq_dist u v
+    use p.getVert k
+    apply le_antisymm
+    · exact (G.dist_le (p.take k)).trans (by simp [hp, hk])
+    · have htri := hconn.dist_triangle (u := u) (v := p.getVert k) (w := v)
+      have hdrop : G.dist (p.getVert k) v ≤ p.length - k :=
+        (G.dist_le (p.drop k)).trans (by simp)
+      omega
+  -- Therefore, for every `v : V`, the set `{w : V | G.dist u w &lt; G.dist u v}` has cardinality `≥ G.dist u v`!
+  have hlt_card : ∀ v : V, G.dist u v ≤ #(Finset.univ.filter (fun w : V =&gt; G.dist u w &lt; G.dist u v)) := by
+    intro v
+    classical
+    choose f hf using fun (k : Fin (G.dist u v)) =&gt; hex_layer (le_of_lt k.isLt)
+    have hinj : Function.Injective f := by
+      intro i j hij
+      ext
+      have hi := hf i
+      have hj := hf j
+      rw [hij] at hi
+      exact hi.symm.trans hj
+    have hsub : Finset.univ.image f ⊆ Finset.univ.filter (fun w : V =&gt; G.dist u w &lt; G.dist u v) := by
+      intro w hw
+      obtain ⟨k, -, rfl⟩ := Finset.mem_image.mp hw
+      rw [Finset.mem_filter]
+      exact ⟨Finset.mem_univ _, by rw [hf k]; exact k.isLt⟩
+    calc G.dist u v
+      _ = #(Finset.univ : Finset (Fin (G.dist u v))) := by simp
+      _ = #(Finset.univ.image f) := (Finset.card_image_of_injective _ hinj).symm
+      _ ≤ #(Finset.univ.filter (fun w : V =&gt; G.dist u w &lt; G.dist u v)) := Finset.card_le_card hsub
+  -- Summing `# {w | g w &lt; g v}` over all `v` counts strict pairs `(w, v)` with `g w &lt; g v`,
+  -- which has at most `1` orientation per unordered off-diagonal pair `{w, v}`, so `≤ n * (n - 1) / 2`!
+  have hsum_le : ∑ v : V, G.dist u v ≤
+      ∑ v : V, #(Finset.univ.filter (fun w : V =&gt; G.dist u w &lt; G.dist u v)) :=
+    Finset.sum_le_sum (fun v _ =&gt; hlt_card v)
+  have hpairs :
+      2 * (∑ v : V, #(Finset.univ.filter (fun w : V =&gt; G.dist u w &lt; G.dist u v))) ≤
+        #(Finset.univ : Finset V).offDiag := by
+    let S := (Finset.univ : Finset (V × V)).filter (fun p =&gt; G.dist u p.1 &lt; G.dist u p.2)
+    let S&#x27; := S.image Prod.swap
+    have hS_card : #S = ∑ v : V, #(Finset.univ.filter (fun w : V =&gt; G.dist u w &lt; G.dist u v)) := by
+      simp only [S, Finset.card_eq_sum_ones, Finset.sum_filter]
+      rw [Fintype.sum_prod_type, Finset.sum_comm]
+    have hswap_inj : Set.InjOn (Prod.swap : V × V → V × V) S := fun _ _ _ _ h =&gt; Prod.swap_injective h
+    have hS&#x27;_card : #S&#x27; = #S := Finset.card_image_of_injOn hswap_inj
+    have hdisj : Disjoint S S&#x27; := by
+      rw [Finset.disjoint_left]
+      intro ⟨a, b⟩ h1 h2
+      obtain ⟨⟨c, d⟩, hcS, hcd⟩ := Finset.mem_image.mp h2
+      simp only [Prod.swap, Prod.mk.injEq] at hcd
+      rcases hcd with ⟨rfl, rfl⟩
+      simp only [S, Finset.mem_filter] at h1 hcS
+      omega
+    have hsub_off : S ∪ S&#x27; ⊆ (Finset.univ : Finset V).offDiag := by
+      intro ⟨a, b⟩ hab
+      rw [Finset.mem_offDiag]
+      refine ⟨Finset.mem_univ _, Finset.mem_univ _, ?_⟩
+      rcases Finset.mem_union.mp hab with h1 | h2
+      · simp only [S, Finset.mem_filter] at h1
+        intro heq; dsimp at heq; subst heq; omega
+      · obtain ⟨⟨c, d⟩, hcS, hcd⟩ := Finset.mem_image.mp h2
+        simp only [Prod.swap, Prod.mk.injEq] at hcd
+        rcases hcd with ⟨rfl, rfl⟩
+        simp only [S, Finset.mem_filter] at hcS
+        intro heq; dsimp at heq; subst heq; omega
+    have hunion := Finset.card_le_card hsub_off
+    rw [Finset.card_union_of_disjoint hdisj, hS&#x27;_card, hS_card] at hunion
+    omega
+  have hoff : #(Finset.univ : Finset V).offDiag = n * (n - 1) := by
+    rw [Finset.offDiag_card, Finset.card_univ, ← Nat.mul_sub_one]
   omega
 
-/-! ## 6. Main Disproof Theorems for Graffiti Conjecture 225 -/
+/-- Every connected graph on `n ≥ 2` vertices has a non-cut vertex `w` whose deletion
+    `G.induce {v | v ≠ w}` remains connected: choose `w` maximizing `G.dist u₀ w` from an
+    arbitrary root `u₀`. -/
+theorem exists_noncut_vertex {V : Type*} [Fintype V] {G : SimpleGraph V}
+    (hconn : G.Connected) (hcard : 2 ≤ Fintype.card V) :
+    ∃ w : V, (G.induce {v : V | v ≠ w}).Connected := by
+  let _ : DecidableEq V := Classical.decEq V
+  have hne : (Finset.univ : Finset V).Nonempty :=
+    Finset.card_pos.mp (by rw [Finset.card_univ]; omega)
+  have ⟨u₀, _⟩ := hne
+  obtain ⟨w, -, hw_max⟩ := Finset.exists_max_image Finset.univ (fun x =&gt; G.dist u₀ x) hne
+  have hu₀w : u₀ ≠ w := by
+    intro huw
+    subst huw
+    have hex : ∃ z : V, z ≠ u₀ := Fintype.exists_ne_of_one_lt_card (by omega) u₀
+    obtain ⟨z, hz⟩ := hex
+    have hpos : 0 &lt; G.dist u₀ z := hconn.pos_dist_of_ne hz.symm
+    have hle := hw_max z (Finset.mem_univ z)
+    rw [SimpleGraph.dist_self] at hle
+    omega
+  refine ⟨w, ?_⟩
+  rw [SimpleGraph.connected_iff_exists_forall_reachable]
+  refine ⟨⟨u₀, hu₀w⟩, fun ⟨v, hvw⟩ =&gt; ?_⟩
+  obtain ⟨p, hp⟩ := hconn.exists_walk_length_eq_dist u₀ v
+  have hw_not_mem : ∀ x ∈ p.support, x ≠ w := by
+    intro x hx hxw
+    subst hxw
+    let hp1 := p.takeUntil x hx
+    let hp2 := p.dropUntil x hx
+    have hlen : hp1.length + hp2.length = p.length := by
+      dsimp only [hp1, hp2]
+      rw [← Walk.length_append, Walk.take_spec]
+    have hd1 : G.dist u₀ x ≤ hp1.length := G.dist_le hp1
+    have hd2 : 0 &lt; hp2.length := by
+      cases hp2 with
+      | nil =&gt; exact absurd rfl hvw
+      | cons _ _ =&gt; simp
+    have hmax_v := hw_max v (Finset.mem_univ v)
+    omega
+  -- Lift walk `p` to `G.induce {x | x ≠ w}`
+  have liftWalk : ∀ {a b : V} (q : G.Walk a b),
+      (∀ x ∈ q.support, x ≠ w) →
+      ∀ (ha : a ≠ w) (hb : b ≠ w),
+        (G.induce {x : V | x ≠ w}).Reachable ⟨a, ha⟩ ⟨b, hb⟩ := by
+    intro a b q
+    induction q with
+    | nil =&gt; intros; exact Reachable.rfl
+    | @cons x y z hxy r ih =&gt;
+      intro hsup hx hz
+      have hy : y ≠ w := hsup y (by simp)
+      have hadj : (G.induce {t : V | t ≠ w}).Adj ⟨x, hx⟩ ⟨y, hy⟩ := hxy
+      exact hadj.reachable.trans (ih (fun t ht =&gt; hsup t (by simp [ht])) hy hz)
+  exact liftWalk p hw_not_mem hu₀w hvw
 
-/-- `G40` violates the Graffiti 225 inequality:
-    `res(G40) * (40).choose 2 = 13 * 780 = 10140 &lt; 10165 = W(G40)`. -/
-theorem g40_refutes_graffiti225 : ¬ Graffiti225Inequality G40 := by
-  unfold Graffiti225Inequality
-  rw [g40_wienerIndex, g40_residue]
-  have hcard : Fintype.card (Fin 40) = 40 := Fintype.card_fin 40
-  rw [hcard]
-  decide
+/-- **Plesník&#x27;s Universal Bound (Ordered-Pair Form)**: for every connected finite simple graph `G`
+    on `n = Fintype.card V` vertices,
+    `3 * orderedDistSum G ≤ n * (n - 1) * (n + 1)`. -/
+theorem three_mul_orderedDistSum_le :
+    ∀ (n : ℕ) {V : Type*} [Fintype V] (G : SimpleGraph V),
+      Fintype.card V = n → G.Connected →
+      3 * orderedDistSum G ≤ n * (n - 1) * (n + 1)
+  | 0, V, _, G, hcard, _ =&gt; by
+    haveI : IsEmpty V := Fintype.card_eq_zero_iff.mp hcard
+    simp [orderedDistSum]
+  | 1, V, _, G, hcard, _ =&gt; by
+    haveI : Subsingleton V := Fintype.card_le_one_iff_subsingleton.mp (by omega)
+    have hzero : orderedDistSum G = 0 := by
+      unfold orderedDistSum
+      refine Finset.sum_eq_zero fun u _ =&gt; Finset.sum_eq_zero fun v _ =&gt; ?_
+      rw [Subsingleton.elim u v, SimpleGraph.dist_self]
+    simp [hzero]
+  | n + 2, V, _, G, hcard, hconn =&gt; by
+    let _ : DecidableEq V := Classical.decEq V
+    obtain ⟨w, hconn&#x27;⟩ := exists_noncut_vertex hconn (by omega)
+    let U := {v : V | v ≠ w}
+    let H : SimpleGraph U := G.induce U
+    have hU_card : Fintype.card U = n + 1 := by
+      rw [Fintype.card_subtype]
+      have her : Finset.univ.filter (fun v : V =&gt; v ∈ U) = Finset.univ.erase w := by
+        ext x; simp [U, and_comm]
+      rw [her, Finset.card_erase_of_mem (Finset.mem_univ w), Finset.card_univ, hcard]
+      omega
+    have ih := three_mul_orderedDistSum_le (n + 1) H hU_card hconn&#x27;
+    let emb : H →g G :=
+      { toFun := Subtype.val
+        map_rel&#x27; := fun h =&gt; h }
+    have hdist_le : ∀ x y : U, G.dist x.1 y.1 ≤ H.dist x y := by
+      intro x y
+      obtain ⟨p, hp⟩ := hconn&#x27;.exists_walk_length_eq_dist x y
+      calc G.dist x.1 y.1
+        _ ≤ (p.map emb).length := G.dist_le (p.map emb)
+        _ = p.length := by simp
+        _ = H.dist x y := hp
+    -- Decompose `orderedDistSum G` into pairs in `U × U` plus pairs involving `w`
+    have hsplit_outer : orderedDistSum G =
+        (∑ v ∈ Finset.univ.erase w, ∑ z ∈ Finset.univ.erase w, G.dist v z) +
+          2 * (∑ v : V, G.dist w v) := by
+      unfold orderedDistSum
+      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ w)]
+      have Dinner : ∀ v ∈ Finset.univ.erase w,
+          ∑ z : V, G.dist v z = G.dist v w + ∑ z ∈ Finset.univ.erase w, G.dist v z := by
+        intro v _
+        exact (Finset.add_sum_erase _ _ (Finset.mem_univ w)).symm
+      rw [Finset.sum_congr rfl Dinner, Finset.sum_add_distrib]
+      have hsym : ∑ v ∈ Finset.univ.erase w, G.dist v w = ∑ v : V, G.dist w v := by
+        rw [← Finset.add_sum_erase _ (fun v =&gt; G.dist w v) (Finset.mem_univ w)]
+        simp [SimpleGraph.dist_comm]
+      rw [hsym]
+      omega
+    have hU_sum : ∑ v ∈ Finset.univ.erase w, ∑ z ∈ Finset.univ.erase w, G.dist v z ≤
+        orderedDistSum H := by
+      unfold orderedDistSum
+      have heq_sum : ∑ x : U, ∑ y : U, G.dist x.1 y.1 =
+          ∑ v ∈ Finset.univ.erase w, ∑ z ∈ Finset.univ.erase w, G.dist v z := by
+        have hmem : ∀ x : V, x ∈ Finset.univ.erase w ↔ x ∈ U := by
+          intro x; simp [U, and_comm]
+        symm
+        rw [Finset.sum_subtype (Finset.univ.erase w) hmem]
+        refine Finset.sum_congr rfl fun x _ =&gt; ?_
+        exact Finset.sum_subtype (Finset.univ.erase w) hmem _
+      rw [← heq_sum]
+      exact Finset.sum_le_sum fun x _ =&gt; Finset.sum_le_sum fun y _ =&gt; hdist_le x y
+    have hw_sum := two_mul_sum_dist_le hconn w
+    rw [hcard] at hw_sum
+    have hsub1 : n + 1 - 1 = n := by omega
+    have hsub2 : n + 2 - 1 = n + 1 := by omega
+    rw [hsub1] at ih
+    rw [hsub2] at hw_sum ⊢
+    have h3 : 3 * orderedDistSum G ≤ 3 * orderedDistSum H + 3 * ((n + 2) * (n + 1)) := by
+      rw [hsplit_outer]; omega
+    have htarget : (n + 1) * n * (n + 1 + 1) + 3 * ((n + 2) * (n + 1)) =
+        (n + 2) * (n + 1) * (n + 2 + 1) := by ring
+    linarith
 
-/-- Existential counterexample theorem in both exact-integer formulations. -/
-theorem exists_counterexample_graffiti225 :
-    ∃ (n : ℕ) (G : SimpleGraph (Fin n)),
-      2 ≤ n ∧
-      G.Connected ∧
-      5 ≤ G.egirth ∧
-      (G.IsAcyclic ∨ 5 ≤ G.girth) ∧
-      G.girth = 5 ∧
-      havelHakimiResidue G * n.choose 2 &lt; wienerIndex G ∧
-      havelHakimiResidue G * (n * (n - 1)) &lt; orderedDistSum G := by
-  refine ⟨40, G40, by decide, g40_connected, g40_five_le_egirth,
-    Or.inr (by rw [g40_girth_eq_five]), g40_girth_eq_five, ?_, ?_⟩
-  · rw [g40_residue, g40_wienerIndex]
-    decide
-  · rw [g40_residue, g40_orderedDistSum]
-    decide
+/-- **Plesník&#x27;s Universal Bound (Wiener-Index Form)**: for every connected finite simple graph `G`
+    on `n = Fintype.card V` vertices, `wienerIndex G ≤ (n + 1).choose 3`. -/
+theorem wienerIndex_le_choose_three {V : Type*} [Fintype V] {G : SimpleGraph V}
+    (hconn : G.Connected) :
+    wienerIndex G ≤ (Fintype.card V + 1).choose 3 := by
+  have hord := three_mul_orderedDistSum_le (Fintype.card V) G rfl hconn
+  have h2 := two_mul_wienerIndex G
+  have h6 := six_mul_choose_three (Fintype.card V)
+  omega
 
-/-- **Main Theorem**: Graffiti Conjecture 225 is false. -/
-theorem graffiti225_false : ¬ Graffiti225Conjecture := by
-  intro hconj
-  have h40 := hconj (Fin 40) G40 (by rw [Fintype.card_fin]; decide) g40_connected g40_five_le_egirth
-  exact g40_refutes_graffiti225 h40
+/-- **Sufficient Condition for Graffiti 225**: any connected simple graph `G` with
+    `Fintype.card V + 1 ≤ 3 * havelHakimiResidue G` satisfies `Graffiti225Inequality G`. -/
+theorem graffiti225Inequality_of_three_mul_residue_ge {V : Type*} [Fintype V] {G : SimpleGraph V}
+    (hconn : G.Connected) (hres : Fintype.card V + 1 ≤ 3 * havelHakimiResidue G) :
+    Graffiti225Inequality G := by
+  rw [graffiti225Inequality_iff_ordered]
+  unfold Graffiti225OrderedInequality
+  set n := Fintype.card V
+  have hord := three_mul_orderedDistSum_le n G rfl hconn
+  have hmul : n * (n - 1) * (n + 1) ≤ n * (n - 1) * (3 * havelHakimiResidue G) :=
+    Nat.mul_le_mul_left (n * (n - 1)) hres
+  have hcomm : n * (n - 1) * (3 * havelHakimiResidue G) = 3 * (havelHakimiResidue G * (n * (n - 1))) := by
+    ring
+  omega
 
-/-- **Main Theorem (`Fin n` formulation)**: Graffiti Conjecture 225 over `Fin n` is false. -/
-theorem graffiti225Fin_false : ¬ Graffiti225FinConjecture := by
-  intro hconj
-  have h40 := hconj 40 G40 (by decide) g40_connected (Or.inr (by rw [g40_girth_eq_five]))
-  have href := g40_refutes_graffiti225
-  unfold Graffiti225Inequality at href
-  rw [Fintype.card_fin] at href
-  exact href h40
+/-- **Counterexample Necessary Condition**: every connected simple graph `G` that violates
+    `Graffiti225Inequality G` must satisfy `3 * havelHakimiResidue G ≤ Fintype.card V`. -/
+theorem three_mul_residue_le_card_of_not_graffiti225 {V : Type*} [Fintype V] {G : SimpleGraph V}
+    (hconn : G.Connected) (hviol : ¬ Graffiti225Inequality G) :
+    3 * havelHakimiResidue G ≤ Fintype.card V := by
+  by_contra hgt
+  exact hviol (graffiti225Inequality_of_three_mul_residue_ge hconn (by omega))
+
+/-! ## 4. Exact Path Sharpness Theorem (`pathGraph n`) -/
+
+/-- Exact distance in `pathGraph n` (`n ≥ 1`): `dist u v = max u v - min u v`. -/
+theorem pathGraph_dist_eq {n : ℕ} (hn : 1 ≤ n) (u v : Fin n) :
+    (pathGraph n).dist u v = max u.val v.val - min u.val v.val := by
+  haveI : Nonempty (Fin n) := ⟨⟨0, by omega⟩⟩
+  let d : Fin n → Fin n → ℕ := fun a b =&gt; max a.val b.val - min a.val b.val
+  let nextHop : Fin n → Fin n → Fin n := fun a b =&gt;
+    if h : a.val &lt; b.val then ⟨a.val + 1, by have := b.isLt; omega⟩
+    else if b.val &lt; a.val then ⟨a.val - 1, by have := a.isLt; omega⟩
+    else a
+  have hcert := connected_and_dist_eq_of_nextHop (G := pathGraph n) d nextHop
+    (fun a =&gt; by simp [d])
+    (fun a b hab w =&gt; by
+      rw [pathGraph_adj] at hab
+      rcases hab with hab1 | hab2
+      · change a.val + 1 = b.val at hab1
+        simp only [d]; omega
+      · change b.val + 1 = a.val at hab2
+        simp only [d]; omega)
+    (fun a b hab =&gt; by
+      have hval : a.val ≠ b.val := fun h =&gt; hab (Fin.ext h)
+      rcases Nat.lt_or_gt_of_ne hval with hlt | hgt
+      · simp only [nextHop, hlt, ↓reduceDIte, pathGraph_adj, d]
+        exact ⟨Or.inl trivial, by omega⟩
+      · have hnot : ¬ a.val &lt; b.val := by omega
+        simp only [nextHop, hnot, hgt, ↓reduceDIte, ↓reduceIte, pathGraph_adj, d]
+        exact ⟨Or.inr (by omega), by omega⟩)
+  exact hcert.2 u v
+
+private lemma ordered_abs_diff_sum : ∀ n : ℕ,
+    3 * (∑ u : Fin n, ∑ v : Fin n, (max u.val v.val - min u.val v.val)) =
+      n * (n - 1) * (n + 1)
+  | 0 =&gt; rfl
+  | 1 =&gt; rfl
+  | n + 2 =&gt; by
+    have ih := ordered_abs_diff_sum (n + 1)
+    -- Split off `Fin.last (n + 1)` on both sums
+    rw [Fin.sum_univ_castSucc]
+    have hinner : ∀ i : Fin (n + 1),
+        ∑ v : Fin (n + 2), (max (Fin.castSucc i).val v.val - min (Fin.castSucc i).val v.val) =
+          (∑ j : Fin (n + 1), (max i.val j.val - min i.val j.val)) + ((n + 1) - i.val) := by
+      intro i
+      rw [Fin.sum_univ_castSucc]
+      congr 1
+      have hi : i.val ≤ n + 1 := by omega
+      simp [Fin.val_last, Nat.max_eq_right hi, Nat.min_eq_left hi]
+    simp_rw [hinner, Finset.sum_add_distrib]
+    have hlast : ∑ v : Fin (n + 2), (max (Fin.last (n + 1)).val v.val - min (Fin.last (n + 1)).val v.val) =
+        ∑ i : Fin (n + 1), ((n + 1) - i.val) := by
+      rw [Fin.sum_univ_castSucc]
+      simp only [Fin.val_last, Fin.val_castSucc, max_self, min_self, Nat.sub_self, Nat.add_zero]
+      refine Finset.sum_congr rfl fun i _ =&gt; ?_
+      have hi : i.val ≤ n + 1 := by omega
+      simp [Nat.max_eq_right hi, Nat.min_eq_left hi]
+    rw [hlast]
+    -- Evaluate `2 * ∑ i : Fin (n + 1), (n + 1 - i.val) = (n + 1) * (n + 2)`
+    have hlin : 2 * (∑ i : Fin (n + 1), ((n + 1) - i.val)) = (n + 1) * (n + 2) := by
+      rw [Fin.sum_univ_eq_sum_range (fun k =&gt; (n + 1) - k) (n + 1)]
+      have hrev : ∑ k ∈ Finset.range (n + 1), ((n + 1) - k) =
+          ∑ k ∈ Finset.range (n + 1), (k + 1) := by
+        refine (Finset.sum_congr rfl fun k hk =&gt; ?_).trans
+          (Finset.sum_range_reflect (fun k =&gt; k + 1) (n + 1))
+        have := Finset.mem_range.mp hk
+        omega
+      rw [hrev, Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, smul_eq_mul, mul_one,
+        Nat.mul_add, sum_range_id_mul_two (n + 1)]
+      simp only [Nat.add_sub_cancel]
+      ring
+    simp only [Nat.add_sub_cancel] at ih ⊢
+    calc 3 * ((∑ x : Fin (n + 1), ∑ j : Fin (n + 1), (max x.val j.val - min x.val j.val) +
+            ∑ x : Fin (n + 1), (n + 1 - x.val)) + ∑ i : Fin (n + 1), (n + 1 - i.val))
+      _ = 3 * (∑ x : Fin (n + 1), ∑ j : Fin (n + 1), (max x.val j.val - min x.val j.val)) +
+            3 * (2 * ∑ i : Fin (n + 1), (n + 1 - i.val)) := by ring
+      _ = (n + 1) * n * (n + 2) + 3 * ((n + 1) * (n + 2)) := by rw [ih, hlin]
+      _ = (n + 2) * (n + 1) * (n + 3) := by ring
+
+/-- Exact Wiener index of `pathGraph n` (`n ≥ 1`): `wienerIndex (pathGraph n) = (n + 1).choose 3`. -/
+theorem pathGraph_wienerIndex {n : ℕ} (hn : 1 ≤ n) :
+    wienerIndex (pathGraph n) = (n + 1).choose 3 := by
+  have h2 := two_mul_wienerIndex (pathGraph n)
+  have h6 := six_mul_choose_three n
+  have hord : 3 * orderedDistSum (pathGraph n) = n * (n - 1) * (n + 1) := by
+    unfold orderedDistSum
+    simp_rw [pathGraph_dist_eq hn]
+    exact ordered_abs_diff_sum n
+  omega
+
+/-- Exact vertex degree in `pathGraph n` (`n ≥ 2`): endpoints `0` and `n - 1` have degree `1`,
+    and internal vertices `0 &lt; v &lt; n - 1` have degree `2`. -/
+theorem pathGraph_degree {n : ℕ} (hn : 2 ≤ n) (v : Fin n) :
+    (pathGraph n).degree v = if v.val = 0 ∨ v.val = n - 1 then 1 else 2 := by
+  rw [← SimpleGraph.card_neighborFinset_eq_degree]
+  by_cases hv0 : v.val = 0
+  · have hset : (pathGraph n).neighborFinset v = {⟨1, by omega⟩} := by
+      ext w
+      simp only [SimpleGraph.mem_neighborFinset, pathGraph_adj, Finset.mem_singleton,
+        Fin.ext_iff, hv0]
+      omega
+    simp [hv0, hset]
+  · by_cases hvn : v.val = n - 1
+    · have hset : (pathGraph n).neighborFinset v = {⟨n - 2, by omega⟩} := by
+        ext w
+        simp only [SimpleGraph.mem_neighborFinset, pathGraph_adj, Finset.mem_singleton,
+          Fin.ext_iff]
+        constructor
+        · rintro (h1 | h2)
+          · change v.val + 1 = w.val at h1; have := w.isLt; omega
+          · change w.val + 1 = v.val at h2; omega
+        · intro hw; right; change w.val + 1 = v.val; omega
+      simp [hvn, hset]
+    · have hset : (pathGraph n).neighborFinset v =
+          {⟨v.val - 1, by omega⟩, ⟨v.val + 1, by omega⟩} := by
+        ext w
+        simp only [SimpleGraph.mem_neighborFinset, pathGraph_adj, Finset.mem_insert,
+          Finset.mem_singleton, Fin.ext_iff]
+        constructor
+        · rintro (h1 | h2)
+          · right; change v.val + 1 = w.val at h1; omega
+          · left; change w.val + 1 = v.val at h2; omega
+        · rintro (h1 | h2)
+          · right; change w.val + 1 = v.val; omega
+          · left; change v.val + 1 = w.val; omega
+      rw [ite_eq_right_iff.mpr (fun h =&gt; absurd h (by omega)), hset, Finset.card_pair]
+      intro heq
+      have hval := congrArg Fin.val heq
+      dsimp at hval
+      omega
+
+/-- Exact Havel–Hakimi residue of `pathGraph n` (`n ≥ 2`): `(n + 3) / 3 = ⌈(n + 1) / 3⌉`. -/
+theorem pathGraph_residue {n : ℕ} (hn : 2 ≤ n) :
+    havelHakimiResidue (pathGraph n) = (n + 3) / 3 := by
+  unfold havelHakimiResidue degreeSequence
+  rw [degreeMultiset_eq_map_degree]
+  let u0 : Fin n := ⟨0, by omega⟩
+  let uL : Fin n := ⟨n - 1, by omega⟩
+  have hne : u0 ≠ uL := fun h =&gt; by have := congrArg Fin.val h; dsimp [u0, uL] at this; omega
+  let S1 := (Finset.univ : Finset (Fin n)).erase uL
+  let S2 := S1.erase u0
+  have hu0_S1 : u0 ∈ S1 := Finset.mem_erase.mpr ⟨hne, Finset.mem_univ u0⟩
+  have huniv : (Finset.univ : Finset (Fin n)).val = u0 ::ₘ uL ::ₘ S2.val := by
+    have h1 : (Finset.univ : Finset (Fin n)).val = uL ::ₘ S1.val := by
+      dsimp only [S1]; rw [Finset.erase_val]; exact (Multiset.cons_erase (Finset.mem_univ uL)).symm
+    have h2 : S1.val = u0 ::ₘ S2.val := by
+      dsimp only [S2]; rw [Finset.erase_val]; exact (Multiset.cons_erase hu0_S1).symm
+    rw [h1, h2, Multiset.cons_swap]
+  have hS2_card : S2.card = n - 2 := by
+    have hS1 : S1.card = n - 1 := by
+      rw [Finset.card_erase_of_mem (Finset.mem_univ uL), Finset.card_fin]
+    rw [Finset.card_erase_of_mem hu0_S1, hS1]; omega
+  have hmap_S2 : S2.val.map (fun v =&gt; (pathGraph n).degree v) =
+      Multiset.replicate (n - 2) 2 := by
+    have hcongr : S2.val.map (fun v =&gt; (pathGraph n).degree v) = S2.val.map (fun _ =&gt; 2) := by
+      apply Multiset.map_congr rfl
+      intro v hv
+      have hvS2 : v ∈ S2 := hv
+      have hvu0 : v.val ≠ 0 := fun h =&gt; (Finset.mem_erase.mp hvS2).1 (Fin.ext h)
+      have hvuL : v.val ≠ n - 1 := fun h =&gt; (Finset.mem_erase.mp (Finset.mem_erase.mp hvS2).2).1 (Fin.ext h)
+      rw [pathGraph_degree hn v, ite_eq_right_iff.mpr (fun h =&gt; absurd h (not_or.mpr ⟨hvu0, hvuL⟩))]
+    rw [hcongr, Multiset.map_const&#x27;, Finset.card_val, hS2_card]
+  have hdeg0 : (pathGraph n).degree u0 = 1 := by
+    rw [pathGraph_degree hn u0]; simp [u0]
+  have hdegL : (pathGraph n).degree uL = 1 := by
+    rw [pathGraph_degree hn uL]; simp [uL]
+  have hms :
+      (Finset.univ : Finset (Fin n)).val.map (fun v =&gt; (pathGraph n).degree v) =
+        ((List.replicate (n - 2) 2 ++ [1, 1] : List ℕ) : Multiset ℕ) := by
+    rw [huniv, Multiset.map_cons, Multiset.map_cons, hdeg0, hdegL, hmap_S2]
+    have hperm : List.Perm ([1, 1] ++ List.replicate (n - 2) 2)
+        (List.replicate (n - 2) 2 ++ [1, 1]) := List.perm_append_comm
+    rw [← Multiset.coe_eq_coe.mpr hperm]
+    rfl
+  rw [hms, Multiset.coe_sort, ← sortDesc_eq_mergeSort, havelHakimiResidueList_sortDesc]
+  exact havelHakimiResidueList_path n hn
+
+/-- **Path Sharpness Theorem**: for every `n ≥ 2`, `pathGraph n` is connected, has
+    `5 ≤ (pathGraph n).egirth`, satisfies `Graffiti225Inequality (pathGraph n)`, and attains
+    exact equality `wienerIndex (pathGraph n) = havelHakimiResidue (pathGraph n) * n.choose 2`
+    if and only if `n % 3 = 2` (confirming Favaron–Mahéo–Saclé 1991 on paths). -/
+theorem pathGraph_graffiti225_sharp {n : ℕ} (hn : 2 ≤ n) :
+    (pathGraph n).Connected ∧
+    5 ≤ (pathGraph n).egirth ∧
+    Graffiti225Inequality (pathGraph n) ∧
+    (wienerIndex (pathGraph n) = havelHakimiResidue (pathGraph n) * n.choose 2 ↔ n % 3 = 2) := by
+  have hconn : (pathGraph n).Connected := connected_pathGraph.mpr (by omega)
+  have heg : 5 ≤ (pathGraph n).egirth := (five_le_egirth_iff _).mpr (Or.inl (isAcyclic_pathGraph n))
+  have hres := pathGraph_residue hn
+  have hineq : Graffiti225Inequality (pathGraph n) :=
+    graffiti225Inequality_of_three_mul_residue_ge hconn (by rw [Fintype.card_fin, hres]; omega)
+  refine ⟨hconn, heg, hineq, ?_⟩
+  rw [pathGraph_wienerIndex (by omega), hres]
+  have h6 := six_mul_choose_three n
+  have h2 := two_mul_choose_two n
+  -- Multiply equality by 6: `6 * (n + 1).choose 3 = 6 * (((n + 3) / 3) * n.choose 2)`
+  -- `&lt;-&gt; n * (n - 1) * (n + 1) = 3 * ((n + 3) / 3) * (n * (n - 1))`
+  -- Since `n ≥ 2`, `n * (n - 1) &gt; 0`, so this holds `&lt;-&gt; n + 1 = 3 * ((n + 3) / 3) &lt;-&gt; n % 3 = 2`!
+  have hpos : 0 &lt; n * (n - 1) := Nat.mul_pos (by omega) (by omega)
+  have hrhs : 6 * (((n + 3) / 3) * n.choose 2) = (3 * ((n + 3) / 3)) * (n * (n - 1)) := by
+    calc 6 * (((n + 3) / 3) * n.choose 2)
+      _ = (3 * ((n + 3) / 3)) * (2 * n.choose 2) := by ring
+      _ = (3 * ((n + 3) / 3)) * (n * (n - 1)) := by rw [h2]
+  constructor
+  · intro heq
+    have h6eq : 6 * (n + 1).choose 3 = 6 * (((n + 3) / 3) * n.choose 2) := congrArg (6 * ·) heq
+    rw [h6, hrhs, Nat.mul_comm (n * (n - 1)) (n + 1)] at h6eq
+    have hcancel := Nat.eq_of_mul_eq_mul_right hpos h6eq
+    omega
+  · intro hmod
+    have h3eq : n + 1 = 3 * ((n + 3) / 3) := by omega
+    have h6eq : 6 * (n + 1).choose 3 = 6 * (((n + 3) / 3) * n.choose 2) := by
+      rw [h6, hrhs, ← h3eq, Nat.mul_comm]
+    omega
 
 end Graffiti225
 
-#print axioms Graffiti225.havelHakimiResidueList_unfold
-#print axioms Graffiti225.two_mul_wienerIndex
-#print axioms Graffiti225.graffiti225Inequality_iff_ordered
-#print axioms Graffiti225.five_le_egirth_iff
-#print axioms Graffiti225.exists_counterexample_graffiti225
-#print axioms Graffiti225.graffiti225_false
-#print axioms Graffiti225.graffiti225Fin_false
-</code></pre></details></section><footer>Mathematical Proofs</footer></main></html>
+end
+</pre></details></section><footer>Mathematical Proofs — Author: Charlie Perrault | AI assistance: Gemini Carbon 4</footer></main></html>

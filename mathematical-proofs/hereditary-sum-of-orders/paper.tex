@@ -1,0 +1,459 @@
+\documentclass[11pt]{amsart}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,booktabs,graphicx,hyperref}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  citecolor=blue,
+  urlcolor=blue
+}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\psiG}{\psi}
+\newcommand{\CondD}{(\mathcal{D})}
+
+\title[Hereditary Sum-of-Orders Divisibility and Vieta Chains]{Complete Classification of Finite Groups\\Satisfying T\u{a}rn\u{a}uceanu's Hereditary Sum-of-Orders Divisibility}
+\author{Charlie Perrault}
+\date{December 2026}
+\subjclass[2020]{Primary 20D60, 11D09; Secondary 20D10, 68V20}
+\keywords{Finite groups, sum of element orders, hereditary divisibility, Vieta jumping, Sylow normalizers, Lean 4 formalization}
+
+\begin{document}
+
+\begin{abstract}
+For a finite group $G$, let $\psiG(G) = \sum_{x \in G} o(x)$ denote the sum of element orders of $G$. In August 2026, M.~T\u{a}rn\u{a}uceanu (arXiv:2608.10036, Section~3, eq.~(2)) considered the hereditary divisibility condition $\CondD$ requiring $(|H| - 1) \mid (\psiG(H) - 1)$ for every subgroup $H \le G$, noted that $\CondD$ excludes elements of order $p^2$ while admitting $\mathbb{Z}_6$, and invited an exploration of the class of finite groups satisfying $\CondD$.
+
+We characterize all finite groups satisfying Condition~$\CondD$---without assuming solvability, the $\mathrm{CP}_1$ property, the Feit--Thompson odd-order theorem, or the Classification of Finite Simple Groups---and machine-check all proofs in Lean~4 (\texttt{v4.36.0}) with Mathlib using only standard foundational axioms. Specifically, we prove that: (1) every element of a group satisfying $\CondD$ has squarefree order; (2) for primes $p < q$, the cyclic group $C_{pq}$ satisfies $\CondD$ if and only if $(p - 1, q - 1) = (x_m^{(k)}, x_{m+1}^{(k)})$ is a consecutive pair in the Vieta recurrence $x_0^{(k)} = 0$, $x_1^{(k)} = k$, $x_{m+1}^{(k)} = k(x_m^{(k)} + 1) - x_{m-1}^{(k)}$ ($k \ge 1$), which produces explicit semiprime examples such as $C_6, C_{21}, C_{91}, C_{301}, C_{481}, C_{2041}, C_{4681}, C_{42121}, C_{294061},$ and $C_{8655001}$ (while whether infinitely many prime pairs occur remains open); (3) no integers $1 \le x < y < z$ pairwise satisfy $(ab + a + b) \mid (a^2 + b^2)$ (the \emph{No-Vieta-Triangles Theorem}), ruling out elements of order divisible by three distinct primes; and (4) every finite group satisfying $\CondD$ is solvable and nilpotent, so an arbitrary finite group $G$ satisfies $\CondD$ if and only if either $G$ is a $p$-group of exponent dividing $p$ (including the trivial group) or $G \cong C_{pq}$ for a Vieta prime pair $(p, q)$.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction and Main Results}
+
+Let $G$ be a finite group and let
+\[
+  \psiG(G) = \sum_{x \in G} o(x)
+\]
+denote the sum of element orders of $G$, introduced systematically by Amiri, Jafarian Amiri, and Isaacs~\cite{Amiri2009}. Divisibility relations linking $|G|$ and $\psiG(G)$ have been investigated by Lazorec~\cite{Lazorec2021} and T\u{a}rn\u{a}uceanu~\cite{Tarnauceanu2026a,Tarnauceanu2026b}. In~\cite[Theorem~1.1]{Tarnauceanu2026b}, T\u{a}rn\u{a}uceanu proved that $(|H| - |K|) \mid (\psiG(H) - \psiG(K))$ holds for all subgroups $K < H \le G$ if and only if $G$ is a $p$-group of exponent dividing $p$. In~\cite[Section~3, eq.~(2)]{Tarnauceanu2026b}, T\u{a}rn\u{a}uceanu considered the specialization to $K = 1$:
+
+\begin{definition}[Condition $\CondD$, {\cite[Section~3, eq.~(2)]{Tarnauceanu2026b}}]
+A finite group $G$ satisfies \emph{hereditary sum-of-orders divisibility}---Condition $\CondD$---if for every subgroup $H \le G$,
+\begin{equation}\label{eq:condD}
+  (|H| - 1) \mid (\psiG(H) - 1),
+\end{equation}
+with the standard divisibility convention $0 \mid 0$ on the trivial subgroup $|H| = 1$.
+\end{definition}
+
+In the closing remarks of~\cite[Section~3]{Tarnauceanu2026b}, T\u{a}rn\u{a}uceanu observed that Condition~$\CondD$ excludes elements of prime-square order $p^2$ while admitting $\mathbb{Z}_6$, and invited an exploration of the resulting classes of finite groups.
+
+In this paper we establish an exact Diophantine equivalence between Condition~$\CondD$ on semiprime cyclic groups and Vieta-jumping recurrence chains, prove that the resulting relation on positive integers is triangle-free, and characterize all finite groups satisfying~$\CondD$. Every theorem stated below has been formally verified in Lean~4 using Mathlib~\cite{Mathlib2020}.
+
+\begin{theorem}[Squarefree Element Orders]\label{thm:squarefree}
+If a finite group $G$ satisfies Condition~$\CondD$, then $G$ contains no element of order $p^2$ for any prime $p$. Consequently, every element $g \in G$ has squarefree order.
+\end{theorem}
+
+\begin{theorem}[Vieta-Chain Characterization of Semiprime Cyclic Groups]\label{thm:vieta}
+Let $p < q$ be primes. A cyclic group $G$ of order $pq$ satisfies Condition~$\CondD$ if and only if $(x, y) = (p - 1, q - 1)$ satisfies $(xy + x + y) \mid (x^2 + y^2)$. Moreover, integers $1 \le x < y$ satisfy $x^2 + y^2 = k(xy + x + y)$ for $k \ge 1$ if and only if $(x, y) = (x_m^{(k)}, x_{m+1}^{(k)})$ for some $m \ge 1$ (with $m = 1$ when $k = 1$) in the Vieta recurrence
+\begin{equation}\label{eq:vieta-rec}
+  x_0^{(k)} = 0, \qquad x_1^{(k)} = k, \qquad x_{m+1}^{(k)} = k\bigl(x_m^{(k)} + 1\bigr) - x_{m-1}^{(k)}.
+\end{equation}
+\end{theorem}
+
+Table~\ref{tab:vieta-primes} lists ten explicit semiprime cyclic groups $C_{pq}$ satisfying Condition~$\CondD$ obtained from~\eqref{eq:vieta-rec}, where
+\[\frac{\psiG(C_{pq}) - 1}{pq - 1} = \frac{(p^2 - p + 1)(q^2 - q + 1) - 1}{pq - 1} = pq - p - q + 2 + k.\]
+
+\begin{table}[htbp]
+\centering
+\caption{Ten explicit prime pairs $(p, q)$ ($p < q$) for which $C_{pq}$ satisfies Condition~$\CondD$.}\label{tab:vieta-primes}
+\begin{tabular}{cccccl}
+\toprule
+$k$ & $m$ & $p = x_m^{(k)} + 1$ & $q = x_{m+1}^{(k)} + 1$ & $pq = |C_{pq}|$ & Quotient $\frac{\psiG(C_{pq}) - 1}{pq - 1}$ \\
+\midrule
+$1$ & $1$ & $2$ & $3$ & $6$ & $4$ \\
+$2$ & $1$ & $3$ & $7$ & $21$ & $15$ \\
+$2$ & $2$ & $7$ & $13$ & $91$ & $75$ \\
+$6$ & $1$ & $7$ & $43$ & $301$ & $259$ \\
+$3$ & $2$ & $13$ & $37$ & $481$ & $436$ \\
+$12$ & $1$ & $13$ & $157$ & $2041$ & $1885$ \\
+$5$ & $2$ & $31$ & $151$ & $4681$ & $4506$ \\
+$8$ & $2$ & $73$ & $577$ & $42121$ & $41481$ \\
+$12$ & $2$ & $157$ & $1873$ & $294061$ & $292045$ \\
+$24$ & $2$ & $601$ & $14401$ & $8655001$ & $8640025$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{theorem}[No-Vieta-Triangles and Absence of $3$-Prime Element Orders]\label{thm:triangles}
+There do not exist integers $1 \le x < y < z$ such that $(x, y)$, $(y, z)$, and $(x, z)$ pairwise satisfy $(ab + a + b) \mid (a^2 + b^2)$. Consequently, no finite group satisfying Condition~$\CondD$ contains an element whose order is divisible by three distinct primes.
+\end{theorem}
+
+\begin{theorem}[Complete Classification of Finite Solvable and Nilpotent Groups]\label{thm:solvable}
+Let $G$ be a finite solvable group. If $G$ satisfies Condition~$\CondD$, then $G$ is nilpotent. Moreover, a finite solvable (or nilpotent) group $G$ satisfies Condition~$\CondD$ if and only if one of the following holds:
+\begin{enumerate}
+  \item $|G| = 1$, or there exists a prime $p$ such that every nontrivial element of $G$ has order $p$ (i.e., $G$ is a finite $p$-group of exponent $p$); or
+  \item $G$ is cyclic of semiprime order $pq$ for primes $p < q$ such that $(p - 1, q - 1) = (x_m^{(k)}, x_{m+1}^{(k)})$ is a consecutive pair in~\eqref{eq:vieta-rec} with $k, m \ge 1$ and $(k = 1 \Rightarrow m = 1)$.
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[Unconditional Classification of Finite $\mathrm{CP}_1$-Groups and $A_5$ Obstruction]\label{prop:cp1}
+\begin{enumerate}
+  \item {\sloppy Let $G$ be a finite $\mathrm{CP}_1$-group (every nontrivial element has prime order) of order $p^n q$ with a normal subgroup $P \trianglelefteq G$ of order $p^n$, where $p \ne q$ are primes, $n \ge 1$, and $q \mid p^n - 1$. Then $(|G| - 1) \nmid (\psiG(G) - 1)$, so $G$ fails Condition~$\CondD$.\par}
+  \item An arbitrary finite $\mathrm{CP}_1$-group $G$ (without assuming solvability) satisfies Condition~$\CondD$ if and only if $|G| = 1$ or there exists a prime $p$ such that every nontrivial element of $G$ has order $p$. In particular, every finite $\mathrm{CP}_1$-group satisfying Condition~$\CondD$ is nilpotent and solvable, and no non-solvable finite $\mathrm{CP}_1$-group satisfies Condition~$\CondD$.
+  \item The alternating group $A_5$ fails Condition~$\CondD$.
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[Main Unrestricted Classification of All Finite Groups]\label{thm:main}
+Every finite group $G$ satisfying Condition~$\CondD$ is solvable and nilpotent (including when $G$ contains elements of composite order). Consequently, an arbitrary finite group $G$ satisfies Condition~$\CondD$ if and only if one of the following holds:
+\begin{enumerate}
+  \item $|G| = 1$, or there exists a prime $p$ such that every nontrivial element of $G$ has order $p$ (i.e., $G$ is a finite $p$-group of exponent dividing $p$); or
+  \item $G$ is cyclic of semiprime order $pq$ for primes $p < q$ such that $(p - 1, q - 1) = (x_m^{(k)}, x_{m+1}^{(k)})$ is a consecutive pair in~\eqref{eq:vieta-rec} with $k, m \ge 1$ and $(k = 1 \Rightarrow m = 1)$.
+\end{enumerate}
+\end{theorem}
+
+\begin{remark}
+In the group-theoretic literature, the classification of finite $\mathrm{CP}_1$-groups due to Deaconescu~\cite{Deaconescu1989} and Cheng, Deaconescu, Lang, and Shi~\cite{Cheng1993}---as well as minimal non-solvable group classifications---relies on the Feit--Thompson odd-order theorem, Thompson's minimal simple group theorem, or Suzuki's CA-group classification. By contrast, our proofs of Theorem~\ref{prop:cp1}(2) and Theorem~\ref{thm:main} are completely elementary, self-contained, and formalized unconditionally in Lean~4 via central normal prime exclusion and Sylow single-prime / symmetric Vieta-pair block double-counting (Sections~5.4 and~5.5).
+\end{remark}
+
+\section{Squarefree Element Orders and Vieta Descent}
+
+\subsection{Prime-square exclusion}
+Suppose $G$ satisfies Condition~$\CondD$ and $g \in G$ satisfies $p^2 \mid o(g)$ for a prime $p$, say $o(g) = p^2 m$ with $m \ge 1$. Then $H = \langle g^m \rangle \le G$ is cyclic of order $p^2$, so
+\[
+  \psiG(H) - 1 = \varphi(p) p + \varphi(p^2) p^2 = p(p - 1) + p^3(p - 1).
+\]
+For every integer $p \ge 2$, exact polynomial division by $p^2 - 1$ gives
+\[
+  p(p - 1) + p^3(p - 1) - (p^2 - p + 1)(p^2 - 1) = (p - 1)^2 > 0,
+\]
+\[
+  (p^2 - p + 2)(p^2 - 1) - \bigl(p(p - 1) + p^3(p - 1)\bigr) = 2(p - 1) > 0.
+\]
+Thus $\psiG(H) - 1$ lies strictly between consecutive multiples of $|H| - 1 = p^2 - 1$, contradicting~\eqref{eq:condD}. This proves Theorem~\ref{thm:squarefree}.
+
+\subsection{Semiprime cyclic groups and Vieta jumping}
+Let $G$ be cyclic of order $pq$ for primes $p < q$. Every proper subgroup of $G$ has order $1$, $p$, or $q$, on which $(|H| - 1) \mid (\psiG(H) - 1)$ holds automatically because $\psiG(C_p) - 1 = p(p - 1)$. On $G$ itself, Euler's totient sum yields
+\[
+  \psiG(G) = 1 + (p - 1)p + (q - 1)q + (p - 1)(q - 1)pq = (p^2 - p + 1)(q^2 - q + 1).
+\]
+Writing $x = p - 1 \ge 1$ and $y = q - 1 > x$, we have $pq - 1 = xy + x + y$ and the exact polynomial identity
+\begin{equation}\label{eq:semiprime-id}
+  (p^2 - p + 1)(q^2 - q + 1) - 1 = (pq - 1)(pq - p - q + 2) + (p - 1)^2 + (q - 1)^2.
+\end{equation}
+Hence $(pq - 1) \mid (\psiG(G) - 1)$ is equivalent to $(xy + x + y) \mid (x^2 + y^2)$.
+
+Now fix an integer $k \ge 1$ and suppose $1 \le x < y$ satisfies
+\begin{equation}\label{eq:vieta-quad}
+  x^2 + y^2 = k(xy + x + y).
+\end{equation}
+For $k = 1$, multiplying~\eqref{eq:vieta-quad} by $2$ gives $(x - y)^2 + (x - 1)^2 + (y - 1)^2 = 2$, which for $1 \le x < y$ has the unique solution $(x, y) = (1, 2) = (x_1^{(1)}, x_2^{(1)})$, corresponding to $(p, q) = (2, 3)$ and $C_6$.
+
+For $k \ge 2$, view~\eqref{eq:vieta-quad} as the quadratic $T^2 - k(x + 1)T + x(x - k) = 0$ at $T = y$. Its second Vieta root $y' = k(x + 1) - y \in \mathbb{Z}$ satisfies $y y' = x(x - k)$ and $(y')^2 + x^2 = k(y' x + y' + x)$. We establish the descent bounds:
+\begin{enumerate}
+  \item If $x < k$, then $x - k \le -1$, so $y y' \le -1$ and $y' \le -1$. Hence $y = k(x + 1) - y' \ge k(x + 1) + 1$, whereas $y \le y(-y') = x(k - x) < k(x + 1)$, a contradiction. Thus $k \le x$ and $y' \ge 0$.
+  \item If $y' \ge x$, then $(x + 1)x \le y y' = x(x - k) \le x(x - 1)$, impossible. Thus $0 \le y' \le x - 1$, giving the tight interval
+  \begin{equation}\label{eq:vieta-interval}
+    (k - 1)x + k + 1 \le y \le k(x + 1).
+  \end{equation}
+  \item If $x = k$, then $y y' = 0$ forces $y' = 0$ and $y = k(k + 1) = x_2^{(k)}$. If $x > k$, then $1 \le y' < x$ produces a strictly smaller positive solution $(y', x)$, which by strong induction on $y$ equals $(x_m^{(k)}, x_{m+1}^{(k)})$ for some $m \ge 1$, whence $y = k(x + 1) - y' = x_{m+2}^{(k)}$.
+\end{enumerate}
+Conversely, induction on $m$ shows that $(x_m^{(k)}, x_{m+1}^{(k)})$ satisfies~\eqref{eq:vieta-quad} for all $k \ge 2$ and $m \ge 0$. This proves Theorem~\ref{thm:vieta}.
+
+\section{Proof of the No-Vieta-Triangles Theorem}
+
+Suppose toward a contradiction that integers $1 \le x < y < z$ satisfy
+\[
+  x^2 + y^2 = k_1(xy + x + y), \quad y^2 + z^2 = k_2(yz + y + z), \quad x^2 + z^2 = k_3(xz + x + z).
+\]
+
+\subsection{Step 1: \texorpdfstring{$x \ge 2$}{x >= 2} and pairwise distinct parameters \texorpdfstring{$k_1, k_2, k_3 \ge 2$}{k1, k2, k3 >= 2}}
+If $x = 1$, then $z \ge 3$ and $(2z + 1) \mid (1 + z^2)$, so $(2z + 1) \mid 4(1 + z^2) = (2z - 1)(2z + 1) + 5$, forcing $2z + 1 \mid 5$, impossible for $z \ge 3$. Thus $x \ge 2$, which also forces $k_1, k_2, k_3 \ge 2$ since $k = 1$ admits only $(1, 2)$.
+
+For fixed $a \ge 1$ and $k \ge 2$, the quadratic $T^2 - k(a + 1)T + a(a - k) = 0$ has at most one root $T > a$: by~\eqref{eq:vieta-interval}, any root $b_1 > a$ satisfies $k(a + 1) - b_1 \le a - 1$, so for any root $b_2 > a$ we have $b_1 + b_2 - k(a + 1) \ge b_2 - (a - 1) \ge 2 > 0$, and $(b_1 - b_2)(b_1 + b_2 - k(a + 1)) = 0$ forces $b_1 = b_2$. Similarly, strict monotonicity of $m \mapsto x_m^{(k)}$ implies uniqueness of the lower partner $1 \le a < b$ for fixed $b$ and $k \ge 2$. Hence $k_1 \ne k_3$ and $k_2 \ne k_3$.
+
+If $k_1 = k_2 = k$, then $(x, y, z) = (x_m^{(k)}, x_{m+1}^{(k)}, x_{m+2}^{(k)})$ for some $m \ge 1$. Setting $D = xz + x + z$:
+\begin{itemize}
+  \item For $k = 2$, $x_m^{(2)} = m(m + 1)$ gives small exclusions at $m = 1$ and $2D < x^2 + z^2 < 3D$ for all $m \ge 2$.
+  \item For $k \ge 3$ and $m = 1$, $(k^2 - 1)D < x^2 + z^2 < k^2 D$.
+  \item For $k \ge 3$ and $m \ge 2$, substituting $z = k(y + 1) - x$ and $x^2 + y^2 = k(xy + x + y)$ yields the exact identities
+  \[
+    x^2 + z^2 - (k^2 - 2)D = 2k(k + 1)y - k(k^2 - k - 2) > 0,
+  \]
+  \[
+    (k^2 - 1)D - (x^2 + z^2) = y\bigl(y - 2k(k + 1)\bigr) + k(k^2 - k - 1) > 0
+  \]
+  since $y \ge x_3^{(k)} = k^3 + k^2 > 2k(k + 1)$. Thus $D \nmid (x^2 + z^2)$, so $k_1, k_2, k_3$ are pairwise distinct.
+\end{itemize}
+
+\subsection{Step 2: Elimination of \texorpdfstring{$m_1 = 1$, $m_2 = 1$, $m_3 = 1$, and $k_3 = 2$}{m1 = 1, m2 = 1, m3 = 1, and k3 = 2}}
+By~\eqref{eq:vieta-interval}, $k_1 \le x$, $k_2 \le y$, and $k_3 \le x$.
+\begin{itemize}
+  \item If $x = k_1$, then $y = k_1(k_1 + 1)$, while $k_3 \le x = k_1$ and $k_3 \ne k_1$ give $k_3 \le k_1 - 1$, so $z \le k_3(k_1 + 1) < k_1(k_1 + 1) = y$, contradiction. Thus $k_1 < x$ ($m_1 \ge 2$).
+  \item If $y = k_2$, then $z = y(y + 1) \ge (x + 1)(x + 2) > x(x + 1) \ge k_3(x + 1) \ge z$, contradiction. Thus $k_2 < y$ ($m_2 \ge 2$).
+  \item Suppose $x = k_3$ ($m_3 = 1$), so $z = x(x + 1)$. Let $x_0 = k_1(x + 1) - y$ and $y_0 = k_2(y + 1) - z$. Since $x > k_1$ and $y > k_2$, second Vieta descent on $(x_0, x)$ and $(y_0, y)$ gives $x_0 \ge k_1$ and $y_0 \ge k_2$, together with $x \ge k_1(k_1 + 1)$ and $(k_2 - 1)y_0 + k_2 + 1 \le y$. Hence $y \le k_1 x$ and $x(x + 1) = z \le k_2 y \le k_1 k_2 x$, forcing $x + 1 \le k_1 k_2$. Since $x \ge k_1(k_1 + 1)$, we obtain $k_2 \ge k_1 + 2$, and therefore $(k_1 + 1)y_0 \le (k_2 - 1)y_0 < y \le k_1 x$, which gives $y_0 < x$. Subtracting $y^2 + z^2 = k_2(yz + y + z)$ from $x^2 + y^2 = k_1(xy + x + y)$ modulo $x + 1$ (using $z = x(x + 1) \equiv 0$ and $x \equiv -1 \pmod{x + 1}$) yields the exact polynomial identity
+  \[
+    y_0 + k_1 - k_2 + 1 = (x + 1)\bigl(x^3 + x^2 - k_2 xy - k_2 x + k_1 y + k_1 - 2x + 1\bigr) - \Delta,
+  \]
+  where $\Delta = (x^2 + y^2 - k_1(xy + x + y)) - (y^2 + z^2 - k_2(yz + y + z)) = 0$. Hence $(x + 1) \mid (y_0 + k_1 - k_2 + 1)$. Yet $y_0 \ge k_2$ gives $y_0 + k_1 - k_2 + 1 \ge k_1 + 1 > 0$, while $y_0 < x$ and $k_1 - k_2 + 1 \le -1$ give $y_0 + k_1 - k_2 + 1 < x < x + 1$, a contradiction. Thus $k_3 < x$ ($m_3 \ge 2$).
+  \item If $k_3 = 2$, then $x = t(t + 1)$ and $z = (t + 1)(t + 2) \le 2x + 2$, whereas $k_1 \ne k_3 = 2$ implies $k_1 \ge 3$ and $y \ge 2x + 4 > z$, contradiction. Thus $k_3 \ge 3$.
+\end{itemize}
+
+\subsection{Step 3: Hyperbolic band bounds, discriminant splitting, and the consecutive-square squeeze}
+For $k \ge 3$, let $\lambda_k = \frac{k + \sqrt{k^2 - 4}}{2}$ be the larger root of $T^2 - kT + 1 = 0$, and define $C(k) = \frac{k(\lambda_k - 1)}{k - 2}$. Elementary square comparisons establish
+\[
+  k - \frac{1}{k - 1} < \lambda_k < k - \frac{1}{k}, \qquad C(k) < k + 1 + \frac{1}{k - 2}.
+\]
+Putting $d_n = x_{n+2}^{(k)} - \lambda_k x_{n+1}^{(k)}$, the Vieta recurrence gives $(C(k) - d_{n+1})\lambda_k = C(k) - d_n$ and $(d_{n+1} - d_n)\lambda_k = (C(k) - d_n)(\lambda_k - 1)$. Inducting on $n \ge 0$ shows that every $k$-Vieta pair $(a, b)$ ($k \ge 3$, $1 \le a < b$) lies strictly in the linear band
+\begin{equation}\label{eq:band}
+  k + 1 < b - \lambda_k a < C(k).
+\end{equation}
+Moreover, $\lambda_k + 1 < \lambda_{k'}$ whenever $3 \le k < k'$.
+
+This band immediately eliminates $k_1 = 2$ (where $x = t(t + 1)$, $y = (t + 1)(t + 2)$, with $m_3 = 2$ ruled out by $(k_3 - 2)(yz + y + z) < y^2 + z^2 < (k_3 - 1)(yz + y + z)$ and $m_3 \ge 3$ by $\lambda_{k_3} - \lambda_{k_2} > 1$) and $k_2 = 2$ (where $y = s(s + 1)$, $z = (s + 1)(s + 2)$).
+
+When $k_1, k_2, k_3 \ge 3$, chaining~\eqref{eq:band} across $(x, y)$, $(y, z)$, and $(x, z)$ gives
+\begin{equation}\label{eq:band-chain}
+  \lambda_{k_1}\lambda_{k_2} x + \lambda_{k_2}(k_1 + 1) + (k_2 + 1) < z < \lambda_{k_1}\lambda_{k_2} x + \lambda_{k_2} C(k_1) + C(k_2)
+\end{equation}
+together with $\lambda_{k_3} x + k_3 + 1 < z < \lambda_{k_3} x + C(k_3)$. Introduce the integer discriminant
+\[
+  Q(k_1, k_2, k_3) = k_3^2 - k_1 k_2 k_3 + k_1^2 + k_2^2 - 4 \in \mathbb{Z},
+\]
+which satisfies $(2k_3 - k_1 k_2)^2 - (k_1^2 - 4)(k_2^2 - 4) = 4Q$.
+\begin{itemize}
+  \item \textbf{Regime A ($Q \le 0$ or $2k_3 \le k_1 k_2$):} Here $\lambda_{k_3} \le \lambda_{k_1}\lambda_{k_2}$ and $k_3 < k_1 \lambda_{k_2}$, so the lower bound in~\eqref{eq:band-chain} exceeds $\lambda_{k_3} x + C(k_3) > z$, a contradiction.
+  \item \textbf{Regime B ($Q \ge 1$ and $k_1 k_2 < 2k_3$):} Factoring $4Q$ shows $Q < (\lambda_{k_3} - \lambda_{k_1}\lambda_{k_2})k_3$, while~\eqref{eq:band-chain} requires $(\lambda_{k_3} - \lambda_{k_1}\lambda_{k_2})x + (k_3 + 1) < \lambda_{k_2} C(k_1) + C(k_2) < k_1 k_2 + 3k_2 + 2$.
+  \begin{itemize}
+    \item If $m_3 \ge 3$, then $x \ge x_3^{(k_3)} = k_3^2(k_3 + 1)$, so the left-hand side exceeds $(k_3 + 1)^2 > k_1 k_2 + 3k_2 + 2$, contradiction.
+    \item If $m_3 = 2$, then $x = k_3(k_3 + 1)$ and the left-hand side exceeds $(Q + 1)(k_3 + 1)$. For $Q \ge 2$ (all $k_1 \ge 3$) and for $Q = 1$ with $k_1 \ge 4$ (where $C(k_1) < k_1 + \frac{3}{2}$), algebraic square bounds on $2k_3 - k_1 k_2$ contradict the upper bound.
+    \item \textbf{Boundary family ($m_3 = 2, Q = 1, k_1 = 3$):} Setting $s = k_3 \ge 7$, we have $s^2 - 3 k_2 s + k_2^2 = -4$ ($3s > 2k_2$) and $x = s(s + 1)$. Putting $W = 3s - 2k_2 \ge 0$ and $U = 2y - 3x - 3$ gives $W^2 = 5s^2 - 16$ and $U^2 = 5(x + 3)^2 - 36$. Setting $R = W(s + 1) + 10 \ge 0$, eliminating $W^2$ yields
+    \[
+      U^2 - R^2 = (46s^2 + 62s - 75) - 20W(s + 1) > 0,
+    \]
+    \[
+      (R + 1)^2 - U^2 = 22W(s + 1) - (46s^2 + 62s - 96) > 0
+    \]
+    for all $s \ge 5$, because $(46s^2 + 62s - 75)^2 - (20W(s + 1))^2 = 116s^4 + 1704s^3 + 1344s^2 + 3500s + 12025 > 0$ and $(22W(s + 1))^2 - (46s^2 + 62s - 96)^2 = 304(s - 5)^4 + 5216(s - 5)^3 + 32304(s - 5)^2 + 80256(s - 5) + 38720 > 0$. Thus $R^2 < U^2 < (R + 1)^2$, impossible in $\mathbb{Z}$.
+  \end{itemize}
+\end{itemize}
+Finally, if $p, q, r$ are distinct primes dividing $o(g)$ in a group $G$ satisfying~$\CondD$, cyclic subgroups of orders $pq, qr, pr$ inside $\langle g \rangle$ force $(p - 1, q - 1, r - 1)$ (ordered increasingly) to form a Vieta triangle, proving Theorem~\ref{thm:triangles}.
+
+\section{Arithmetic Obstructions for Group Extensions}
+
+Three exact remainder-squeeze lemmas eliminate all non-nilpotent solvable extensions and higher prime-power direct products.
+
+\begin{lemma}[Frobenius $\mathrm{CP}_1$ Obstruction]\label{lem:frob-arith}
+Let $p, q \ge 2$ be distinct integers and $n \ge 1$ satisfy $q \mid (p^n - 1)$. Then $(p^n q - 1) \nmid \bigl(p(p^n - 1) + q(q - 1)p^n\bigr)$.
+\end{lemma}
+\begin{proof}
+Put $M = p^n q - 1$. Multiplying the dividend by $q$ gives
+\[
+  q\bigl(p(p^n - 1) + q(q - 1)p^n\bigr) = \bigl(p + q(q - 1)\bigr)M + (q - 1)(q - p).
+\]
+If $M$ divides the left-hand side, then $M \mid (q - 1)(q - p)$. Since $2 \le q \le p^n - 1$ and $p \ne q$, we have $0 < (q - 1)(q - p) < M$ when $p < q$, and $-M < (q - 1)(q - p) < 0$ when $q < p$, a contradiction.
+\end{proof}
+
+\begin{lemma}[$C_p^2 \times C_q$ Obstruction]\label{lem:cp2-cq}
+For distinct integers $p, q \ge 2$, $(pq - 1) \mid \bigl((p^2 - p + 1)(q^2 - q + 1) - 1\bigr)$ and $(p^2 q - 1) \mid \bigl((p^3 - p + 1)(q^2 - q + 1) - 1\bigr)$ cannot hold simultaneously.
+\end{lemma}
+\begin{proof}
+Let $M = p^2 q - 1$ and $V = (p^3 - p + 1)(q^2 - q + 1) - 1$. Polynomial division gives $V = (pq - p)M + R_1$, where $R_1 = (1 - p)q^2 + (2p - 1)q + p^3 - 2p$, so $M \mid R_1$. By~\eqref{eq:semiprime-id}, $(p - 1)^2 + (q - 1)^2 = k(pq - 1)$ for some $k \ge 1$. For $k = 1$, $(p, q) \in \{(2, 3), (3, 2)\}$ fails by direct evaluation. For $k = 2$, $(p - 1, q - 1)$ lies on $m(m + 1)$, failing for $1 \le m \le 6$ by inspection and satisfying $-M < R_1 < 0$ (when $p < q$, $m \ge 7$) and $0 < R_1 < M$ (when $p > q$, $m \ge 7$). For $k \ge 3$, using $R_1 + kM = kpq + q + 2p^3 - 3p^2 + (k + 2)p - 2k - 2$ and $kM - R_1 = p(2q^2 - 4q + k + 4 - 2p) - q^2 + q - k$ together with two-step Vieta bounds squeezes $R_1$ strictly between consecutive multiples of $M$ in all four subcases ($p < q$ or $p > q$, $m = 1$ or $m \ge 2$).
+\end{proof}
+
+\begin{lemma}[Global Normalizer-$pr$ Squeeze]\label{lem:norm-pr}
+Let $p, r \ge 2$ be distinct integers and $n \ge 2$ satisfy $(pr - 1) \mid \bigl((p^2 - p + 1)(r^2 - r + 1) - 1\bigr)$. Then $M = p^n r - 1$ never divides $W = p(p^n - 1) + r(r - 1)p^{n - 1}(p^2 - p + 1)$.
+\end{lemma}
+\begin{proof}
+Write $(p - 1)^2 + (r - 1)^2 = k(pr - 1)$ with $1 \le k \le p - 1$ (note that if $r < p$, $k \le r - 1 < p - 1$; if $p < r$, $k \le p - 1$ by~\eqref{eq:vieta-interval}). Setting $Q_0 = (p - 1)(r - 1) + k$, all degree-$n+2$ terms cancel identically:
+\[
+  W - Q_0 M = p^{n - 1}(2p + r - 2 - k) + (p - 1)(r - 1) + k - p > 0,
+\]
+\[
+  (Q_0 + 1)M - W = (p^{n - 1} - 1)\bigl((p - 1)(r - 2) + k\bigr) > 0,
+\]
+since $k \le p - 1$, $p, r \ge 2$, and $p^{n - 1} \ge p \ge 2$. Hence $Q_0 M < W < (Q_0 + 1)M$.
+\end{proof}
+
+\section{Classification of Nilpotent, Solvable, \texorpdfstring{$\mathrm{CP}_1$}{CP1}, and Arbitrary Finite Groups}
+
+\subsection{Nilpotent groups}
+In a finite nilpotent group $G$ satisfying~$\CondD$, elements of coprime order commute. If three distinct primes $p, q, r$ divided $|G|$, Cauchy's theorem would produce commuting elements of orders $p, q, r$ whose product has order $pqr$, contradicting Theorem~\ref{thm:triangles}. If $p^2 \mid |G|$ and $q \mid |G|$ for primes $p \ne q$, Sylow's first theorem yields a subgroup $P_2 \le G$ of order $p^2$ (of exponent $p$ by Theorem~\ref{thm:squarefree}, so $\psiG(P_2) = p^3 - p + 1$) commuting elementwise with $Q_1 \cong C_q$ ($\psiG(Q_1) = q^2 - q + 1$). Multiplicativity of $\psiG$ on coprime products gives $\psiG(P_2 Q_1) = (p^3 - p + 1)(q^2 - q + 1)$, contradicting Lemma~\ref{lem:cp2-cq}. Thus $|G|$ is either a prime power $p^n$ (forcing exponent dividing $p$ by Theorem~\ref{thm:squarefree}) or a semiprime $pq$ (cyclic by nilpotency, classified by Theorem~\ref{thm:vieta}).
+
+\subsection{Frobenius \texorpdfstring{$\mathrm{CP}_1$}{CP1}-groups, \texorpdfstring{$A_5$}{A5}, and normal prime centralization}
+For a $\mathrm{CP}_1$-group $G$ of order $p^n q$ ($q \mid p^n - 1$) with $P \trianglelefteq G$ of order $p^n$, every nontrivial element of $P$ has order $p$ and every element of $G \setminus P$ projects nontrivially to $G/P \cong C_q$ and hence has order $q$. Thus $\psiG(G) - 1 = p(p^n - 1) + q(q - 1)p^n$, which fails divisibility by Lemma~\ref{lem:frob-arith}. In particular, every non-cyclic group of order $6$ (such as $S_3$) fails~$\CondD$. Embedding $S_3 \hookrightarrow S_3 \times S_2 \hookrightarrow S_5$ via $\sigma \mapsto (\sigma, \mathrm{sign}(\sigma))$ lands inside $A_5$, proving Theorem~\ref{prop:cp1}(3).
+
+More generally, if $G$ satisfies~$\CondD$, $Q \trianglelefteq G$ has prime order $q$, and $g \in G$ has prime order $p \ne q$, then $\langle g \rangle$ acts on $Q$ by conjugation. Because $|Q| \equiv |Q^{\langle g \rangle}| \pmod{p}$ and $|Q^{\langle g \rangle}| \mid q$, non-centralization forces $|Q^{\langle g \rangle}| = 1$, hence $p \mid (q - 1)$, making $\langle g \rangle Q$ a Frobenius $\mathrm{CP}_1$-subgroup of order $pq$ contradicting Theorem~\ref{prop:cp1}(1). Thus $g$ centralizes $Q$.
+
+\subsection{Solvable implies nilpotent under \texorpdfstring{$\CondD$}{(D)}}
+We prove that every finite solvable group $G$ satisfying~$\CondD$ is nilpotent by strong induction on $|G|$. For $|G| > 1$, $[G, G] < G$, so the finite abelian group $A = G^{\!\mathrm{ab}}$ is nontrivial. Choosing a maximal subgroup (coatom) $M_A < A$ gives a simple abelian quotient $A / M_A$ of prime order $r$, whose pullback $N \trianglelefteq G$ has prime index $[G : N] = r$. By the induction hypothesis, $N$ is nilpotent and satisfies the nilpotent classification:
+\begin{enumerate}
+  \item If $|N| = 1$, then $|G| = r$ is prime, so $G$ is cyclic and nilpotent.
+  \item If $N \cong C_{pq}$ ($p < q$ primes), its unique subgroups $P_N, Q_N$ of orders $p, q$ are characteristic in $N$, hence normal in $G$. If $r \in \{p, q\}$, say $r = p$, a Sylow $p$-subgroup $P \in \mathrm{Syl}_p(G)$ of order $p^2$ has exponent $p$, so $P$ centralizes $Q_N$ by normal prime centralization; thus $Q_N \le N_G(P)$, making $P \trianglelefteq G$ and $G$ nilpotent of order $p^2 q$, impossible. If $r \notin \{p, q\}$, an element $z$ of order $r$ centralizes both $P_N$ and $Q_N$, producing an element of order $pqr$ and contradicting Theorem~\ref{thm:triangles}.
+  \item If $|N| = p^n$ ($n \ge 1$) of exponent $p$: when $r = p$, $|G| = p^{n+1}$ is a $p$-group and hence nilpotent. Suppose $r \ne p$ and let $R \in \mathrm{Syl}_r(G)$ ($|R| = r$), $M = N_G(R)$, and $n_r = |\mathrm{Syl}_r(G)| = [G : M] = p^s$ ($0 \le s \le n$). If $s = 0$, $R \trianglelefteq G$, so $G \cong N \times R$ is nilpotent. If $s = n$, the $p^n$ Sylow $r$-subgroups contribute $p^n(r - 1) = |G \setminus N|$ elements of order $r$ and $n_r \equiv 1 \pmod{r}$ gives $r \mid (p^n - 1)$, making $G$ a Frobenius $\mathrm{CP}_1$-group and contradicting Theorem~\ref{prop:cp1}(1). Finally, if $1 \le s < n$, then $|M| = p^{n - s} r < |G|$, so $M$ is nilpotent by induction. The nilpotent classification forces $n - s = 1$ ($n \ge 2$, $s = n - 1$, $M \cong C_{pr}$ a Vieta semiprime cyclic group). Every element of $G \setminus N$ has squarefree order divisible by $r$ and dividing $p^n r$, hence order $r$ or $pr$. Since $n_r = p^{n - 1}$ accounts for $p^{n - 1}(r - 1)$ elements of order $r$, the remaining $p^{n - 1}(p - 1)(r - 1)$ elements have order $pr$, giving
+  \[
+    \psiG(G) - 1 = p(p^n - 1) + r(r - 1)p^{n - 1}(p^2 - p + 1),
+  \]
+  which contradicts $(|G| - 1) \mid (\psiG(G) - 1)$ by Lemma~\ref{lem:norm-pr}.
+\end{enumerate}
+This completes the induction and proves Theorem~\ref{thm:solvable}.
+
+\subsection{Unconditional classification of finite \texorpdfstring{$\mathrm{CP}_1$}{CP1}-groups}
+We prove Theorem~\ref{prop:cp1}(2) for an arbitrary finite $\mathrm{CP}_1$-group $G$ satisfying~$\CondD$ by strong induction on $|G|$, without assuming solvability. Suppose $|G| > 1$ is divisible by two distinct primes $p \ne q$. Since both the $\mathrm{CP}_1$ property and Condition~$\CondD$ pass to subgroups, every proper subgroup $H < G$ is trivial or a prime-power group of prime exponent by the induction hypothesis.
+\begin{enumerate}
+  \item \emph{Exclusion of nontrivial normal $r$-subgroups:} Suppose $D \trianglelefteq G$ is a normal $r$-subgroup of order $r^d$ ($d \ge 1$). Choosing $s \in \{p, q\} \setminus \{r\}$ and an element $y \in G$ of order $s$, the subgroup $H = \langle y \rangle D$ has order $r^d s$. Since two distinct primes divide $|H|$, $H$ cannot be proper, so $G = \langle y \rangle D$ has order $r^d s$. Moreover, $\langle y \rangle$ acts fixed-point-freely on $D \setminus \{1\}$ by conjugation (as any fixed $z \in D \setminus \{1\}$ would commute with $y$ and produce an element $yz$ of composite order $sr$, contradicting $\mathrm{CP}_1$). Congruence modulo $s$ gives $r^d \equiv 1 \pmod{s}$, contradicting Theorem~\ref{prop:cp1}(1).
+  \item \emph{Self-normalizing, trivially intersecting Sylow subgroups:} For any prime $r \mid |G|$ and $P \in \mathrm{Syl}_r(G)$ ($|P| \ge r \ge 2$), Step~(1) implies $N_G(P) \ne G$. Thus $N_G(P) < G$ is a proper subgroup of order divisible by $r$, hence an $r$-subgroup; maximality of $P$ forces $N_G(P) = P$ and $|P| \cdot |\mathrm{Syl}_r(G)| = |G|$. Next, suppose $P_1, P_2 \in \mathrm{Syl}_r(G)$ satisfy $D = P_1 \cap P_2 \ne 1$, chosen to maximize $|D|$ (i.e., minimize $|G| - |D|$). By Step~(1), $N_G(D) \ne G$, so $N_G(D)$ is an $r$-subgroup contained in some $P_3 \in \mathrm{Syl}_r(G)$. Since $P_i$ ($i \in \{1, 2\}$) is a finite $r$-group, it satisfies the normalizer condition: if $D < P_i$, then $N_{P_i}(D) > D$, so $|P_i \cap P_3| \ge |N_{P_i}(D)| > |D|$, whence maximality of $|D|$ gives $P_i = P_3$; if $D = P_i$, then $P_i \le N_G(D) \le P_3$ likewise gives $P_i = P_3$. Hence $P_1 = P_3 = P_2$.
+  \item \emph{Double-counting contradiction:} Because $(P_1 \setminus \{1\}) \cap (P_2 \setminus \{1\}) = \emptyset$ for $P_1 \ne P_2 \in \mathrm{Syl}_r(G)$ and every nontrivial element of $P \in \mathrm{Syl}_r(G)$ has prime order $r$, the number $F_r$ of elements of order $r$ in $G$ satisfies
+  \[
+    2 F_r \ge 2 |\mathrm{Syl}_r(G)|(|P| - 1) \ge |\mathrm{Syl}_r(G)| \cdot |P| = |G|.
+  \]
+  Applying this bound to both $r = p$ and $r = q$ gives $2 F_p \ge |G|$ and $2 F_q \ge |G|$, contradicting $1 + F_p + F_q \le |G|$.
+\end{enumerate}
+Thus $|G|$ is a prime power, so every nontrivial element of $G$ has the same prime order $p$; in particular, $G$ is a finite $p$-group, hence nilpotent and solvable.
+
+\subsection{Unconditional elimination of arbitrary non-solvable finite groups}
+Finally, we prove Theorem~\ref{thm:main} across all finite groups (allowing composite element orders) by strong induction on $|G|$. Suppose toward a contradiction that $G$ is a minimal non-solvable finite group satisfying~$\CondD$. Every proper subgroup $H < G$ is solvable, hence nilpotent by Theorem~\ref{thm:solvable}: either a prime-power group of prime exponent or a Vieta semiprime cyclic group $C_{pq}$. In particular, no proper subgroup has order divisible by $r^2 s$ for distinct primes $r \ne s$, any proper subgroup whose order is divisible by distinct primes $r \ne s$ is cyclic of order $rs$, and any proper subgroup with $r^2 \mid |H|$ is an $r$-group.
+
+\begin{enumerate}
+  \item \emph{Exclusion of nontrivial proper normal subgroups:} Suppose $N \trianglelefteq G$ satisfies $1 < |N| < |G|$. Either $N$ is an $r$-group or $N \cong C_{pq}$ (whose unique subgroup of order $p$ is characteristic in $N$ and hence normal in $G$); in either case $G$ contains a nontrivial proper normal $r$-subgroup $D \trianglelefteq G$ of order $r^d$ ($d \ge 1$). Since $G$ is not nilpotent, some prime $q \ne r$ divides $|G|$. Fix $Q_0 \cong C_q \le G$. Because any subgroup $K < G$ with $KD = G$ would surject onto $G/D$ and make $G/D$ (hence $G$) solvable, we have $Q_0 D < G$; since both $r$ and $q$ divide $|Q_0 D| = r^d q$, $Q_0 D$ is cyclic of order $rq$, forcing $|D| = r$. Likewise, for every $g \in G$, $\langle g \rangle D < G$ (else $G/D$ is cyclic), so $\langle g \rangle D$ is either an $r$-group of exponent $r$ with $[\langle g \rangle : \langle g \rangle \cap D] \le r$ (forcing $\langle g \rangle D$ to have order $r$ or $r^2$, hence abelian) or cyclic of order $rs$; thus $D \le Z(G)$. For every prime $s \ne r$ dividing $|G|$ and $S \in \mathrm{Syl}_s(G)$, $SD < G$ has order $r|S|$, forcing $|S| = s$ ($v_s(|G|) = 1$).
+  \begin{itemize}
+    \item If a third prime $p \notin \{r, q\}$ divides $|G|$, then for $s \in \{p, q\}$ and $t$ the remaining prime, $S \in \mathrm{Syl}_s(G)$ cannot be normal in $G$ (else $S \le Z(G)$, and multiplying elements of orders $r, s, t$ produces an element of order $rst$, contradicting Theorem~\ref{thm:triangles}). Since $D \le N_G(S) < G$, $|N_G(S)| = rs$ and $n_s = |\mathrm{Syl}_s(G)| = |G|/(rs)$. Central multiplication $(u, z) \mapsto uz$ injects $\{u \in G : o(u) = s\} \times (D \setminus \{1\})$ into $\{x \in G : o(x) = rs\}$, yielding $F_s + F_{rs} \ge n_s(s - 1)r \ge |G|/2$ for both $s = p$ and $s = q$, which contradicts $1 + (F_p + F_{rp}) + (F_q + F_{rq}) \le |G|$.
+    \item Otherwise $|G| = r^a q$ with $a \ge 2$ (as $|G| = rq$ would give $Q_0 D = G$). Here $n_q = r^{a-1}$ gives $F_q + F_{rq} \ge r^a(q - 1)$, while non-solvability of $G$ prevents a unique Sylow $r$-subgroup; choosing $P_1 \ne P_2 \in \mathrm{Syl}_r(G)$ and $w \in P_2 \setminus P_1$ produces $r^a + 1$ elements in $P_1 \cup \{w\}$ of $r$-power order disjoint from $\{x \in G : o(x) \in \{q, rq\}\}$, contradicting $(r^a + 1) + r^a(q - 1) \le r^a q$.
+  \end{itemize}
+  \item \emph{Sylow single-prime and symmetric Vieta-pair blocks:} Consequently $G$ has no nontrivial proper normal subgroup, so $N_G(K) < G$ for every nontrivial solvable subgroup $K \le G$. By the normalizer condition in finite $r$-groups, any subgroup $1 < K < S$ of an $r$-subgroup $S \le G$ satisfies $r^2 \mid |N_S(K)| \mid |N_G(K)|$, forcing $N_G(K)$ to be an $r$-group. Every prime $r \mid |G|$ therefore falls into one of two block types:
+  \begin{itemize}
+    \item \emph{Single-prime block $\{r\}$:} Either $v_r(|G|) \ge 2$---where $N_G(P_0) = P_0$ ($P_0 \in \mathrm{Syl}_r(G)$) and maximizing $|P_1 \cap P_2|$ shows distinct Sylow $r$-subgroups intersect trivially, giving $2 F_r \ge 2 n_r(|P_0| - 1) \ge |G|$---or $v_r(|G|) = 1$ with $|N_G(P)| = r$ for all $P \in \mathrm{Syl}_r(G)$, giving $2 F_r = 2 n_r(r - 1) \ge |G|$.
+    \item \emph{Symmetric Vieta-pair block $\{r, s\}$:} $v_r(|G|) = 1$ and some prime $s \ne r$ divides $|N_G(P_0)|$, so $N_G(P_0) \cong C_{rs}$. Its unique subgroup $Q_1 \cong C_s$ commutes with $P_0$, so $P_0 \le N_G(Q_1) < G$ gives $|N_G(Q_1)| = rs$. If $v_s(|G|) \ge 2$, embedding $Q_1 < S_1 \in \mathrm{Syl}_s(G)$ would force $s^2 \mid |N_G(Q_1)| = rs$, impossible; hence $v_s(|G|) = 1$, $|N_G(P)| = |N_G(S)| = rs$ for all $P \in \mathrm{Syl}_r(G)$ and $S \in \mathrm{Syl}_s(G)$, and $n_r = n_s = |G|/(rs)$. Moreover, if $x \in N_G(P)$ has order $rs$, then $o(x^s) = r$ is coprime to $[N_G(P) : P] = s$, so $x^s \in P$ and $\langle x^s \rangle = P$; thus the normalizer fibers $\{x \in N_G(P) : o(x) = rs\}$ of size $\varphi(rs) = (r - 1)(s - 1)$ are pairwise disjoint across $P \in \mathrm{Syl}_r(G)$, giving
+    \[
+      2(F_r + F_s + F_{rs}) \ge 2 n_r\bigl((r - 1) + (s - 1) + (r - 1)(s - 1)\bigr) = 2 n_r(rs - 1) \ge n_r rs = |G|.
+    \]
+  \end{itemize}
+  \item \emph{Two-block contradiction:} Pick a prime $r \mid |G|$. If $r$ forms a single-prime block $\{r\}$, non-nilpotency yields a prime $q \ne r$ dividing $|G|$; if $q$ forms a pair block $\{q, t\}$, then $t \ne r$ (as $v_r(|G|) \ge 2$ contradicts $v_t(|G|) = 1$, while $|N_G(P_r)| = r$ contradicts $|N_G(S_t)| = qt$). If $r$ forms a pair block $\{r, s\}$, then $|G| \ne rs$ (else $N_G(P_0) = G$) and $v_r(|G|) = v_s(|G|) = 1$, yielding a third prime $q \notin \{r, s\}$ dividing $|G|$; if $q$ forms a pair block $\{q, t\}$, equal Sylow normalizer cardinalities force $t \notin \{r, s\}$ (since $rs = |N_G(S_t)| = qt$ implies $r = q$ or $s = q$). Thus $G$ always contains two disjoint subsets $B_1, B_2 \subseteq G \setminus \{1\}$ with $2|B_1| \ge |G|$ and $2|B_2| \ge |G|$, contradicting $1 + |B_1| + |B_2| \le |G|$.
+\end{enumerate}
+Hence every finite group satisfying~$\CondD$ is solvable, completing the proof of Theorem~\ref{thm:main}.
+
+\section{Lean 4 Formalization and Axiom Audit}
+
+The entire development is formalized in a standalone, reproducible Lake project pinned to Lean~4 \texttt{v4.36.0} and Mathlib commit \texttt{fc4f59e577feb1a4956671bc04ac18aaaf8cd842}. Table~\ref{tab:lean-map} records the correspondence between mathematical statements in this paper and verified Lean~4 declarations.
+
+\begin{table}[htbp]
+\centering
+\caption{Correspondence between paper results and Lean~4 declarations in \texttt{HereditarySumOfOrders}.}\label{tab:lean-map}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lll}
+\toprule
+Paper Result & Module & Lean~4 Declaration \\
+\midrule
+Definition of $\psiG(G)$, $\CondD$ & \texttt{Basic.lean} & \texttt{psi}, \texttt{HereditarySumOfOrdersDiv} \\
+Theorem~\ref{thm:squarefree} & \texttt{Basic.lean} & \texttt{squarefree\_orderOf\_of\_hereditary} \\
+Identity~\eqref{eq:semiprime-id} & \texttt{Vieta.lean} & \texttt{semiprime\_psi\_sub\_one\_eq} \\
+Vieta chain equivalence & \texttt{Vieta.lean} & \texttt{vieta\_quad\_iff\_chain} \\
+Theorem~\ref{thm:vieta} & \texttt{Basic.lean} & \texttt{cyclic\_semiprime\_hereditary\_iff\_vieta} \\
+Boundary squeeze ($k_1{=}3, Q{=}1$) & \texttt{Triangles.lean} & \texttt{no\_vieta\_m3\_two\_k1\_three\_q1} \\
+Hyperbolic band~\eqref{eq:band} & \texttt{Triangles.lean} & \texttt{vieta\_pair\_band} \\
+Theorem~\ref{thm:triangles} (triangles) & \texttt{Triangles.lean} & \texttt{no\_vieta\_triangles} \\
+Theorem~\ref{thm:triangles} ($3$-prime orders) & \texttt{Triangles.lean} & \texttt{no\_three\_prime\_orderOf\_of\_hereditary} \\
+Lemma~\ref{lem:frob-arith} & \texttt{Obstructions.lean} & \texttt{not\_dvd\_frob\_cp1} \\
+Lemma~\ref{lem:cp2-cq} & \texttt{Obstructions.lean} & \texttt{not\_dvd\_cp2\_cq} \\
+Lemma~\ref{lem:norm-pr} & \texttt{Obstructions.lean} & \texttt{not\_dvd\_solvable\_norm\_pr} \\
+Nilpotent $p^a q^b$ ($a+b \ge 3$) & \texttt{Classification.lean} & \texttt{not\_hereditary\_nilpotent\_of\_card\_pa\_qb} \\
+Nilpotent classification & \texttt{Classification.lean} & \texttt{nilpotent\_hereditary\_iff} \\
+Theorem~\ref{prop:cp1}(1) & \texttt{Classification.lean} & \texttt{not\_hereditary\_frobenius\_cp1} \\
+Theorem~\ref{prop:cp1}(3) ($A_5$) & \texttt{Classification.lean} & \texttt{not\_hereditary\_alternating\_five} \\
+Normal prime centralization & \texttt{Solvable.lean} & \texttt{commute\_of\_normal\_prime\_subgroup} \\
+Theorem~\ref{thm:solvable} (nilpotency) & \texttt{Solvable.lean} & \texttt{isNilpotent\_of\_solvable\_of\_hereditary} \\
+Theorem~\ref{thm:solvable} (iff) & \texttt{Solvable.lean} & \texttt{solvable\_hereditary\_iff} \\
+Solvable $\mathrm{CP}_1$ corollary & \texttt{Solvable.lean} & \texttt{solvable\_cp1\_hereditary\_iff} \\
+Theorem~\ref{prop:cp1}(2) (unconditional) & \texttt{CP1.lean} & \texttt{cp1\_hereditary\_iff} \\
+Theorem~\ref{prop:cp1}(2) (non-solvable bridge) & \texttt{CP1.lean} & \texttt{not\_hereditary\_of\_cp1\_of\_not\_isSolvable} \\
+Minimal non-solvable normal exclusion & \texttt{GeneralNormal.lean} & \texttt{minimal\_nonsolvable\_no\_proper\_normal} \\
+Theorem~\ref{thm:main} (solvability) & \texttt{GeneralSimple.lean} & \texttt{isSolvable\_of\_hereditary} \\
+Theorem~\ref{thm:main} (non-solvable) & \texttt{GeneralSimple.lean} & \texttt{not\_hereditary\_of\_not\_isSolvable} \\
+Theorem~\ref{thm:main} (nilpotency) & \texttt{GeneralSimple.lean} & \texttt{isNilpotent\_of\_hereditary} \\
+Theorem~\ref{thm:main} (unrestricted iff) & \texttt{GeneralSimple.lean} & \texttt{hereditarySumOfOrdersDiv\_iff} \\
+\bottomrule
+\end{tabular}}
+
+\end{table}
+
+\subsection*{Build and axiom audit}
+Running \texttt{lake build} compiles all $6{,}408$ build targets cleanly with zero \texttt{sorry}, zero \texttt{admit}, zero \texttt{native\_decide}, and zero custom axioms. Querying \texttt{\#print axioms} on every main theorem listed in Table~\ref{tab:lean-map} confirms dependence exclusively on the three standard foundational axioms of Lean~4: \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}.
+
+\subsection*{Reproducible integer verification of Table~\ref{tab:vieta-primes}}
+Each row $(k, m, p, q, pq, Q)$ of Table~\ref{tab:vieta-primes} can be checked directly in exact integer arithmetic (implemented in \texttt{check\_table.py}) from the recurrence~\eqref{eq:vieta-rec} and $\psiG(C_{pq}) - 1 = (p^2 - p + 1)(q^2 - q + 1) - 1$:
+\begin{verbatim}
+from math import isqrt
+def v(k, n):
+    a, b = 0, k
+    for _ in range(n): a, b = b, k * (b + 1) - a
+    return a
+rows = [(1,1,2,3,6,4), (2,1,3,7,21,15), (2,2,7,13,91,75),
+        (6,1,7,43,301,259), (3,2,13,37,481,436), (12,1,13,157,2041,1885),
+        (5,2,31,151,4681,4506), (8,2,73,577,42121,41481),
+        (12,2,157,1873,294061,292045), (24,2,601,14401,8655001,8640025)]
+for k, m, p, q, pq, quot in rows:
+    assert p == v(k, m) + 1 and q == v(k, m + 1) + 1 and pq == p * q
+    for n in (p, q):
+        assert n > 1
+        assert all(n % d for d in range(2, isqrt(n) + 1))
+    assert divmod((p*p - p + 1) * (q*q - q + 1) - 1, p*q - 1) == (quot, 0)
+\end{verbatim}
+
+\section{Arithmetic Remarks and Open Questions}
+
+Theorem~\ref{thm:main} characterizes the class of finite groups satisfying Condition~$\CondD$ of~\cite[Section~3, eq.~(2)]{Tarnauceanu2026b}, showing that every such group is either a finite $p$-group of exponent dividing $p$ or a Vieta semiprime cyclic group $C_{pq}$. Two number-theoretic questions concerning prime pairs in the Vieta sequences remain open:
+\begin{enumerate}
+  \item \textbf{Infinitude of Vieta prime pairs:} While each Vieta tree $k \ge 2$ generates infinitely many integer pairs $(x_m^{(k)}, x_{m+1}^{(k)})$, determining whether infinitely many shifted pairs $(x_m^{(k)} + 1, x_{m+1}^{(k)} + 1)$ consist simultaneously of primes (either for a fixed $k \ge 2$ or across varying $k \ge 1$, where $m = 1$ already reduces to simultaneous primality of $k + 1$ and $k^2 + k + 1$) is an open Bateman--Horn-type problem in analytic number theory.
+  \item \textbf{Prime-chain lengths along fixed Vieta branches:} Although Theorem~\ref{thm:triangles} forbids Vieta triangles (and thus elements of $3$-prime order), consecutive pairs $(x_1^{(2)} + 1, x_2^{(2)} + 1) = (3, 7)$ and $(x_2^{(2)} + 1, x_3^{(2)} + 1) = (7, 13)$ show that three consecutive shifted terms of a single Vieta sequence can be prime; bounding or characterizing prime runs along $(x_m^{(k)} + 1)_{m \ge 1}$ remains open.
+\end{enumerate}
+
+\subsection*{AI Assistance Disclosure}
+Gemini Carbon 4 assisted in mathematical proof exploration, Lean~4 formalization and tactic debugging against Mathlib, exact-integer table verification, and drafting and editing of this manuscript. All Lean~4 theorems were mechanically verified by the Lean~4 kernel (\texttt{v4.36.0}) via \texttt{lake build} and audited with \texttt{\#print axioms}; no claim of external priority is made.
+
+\begin{thebibliography}{9}
+
+\bibitem{Amiri2009}
+H.~Amiri, S.~M.~Jafarian Amiri, and I.~M.~Isaacs,
+\emph{Sums of element orders in finite groups},
+Comm.\ Algebra \textbf{37} (2009), no.~9, 2978--2980.
+
+\bibitem{Cheng1993}
+K.~N.~Cheng, M.~Deaconescu, L.~M.~Lang, and W.~J.~Shi,
+\emph{Corrigendum and addendum to: ``Classification of finite groups with all elements of prime order''},
+Proc.\ Amer.\ Math.\ Soc.\ \textbf{117} (1993), no.~4, 1205--1207.
+
+\bibitem{Deaconescu1989}
+M.~Deaconescu,
+\emph{Classification of finite groups with all elements of prime order},
+Proc.\ Amer.\ Math.\ Soc.\ \textbf{106} (1989), no.~3, 625--629.
+
+\bibitem{Lazorec2021}
+M.~S.~Lazorec,
+\emph{On a divisibility property involving the sum of element orders},
+Bull.\ Malays.\ Math.\ Sci.\ Soc.\ \textbf{44} (2021), 941--951.
+
+\bibitem{Mathlib2020}
+The mathlib Community,
+\emph{The Lean Mathematical Library},
+in Proc.\ 9th ACM SIGPLAN International Conference on Certified Programs and Proofs (CPP 2020), ACM, 2020, pp.~367--381.
+
+\bibitem{Tarnauceanu2026a}
+M.~T\u{a}rn\u{a}uceanu,
+\emph{Two new functions related to the sum of element orders of a finite group},
+preprint, arXiv:2608.10035, August 10, 2026.
+
+\bibitem{Tarnauceanu2026b}
+M.~T\u{a}rn\u{a}uceanu,
+\emph{On a divisibility condition related to the sum of element orders of a finite group},
+preprint, arXiv:2608.10036, August 10, 2026.
+
+\end{thebibliography}
+
+\end{document}

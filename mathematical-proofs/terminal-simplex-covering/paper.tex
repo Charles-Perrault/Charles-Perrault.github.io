@@ -1,0 +1,515 @@
+\documentclass[11pt]{amsart}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs,graphicx}
+\usepackage[letterpaper,margin=0.85in]{geometry}
+\setlength{\emergencystretch}{2em}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{conjecture}[theorem]{Conjecture}
+
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\T}{\mathbb{T}}
+\newcommand{\one}{\mathbf{1}}
+\newcommand{\zero}{\mathbf{0}}
+\DeclareMathOperator{\conv}{conv}
+\DeclareMathOperator{\inter}{int}
+\DeclareMathOperator{\width}{width}
+\DeclareMathOperator{\spanop}{span}
+
+\title[Codimension-One Covering Minima of Terminal Simplices]{Exact Codimension-One Covering Minima of Standard Terminal Simplices and Terminal Polytopes}
+
+\author{Charlie Perrault}
+\date{December 2026}
+\subjclass[2020]{52C07, 52B20, 11H31}
+\keywords{Covering minima, covering radius, standard terminal simplex, non-hollow lattice polytopes, torus potential, Lean 4 formalization}
+
+\begin{document}
+
+\begin{abstract}
+Let $T_d := \conv(-\one_d, e_1, \dots, e_d) \subset \R^d$ denote the $d$-dimensional standard terminal simplex. Gonz\'alez Merino and Schymura (2017) conjectured that the Kannan--Lov\'asz covering minima of $T_d$ satisfy $\mu_i(T_d, \Z^d) = i/2$ for all $1 \le i \le d$, a statement shown by Codenotti, Santos, and Schymura (2021) to be equivalent in full generality to the conjecture that every non-hollow lattice $d$-polytope has covering radius at most $d/2$. Previously, exact values were known for $i \in \{1, 2, 3\}$ (all $d \ge i$) and for the covering radius $i = d$, leaving $(d, i) = (5, 4)$ as the first open case, where Krivoku\'ca (2026) recently obtained the upper bound $\mu_4(T_5, \Z^5) \le 7/3$ and more generally $\mu_{d-1}(T_d, \Z^d) \le \frac{(d-1)(d+2)}{2(d+1)}$.
+
+We resolve the first open case $\mu_4(T_5, \Z^5) = 2$ and prove the full codimension-one slice
+\[
+  \mu_{d-1}(T_d, \Z^d) = \frac{d - 1}{2} \qquad \text{for all } d \ge 2.
+\]
+More strongly, every $1$-dimensional affine line $x + \R v \subset \R^d$ ($v \ne \zero$) intersects $\frac{d-1}{2} T_d + \Z^d$, with strict interior intersection whenever $v$ is not a real multiple of an integer vector. Our proof introduces an exact $(d+1)$-torus gauge reduction combined with a single-sum piecewise-constant algebraic potential whose jumps across integer hyperplanes telescope cleanly without calculus or analytic dependencies. As consequences, we establish $\mu_{d-1}(T, \Z^d) = \frac{d-1}{2}$ for every terminal $d$-polytope $T$, prove $\mu(P) \le \frac{d-1}{2}$ for every non-hollow lattice $(d-1)$-polytope admitting integer interior barycentric weights summing to $d + 1$, and characterize tight rational lines (exhibiting explicit $3$-speed tight rational lines in $d \ge 3$ alongside two-speed directions). The core theorems are mechanized and verified with zero custom axioms in Lean~4 (\texttt{v4.36.0}).
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}\label{sec:intro}
+
+\subsection{Background and Motivation}
+For a convex body $K \subset \R^d$ and a full-rank lattice $\Lambda \subset \R^d$, Kannan and Lov\'asz~\cite{KannanLovasz} introduced the \emph{$i$-th covering minimum} ($1 \le i \le d$) by
+\[
+  \begin{aligned}\mu_i(K,\Lambda) := \inf\bigl\{\mu>0 : {}&(\mu K+\Lambda)\cap U\ne\emptyset\\ &\text{for every affine }U\subset\R^d\text{ with }\dim U=d-i\bigr\}.\end{aligned}
+\]
+When $\Lambda = \Z^d$ we write $\mu_i(K) := \mu_i(K, \Z^d)$. The sequence
+\[
+  \mu_1(K, \Lambda) \le \mu_2(K, \Lambda) \le \dots \le \mu_d(K, \Lambda)
+\]
+interpolates between the reciprocal lattice width $\mu_1(K, \Lambda) = 1 / \width_\Lambda(K)$ and the classical covering radius $\mu_d(K, \Lambda) = \mu(K, \Lambda) = \min\{\mu \ge 0 : \mu K + \Lambda = \R^d\}$, playing a central role in flatness theorems and integer linear programming~\cite{KannanLovasz,Lenstra,ReisRothvoss}.
+
+Let $\one_d := (1, \dots, 1) \in \R^d$ and let $e_1, \dots, e_d$ denote the standard basis of $\R^d$. The \emph{standard terminal $d$-simplex}
+\[
+  T_d := \conv(-\one_d, e_1, \dots, e_d) \subset \R^d
+\]
+is the unique non-hollow lattice $d$-polytope of minimal normalized volume $d + 1$ up to unimodular equivalence, containing the origin as its unique interior lattice point and no other lattice points besides its $d + 1$ vertices. Studying dual Mahler/Makai-type covering-product inequalities~\cite{MakaiJr}, Gonz\'alez Merino and Schymura~\cite{MerinoSchymura} proved $\mu_d(T_d) = d/2$ and posed the following conjecture.
+
+\begin{conjecture}[{\cite[Rem.~4.9]{MerinoSchymura}}]\label{conj:B}
+For every integer $d \ge 1$ and every $i \in \{1, \dots, d\}$, one has $\mu_i(T_d, \Z^d) = i/2$.
+\end{conjecture}
+
+Subsequently, Codenotti, Santos, and Schymura~\cite{CodenottiSantosSchymura} investigated the maximal covering radius among \emph{non-hollow} lattice $d$-polytopes (lattice polytopes $P \subset \R^d$ with $\inter(P) \cap \Z^d \ne \emptyset$). Calling a lattice $d$-polytope a \emph{terminal $d$-polytope} if it is unimodularly equivalent to a direct sum of lattice translates of standard terminal simplices containing the origin, they conjectured that $\mu(P) \le d/2$ for every non-hollow lattice $d$-polytope $P$ (with equality if and only if $P$ is a terminal $d$-polytope), proved this conjecture for $d \le 3$, and proved its equivalence to Conjecture~\ref{conj:B}: for any $d_0 \in \N$, $\mu(P) \le i/2$ holds for all non-hollow lattice $i$-polytopes with $i \le d_0$ if and only if $\mu_i(T_n) = i/2$ holds for all $i \le d_0 \le n$~\cite[Thm.~1.2]{CodenottiSantosSchymura}.
+
+Because Codenotti, Santos, and Schymura settled $d_0 \le 3$ (yielding $\mu_i(T_d) = i/2$ for $i \in \{1, 2, 3\}$ and all $d \ge i$) and Gonz\'alez Merino and Schymura settled $i = d$ ($\mu_d(T_d) = d/2$), the smallest open case in Conjecture~\ref{conj:B} has been $(d, i) = (5, 4)$. Very recently, Krivoku\'ca~\cite{Krivokuca} proved general projection and coordinate-subspace intersection bounds for covering minima, established an exact formula for all covering minima of direct sums~\cite[Thm.~1.2]{Krivokuca}, extended the equivalence of Conjecture~\ref{conj:B} to all terminal polytopes~\cite[Prop.~1.4]{Krivokuca}, and obtained the best known upper bound~\cite[Cor.~5.9]{Krivokuca}:
+\begin{equation}\label{eq:krivokuca-bound}
+  \mu_i(T_d, \Z^d) \le \frac{i}{2}\left(1 + \frac{d - i}{d + 1}\right).
+\end{equation}
+In codimension one ($i = d - 1$), \eqref{eq:krivokuca-bound} gives $\mu_{d-1}(T_d) \le \frac{(d-1)(d+2)}{2(d+1)}$, and in the first open case $(d, i) = (5, 4)$ it gives $\mu_4(T_5) \le 7/3$.
+
+\subsection{Main Results}
+Why does the coordinate-subspace intersection bound~\eqref{eq:krivokuca-bound} stop at $\frac{(d-1)(d+2)}{2(d+1)} > \frac{d-1}{2}$? Intersecting $T_d$ with a single coordinate hyperplane $L_m = \{y_m = 0\}$ yields the weighted terminal $(d-1)$-simplex $S(\frac{1}{2}, 1, \dots, 1)$, whose covering radius is genuinely $\frac{(d-1)(d+2)}{2(d+1)}$ due to an isolated deep hole modulo $\Z^{d-1}$. However, a $1$-dimensional affine line $U = x + \R v$ whose direction has multiple non-stationary barycentric coordinates traverses all corresponding integer hyperplanes repeatedly and cannot land near the deep hole at every crossing simultaneously.
+
+Making this multi-crossing obstruction exact via an algebraic potential on the $(d+1)$-torus, we resolve the first open case $(d, i) = (5, 4)$ and the entire codimension-one slice $i = d - 1$ of Conjecture~\ref{conj:B}.
+
+\begin{theorem}[First Open Case: $d = 5, i = 4$]\label{thm:A}
+The fourth covering minimum of the $5$-dimensional standard terminal simplex satisfies
+\[
+  \mu_4(T_5, \Z^5) = 2.
+\]
+More precisely, for every $x \in \R^5$ and $v \in \R^5 \setminus \{\zero\}$, there exist $t \in \R$ and $z \in \Z^5$ such that $x + t v - z \in 2 T_5$; conversely, for every $0 \le \mu < 2$, the coordinate line $U^* = (\frac{1}{5}, \frac{2}{5}, \frac{3}{5}, \frac{4}{5}, 0) + \R e_5$ is disjoint from $\mu T_5 + \Z^5$.
+\end{theorem}
+
+\begin{theorem}[Codimension-One Covering Minimum for All $d \ge 2$]\label{thm:B}
+For every integer $d \ge 2$, the $(d - 1)$-st covering minimum of $T_d$ equals
+\[
+  \mu_{d-1}(T_d, \Z^d) = \frac{d - 1}{2}.
+\]
+Every $1$-dimensional affine line $x + \R v \subset \R^d$ ($v \ne \zero$) intersects $\frac{d-1}{2} T_d + \Z^d$, and for every $0 \le \mu < \frac{d-1}{2}$ the line
+\[
+  U^*_d := \left(\frac{1}{d}, \frac{2}{d}, \dots, \frac{d - 1}{d}, 0\right) + \R e_d
+\]
+is disjoint from $\mu T_d + \Z^d$.
+\end{theorem}
+
+Combining Theorem~\ref{thm:B} with $\mu_d(T_d) = d/2$~\cite[Prop.~4.8]{MerinoSchymura} and the direct-sum formula for covering minima~\cite[Thm.~1.2]{Krivokuca} yields the exact codimension-one covering minimum for all terminal polytopes unconditionally (without assuming Conjecture~\ref{conj:B} for intermediate indices $4 \le i \le d - 2$).
+
+\begin{corollary}[Arbitrary Terminal Polytopes]\label{cor:terminal-polytopes}
+Let $d \ge 2$ and let $T \subset \R^d$ be any terminal $d$-polytope. Then
+\[
+  \mu_{d-1}(T, \Z^d) = \frac{d - 1}{2}.
+\]
+\end{corollary}
+
+By Kannan and Lov\'asz's projection characterization $\mu_i(K, \Z^d) = \max_\pi \mu(\pi(K), \pi(\Z^d))$ over rank-$i$ rational projections~\cite{KannanLovasz} and the barycentric projection construction of Codenotti, Santos, and Schymura~\cite[Proof of Thm.~1.2]{CodenottiSantosSchymura}, Theorem~\ref{thm:B} immediately yields a sharp covering-radius bound for a natural class of non-hollow lattice polytopes in all dimensions.
+
+\begin{corollary}[Non-Hollow Lattice Polytopes of Small Barycentric Weight]\label{cor:barycentric}
+Let $m \ge 1$ and let $P \subset \R^m$ be a non-hollow lattice $m$-polytope containing an interior lattice point $p_0 \in \inter(P) \cap \Z^m$ expressible as a rational convex combination $p_0 = \frac{1}{N}\sum_{s=0}^\ell b_s v_s$ of affinely spanning vertices $v_0, \dots, v_\ell$ of $P$ with positive integers $b_s \in \Z_{>0}$ summing to $N = \sum_{s=0}^\ell b_s \in \{m + 1, m + 2\}$ (or without the affine-spanning hypothesis whenever $m \le 4$ and $N \le 6$). Then
+\[
+  \mu(P, \Z^m) \le \frac{m}{2}.
+\]
+In particular, for $m = 4$, every non-hollow lattice $4$-polytope admitting an interior lattice point of integer barycentric weight sum $N \le 6$ (including every lattice $4$-simplex whose interior lattice point has weight sum $5$ or $6$) satisfies $\mu(P, \Z^4) \le 2$.
+\end{corollary}
+
+Finally, our potential identity yields a sharp structural dichotomy between irrational-direction and tight rational-direction lines, showing in particular that $3$-speed rational directions can also be tight for $d \ge 3$.
+
+\begin{theorem}[Tight-Line Dichotomy and Multi-Speed Tightness]\label{thm:tight}
+Let $d \ge 2$, $x \in \R^d$, and $v \in \R^d \setminus \{\zero\}$.
+\begin{enumerate}
+  \item If $v \notin \R \cdot \Z^d$ (irrational direction), then $x + \R v$ intersects the \emph{interior} of $\frac{d-1}{2} T_d + \Z^d$; that is, there exists $t \in \R$ such that $x + t v \in \mu T_d + \Z^d$ for some $\mu < \frac{d-1}{2}$.
+  \item Suppose $v \in \Z^d \setminus \{\zero\}$ is primitive, let $V = (0, v_1, \dots, v_d) \in \Z^{d+1}$ and $X = (0, x_1, \dots, x_d) \in \R^{d+1}$, and let $A := \arg\min_{0 \le r \le d} V_r$ ($a := |A|$) and $\operatorname{pos} := \{0, \dots, d\} \setminus A$ ($s := d + 1 - a$). If $x + \R v$ is \emph{tight} (disjoint from $\mu T_d + \Z^d$ for all $\mu < \frac{d-1}{2}$), then:
+  \begin{enumerate}
+    \item the fractional parts $\{X_j \bmod 1 : j \in A\}$ form a coset of $\frac{1}{a}\Z / \Z$ in $\R / \Z$;
+    \item for every $k^* \in A$, the positive-speed flow $f_i(t) := \{(X_i - X_{k^*}) + t(V_i - V_{\min})\}$ ($i \in \operatorname{pos}$) has no simultaneous integer jumps ($|I_\tau| = 1$ at every jump $\tau \in (0, 1]$) and satisfies $\sum_{i \in \operatorname{pos}} f_i(\tau) = \frac{s - 1}{2}$ at every jump $\tau$.
+  \end{enumerate}
+  \item Every non-constant binary vector $V \in \{0, 1\}^{d+1} \setminus \{\zero, \one\}$ admits a tight basepoint $X$. Moreover, for $d \ge 3$, tight primitive integer directions need \emph{not} take only two values in $V$: for $d = 3$, the $3$-speed direction $v = (1, 1, 2)$ ($V = (0, 1, 1, 2)$) with basepoint $x = (0, \frac{1}{2}, \frac{1}{2})$ satisfies $\min_{t \in \R} \Phi_3(x + t v) = 1 = \frac{d-1}{2}$.
+\end{enumerate}
+\end{theorem}
+
+\subsection{Polymorphic Ordered-Floor-Field Formalization}
+To eliminate any dependency on analytic real-number libraries while preserving exactness, we formulate the algebraic core over an arbitrary \emph{linear ordered floor field}: a linear ordered field $F$ equipped with an integer floor map $\lfloor \cdot \rfloor : F \to \Z$ satisfying $\lfloor u \rfloor \le u < \lfloor u \rfloor + 1$ for all $u \in F$ (which automatically makes $F$ Archimedean). Over any such field $F$ (in particular both $\Q$ and $\R$):
+\begin{itemize}
+  \item for every $\mu > \frac{d-1}{2}$, $\mu T_d(F) + \Z^d$ intersects every affine line $x + F v$ ($v \ne \zero$);
+  \item for every commensurable direction $v$ (including every $v \in \Q^d \setminus \{\zero\}$ when $F = \Q$ and every two-speed direction over any $F$), $\frac{d-1}{2} T_d(F) + \Z^d$ intersects $x + F v$ at $\varepsilon = 0$;
+  \item for every $0 \le \mu < \frac{d-1}{2}$, the witness line $U^*_d(F)$ is disjoint from $\mu T_d(F) + \Z^d$.
+\end{itemize}
+The exact infimum in both the dimension-five case and in every dimension, the rational endpoint attainment, and the terminal-polytope extension in the formal model are checked in Lean~4 (Section~\ref{sec:lean}). The real endpoint-attainment, strict interior, and tightness arguments in this manuscript are not asserted as checked Lean results.
+
+\section{Exact \texorpdfstring{$(d+1)$}{(d+1)}-Torus Gauge and Sharpness Lower Bound}\label{sec:torus}
+
+Throughout Sections~\ref{sec:torus} and~\ref{sec:potential}, let $F$ be a linear ordered floor field (such as $\Q$ or $\R$), and write $\{u\} := u - \lfloor u \rfloor \in [0, 1)_F$ for the fractional part of $u \in F$. Note that for every $u \in F$ and $z \in \Z$, $\{u + z\} = \{u\}$, $\{0\} = 0$, and
+\begin{equation}\label{eq:frac-symm}
+  \{u\} + \{-u\} = \begin{cases} 0 & \text{if } u \in \Z, \\ 1 & \text{if } u \notin \Z, \end{cases}
+\end{equation}
+so in particular $\{a - b\} + \{b - a\} \le 1$ for all $a, b \in F$, with equality if and only if $a - b \notin \Z$.
+
+Given $x = (x_1, \dots, x_d) \in F^d$, define its $(d + 1)$-lift $P(x) = (P_0, P_1, \dots, P_d) \in F^{d+1}$ by
+\[
+  P_0 := 0, \qquad P_j := x_j \quad (1 \le j \le d).
+\]
+
+\begin{lemma}[Exact $(d+1)$-Torus Gauge Equivalence]\label{lem:torus-iff}
+Let $d \ge 1$, $\mu \ge 0$ in $F$, and $x \in F^d$ with lift $P = P(x) \in F^{d+1}$. Then $x \in \mu T_d(F) + \Z^d$ if and only if
+\begin{equation}\label{eq:phi-def}
+  \Phi_d(x) := \min_{0 \le k \le d} \sum_{r=0}^d \{P_r - P_k\} \le \mu.
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+By definition of $T_d = \conv(-\one_d, e_1, \dots, e_d)$, a point $x \in F^d$ lies in $\mu T_d(F) + \Z^d$ if and only if there exist $z \in \Z^d$ and scalars $\lambda_0, \lambda_1, \dots, \lambda_d \ge 0$ in $F$ with $\sum_{r=0}^d \lambda_r = \mu$ such that
+\[
+  x_j - z_j = -\lambda_0 + \lambda_j \qquad (1 \le j \le d).
+\]
+Setting $z_0 := 0 \in \Z$, this system holds for all $1 \le j \le d$ if and only if
+\begin{equation}\label{eq:P-lam}
+  P_r - z_r = \lambda_r - \lambda_0 \qquad \text{for all } 0 \le r \le d.
+\end{equation}
+
+($\Rightarrow$) Suppose $z \in \Z^d$ and $\lambda_0, \dots, \lambda_d \ge 0$ satisfy $\sum_{r=0}^d \lambda_r = \mu$ and~\eqref{eq:P-lam}. Choose $k \in \{0, \dots, d\}$ minimizing $f_r := \{\lambda_r\}$. For every $r \in \{0, \dots, d\}$, subtracting~\eqref{eq:P-lam} at $k$ from~\eqref{eq:P-lam} at $r$ gives
+\[
+  P_r - P_k = (z_r - z_k) + (\lambda_r - \lambda_k) = m_r + (f_r - f_k),
+\]
+where $m_r := (z_r - z_k) + (\lfloor \lambda_r \rfloor - \lfloor \lambda_k \rfloor) \in \Z$. Since $f_k \le f_r < 1$ and $f_k \ge 0$, we have $0 \le f_r - f_k < 1$, whence $\lfloor P_r - P_k \rfloor = m_r$ and $\{P_r - P_k\} = f_r - f_k$. Because $\lambda_r \ge 0$ implies $\lfloor \lambda_r \rfloor \ge 0$ and $f_k \ge 0$, we obtain
+\[
+  \{P_r - P_k\} = f_r - f_k \le f_r + \lfloor \lambda_r \rfloor = \lambda_r.
+\]
+Summing over $r = 0, \dots, d$ gives $\sum_{r=0}^d \{P_r - P_k\} \le \sum_{r=0}^d \lambda_r = \mu$.
+
+($\Leftarrow$) Conversely, suppose $k \in \{0, \dots, d\}$ satisfies $\mu_k := \sum_{r=0}^d u_r \le \mu$, where $u_r := \{P_r - P_k\} \ge 0$. Set $\delta := (\mu - \mu_k)/(d + 1) \ge 0$, $\lambda_r := u_r + \delta \ge 0$ for $0 \le r \le d$, and
+\[
+  z_j := \lfloor P_j - P_k \rfloor - \lfloor P_0 - P_k \rfloor \in \Z \qquad (1 \le j \le d).
+\]
+Then $\sum_{r=0}^d \lambda_r = \mu_k + (d + 1)\delta = \mu$, and for each $1 \le j \le d$,
+\begin{align*}
+  -\lambda_0 + \lambda_j &= u_j - u_0 = (P_j - P_k - \lfloor P_j - P_k \rfloor) - (P_0 - P_k - \lfloor P_0 - P_k \rfloor) \\
+  &= x_j - z_j,
+\end{align*}
+proving $x \in \mu T_d(F) + \Z^d$.
+\end{proof}
+
+\begin{lemma}[Hermite's Identity and Lower Bound Witness]\label{lem:hermite}
+For every integer $d \ge 1$ and every $s \in F$,
+\begin{equation}\label{eq:hermite}
+  \sum_{m=0}^{d-1} \left\{s + \frac{m}{d}\right\} = \{d s\} + \frac{d - 1}{2}.
+\end{equation}
+Consequently, for $d \ge 2$, every point $x(t) = (\frac{1}{d}, \frac{2}{d}, \dots, \frac{d-1}{d}, t)$ on $U^*_d$ satisfies $\Phi_d(x(t)) \ge \frac{d-1}{2}$, so $U^*_d \cap (\mu T_d(F) + \Z^d) = \emptyset$ whenever $0 \le \mu < \frac{d-1}{2}$.
+\end{lemma}
+
+\begin{proof}
+Let $N := \lfloor d s \rfloor \in \Z$, and write $N = q d + r$ by Euclidean division with $q \in \Z$ and $r \in \{0, \dots, d - 1\}$. Since $q d + r \le d s < q d + r + 1$, for each $m \in \{0, \dots, d - 1\}$ we have
+\[
+  q + \frac{r + m}{d} \le s + \frac{m}{d} < q + \frac{r + m + 1}{d}.
+\]
+Hence $\lfloor s + m/d \rfloor = q$ for the $d - r$ indices $0 \le m < d - r$, and $\lfloor s + m/d \rfloor = q + 1$ for the $r$ indices $d - r \le m < d$. Summing $\lfloor s + m/d \rfloor$ over $0 \le m < d$ gives $d q + r = N$, so
+\[
+  \sum_{m=0}^{d-1} \left\{s + \frac{m}{d}\right\} = d s + \sum_{m=0}^{d-1} \frac{m}{d} - N = (d s - \lfloor d s \rfloor) + \frac{d - 1}{2} = \{d s\} + \frac{d - 1}{2}.
+\]
+Now let $d \ge 2$ and $P = P(x(t)) = (0, \frac{1}{d}, \dots, \frac{d-1}{d}, t)$. For every $k \in \{0, \dots, d\}$, setting $s := -P_k$ gives
+\[
+  \sum_{r=0}^d \{P_r - P_k\} = \sum_{m=0}^{d-1} \left\{-P_k + \frac{m}{d}\right\} + \{t - P_k\} = \{-d P_k\} + \{t - P_k\} + \frac{d - 1}{2} \ge \frac{d - 1}{2}.
+\]
+By Lemma~\ref{lem:torus-iff}, $x(t) \notin \mu T_d(F) + \Z^d$ whenever $0 \le \mu < \frac{d-1}{2}$.
+\end{proof}
+
+\begin{remark}\label{rem:witness-correction}
+One might guess by analogy with the unit cube that the axis-parallel line $(\frac{1}{2}, \dots, \frac{1}{2}, 0) + \R e_d$ witnesses $\mu_{d-1}(T_d) \ge \frac{d-1}{2}$. In fact, at $t = 0$ its lift $P = (0, \frac{1}{2}, \dots, \frac{1}{2}, 0)$ has $\sum_{r=0}^d \{P_r - P_1\} = \{-\frac{1}{2}\} + 0 + \dots + 0 + \{-\frac{1}{2}\} = 1$, and at $t = \frac{1}{2}$ one obtains $\Phi_d((\frac{1}{2}, \dots, \frac{1}{2})) = \frac{1}{2}$ for all $d \ge 2$. Equal spacing mod~$1$ across $d$ stationary coordinates in $U^*_d$ is essential to force $\Phi_d \ge \frac{d-1}{2}$ simultaneously for all $d + 1$ choices of anchor $k$ (see also Theorem~\ref{thm:tight}(2a)).
+\end{remark}
+
+\section{The Piecewise-Constant Algebraic Torus Potential}\label{sec:potential}
+
+Fix $n = d + 1 \ge 3$, $x \in F^d$ with lift $X = P(x) \in F^n$, and $v \in F^d \setminus \{\zero\}$ with lift $V = P(v) = (0, v_1, \dots, v_d) \in F^n$. Since $v \ne \zero$ and $V_0 = 0$, $V$ is non-constant on $\{0, \dots, n - 1\}$. Partition $\{0, \dots, n - 1\}$ into the minimum-velocity set and the strictly faster set:
+\[
+  A := \bigl\{j \in \{0, \dots, n - 1\} : V_j = V_{\min}\bigr\}, \qquad \operatorname{pos} := \{0, \dots, n - 1\} \setminus A,
+\]
+where $V_{\min} := \min_{0 \le j < n} V_j$. Both $A$ and $\operatorname{pos}$ are nonempty, with sizes $a := |A| \ge 1$ and $s := |\operatorname{pos}| = n - a \ge 1$.
+
+\subsection{Stationary Anchor Selection on $A$}
+For any anchor $k \in A$ and any $j \in A$, we have $(X_j + t V_j) - (X_k + t V_k) = X_j - X_k$ identically in $t \in F$.
+
+\begin{lemma}[Stationary Circle-Sum Bound]\label{lem:anchor}
+For any nonempty subset $A \subseteq \{0, \dots, n - 1\}$ of size $a = |A| \ge 1$ and any $X \in F^n$, there exists $k^* \in A$ such that
+\begin{equation}\label{eq:anchor-bound}
+  \sum_{j \in A} \{X_j - X_{k^*}\} \le \frac{a - 1}{2}.
+\end{equation}
+Moreover, equality can hold in~\eqref{eq:anchor-bound} only if $X_p - X_q \notin \Z$ for all distinct $p, q \in A$ and $\sum_{j \in A} \{X_j - X_k\} = \frac{a-1}{2}$ for \emph{every} $k \in A$.
+\end{lemma}
+
+\begin{proof}
+Set $g(k) := \sum_{j \in A} \{X_j - X_k\}$ for $k \in A$, and let $S := \sum_{k \in A} g(k)$. Symmetrizing over ordered pairs $(k, j) \in A \times A$ and applying~\eqref{eq:frac-symm} gives
+\[
+  2 S = \sum_{k \in A} \sum_{j \in A \setminus \{k\}} \bigl(\{X_j - X_k\} + \{X_k - X_j\}\bigr) \le a(a - 1).
+\]
+Choosing $k^* \in A$ minimizing $g(k)$ yields $a \cdot g(k^*) \le S \le \frac{a(a-1)}{2}$, so $g(k^*) \le \frac{a-1}{2}$. Equality forces both $g(k) = g(k^*)$ for all $k \in A$ and $\{X_j - X_k\} + \{X_k - X_j\} = 1$ (hence $X_j - X_k \notin \Z$) for all $j \ne k$ in $A$.
+\end{proof}
+
+Fix $k^* \in A$ from Lemma~\ref{lem:anchor}, and define for each $i \in \operatorname{pos}$:
+\[
+  \alpha_i := X_i - X_{k^*}, \qquad \beta_i := V_i - V_{\min} > 0, \qquad f_i(t) := \{\alpha_i + t \beta_i\}.
+\]
+Then for every $t \in F$,
+\begin{equation}\label{eq:phi-split}
+  \Phi_d(x + t v) \le \sum_{j \in A} \{X_j - X_{k^*}\} + \sum_{i \in \operatorname{pos}} f_i(t) \le \frac{a - 1}{2} + \sum_{i \in \operatorname{pos}} f_i(t).
+\end{equation}
+Since $\frac{a - 1}{2} + \frac{s - 1}{2} = \frac{n - 2}{2} = \frac{d - 1}{2}$, proving $\Phi_d(x + t v) \le \frac{d-1}{2}$ reduces to finding $t \in F$ where $F_{\operatorname{pos}}(t) := \sum_{i \in \operatorname{pos}} f_i(t) \le \frac{s - 1}{2}$.
+
+\subsection{Why Naive Time-Averaging Fails and How the Potential Succeeds}
+A natural first attempt when $V \in \Z^n$ is to average $\min_k \sum_{r=0}^d \{P_r(t) - P_k(t)\}$ uniformly with respect to Lebesgue measure over $t \in [0, 1)$, or to average evenly over all pairwise crossings. Both fail: for $d = 5$ and $V = (0, 0, 1, 1, 2, 2)$, direct computation gives $\int_0^1 \Phi_5(x + t v)\,dt > 2.004 > 2$ for suitable $x \in [0, 1)^5$. Similarly, even for the positive-speed flow $F_{\operatorname{pos}}(t) = \sum_{i=1}^s \{\alpha_i + t \beta_i\}$, its Lebesgue mean over a period equals $s/2 > (s-1)/2$.
+
+Instead, $F_{\operatorname{pos}}(t)$ achieves its local minima precisely at the right-continuous \emph{integer jump times} $\tau$ where one or more coordinates $\alpha_i + \tau \beta_i$ hit $\Z$ and reset from $1^-$ to $0$. Because coordinate $i$ jumps at frequency $\beta_i$, weighting every jump equally assigns weight proportional to $\beta_i$ to coordinate $i$, which miraculously cancels all pairwise speed ratios! Concretely, starting from the pairwise shear quadratic $\sum_{i < j} \frac{(\beta_j u_i - \beta_i u_j)^2}{2 \beta_i \beta_j}$ (which is constant along $u \mapsto u + \delta \beta$) and adding the linear term $\sum_i u_i(\frac{s-1}{2} - \sum_{j \ne i} \frac{\beta_j}{2\beta_i})$, algebraic simplification collapses the double sum into the following clean single-sum polynomial.
+
+\begin{definition}[Single-Sum Torus Potential]\label{def:potential}
+Let $\beta = (\beta_i)_{i \in \operatorname{pos}} \in F_{>0}^s$ and $B := \sum_{i \in \operatorname{pos}} \beta_i > 0$. For $u = (u_i)_{i \in \operatorname{pos}} \in F^s$ with sum $U := \sum_{i \in \operatorname{pos}} u_i$, define
+\begin{equation}\label{eq:potential}
+  \mathcal{P}_\beta(u) := \frac{B}{2} \sum_{i \in \operatorname{pos}} \frac{u_i(u_i - 1)}{\beta_i} - \frac{1}{2} U^2 + \frac{s}{2} U.
+\end{equation}
+\end{definition}
+
+\begin{lemma}[Exact Shift Invariance and Jump Identity]\label{lem:potential-identities}
+Let $\beta \in F_{>0}^s$.
+\begin{enumerate}
+  \item \emph{(Shift Invariance)} For every $u \in F^s$ and every $\delta \in F$,
+  \[
+    \mathcal{P}_\beta(u + \delta \beta) = \mathcal{P}_\beta(u).
+  \]
+  \item \emph{(Jump Identity)} Let $I \subseteq \operatorname{pos}$ have size $k := |I| \ge 1$, suppose $u \in F^s$ satisfies $u_i = 0$ for all $i \in I$, and define $u^- \in F^s$ by $u^-_i := 1$ for $i \in I$ and $u^-_i := u_i$ for $i \in \operatorname{pos} \setminus I$. Writing $U = \sum_{i \in \operatorname{pos}} u_i$, we have
+  \[
+    \mathcal{P}_\beta(u) - \mathcal{P}_\beta(u^-) = k\left(U - \frac{s - 1}{2}\right) + \frac{k(k - 1)}{2}.
+  \]
+  \item \emph{(Boundedness on $[0, 1]^s$)} If $0 \le u_i \le 1$ for all $i \in \operatorname{pos}$, then $\mathcal{P}_\beta(u) \le \frac{s^2}{2}$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+(1) Under $u'_i = u_i + \delta \beta_i$, the sum becomes $U' = U + \delta B$, while
+\[
+  \sum_{i \in \operatorname{pos}} \frac{u'_i(u'_i - 1)}{\beta_i} = \sum_{i \in \operatorname{pos}} \frac{u_i(u_i - 1)}{\beta_i} + \delta(2 U - s + \delta B).
+\]
+Multiplying by $B/2$ gives
+\begin{align*}
+  \mathcal{P}_\beta(u') - \mathcal{P}_\beta(u) &= \frac{B \delta}{2}(2 U - s + \delta B) - \frac{(U + \delta B)^2 - U^2}{2} + \frac{s}{2} \delta B = 0.
+\end{align*}
+
+(2) Since $0(0 - 1) = 1(1 - 1) = 0$, replacing $u_i = 0$ by $u^-_i = 1$ for $i \in I$ leaves $\sum_{i \in \operatorname{pos}} u_i(u_i - 1)/\beta_i$ unchanged, while $\sum_{i \in \operatorname{pos}} u^-_i = U + k$. Therefore
+\begin{align*}
+  \mathcal{P}_\beta(u) - \mathcal{P}_\beta(u^-) &= -\frac{U^2 - (U + k)^2}{2} + \frac{s}{2}(U - (U + k)) \\
+  &= k U + \frac{k^2 - s k}{2} = k\left(U - \frac{s - 1}{2}\right) + \frac{k(k - 1)}{2}.
+\end{align*}
+
+(3) For $0 \le u_i \le 1$, we have $u_i(u_i - 1)/\beta_i \le 0$, $0 \le U \le s$, and $-U^2/2 \le 0$, so $\mathcal{P}_\beta(u) \le 0 - 0 + \frac{s}{2} U \le \frac{s^2}{2}$.
+\end{proof}
+
+\begin{theorem}[Positive-Speed Torus Flow Attainment]\label{thm:pos-flow}
+Let $F$ be a linear ordered floor field, $s \ge 1$, $\alpha \in F^s$, and $\beta \in F_{>0}^s$. Let $f(t) := (\{\alpha_i + t \beta_i\})_{i=1}^s$ and $F_{\operatorname{pos}}(t) := \sum_{i=1}^s f_i(t)$.
+\begin{enumerate}
+  \item \emph{(Telescoping Law)} On any interval $[t_0, T] \subset F$, let $t_0 < \tau_1 < \dots < \tau_m \le T$ be the distinct times in $(t_0, T]$ at which $I_r := \{i : \alpha_i + \tau_r \beta_i \in \Z\}$ is nonempty, with $k_r := |I_r| \ge 1$. Then the total integer-crossing count $J(t_0, T) := \sum_{i=1}^s (\lfloor \alpha_i + T \beta_i \rfloor - \lfloor \alpha_i + t_0 \beta_i \rfloor)$ equals $\sum_{r=1}^m k_r$, and
+  \begin{equation}\label{eq:telescope}
+    \mathcal{P}_\beta(f(T)) - \mathcal{P}_\beta(f(t_0)) = \sum_{r=1}^m \left[k_r \left(F_{\operatorname{pos}}(\tau_r) - \frac{s - 1}{2}\right) + \frac{k_r(k_r - 1)}{2}\right].
+  \end{equation}
+  \item \emph{(Exact Periodic Attainment)} If there exists $P > 0$ in $F$ such that $P \beta_i \in \Z$ for all $1 \le i \le s$, then there exists $\tau \in (0, P]$ such that $F_{\operatorname{pos}}(\tau) \le \frac{s - 1}{2}$.
+  \item \emph{(Arbitrary-Speed $\varepsilon$-Attainment)} Without any commensurability assumption on $\beta \in F_{>0}^s$, for every $\varepsilon > 0$ in $F$ there exists $\tau > 0$ in $F$ such that $F_{\operatorname{pos}}(\tau) \le \frac{s - 1}{2} + \varepsilon$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+(1) Induct on $J(t_0, T) \in \N$. If $J(t_0, T) = 0$, then $\lfloor \alpha_i + T \beta_i \rfloor = \lfloor \alpha_i + t_0 \beta_i \rfloor$ for every $i$, so $f(T) = f(t_0) + (T - t_0)\beta$ and Lemma~\ref{lem:potential-identities}(1) gives $\mathcal{P}_\beta(f(T)) = \mathcal{P}_\beta(f(t_0))$. If $J(t_0, T) > 0$, define
+\[
+  \tau_1 := \min_{1 \le i \le s} \frac{\lfloor \alpha_i + t_0 \beta_i \rfloor + 1 - \alpha_i}{\beta_i} \in (t_0, T],
+\]
+and let $I_1$ be the set of indices attaining this minimum ($k_1 = |I_1| \ge 1$). At $\tau_1$, for $i \in I_1$ we have $\alpha_i + \tau_1 \beta_i = \lfloor \alpha_i + t_0 \beta_i \rfloor + 1 \in \Z$, so $f_i(\tau_1) = 0$ while $f_i(t_0) + (\tau_1 - t_0)\beta_i = 1$; for $i \notin I_1$, $\lfloor \alpha_i + \tau_1 \beta_i \rfloor = \lfloor \alpha_i + t_0 \beta_i \rfloor$, so $f_i(\tau_1) = f_i(t_0) + (\tau_1 - t_0)\beta_i$. Thus $u^- := f(t_0) + (\tau_1 - t_0)\beta$ matches Lemma~\ref{lem:potential-identities}(2) with $u = f(\tau_1)$, giving
+\[
+  \mathcal{P}_\beta(f(\tau_1)) - \mathcal{P}_\beta(f(t_0)) = \mathcal{P}_\beta(f(\tau_1)) - \mathcal{P}_\beta(u^-) = k_1\left(F_{\operatorname{pos}}(\tau_1) - \frac{s - 1}{2}\right) + \frac{k_1(k_1 - 1)}{2},
+\]
+and $J(t_0, T) = k_1 + J(\tau_1, T)$ with $J(\tau_1, T) < J(t_0, T)$. Induction completes~\eqref{eq:telescope}.
+
+(2) Suppose $P > 0$ satisfies $P \beta_i = m_i \in \Z_{>0}$ for all $i$. Then $f(P) = f(0)$, so $\mathcal{P}_\beta(f(P)) - \mathcal{P}_\beta(f(0)) = 0$, while $J(0, P) = \sum_{i=1}^s m_i \ge 1$ ensures $m \ge 1$ jumps in $(0, P]$. Since $k_r(k_r - 1)/2 \ge 0$ and $k_r \ge 1$, if $F_{\operatorname{pos}}(\tau_r) > \frac{s-1}{2}$ held for all $1 \le r \le m$, the right-hand side of~\eqref{eq:telescope} would be strictly positive, a contradiction.
+
+(3) Suppose for contradiction that $F_{\operatorname{pos}}(t) > \frac{s-1}{2} + \varepsilon$ for all $t > 0$. Then each summand in~\eqref{eq:telescope} exceeds $k_r \varepsilon$, so $\mathcal{P}_\beta(f(T)) - \mathcal{P}_\beta(f(0)) > \varepsilon \cdot J(0, T)$ whenever $J(0, T) \ge 1$. Choose $K \in \N$ with $K > (\frac{s^2}{2} - \mathcal{P}_\beta(f(0))) / \varepsilon$ (using $\lfloor \cdot \rfloor$), and set $T := (K + 1)/\beta_1 > 0$. Then $J(0, T) \ge \lfloor \alpha_1 + K + 1 \rfloor - \lfloor \alpha_1 \rfloor = K + 1 > K$, yielding
+\[
+  \mathcal{P}_\beta(f(T)) > \mathcal{P}_\beta(f(0)) + \varepsilon K > \frac{s^2}{2},
+\]
+contradicting Lemma~\ref{lem:potential-identities}(3).
+\end{proof}
+
+\begin{proof}[Proof of Theorems~\ref{thm:A} and~\ref{thm:B} (and Irrational Attainment in $\R^d$)]
+Let $d \ge 2$. The lower bound $\mu_{d-1}(T_d) \ge \frac{d-1}{2}$ on $U^*_d$ was proved in Lemma~\ref{lem:hermite}.
+
+For the upper bound, let $x \in \R^d$ and $v \in \R^d \setminus \{\zero\}$. Over any linear ordered floor field $F$, combining~\eqref{eq:phi-split}, Theorem~\ref{thm:pos-flow}(3), and Lemma~\ref{lem:torus-iff} shows that for every $\mu > \frac{d-1}{2}$, writing $\varepsilon := \mu - \frac{d-1}{2} > 0$ yields $t \in F$ with $x + t v \in \mu T_d(F) + \Z^d$. Thus $\mu_{d-1}(T_d, \Z^d) = \frac{d-1}{2}$ (and for $d = 5$, $\mu_4(T_5, \Z^5) = 2$).
+
+Moreover, when $v \in \R \cdot \Z^d$ is a scalar multiple of a nonzero integer vector $w = c^{-1} v \in \Z^d \setminus \{\zero\}$ ($c > 0$), setting $P := c > 0$ gives $P(V_i - V_j) = W_i - W_j \in \Z$, so Theorem~\ref{thm:pos-flow}(2) and~\eqref{eq:phi-split} produce $t \in \R$ with $\Phi_d(x + t v) \le \frac{d-1}{2}$, hence $x + t v \in \frac{d-1}{2} T_d + \Z^d$ at $\varepsilon = 0$. Finally, when $v \notin \R \cdot \Z^d$ in $\R^d$, Theorem~\ref{thm:tight}(1) proved in Section~\ref{sec:tight} below gives $t \in \R$ with $\Phi_d(x + t v) < \frac{d-1}{2}$, so $(x + \R v) \cap (\frac{d-1}{2} T_d + \Z^d) \ne \emptyset$ holds unconditionally for \emph{all} lines in $\R^d$.
+\end{proof}
+
+\section{Tight-Direction Characterization and Multi-Speed Examples}\label{sec:tight}
+
+\begin{proof}[Proof of Theorem~\ref{thm:tight}]
+\emph{Part (2).} Let $v \in \Z^d \setminus \{\zero\}$ be primitive, so $P = 1$ is a period of $f_i(t) = \{\alpha_i + t \beta_i\}$ for $i \in \operatorname{pos}$. Suppose $\Phi_d(x + t v) \ge \frac{d-1}{2}$ for all $t \in \R$. Choosing $k^* \in A$ from Lemma~\ref{lem:anchor} gives $g(k^*) \le \frac{a-1}{2}$, and by Theorem~\ref{thm:pos-flow}(2) there is a jump $\tau^* \in (0, 1]$ with $F_{\operatorname{pos}}(\tau^*) \le \frac{s-1}{2}$. Since
+\[
+  \frac{d - 1}{2} \le \Phi_d(x + \tau^* v) \le g(k^*) + F_{\operatorname{pos}}(\tau^*) \le \frac{a - 1}{2} + \frac{s - 1}{2} = \frac{d - 1}{2},
+\]
+both $g(k^*) = \frac{a-1}{2}$ and $\min_{\tau} F_{\operatorname{pos}}(\tau) = \frac{s-1}{2}$ must hold with equality.
+
+First, $g(k^*) = \frac{a-1}{2}$ forces $g(k) = \frac{a-1}{2}$ for all $k \in A$ and $X_p - X_q \notin \Z$ for all distinct $p, q \in A$ by Lemma~\ref{lem:anchor}. Sorting the $a$ distinct residues $u_0 < u_1 < \dots < u_{a-1}$ of $\{X_j \bmod 1 : j \in A\}$ in $[0, 1)$, shifting $k$ from the $m$-th residue to the $(m+1)$-st changes $\sum_{r=0}^{a-1} \{u_r - u_m\}$ by $1 - a(u_{m+1} - u_m)$ (wrapping $m = a - 1$ to $0$). Equality $g(k) = \frac{a-1}{2}$ for all $k \in A$ therefore forces $u_{m+1} - u_m = 1/a$ for all $m$, so $\{X_j \bmod 1 : j \in A\}$ is a coset of $\frac{1}{a}\Z / \Z$.
+
+Second, for every $k^* \in A$, we have $F_{\operatorname{pos}}(\tau_r) \ge \frac{s-1}{2}$ at every jump $\tau_r \in (0, 1]$ (otherwise $\Phi_d(x + \tau_r v) < \frac{a-1}{2} + \frac{s-1}{2} = \frac{d-1}{2}$). Substituting $\mathcal{P}_\beta(f(1)) - \mathcal{P}_\beta(f(0)) = 0$ into~\eqref{eq:telescope},
+\[
+  0 = \sum_{r=1}^m \left[k_r\left(F_{\operatorname{pos}}(\tau_r) - \frac{s - 1}{2}\right) + \frac{k_r(k_r - 1)}{2}\right],
+\]
+where every bracketed term is nonnegative, forces $k_r(k_r - 1)/2 = 0$ (so $k_r = |I_r| = 1$, no simultaneous jumps) and $F_{\operatorname{pos}}(\tau_r) = \frac{s-1}{2}$ for every $1 \le r \le m$.
+
+\medskip
+\noindent\emph{Part (1).} Suppose $v \in \R^d \setminus (\R \cdot \Z^d)$. Let $\pi : \R^d \to \T^d = \R^d / \Z^d$ be the quotient map, and let $H := \overline{\pi(\R v)} \subseteq \T^d$ be the closed connected Lie subgroup generated by $\pi(\R v)$. Since $v \notin \R \cdot \Z^d$, $\dim H = q \ge 2$, and $H = \pi(W)$ for a $q$-dimensional rational linear subspace $W \subset \R^d$ with $\pi(x + \R v)$ dense in $x + H$. Because $\inter(\frac{d-1}{2} T_d) + \Z^d = \{y \in \R^d : \Phi_d(y) < \frac{d-1}{2}\}$ is open and $\Z^d$-periodic (by Lemma~\ref{lem:torus-iff}), it suffices by density of $\pi(x + \R v)$ in $\pi(x + W)$ to find \emph{some} point $y^* \in x + W$ with $\Phi_d(y^*) < \frac{d-1}{2}$.
+
+Since $\dim W = q \ge 2$, choose two linearly independent integer vectors $w, u \in W \cap \Z^d$ with $w$ primitive, and consider the $1$-parameter family of parallel rational lines $\ell_\lambda := (x + \lambda u) + \R w \subset x + W$ ($\lambda \in \R$). Let $W_0 = P(w) \in \Z^{d+1}$ and $U_0 = P(u) \in \Z^{d+1}$, with $A = \arg\min_r W_{0,r}$ ($|A| = a$) and $\operatorname{pos} = \{0, \dots, d\} \setminus A$ ($|\operatorname{pos}| = s$). Because $u \notin \R w$ and $U_{0,0} = W_{0,0} = 0$, $U_0 \notin \R W_0$.
+\begin{itemize}
+  \item \emph{Case 1:} $U_0$ is not constant on $A$, say $U_{0,p} \ne U_{0,q}$ for $p, q \in A$. Choose $\lambda \in \R$ so that $(X_p + \lambda U_{0,p}) - (X_q + \lambda U_{0,q}) \in \Z$. Then $x + \lambda u$ violates condition (2a) on $A$, so $\min_{t \in \R} \Phi_d(x + \lambda u + t w) < \frac{d-1}{2}$ by the proof of Part~(2).
+  \item \emph{Case 2:} $U_0$ takes a constant value $c$ on $A$. If $(U_{0,i} - c)_{i \in \operatorname{pos}}$ were proportional to $\beta_i = W_{0,i} - W_{\min}$, say $U_{0,i} - c = \gamma \beta_i$ for all $i \in \operatorname{pos}$, then $U_0 = \gamma W_0 + (c - \gamma W_{\min})\one_{d+1}$; evaluating at coordinate $0$ ($U_{0,0} = W_{0,0} = 0$) gives $c - \gamma W_{\min} = 0$, so $U_0 = \gamma W_0$, a contradiction. Hence $s \ge 2$ and there exist $i_1 \ne i_2$ in $\operatorname{pos}$ with $(U_{0,i_1} - c)/\beta_{i_1} \ne (U_{0,i_2} - c)/\beta_{i_2}$. Solve the nondegenerate linear equation
+  \[
+    \frac{(X_{i_1} - X_{k^*}) + \lambda(U_{0,i_1} - c)}{\beta_{i_1}} = \frac{(X_{i_2} - X_{k^*}) + \lambda(U_{0,i_2} - c)}{\beta_{i_2}}
+  \]
+  for $\lambda \in \R$, and denote the common value by $-t_0$. Setting $\tau := t_0 - \lfloor t_0 \rfloor$ when $t_0 \notin \Z$ and $\tau := 1$ when $t_0 \in \Z$, we have $\tau \in (0, 1]$ with $\tau - t_0 \in \Z$; since $\beta_{i_1}, \beta_{i_2} \in \Z_{>0}$, both coordinates $i_1$ and $i_2$ hit $\Z$ simultaneously at $\tau$ ($|I_\tau| \ge 2$), violating condition~(2b) and forcing $\min_{t \in \R} \Phi_d(x + \lambda u + t w) < \frac{d-1}{2}$.
+\end{itemize}
+Thus $(x + W) \cap (\inter(\frac{d-1}{2} T_d) + \Z^d) \ne \emptyset$, and density of $\pi(x + \R v)$ in $\pi(x + W)$ yields $t \in \R$ with $x + t v \in \inter(\frac{d-1}{2} T_d) + \Z^d$.
+
+\medskip
+\noindent\emph{Part (3).} Let $V \in \{0, 1\}^{d+1} \setminus \{\zero, \one\}$, with $a = |\{r : V_r = 0\}| \ge 1$ and $s = |\{r : V_r = 1\}| \ge 1$. Assign the $a$ coordinates in $A$ the values $0, \frac{1}{a}, \dots, \frac{a-1}{a}$ and the $s$ coordinates in $\operatorname{pos}$ the values $0, \frac{1}{s}, \dots, \frac{s-1}{s}$ (shifting uniformly so $X_0 = 0$). For every $t \in \R$, Hermite's identity~\eqref{eq:hermite} gives
+\[
+  \sum_{r=0}^d \{P_r(t) - P_k(t)\} = \{-a P_k(t)\} + \frac{a - 1}{2} + \{s(t - P_k(t))\} + \frac{s - 1}{2} \ge \frac{d - 1}{2}
+\]
+for every $k \in \{0, \dots, d\}$, so the line is tight.
+
+Finally, let $d = 3$, $v = (1, 1, 2)$ ($V = (0, 1, 1, 2)$), and $x = (0, \frac{1}{2}, \frac{1}{2})$ ($X = (0, 0, \frac{1}{2}, \frac{1}{2})$). For any $t \in \R$, $P(t) = (0, t, \frac{1}{2} + t, \frac{1}{2} + 2t)$. Checking all four anchors $k \in \{0, 1, 2, 3\}$ using~\eqref{eq:hermite} ($\{u\} + \{u + \frac{1}{2}\} = \{2u\} + \frac{1}{2}$):
+\begin{align*}
+  k = 0 &: \{t\} + \{t + \tfrac{1}{2}\} + \{2t + \tfrac{1}{2}\} = \{2t\} + \{2t + \tfrac{1}{2}\} + \tfrac{1}{2} = \{4t\} + 1 \ge 1, \\
+  k = 1 &: \{-t\} + \tfrac{1}{2} + \{t + \tfrac{1}{2}\} \ge \tfrac{1}{2} + \tfrac{1}{2} = 1 \quad (\text{at } t \in \Z + \tfrac{1}{2}: \tfrac{1}{2} + \tfrac{1}{2} + 0 = 1), \\
+  k = 2 &: \{-t - \tfrac{1}{2}\} + \tfrac{1}{2} + \{t\} \ge \tfrac{1}{2} + \tfrac{1}{2} = 1 \quad (\text{at } t \in \Z: \tfrac{1}{2} + \tfrac{1}{2} + 0 = 1), \\
+  k = 3 &: \{-2t - \tfrac{1}{2}\} + \{-t - \tfrac{1}{2}\} + \{-t\} = \{-2t - \tfrac{1}{2}\} + \{-2t\} + \tfrac{1}{2} = \{-4t\} + 1 \ge 1.
+\end{align*}
+Hence $\Phi_3(x + t v) \ge 1 = \frac{3 - 1}{2}$ for all $t \in \R$, proving that $3$-speed tight rational lines exist (and similarly in every $d \ge 3$ by appending equally spaced coordinates to $A$).\qedhere
+\end{proof}
+
+\section{Consequences for Terminal Polytopes and Projections}\label{sec:polytopes}
+
+\begin{proof}[Proof of Corollary~\ref{cor:terminal-polytopes}]
+By unimodular invariance of covering minima, we may assume $T = (u^{(1)} + T_{\ell_1}) \oplus \dots \oplus (u^{(k)} + T_{\ell_k}) \subset \R^{\ell_1} \oplus \dots \oplus \R^{\ell_k} = \R^d$, where $k \ge 1$, $\ell_r \ge 1$, $\sum_{r=1}^k \ell_r = d$, and $\zero \in u^{(r)} + T_{\ell_r}$ for each $r$. By translation invariance of covering minima, $\mu_s(u^{(r)} + T_{\ell_r}) = \mu_s(T_{\ell_r})$. Iterating Krivoku\'ca's direct-sum theorem~\cite[Thm.~1.2]{Krivokuca} yields
+\begin{equation}\label{eq:direct-sum-max}
+  \mu_{d-1}(T, \Z^d) = \max\left\{\sum_{r=1}^k \mu_{s_r}(T_{\ell_r}, \Z^{\ell_r}) : 0 \le s_r \le \ell_r,\; \sum_{r=1}^k s_r = d - 1\right\}.
+\end{equation}
+Because $\sum_{r=1}^k \ell_r = d$ and $0 \le s_r \le \ell_r$, every feasible tuple $(s_1, \dots, s_k)$ with $\sum_{r=1}^k s_r = d - 1$ satisfies $s_{r_0} = \ell_{r_0} - 1$ for a unique index $r_0 \in \{1, \dots, k\}$ and $s_r = \ell_r$ for all $r \ne r_0$. Crucially, no intermediate index $s_r \le \ell_r - 2$ ever appears! Using $\mu_\ell(T_\ell) = \ell / 2$ for all $\ell \ge 1$, $\mu_0(T_1) = 0 = (1 - 1)/2$, and Theorem~\ref{thm:B} ($\mu_{\ell - 1}(T_\ell) = (\ell - 1)/2$ for all $\ell \ge 2$), every feasible tuple evaluates to
+\[
+  \mu_{\ell_{r_0} - 1}(T_{\ell_{r_0}}) + \sum_{r \ne r_0} \mu_{\ell_r}(T_{\ell_r}) = \frac{\ell_{r_0} - 1}{2} + \sum_{r \ne r_0} \frac{\ell_r}{2} = \frac{d - 1}{2}.\qedhere
+\]
+\end{proof}
+
+\begin{proof}[Proof of Corollary~\ref{cor:barycentric}]
+By translation by $-p_0 \in \Z^m$, assume $p_0 = \zero \in \inter(P) \cap \Z^m$ with $\zero = \frac{1}{N} \sum_{s=0}^\ell b_s v_s$, $b_s \in \Z_{>0}$, and $N = \sum_{s=0}^\ell b_s$. Let $Q := \conv(v_0, \dots, v_\ell) \subseteq P$.
+
+Suppose first that $\dim Q = m$, so $N \in \{m + 1, m + 2\}$. Following~\cite[Proof of Thm.~1.2]{CodenottiSantosSchymura}, define the linear map $\pi : \R^{N-1} \to \R^m$ sending $b_s$ vertices of $T_{N-1}$ to $v_s$ for each $0 \le s \le \ell$. Because $\sum_{s=0}^\ell b_s v_s = \zero$ matches the unique linear dependence $(-\one_{N-1}) + e_1 + \dots + e_{N-1} = \zero$ of the vertices of $T_{N-1}$, $\pi$ is a well-defined linear surjection mapping $\Z^{N-1}$ onto a full-rank sublattice $\pi(\Z^{N-1}) \subseteq \Z^m$ with $\pi(T_{N-1}) = Q \subseteq P$. Therefore
+\[
+  \mu(P, \Z^m) \le \mu(Q, \Z^m) \le \mu(\pi(T_{N-1}), \pi(\Z^{N-1})) \le \mu_m(T_{N-1}, \Z^{N-1}).
+\]
+If $N = m + 1$, then $\mu_m(T_m) = m/2$~\cite[Prop.~4.8]{MerinoSchymura}; if $N = m + 2$, then Theorem~\ref{thm:B} gives $\mu_m(T_{m+1}) = m/2$ for all $m \ge 1$ (using $\mu_1(T_2) = 1/2$ for $m = 1$).
+
+Finally, if $m \le 4$ and $\dim Q = r < m$ (with $r \ge 1$ since $v_s$ are vertices of $P$ and $\zero \in \operatorname{relint}(Q)$), let $L := \spanop(Q)$ and let $\rho : \R^m \to \R^m / L \cong \R^{m-r}$ be the quotient projection. Since $r \in \{1, \dots, m - 1\}$ and $m \le 4$, both $r \le 3$ and $m - r \le 3$. Thus $Q \subseteq P \cap L$ is non-hollow in $\Z^m \cap L$ of dimension $r \le 3$ and $\rho(P)$ is a non-hollow lattice $(m - r)$-polytope in $\rho(\Z^m)$ of dimension $m - r \le 3$. Applying the projection bound~\cite[Lem.~2.1]{CodenottiSantosSchymura} and the $d \le 3$ theorem~\cite[Thm.~1.3]{CodenottiSantosSchymura} yields
+\[
+  \mu(P, \Z^m) \le \mu(Q, \Z^m \cap L) + \mu(\rho(P), \rho(\Z^m)) \le \frac{r}{2} + \frac{m - r}{2} = \frac{m}{2}.\qedhere
+\]
+\end{proof}
+
+\section{Limitations and Lean 4 Formalization Audit}\label{sec:lean}
+
+\subsection{Limitations for Codimension $\ge 2$ ($4 \le i \le d - 2$)}
+With Theorem~\ref{thm:B} settling $i = d - 1$ for all $d \ge 2$, the first remaining open case of Conjecture~\ref{conj:B} is now $(d, i) = (6, 4)$ (showing $\mu_4(T_6, \Z^6) = 2$, where~\eqref{eq:krivokuca-bound} gives $16/7 \approx 2.286$ and monotonicity $\mu_4(T_6) \le \mu_5(T_6)$ together with Theorem~\ref{thm:B} gives $5/2 = 2.5$).
+
+Why does our $1$-parameter potential $\mathcal{P}_\beta$ not immediately resolve codimension $m = d - i \ge 2$? Given an $m$-dimensional affine subspace $U = x + \spanop(v^{(1)}, \dots, v^{(m)}) \subset \R^d$ ($m \ge 2$), restricting to a generic single line $x + \R v$ inside $U$ yields only $\inf_{y \in U} \Phi_d(y) \le \frac{d-1}{2}$, which exceeds $\frac{i}{2} = \frac{d - m}{2}$ by $\frac{m - 1}{2}$. To reduce $\frac{d-1}{2}$ down to $\frac{d - m}{2}$ along a line inside $U$, one would either need to choose a direction $v \in \spanop(v^{(1)}, \dots, v^{(m)}) \setminus \{\zero\}$ and basepoint $x' \in U$ that simultaneously create $m - 1$ integer coincidences (dropping the jump multiplicity correction $\binom{k_r}{2}$ or the stationary circle sum on $A$ by $\frac{m-1}{2}$), or develop a genuine multi-parameter divergence/degree identity on $\T^{d+1}$ over $m$-dimensional jump sheets. When $m = 2$ ($i = d - 2$), choosing $(x', v)$ inside $U$ provides $2 + 1 = 3$ projective/translational degrees of freedom, making $(d, i) = (6, 4)$ a promising target for a $2$-parameter extension.
+
+\subsection{Lean 4 Formalization and Axiom Audit}
+The formal package certifies the codimension-one infimum for the standard simplices and terminal polytopes in the formal model, together with an exact rational attainment theorem. It is pinned to Lean~4.36.0 with no external packages and comprises five modules:
+
+\begin{center}
+\resizebox{\linewidth}{!}{\begin{tabular}{llp{8cm}}
+\toprule
+\textbf{Module} & \textbf{Key Declarations} & \textbf{Mathematical Content} \\
+\midrule
+\texttt{OrderedFloorField} & \texttt{LinearOrderedFloorField}, \texttt{inst...Rat} & Polymorphic ordered floor field interface, concrete axiom-free $\Q$ instance, floor/frac algebra, \texttt{finSum} combinators. \\
+\texttt{TorusPotential} & \texttt{potentialP}, \texttt{torus\_line\_covering\_*} & Stationary anchor lemma (Lemma~\ref{lem:anchor}), single-sum potential $\mathcal{P}_\beta$, shift/jump identities, finite jump induction, periodic and $\varepsilon$-flow theorems. \\
+\texttt{SimplexGeometry} & \texttt{inTerminalSimplex}, \texttt{hermite\_frac\_sum} & Convex-hull definition of $T_d$, exact $(d+1)$-torus equivalence (Lemma~\ref{lem:torus-iff}), Hermite's identity and lower-bound witness $U^*_d$ (Lemma~\ref{lem:hermite}). \\
+\texttt{DimFiveMilestone} & \texttt{theoremA\_mu4\_T5\_eq\_two}, \texttt{...\_rat\_*}
+ & Dedicated $d = 5$ milestone ($\mu_4(T_5) = 2$), common-denominator commensurability over $\Q$, exact attainment on $\Q^5$. \\
+\texttt{MainTheorems} & \texttt{theoremB\_mu\_codim\_one}, \texttt{TerminalPolytope} & General $d \ge 2$ codimension-one theorem, two-speed exact covering, $\mu_d(T_d) = d/2$, inductive terminal polytopes via direct sums (Corollary~\ref{cor:terminal-polytopes}). \\
+\bottomrule
+\end{tabular}}
+\end{center}
+
+\texttt{lake build} builds the package. Run \texttt{lake env lean Audit.lean} to inspect the exact statements and their dependencies. The audited declarations depend only on \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}.
+
+
+\subsection*{Acknowledgements}
+AI assistance from Gemini Carbon 4 was used in proof exploration, Lean~4 formalization, and manuscript preparation.
+
+\begin{thebibliography}{99}
+
+\bibitem{CodenottiSantosSchymura}
+G.~Codenotti, F.~Santos, and M.~Schymura,
+\emph{The covering radius and a discrete surface area for non-hollow simplices},
+Discrete Comput.\ Geom.\ \textbf{67} (2022), no.~1, 65--111
+(online 2021; \href{https://arxiv.org/abs/1903.02866}{arXiv:1903.02866}).
+
+\bibitem{Cslovjecsek}
+J.~Cslovjecsek, R.~D.~Malikiosis, M.~Nasz\'odi, and M.~Schymura,
+\emph{Computing the covering radius of a polytope with an application to lonely runners},
+Combinatorica \textbf{42} (2022), no.~4, 463--490.
+
+\bibitem{MerinoSchymura}
+B.~Gonz\'alez Merino and M.~Schymura,
+\emph{On densities of lattice arrangements intersecting every $i$-dimensional affine subspace},
+Discrete Comput.\ Geom.\ \textbf{58} (2017), no.~3, 663--685
+(\href{https://doi.org/10.1007/s00454-017-9911-x}{doi:10.1007/s00454-017-9911-x}).
+
+\bibitem{KannanLovasz}
+R.~Kannan and L.~Lov\'asz,
+\emph{Covering minima and lattice-point-free convex bodies},
+Ann.\ of Math.\ (2) \textbf{128} (1988), no.~3, 577--602.
+
+\bibitem{Krivokuca}
+K.~Krivoku\'ca,
+\emph{Upper bounds on covering minima of convex bodies},
+preprint, January 21, 2026,
+\href{https://arxiv.org/abs/2601.15173v1}{arXiv:2601.15173v1}.
+
+\bibitem{Lenstra}
+H.~W.~Lenstra,~Jr.,
+\emph{Integer programming with a fixed number of variables},
+Math.\ Oper.\ Res.\ \textbf{8} (1983), no.~4, 538--548.
+
+\bibitem{MakaiJr}
+E.~Makai,~Jr.,
+\emph{On the thinnest nonseparable lattice of convex bodies},
+Studia Sci.\ Math.\ Hungar.\ \textbf{13} (1978), no.~1--2, 19--27.
+
+\bibitem{ReisRothvoss}
+V.~Reis and T.~Rothvoss,
+\emph{The subspace flatness conjecture and faster integer programming},
+in \emph{2023 IEEE 64th Annual Symposium on Foundations of Computer Science (FOCS)}, 974--988, 2023
+(\href{https://arxiv.org/abs/2303.14605}{arXiv:2303.14605}).
+
+\end{thebibliography}
+
+\end{document}
+

@@ -1,4 +1,3 @@
-% Marker: PAPER-DRAFT-DEC13
 % Standalone LaTeX manuscript for Mathematical Proofs --- Proof Project 1.2
 \documentclass[11pt,a4paper]{article}
 \usepackage[margin=1in]{geometry}
@@ -24,14 +23,14 @@
 \hbadness=10000
 
 \title{Sharp Edge Threshold and Wheel Extremal Characterization\\for Matching Minimum Vertex Cuts in Sparse Graphs}
-\author{Charlie Perrault and Gemini Carbon 4}
+\author{Charlie Perrault}
 \date{December 13, 2026}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-Let $G = (V, E)$ be a finite, undirected, simple graph of order $n = |V|$ and size $m = |E|$. When $G$ is connected and non-complete, its vertex connectivity $\kappa(G)$ is the minimum cardinality of a vertex cut $S \subseteq V$ (a subset whose deletion leaves a nonempty disconnected subgraph $G - S$), and a vertex cut $S$ is \emph{minimum} if $|S| = \kappa(G)$. We call a minimum vertex cut $S$ a \emph{matching minimum vertex cut} if its induced subgraph satisfies $\Delta(G[S]) \le 1$, so every connected component of $G[S]$ is an isolated vertex or a single edge. Bridging recent sharp edge thresholds of Cheng, Tang, and Zhan (2026) for independent ($\Delta(G[S]) = 0$, $m \le \lfloor 3n/2 \rfloor$) and forest ($1$-degenerate, $m \le 2n$) minimum vertex cuts and of Hartel, Rauch, and Rautenbach (2025) for $k$-degenerate minimum vertex cuts ($k \ge 2$), we prove and formally verify three results:
+Let $G = (V, E)$ be a finite, undirected, simple graph of order $n = |V|$ and size $m = |E|$. When $G$ is connected and non-complete, its vertex connectivity $\kappa(G)$ is the minimum cardinality of a vertex cut $S \subseteq V$ (a subset whose deletion leaves a nonempty disconnected subgraph $G - S$), and a vertex cut $S$ is \emph{minimum} if $|S| = \kappa(G)$. We call a minimum vertex cut $S$ a \emph{matching minimum vertex cut} if its induced subgraph satisfies $\Delta(G[S]) \le 1$, so every connected component of $G[S]$ is an isolated vertex or a single edge. As a self-posed bounded-degree extension bridging the recent sharp edge thresholds of Cheng, Tang, and Zhan (2026) for independent ($\Delta(G[S]) = 0$, $m \le \lfloor 3n/2 \rfloor$) and forest ($1$-degenerate, $m \le 2n$) minimum vertex cuts and of Hartel, Rauch, and Rautenbach (2025) for $k$-degenerate minimum vertex cuts ($k \ge 2$), we prove and formally verify three results:
 \begin{enumerate}[nosep,label=(\arabic*)]
   \item \textbf{Sharp Existence Threshold:} Every connected simple graph $G$ of order $n \ge 5$ (and in particular every $n \ge 6$) with size $m \le 2n - 3$ is non-complete and admits a minimum vertex cut $S$ satisfying $\Delta(G[S]) \le 1$.
   \item \textbf{Wheel Sharpness Family:} For every integer $n \ge 5$ (in particular, $n \ge 6$), the wheel graph $W_n = K_1 \vee C_{n-1}$ is connected and non-complete, has size $|E(W_n)| = 2n - 2$ and vertex connectivity $\kappa(W_n) = 3$, and every minimum vertex cut of $W_n$ consists of the universal hub together with two non-adjacent rim vertices, inducing $P_3$ with $\Delta(W_n[S]) = 2$.
@@ -120,7 +119,7 @@ The direct predecessors of our work are two recent papers on constrained \emph{m
   \item \textbf{Hartel, Rauch, and Rautenbach~\cite{HartelRauchRautenbach2025} (\texttt{arXiv:2512.21298v2}, Dec.~2025 / Jan.~2026):} Proved Theorem~3 that for every $k \ge 2$, every connected graph of order $n \ge k + 6$ and size $m \le \frac{k+3}{2}n + \frac{k-1}{2}$ admits a $k$-degenerate minimum vertex cut, and demonstrated sharpness via cyclic arrangements of $(k+2)$-cliques linked by matchings plus an apex vertex.
 \end{itemize}
 
-\textbf{Our contribution.} Neither~\cite{ChengTangZhan2026} nor~\cite{HartelRauchRautenbach2025} addresses bounded-maximum-degree minimum vertex cuts ($\Delta(G[S]) \le d$). For $d = 1$, we establish the exact threshold $m \le 2n - 3$ for all $n \ge 5$ (Theorem~\ref{thm:main}), verify sharpness on the wheel family $W_n$ at $m = 2n - 2$ (Theorem~\ref{thm:wheel}), and prove the complete extremal characterization that $W_n$ is the \emph{unique} connected graph of order $n \ge 5$ and size $m \le 2n - 2$ without a matching minimum vertex cut (Theorem~\ref{thm:extremal}). \emph{(Scope note on literature check: primary sources across arXiv and journal records available through December~2026 were checked; no prior proof of Theorems~\ref{thm:main}--\ref{thm:extremal} was found in those sources, and novelty is stated relative to this checked bibliography.)}
+\textbf{Our contribution (self-posed extension).} Neither~\cite{ChengTangZhan2026} nor~\cite{HartelRauchRautenbach2025} poses or addresses bounded-maximum-degree minimum vertex cuts ($\Delta(G[S]) \le d$); we formulate this question here as a natural structural interpolation. For $d = 1$, we establish the exact threshold $m \le 2n - 3$ for all $n \ge 5$ (Theorem~\ref{thm:main}), verify sharpness on the wheel family $W_n$ at $m = 2n - 2$ (Theorem~\ref{thm:wheel}), and prove the complete extremal characterization that $W_n$ is the \emph{unique} connected graph of order $n \ge 5$ and size $m \le 2n - 2$ without a matching minimum vertex cut (Theorem~\ref{thm:extremal}). \emph{(Scope note on literature check: primary sources across arXiv and journal records available through December~2026 were checked; no prior proof of Theorems~\ref{thm:main}--\ref{thm:extremal} was found in those sources, and novelty is stated relative to this checked bibliography.)}
 
 \textbf{Methodological contribution.} In \cite[Proof of Theorem~4]{ChengTangZhan2026}, induction at a degree-$3$ vertex $v$ succeeds via ordinary vertex deletion $G - v$ because if $N_G(v)$ is not a forest, then $G[N_G(v)] \cong K_3$ is already a clique, forcing $\kappa(G - v) = 3$. In our problem, however, a non-matching $3$-cut $N_G(v)$ can induce $P_3$ rather than $K_3$, so $G - v$ can drop to connectivity $\kappa(G - v) = 2$. In fact, \emph{every} degree-$3$ vertex of $G$ can simultaneously satisfy $G[N_G(v)] \cong P_3$:
 
@@ -385,7 +384,7 @@ Several natural extensions remain open beyond the scope of our certified results
 
 \subsection{Pinned Toolchain, Package Configuration, and Manifest}
 
-All formal artifacts reside in the isolated directory \texttt{proof-1.2-matching-min-vertex-cuts}:
+All formal Lean~4 artifacts reside in the \texttt{Lean/} directory of the companion archive:
 \begin{itemize}[nosep]
   \item \textbf{Lean toolchain (\texttt{lean-toolchain}):} \texttt{leanprover/lean4:v4.36.0}
   \item \textbf{Lake package (\texttt{lakefile.toml}):} \texttt{matching\us min\us cuts} (v\texttt{0.1.0}), default target \texttt{MatchingMinCuts}, with \texttt{autoImplicit = false} and dependency \texttt{mathlib} (scope \texttt{leanprover-community}, \texttt{rev = "v4.36.0"}).
@@ -446,7 +445,7 @@ Lemma~\ref{lem:spoke} \& Subdiv. & \texttt{endpoint\_ne\_hub\_of\_no\_matching\_
 
 \subsection{Build Verification, Axiom Audit, and Auxiliary Scripts}
 
-Inside \texttt{proof-1.2-matching-min-vertex-cuts} (with \texttt{git} on \texttt{PATH}), run:
+Inside \texttt{Lean/} (with \texttt{git} on \texttt{PATH}), run:
 \begin{verbatim}
 lake build
 lake env lean MatchingMinCuts.lean
@@ -471,6 +470,9 @@ lake env lean MatchingMinCuts.lean
 Thus every certified theorem depends exclusively on Lean~4's three standard classical axioms (\texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}), with no custom axioms.
 
 Finally, the subfolder \texttt{scripts/} records standalone exploratory Python scripts (\texttt{early\us tests.py}, \texttt{fast\us extremal\us search.py}, \texttt{probe\us structure.py}, \texttt{test\us n12\us extremal.py}, and \texttt{verify\us proof\us steps.py}) used during problem exploration to verify zero counterexamples at $m \le 2n - 3$ for $6 \le n \le 12$, confirm $W_n$ as the unique $(2n - 2)$-edge extremizer for $6 \le n \le 11$, and test Example~\ref{ex:gadget}. None of the mathematical or Lean proofs rely on external computation.
+
+\subsection*{Acknowledgements}
+AI assistance from Gemini Carbon 4 was used in problem exploration, Lean~4 formalization, and manuscript preparation.
 
 \begin{thebibliography}{15}
 

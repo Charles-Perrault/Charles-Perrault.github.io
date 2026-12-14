@@ -1,4 +1,3 @@
-% Marker: PAPER-AUDIT-DEC13
 \documentclass[11pt]{amsart}
 
 \usepackage{amsmath,amssymb,amsthm,mathtools,booktabs,xcolor,hyperref}
@@ -25,7 +24,7 @@
 \newcommand{\Sylv}{\mathsf{Sylv}}
 
 \title[Ehrhart Negativity for Sylvester Simplices]{Ehrhart Negativity at Codimension Six for All Sylvester Simplices of Dimension at Least Seven}
-\author{Charlie Perrault and Gemini Carbon 4}
+\author{Charlie Perrault}
 \date{December 13, 2026}
 \subjclass[2020]{Primary 52B20; Secondary 05A15, 11B68, 68V20}
 \keywords{Sylvester simplex, Sylvester sequence, Ehrhart positivity, magic positivity, Bernoulli polynomials, Raabe multiplication formula, Lean 4}
@@ -640,16 +639,20 @@ theorem SylvesterEhrhart.sylvester_simplex_conjecture_6_7 : forall {d : Nat},
 Inside the proof of \texttt{ehrhartPoly\_\allowbreak{}codim\_\allowbreak{}six\_\allowbreak{}neg} (lines 1189--1219 of \texttt{NegativityProof.lean}), internal \texttt{have} hypotheses \texttt{hslope\_\allowbreak{}neg}, \texttt{hk\_\allowbreak{}slope}, and \texttt{hbase\_\allowbreak{}le} establish $(d-6)![t^{d-6}]A_d(t) \le -(18/10^8)M_d^2$, $(k+1)(d-6)![t^{d-6}]A_d(t) \le -(18/10^8)M_d^2$, and $(d-6)![t^{d-6}]B_d(t) \le (1/10^8)M_d^2$, from which \texttt{linarith} concludes $(d-6)![t^{d-6}]\Ehr(\Sylv_d^k; t) < 0$ and hence \texttt{(ehrhartPoly d k).coeff (d - 6) < 0}.
 
 \subsection{Build Command and Axiom Audit}
-From the project root \texttt{proof-3-3-\allowbreak{}sylvester-\allowbreak{}ehrhart-\allowbreak{}negativity}, the formalization is built and audited via:
+From the \texttt{Lean/} directory of the companion archive, the formalization is built and audited via:
 {\small\begin{verbatim}
 lake build
 lake env lean scratch/AxiomCheck.lean
 \end{verbatim}}
-Both commands exit with code \texttt{0} (3,218 build jobs, zero \texttt{sorry}, zero \texttt{admit}). Running \texttt{\#print axioms} on \texttt{ehrhartPoly\_\allowbreak{}eval\_\allowbreak{}nat}, \texttt{ehrhartPoly\_\allowbreak{}unique}, \texttt{ehrhartPoly\_\allowbreak{}coeff\_\allowbreak{}eq}, \texttt{abs\_\allowbreak{}ehrhartBase\_\allowbreak{}coeff\_\allowbreak{}le}, \texttt{three\_\allowbreak{}mul\_\allowbreak{}dim\_\allowbreak{}pow\_\allowbreak{}five\_\allowbreak{}le}, \texttt{ehrhartSlope\_\allowbreak{}coeff\_\allowbreak{}decomp}, \texttt{detA\_\allowbreak{}absLe\_\allowbreak{}dMaj\_\allowbreak{}and\_\allowbreak{}main\_\allowbreak{}neg}, \texttt{abs\_\allowbreak{}sum\_\allowbreak{}subsetTerm\_\allowbreak{}le}, \texttt{ehrhartPoly\_\allowbreak{}codim\_\allowbreak{}six\_\allowbreak{}neg}, \texttt{sylvester\_\allowbreak{}ehrhart\_\allowbreak{}not\_\allowbreak{}positive}, and \texttt{sylvester\_\allowbreak{}simplex\_\allowbreak{}conjecture\_\allowbreak{}6\_\allowbreak{}7} reports for every declaration:
+Both commands exit with code \texttt{0} (zero \texttt{sorry}, zero \texttt{admit}). Running \texttt{scratch/AxiomCheck.lean} executes \texttt{\#print axioms} on the five exported theorems \texttt{ehrhartPoly\_\allowbreak{}eval\_\allowbreak{}nat}, \texttt{ehrhartPoly\_\allowbreak{}unique}, \texttt{ehrhartPoly\_\allowbreak{}codim\_\allowbreak{}six\_\allowbreak{}neg}, \texttt{sylvester\_\allowbreak{}ehrhart\_\allowbreak{}not\_\allowbreak{}positive}, and \texttt{sylvester\_\allowbreak{}simplex\_\allowbreak{}conjecture\_\allowbreak{}6\_\allowbreak{}7}, reporting for every declaration:
 {\small\begin{verbatim}
 depends on axioms: [propext, Classical.choice, Quot.sound]
 \end{verbatim}}
 confirming zero custom axioms and zero native-evaluation trust axioms (\texttt{Lean.ofReduceBool} / \texttt{Lean.trustCompiler}).
+
+
+\subsection*{Acknowledgements}
+AI assistance from Gemini Carbon 4 was used in proof exploration, Lean~4 formalization, and manuscript preparation.
 
 \begin{thebibliography}{99}
 

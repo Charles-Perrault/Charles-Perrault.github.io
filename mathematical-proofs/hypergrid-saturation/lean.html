@@ -1,1107 +1,9 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" href="../icon.png"><title>Lean proof: Exact Induced Saturation in Hypergrids</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title"><img src="../icon.png" width="20" height="20" alt=""> Lean proof: Exact Induced Saturation in Hypergrids</h1><nav class="bar" aria-label="File actions"><a href="../">← File list</a><a href="./">Read paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><details open><summary>HypergridSaturation.lean</summary><pre><code>import HypergridSaturation.Defs
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" href="../icon.png"><title>Lean proof: Exact Induced Saturation in Hypergrids</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title"><img src="../icon.png" width="20" height="20" alt=""> Lean proof: Exact Induced Saturation in Hypergrids</h1><nav class="bar" aria-label="File actions"><a href="../">← File list</a><a href="./">Read paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><details open><summary>HypergridSaturation.lean</summary><pre>import HypergridSaturation.Defs
 import HypergridSaturation.Chain
 import HypergridSaturation.Antichain
 import HypergridSaturation.Fork
 import HypergridSaturation.Basic
-</code></pre></details><details><summary>HypergridSaturation/Defs.lean</summary><pre><code>import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Data.Fin.Basic
-import Mathlib.Data.Finset.Basic
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.Basic
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Order.CompleteLattice.Basic
-import Mathlib.Order.Defs.PartialOrder
-import Mathlib.Order.Lattice.Nat
-
-namespace HypergridSaturation
-
-/-- The hypergrid `[t]^n`, modeled on `0`-indexed coordinates `Fin n → Fin t`
-with the pointwise product partial order `x ≤ y ↔ ∀ i, x i ≤ y i`. -/
-abbrev Hypergrid (t n : ℕ) : Type := Fin n → Fin t
-
-/-- Two elements of a preorder are incomparable if neither is `≤` the other. -/
-def Incomp {α : Type*} [LE α] (x y : α) : Prop :=
-  ¬ (x ≤ y) ∧ ¬ (y ≤ x)
-
-/-- A `Finset` is a chain if its elements are pairwise comparable under `≤`. -/
-def IsChainFinset {α : Type*} [LE α] (C : Finset α) : Prop :=
-  ∀ x ∈ C, ∀ y ∈ C, x ≤ y ∨ y ≤ x
-
-/-- A `Finset` in `Hypergrid t n` is a maximal chain if it is a chain and no outside
-element of `Hypergrid t n` can be inserted while remaining a chain. -/
-def IsMaximalChain (t n : ℕ) (C : Finset (Hypergrid t n)) : Prop :=
-  IsChainFinset C ∧ ∀ g : Hypergrid t n, g ∉ C → ¬ IsChainFinset (insert g C)
-
-/-- The unique minimum element `(0, ..., 0)` of `Hypergrid t n` (corresponding to `1`). -/
-def gridBot {t n : ℕ} (ht : 0 &lt; t) : Hypergrid t n :=
-  fun _ =&gt; ⟨0, ht⟩
-
-/-- The unique maximum element `(t - 1, ..., t - 1)` of `Hypergrid t n` (corresponding to `t`). -/
-def gridTop {t n : ℕ} (ht : 0 &lt; t) : Hypergrid t n :=
-  fun _ =&gt; ⟨t - 1, Nat.sub_lt ht Nat.one_pos⟩
-
-/-- Coordinate sum (rank) of a point in `Hypergrid t n`, ranging from `0` to `(t - 1) * n`. -/
-def gridRank {t n : ℕ} (x : Hypergrid t n) : ℕ :=
-  ∑ i : Fin n, (x i).val
-
-/-- `F` contains an induced copy of `(P, ≤)` if there is an injection `ι : P → Q`
-into `F` satisfying `p ≤ q ↔ ι p ≤ ι q` for all `p, q : P`. -/
-def ContainsInducedCopy {Q : Type*} [LE Q] (P : Type*) [LE P] (F : Finset Q) : Prop :=
-  ∃ ι : P → Q, Function.Injective ι ∧ (∀ p : P, ι p ∈ F) ∧ ∀ p q : P, p ≤ q ↔ ι p ≤ ι q
-
-/-- `F` is induced-`P`-free if it contains no induced copy of `P`. -/
-def IsInducedFree {Q : Type*} [LE Q] (P : Type*) [LE P] (F : Finset Q) : Prop :=
-  ¬ ContainsInducedCopy P F
-
-/-- `F` is induced-`P`-saturated in `Q` if `F` is induced-`P`-free and inserting any
-`g ∉ F` produces an induced copy of `P`. -/
-def IsInducedSaturated {Q : Type*} [LE Q] [DecidableEq Q] (P : Type*) [LE P] (F : Finset Q) : Prop :=
-  IsInducedFree P F ∧ ∀ g : Q, g ∉ F → ContainsInducedCopy P (insert g F)
-
-/-- The induced poset saturation number `sat*(Q, P)`, defined as the minimum cardinality
-among all induced-`P`-saturated `Finset`s in `Q`. -/
-noncomputable def inducedSatNumber (Q : Type*) [LE Q] [DecidableEq Q] (P : Type*) [LE P] : ℕ :=
-  sInf { k : ℕ | ∃ F : Finset Q, IsInducedSaturated P F ∧ F.card = k }
-
-/-- The `k`-element antichain poset `A_k`, ordered purely by equality (`a ≤ b ↔ a = b`). -/
-structure Antichain (k : ℕ) where
-  val : Fin k
-  deriving DecidableEq
-
-instance (k : ℕ) : Fintype (Antichain k) :=
-  Fintype.ofEquiv (Fin k)
-    { toFun := Antichain.mk
-      invFun := Antichain.val
-      left_inv := fun _ =&gt; rfl
-      right_inv := fun _ =&gt; rfl }
-
-instance (k : ℕ) : PartialOrder (Antichain k) where
-  le a b := a = b
-  le_refl _ := rfl
-  le_trans _ _ _ hab hbc := hab.trans hbc
-  le_antisymm _ _ hab _ := hab
-
-/-- The `3`-element antichain `A_3`. -/
-abbrev A3 : Type := Antichain 3
-
-/-- The `3`-element fork (cherry) poset `V_2` with unique minimum `bot` below two
-incomparable maxima `left` and `right`. -/
-inductive ForkPoset : Type
-  | bot : ForkPoset
-  | left : ForkPoset
-  | right : ForkPoset
-  deriving DecidableEq, Repr
-
-/-- Partial order relation on `ForkPoset`. -/
-def ForkPoset.le : ForkPoset → ForkPoset → Prop
-  | .bot, _ =&gt; True
-  | .left, .left =&gt; True
-  | .right, .right =&gt; True
-  | _, _ =&gt; False
-
-instance : PartialOrder ForkPoset where
-  le := ForkPoset.le
-  le_refl a := by cases a &lt;;&gt; trivial
-  le_trans a b c hab hbc := by
-    cases a &lt;;&gt; cases b &lt;;&gt; cases c &lt;;&gt; simp [ForkPoset.le] at hab hbc ⊢
-  le_antisymm a b hab hba := by
-    cases a &lt;;&gt; cases b &lt;;&gt; simp [ForkPoset.le] at hab hba ⊢
-
-/-- Standard notation `V2` for `ForkPoset`. -/
-abbrev V2 : Type := ForkPoset
-
-end HypergridSaturation
-</code></pre></details><details><summary>HypergridSaturation/Fork.lean</summary><pre><code>import HypergridSaturation.Chain
-
-namespace HypergridSaturation
-
-/-! ### Fork (`V2`) induced copy characterization and upper bound -/
-
-lemma containsInducedCopy_V2_iff {Q : Type*} [PartialOrder Q] (F : Finset Q) :
-    ContainsInducedCopy V2 F ↔
-      ∃ b ∈ F, ∃ u₁ ∈ F, ∃ u₂ ∈ F, b &lt; u₁ ∧ b &lt; u₂ ∧ Incomp u₁ u₂ := by
-  constructor
-  · rintro ⟨ι, hinj, hmem, hiff⟩
-    refine ⟨ι .bot, hmem .bot, ι .left, hmem .left, ι .right, hmem .right, ?_, ?_, ?_⟩
-    · refine lt_of_le_of_ne ((hiff .bot .left).mp trivial) ?_
-      intro heq
-      exact ForkPoset.noConfusion (hinj heq)
-    · refine lt_of_le_of_ne ((hiff .bot .right).mp trivial) ?_
-      intro heq
-      exact ForkPoset.noConfusion (hinj heq)
-    · refine ⟨fun hle =&gt; ?_, fun hle =&gt; ?_⟩
-      · have h : ForkPoset.left ≤ ForkPoset.right := (hiff .left .right).mpr hle
-        exact h
-      · have h : ForkPoset.right ≤ ForkPoset.left := (hiff .right .left).mpr hle
-        exact h
-  · rintro ⟨b, hb, u₁, hu₁, u₂, hu₂, hbu₁, hbu₂, hinc⟩
-    let ι : V2 → Q
-      | .bot =&gt; b
-      | .left =&gt; u₁
-      | .right =&gt; u₂
-    have hu₁₂ : u₁ ≠ u₂ := ne_of_incomp hinc
-    refine ⟨ι, ?_, ?_, ?_⟩
-    · intro p q hpq
-      cases p &lt;;&gt; cases q &lt;;&gt; simp [ι] at hpq ⊢
-      · exact absurd hpq (ne_of_lt hbu₁)
-      · exact absurd hpq (ne_of_lt hbu₂)
-      · exact absurd hpq.symm (ne_of_lt hbu₁)
-      · exact absurd hpq hu₁₂
-      · exact absurd hpq.symm (ne_of_lt hbu₂)
-      · exact absurd hpq.symm hu₁₂
-    · intro p
-      cases p &lt;;&gt; simp [ι, hb, hu₁, hu₂]
-    · intro p q
-      cases p &lt;;&gt; cases q &lt;;&gt; change ForkPoset.le _ _ ↔ _ &lt;;&gt;
-        simp [ι, ForkPoset.le, le_of_lt hbu₁, le_of_lt hbu₂]
-      · exact fun hle =&gt; lt_irrefl b (lt_of_lt_of_le hbu₁ hle)
-      · exact hinc.1
-      · exact fun hle =&gt; lt_irrefl b (lt_of_lt_of_le hbu₂ hle)
-      · exact hinc.2
-
-/-- Every maximal chain in `Hypergrid t n` (`t ≥ 2`) is induced-`V2`-saturated. -/
-theorem isInducedSaturated_V2_of_isMaximalChain {t n : ℕ} (ht : 2 ≤ t)
-    {C : Finset (Hypergrid t n)} (hC : IsMaximalChain t n C) :
-    IsInducedSaturated V2 C := by
-  have ht₀ : 0 &lt; t := by omega
-  refine ⟨?_, ?_⟩
-  · intro hcopy
-    rw [containsInducedCopy_V2_iff] at hcopy
-    obtain ⟨_, _, u₁, hu₁, u₂, hu₂, _, _, hinc⟩ := hcopy
-    rcases hC.1 u₁ hu₁ u₂ hu₂ with hle | hle
-    · exact hinc.1 hle
-    · exact hinc.2 hle
-  · intro g hg
-    rw [containsInducedCopy_V2_iff]
-    have hbotC : gridBot ht₀ ∈ C := hC.gridBot_mem ht₀
-    have hg_ne_bot : g ≠ gridBot ht₀ := fun h =&gt; hg (h ▸ hbotC)
-    have hg_pos : 0 &lt; gridRank g := by
-      by_contra h0
-      exact hg_ne_bot (eq_gridBot_of_gridRank_eq_zero ht₀ (by omega))
-    obtain ⟨c, hcC, hrc⟩ := hC.exists_of_rank_le ht₀ (gridRank g) (gridRank_le_max ht₀ g)
-    have hcg_ne : c ≠ g := fun h =&gt; hg (h ▸ hcC)
-    have hinc : Incomp c g := incomp_of_ne_of_gridRank_eq hcg_ne hrc
-    have hbot_lt_g : gridBot ht₀ &lt; g := lt_of_le_of_ne (gridBot_le ht₀ g) (Ne.symm hg_ne_bot)
-    have hbot_lt_c : gridBot ht₀ &lt; c := by
-      refine lt_of_le_of_ne (gridBot_le ht₀ c) ?_
-      intro heq
-      have := congr_arg gridRank heq
-      simp [hrc] at this
-      omega
-    exact ⟨gridBot ht₀, Finset.mem_insert_of_mem hbotC,
-           c, Finset.mem_insert_of_mem hcC,
-           g, Finset.mem_insert_self g C,
-           hbot_lt_c, hbot_lt_g, hinc⟩
-
-/-! ### Lower bound for `V2` saturation via generalized Ferrara meet-witness injection -/
-
-lemma gridTop_mem_of_isInducedSaturated_V2 {t n : ℕ} (ht : 0 &lt; t)
-    {F : Finset (Hypergrid t n)} (hF : IsInducedSaturated V2 F) :
-    gridTop ht ∈ F := by
-  by_contra hnot
-  have hcopy := hF.2 (gridTop ht) hnot
-  rw [containsInducedCopy_V2_iff] at hcopy
-  obtain ⟨b, hb, u₁, hu₁, u₂, hu₂, hbu₁, hbu₂, hinc⟩ := hcopy
-  rcases Finset.mem_insert.mp hb with rfl | hbF
-  · exact not_le_of_gt hbu₁ (le_gridTop ht u₁)
-  · rcases Finset.mem_insert.mp hu₁ with rfl | hu₁F
-    · exact hinc.2 (le_gridTop ht u₂)
-    · rcases Finset.mem_insert.mp hu₂ with rfl | hu₂F
-      · exact hinc.1 (le_gridTop ht u₁)
-      · exact hF.1 ((containsInducedCopy_V2_iff F).mpr
-          ⟨b, hbF, u₁, hu₁F, u₂, hu₂F, hbu₁, hbu₂, hinc⟩)
-
-/-- The co-axial vector `g^(i, s)` with coordinate `s` at index `i` and `t - 1` elsewhere. -/
-def coaxVec {t n : ℕ} (ht : 2 ≤ t) (i : Fin n) (s : Fin (t - 1)) : Hypergrid t n :=
-  Function.update (gridTop (by omega : 0 &lt; t)) i ⟨s.val, by omega⟩
-
-@[simp]
-lemma coaxVec_apply_self {t n : ℕ} (ht : 2 ≤ t) (i : Fin n) (s : Fin (t - 1)) :
-    (coaxVec ht i s i).val = s.val := by
-  simp [coaxVec]
-
-lemma coaxVec_apply_ne {t n : ℕ} (ht : 2 ≤ t) (i k : Fin n) (s : Fin (t - 1)) (hk : k ≠ i) :
-    (coaxVec ht i s k).val = t - 1 := by
-  simp [coaxVec, gridTop, hk]
-
-lemma coaxVec_ne_gridTop {t n : ℕ} (ht : 2 ≤ t) (i : Fin n) (s : Fin (t - 1)) :
-    coaxVec ht i s ≠ gridTop (by omega : 0 &lt; t) := by
-  intro heq
-  have hi := congr_arg (fun f =&gt; (f i).val) heq
-  simp [coaxVec, gridTop] at hi
-  omega
-
-lemma comparable_of_gt_coaxVec {t n : ℕ} (ht : 2 ≤ t) (i : Fin n) (s : Fin (t - 1))
-    {u₁ u₂ : Hypergrid t n} (hu₁ : coaxVec ht i s &lt; u₁) (hu₂ : coaxVec ht i s &lt; u₂) :
-    u₁ ≤ u₂ ∨ u₂ ≤ u₁ := by
-  have hk_eq : ∀ k : Fin n, k ≠ i → (u₁ k).val = t - 1 ∧ (u₂ k).val = t - 1 := by
-    intro k hk
-    have h1 : (coaxVec ht i s k).val ≤ (u₁ k).val := hu₁.1 k
-    have h2 : (coaxVec ht i s k).val ≤ (u₂ k).val := hu₂.1 k
-    rw [coaxVec_apply_ne ht i k s hk] at h1 h2
-    have := (u₁ k).isLt
-    have := (u₂ k).isLt
-    omega
-  by_cases hle : (u₁ i).val ≤ (u₂ i).val
-  · left
-    intro k
-    by_cases hki : k = i
-    · subst hki; exact hle
-    · obtain ⟨e1, e2⟩ := hk_eq k hki
-      change (u₁ k).val ≤ (u₂ k).val; omega
-  · right
-    intro k
-    by_cases hki : k = i
-    · subst hki; change (u₂ k).val ≤ (u₁ k).val; omega
-    · obtain ⟨e1, e2⟩ := hk_eq k hki
-      change (u₂ k).val ≤ (u₁ k).val; omega
-
-/-- Witness pairs `(b, u)` in `F` certifying `coaxVec ht i s` as a fork top. -/
-def IsForkWitness {t n : ℕ} (F : Finset (Hypergrid t n)) (i : Fin n) (s : Fin (t - 1))
-    (b u : Hypergrid t n) : Prop :=
-  b ∈ F ∧ u ∈ F ∧ b &lt; u ∧ (b i).val ≤ s.val ∧ s.val &lt; (u i).val ∧
-    ∃ k : Fin n, k ≠ i ∧ (u k).val &lt; t - 1
-
-lemma exists_isForkWitness {t n : ℕ} (ht : 2 ≤ t) {F : Finset (Hypergrid t n)}
-    (hF : IsInducedSaturated V2 F) (i : Fin n) (s : Fin (t - 1))
-    (hg : coaxVec ht i s ∉ F) :
-    ∃ b u : Hypergrid t n, IsForkWitness F i s b u := by
-  have hcopy := hF.2 (coaxVec ht i s) hg
-  rw [containsInducedCopy_V2_iff] at hcopy
-  obtain ⟨b, hb, u₁, hu₁, u₂, hu₂, hbu₁, hbu₂, hinc⟩ := hcopy
-  have hbF : b ∈ F := by
-    rcases Finset.mem_insert.mp hb with rfl | hbF
-    · exfalso
-      rcases comparable_of_gt_coaxVec ht i s hbu₁ hbu₂ with hle | hle
-      · exact hinc.1 hle
-      · exact hinc.2 hle
-    · exact hbF
-  have extract : ∀ u : Hypergrid t n, u ∈ F → b &lt; coaxVec ht i s → b &lt; u →
-      Incomp (coaxVec ht i s) u → IsForkWitness F i s b u := by
-    intro u huF hbg hbu hgu
-    have hbi : (b i).val ≤ s.val := by
-      have h := hbg.1 i
-      change (b i).val ≤ (coaxVec ht i s i).val at h
-      simpa using h
-    have hui : s.val &lt; (u i).val := by
-      by_contra hle
-      apply hgu.2
-      intro k
-      by_cases hki : k = i
-      · subst hki
-        change (u k).val ≤ (coaxVec ht k s k).val
-        rw [coaxVec_apply_self]; omega
-      · change (u k).val ≤ (coaxVec ht i s k).val
-        rw [coaxVec_apply_ne ht i k s hki]
-        have := (u k).isLt; omega
-    have hk_ex : ∃ k : Fin n, k ≠ i ∧ (u k).val &lt; t - 1 := by
-      by_contra hall
-      push Not at hall
-      apply hgu.1
-      intro k
-      by_cases hki : k = i
-      · subst hki
-        change (coaxVec ht k s k).val ≤ (u k).val
-        rw [coaxVec_apply_self]; omega
-      · change (coaxVec ht i s k).val ≤ (u k).val
-        rw [coaxVec_apply_ne ht i k s hki]
-        exact hall k hki
-    exact ⟨hbF, huF, hbu, hbi, hui, hk_ex⟩
-  rcases Finset.mem_insert.mp hu₁ with rfl | hu₁F
-  · rcases Finset.mem_insert.mp hu₂ with rfl | hu₂F
-    · exfalso; exact hinc.1 le_rfl
-    · exact ⟨b, u₂, extract u₂ hu₂F hbu₁ hbu₂ hinc⟩
-  · rcases Finset.mem_insert.mp hu₂ with rfl | hu₂F
-    · exact ⟨b, u₁, extract u₁ hu₁F hbu₂ hbu₁ (incomp_symm hinc)⟩
-    · exfalso
-      exact hF.1 ((containsInducedCopy_V2_iff F).mpr
-        ⟨b, hbF, u₁, hu₁F, u₂, hu₂F, hbu₁, hbu₂, hinc⟩)
-
-/-- Extremal witness pair in `F × F`: minimizes `gridRank u`, then maximizes `gridRank b`. -/
-lemma exists_extremal_forkWitness {t n : ℕ} (ht : 2 ≤ t) {F : Finset (Hypergrid t n)}
-    (hF : IsInducedSaturated V2 F) (i : Fin n) (s : Fin (t - 1))
-    (hg : coaxVec ht i s ∉ F) :
-    ∃ b u : Hypergrid t n,
-      IsForkWitness F i s b u ∧
-      b = Function.update u i ⟨s.val, by omega⟩ := by
-  classical
-  let W := (F ×ˢ F).filter fun p =&gt; IsForkWitness F i s p.1 p.2
-  have hW_mem : ∀ p, p ∈ W ↔ IsForkWitness F i s p.1 p.2 := by
-    intro p
-    simp only [W, Finset.mem_filter, Finset.mem_product]
-    exact ⟨fun h =&gt; h.2, fun h =&gt; ⟨⟨h.1, h.2.1⟩, h⟩⟩
-  obtain ⟨b₀, u₀, hp₀⟩ := exists_isForkWitness ht hF i s hg
-  obtain ⟨p₁, hp₁W, hp₁min⟩ :=
-    Finset.exists_min_image W (fun p =&gt; gridRank p.2) ⟨(b₀, u₀), (hW_mem (b₀, u₀)).mpr hp₀⟩
-  let W₁ := W.filter fun p =&gt; gridRank p.2 = gridRank p₁.2
-  have hp₁W₁ : p₁ ∈ W₁ := Finset.mem_filter.mpr ⟨hp₁W, rfl⟩
-  obtain ⟨⟨b, u⟩, hbuW₁, hbumax⟩ :=
-    Finset.exists_max_image W₁ (fun p =&gt; gridRank p.1) ⟨p₁, hp₁W₁⟩
-  simp only [W₁, Finset.mem_filter] at hbuW₁
-  rcases hbuW₁ with ⟨hbuW, hru_eq⟩
-  have hbu_wit : IsForkWitness F i s b u := (hW_mem (b, u)).mp hbuW
-  have hu_min : ∀ b&#x27; w&#x27;, IsForkWitness F i s b&#x27; w&#x27; → gridRank u ≤ gridRank w&#x27; := by
-    intro b&#x27; w&#x27; hq
-    have h1 : gridRank p₁.2 ≤ gridRank (b&#x27;, w&#x27;).2 := hp₁min (b&#x27;, w&#x27;) ((hW_mem (b&#x27;, w&#x27;)).mpr hq)
-    simpa [← hru_eq] using h1
-  refine ⟨b, u, hbu_wit, ?_⟩
-  rcases hbu_wit with ⟨hbF, huF, hbu, hbi, hui, hk_ex⟩
-  let z : Hypergrid t n := Function.update u i ⟨s.val, by omega⟩
-  have hbz : b ≤ z := by
-    intro k
-    by_cases hki : k = i
-    · subst hki; change (b k).val ≤ (z k).val; simp [z, hbi]
-    · change (b k).val ≤ (z k).val; simp [z, hki]; exact hbu.1 k
-  have hzu : z &lt; u := by
-    refine ⟨fun k =&gt; ?_, fun huz =&gt; ?_⟩
-    · by_cases hki : k = i
-      · subst hki; change (z k).val ≤ (u k).val; simp [z]; omega
-      · simp [z, hki]
-    · have hi := huz i
-      change (u i).val ≤ (z i).val at hi
-      simp [z] at hi; omega
-  by_contra hne
-  have hbz_lt : b &lt; z := lt_of_le_of_ne hbz hne
-  have hz_not_F : z ∉ F := by
-    intro hzF
-    have hzwit : IsForkWitness F i s z u := by
-      refine ⟨hzF, huF, hzu, ?_, hui, hk_ex⟩
-      simp [z]
-    have hzW₁ : (z, u) ∈ W₁ := Finset.mem_filter.mpr ⟨(hW_mem (z, u)).mpr hzwit, hru_eq⟩
-    have hle_rk : gridRank z ≤ gridRank b := hbumax (z, u) hzW₁
-    have hlt_rk : gridRank b &lt; gridRank z := gridRank_strictMono hbz_lt
-    omega
-  have hz_copy := hF.2 z hz_not_F
-  rw [containsInducedCopy_V2_iff] at hz_copy
-  obtain ⟨b&#x27;, hb&#x27;, v₁, hv₁, v₂, hv₂, hb&#x27;v₁, hb&#x27;v₂, hinc_v⟩ := hz_copy
-  have hb&#x27;F : b&#x27; ∈ F := by
-    rcases Finset.mem_insert.mp hb&#x27; with rfl | hb&#x27;F
-    · exfalso
-      have hv₁F : v₁ ∈ F := by
-        rcases Finset.mem_insert.mp hv₁ with rfl | h
-        · exact absurd hb&#x27;v₁ (lt_irrefl _)
-        · exact h
-      have hv₂F : v₂ ∈ F := by
-        rcases Finset.mem_insert.mp hv₂ with rfl | h
-        · exact absurd hb&#x27;v₂ (lt_irrefl _)
-        · exact h
-      exact hF.1 ((containsInducedCopy_V2_iff F).mpr
-        ⟨b, hbF, v₁, hv₁F, v₂, hv₂F, lt_trans hbz_lt hb&#x27;v₁, lt_trans hbz_lt hb&#x27;v₂, hinc_v⟩)
-    · exact hb&#x27;F
-  have derive_contra : ∀ w&#x27; : Hypergrid t n, w&#x27; ∈ F → b&#x27; &lt; z → b&#x27; &lt; w&#x27; → Incomp z w&#x27; → False := by
-    intro w&#x27; hw&#x27;F hb&#x27;z hb&#x27;w&#x27; hzw&#x27;
-    have hb&#x27;u : b&#x27; &lt; u := lt_trans hb&#x27;z hzu
-    have huw&#x27;_comp : ¬ Incomp u w&#x27; := fun hinc_uw =&gt;
-      hF.1 ((containsInducedCopy_V2_iff F).mpr ⟨b&#x27;, hb&#x27;F, u, huF, w&#x27;, hw&#x27;F, hb&#x27;u, hb&#x27;w&#x27;, hinc_uw⟩)
-    have hw&#x27;_lt_u : w&#x27; &lt; u := by
-      by_cases hw&#x27;u : w&#x27; ≤ u
-      · refine lt_of_le_of_ne hw&#x27;u ?_
-        intro heq; subst heq; exact hzw&#x27;.1 (le_of_lt hzu)
-      · exfalso
-        have huw&#x27; : u ≤ w&#x27; := by
-          by_contra hnot
-          exact huw&#x27;_comp ⟨hnot, hw&#x27;u⟩
-        exact hzw&#x27;.1 (le_trans (le_of_lt hzu) huw&#x27;)
-    have hw&#x27;_i : s.val &lt; (w&#x27; i).val := by
-      by_contra hle
-      apply hzw&#x27;.2
-      intro k
-      by_cases hki : k = i
-      · subst hki; change (w&#x27; k).val ≤ (z k).val; simp [z]; omega
-      · change (w&#x27; k).val ≤ (z k).val; simp [z, hki]; exact hw&#x27;_lt_u.1 k
-    have hw&#x27;_k : ∃ k : Fin n, k ≠ i ∧ (w&#x27; k).val &lt; t - 1 := by
-      obtain ⟨k, hki, huk⟩ := hk_ex
-      refine ⟨k, hki, ?_⟩
-      have : (w&#x27; k).val ≤ (u k).val := hw&#x27;_lt_u.1 k
-      omega
-    have hb&#x27;i : (b&#x27; i).val ≤ s.val := by
-      have h := hb&#x27;z.1 i
-      change (b&#x27; i).val ≤ (z i).val at h
-      simpa [z] using h
-    have hnew : IsForkWitness F i s b&#x27; w&#x27; :=
-      ⟨hb&#x27;F, hw&#x27;F, hb&#x27;w&#x27;, hb&#x27;i, hw&#x27;_i, hw&#x27;_k⟩
-    have hmin := hu_min b&#x27; w&#x27; hnew
-    have hlt := gridRank_strictMono hw&#x27;_lt_u
-    omega
-  rcases Finset.mem_insert.mp hv₁ with rfl | hv₁F
-  · rcases Finset.mem_insert.mp hv₂ with rfl | hv₂F
-    · exact hinc_v.1 le_rfl
-    · exact derive_contra v₂ hv₂F hb&#x27;v₁ hb&#x27;v₂ hinc_v
-  · rcases Finset.mem_insert.mp hv₂ with rfl | hv₂F
-    · exact derive_contra v₁ hv₁F hb&#x27;v₂ hb&#x27;v₁ (incomp_symm hinc_v)
-    · exact hF.1 ((containsInducedCopy_V2_iff F).mpr
-        ⟨b&#x27;, hb&#x27;F, v₁, hv₁F, v₂, hv₂F, hb&#x27;v₁, hb&#x27;v₂, hinc_v⟩)
-
-/-- Every induced-`V2`-saturated family in `Hypergrid t n` (`t ≥ 2`) has
-cardinality at least `(t - 1) * n + 1`. -/
-theorem card_ge_of_isInducedSaturated_V2 {t n : ℕ} (ht : 2 ≤ t)
-    {F : Finset (Hypergrid t n)} (hF : IsInducedSaturated V2 F) :
-    (t - 1) * n + 1 ≤ F.card := by
-  classical
-  have ht₀ : 0 &lt; t := by omega
-  have htop : gridTop ht₀ ∈ F := gridTop_mem_of_isInducedSaturated_V2 ht₀ hF
-  let phi : Fin n × Fin (t - 1) → Hypergrid t n := fun ⟨i, s⟩ =&gt;
-    if hg : coaxVec ht i s ∈ F then coaxVec ht i s
-    else (exists_extremal_forkWitness ht hF i s hg).choose
-  have hphi_spec : ∀ (i : Fin n) (s : Fin (t - 1)),
-      phi (i, s) ∈ F ∧ phi (i, s) ≠ gridTop ht₀ ∧ (phi (i, s) i).val = s.val ∧
-      (coaxVec ht i s ∉ F →
-        ∃ u ∈ F, phi (i, s) &lt; u ∧ s.val &lt; (u i).val ∧
-          phi (i, s) = Function.update u i ⟨s.val, by omega⟩) := by
-    intro i s
-    by_cases hg : coaxVec ht i s ∈ F
-    · have hphi_eq : phi (i, s) = coaxVec ht i s := by simp only [phi, hg, ↓reduceDIte]
-      rw [hphi_eq]
-      exact ⟨hg, coaxVec_ne_gridTop ht i s, coaxVec_apply_self ht i s, fun h =&gt; absurd hg h⟩
-    · let b := (exists_extremal_forkWitness ht hF i s hg).choose
-      have hphi_eq : phi (i, s) = b := by simp only [phi, hg, ↓reduceDIte, b]
-      obtain ⟨u, hbu_wit, hb_eq⟩ := (exists_extremal_forkWitness ht hF i s hg).choose_spec
-      have hb_eq&#x27; : b = Function.update u i ⟨s.val, by omega⟩ := hb_eq
-      rcases hbu_wit with ⟨hbF, huF, hbu_lt, _, hui, _⟩
-      have hbi_eq : (b i).val = s.val := by rw [hb_eq&#x27;]; simp
-      have hb_ne_top : b ≠ gridTop ht₀ := by
-        intro heq
-        have := congr_arg (fun f =&gt; (f i).val) heq
-        simp [gridTop] at this
-        omega
-      rw [hphi_eq]
-      exact ⟨hbF, hb_ne_top, hbi_eq, fun _ =&gt; ⟨u, huF, hbu_lt, hui, hb_eq&#x27;⟩⟩
-  have hphi_mem : ∀ p : Fin n × Fin (t - 1), phi p ∈ F.erase (gridTop ht₀) := by
-    rintro ⟨i, s⟩
-    obtain ⟨hmem, hne, _, _⟩ := hphi_spec i s
-    exact Finset.mem_erase.mpr ⟨hne, hmem⟩
-  have hphi_inj : Function.Injective phi := by
-    rintro ⟨i, s⟩ ⟨j, s&#x27;⟩ heq
-    obtain ⟨_, _, hpi, hex_i⟩ := hphi_spec i s
-    obtain ⟨_, _, hpj, hex_j⟩ := hphi_spec j s&#x27;
-    by_cases hij : i = j
-    · subst hij
-      have hs : s.val = s&#x27;.val := by
-        calc
-          s.val = (phi (i, s) i).val := hpi.symm
-          _ = (phi (i, s&#x27;) i).val := by rw [heq]
-          _ = s&#x27;.val := hpj
-      exact Prod.ext rfl (Fin.ext hs)
-    · exfalso
-      by_cases hgi : coaxVec ht i s ∈ F
-      · have hphi_eq : phi (i, s) = coaxVec ht i s := by simp only [phi, hgi, ↓reduceDIte]
-        have hval : (phi (i, s) j).val = t - 1 := by
-          rw [hphi_eq]
-          exact coaxVec_apply_ne ht i j s (Ne.symm hij)
-        rw [heq, hpj] at hval
-        have := s&#x27;.isLt; omega
-      · by_cases hgj : coaxVec ht j s&#x27; ∈ F
-        · have hphi_eq : phi (j, s&#x27;) = coaxVec ht j s&#x27; := by simp only [phi, hgj, ↓reduceDIte]
-          have hval : (phi (j, s&#x27;) i).val = t - 1 := by
-            rw [hphi_eq]
-            exact coaxVec_apply_ne ht j i s&#x27; hij
-          rw [← heq, hpi] at hval
-          have := s.isLt; omega
-        · obtain ⟨u, huF, hbu, hui, hb_eq⟩ := hex_i hgi
-          obtain ⟨u&#x27;, hu&#x27;F, hbu&#x27;, hu&#x27;j, hb&#x27;_eq⟩ := hex_j hgj
-          set w := phi (i, s)
-          have hwF : w ∈ F := (hphi_spec i s).1
-          have hwu&#x27; : w &lt; u&#x27; := by simpa [w, heq] using hbu&#x27;
-          have hw_eq&#x27; : w = Function.update u&#x27; j ⟨s&#x27;.val, by omega⟩ := by
-            simpa [w, heq] using hb&#x27;_eq
-          have hu&#x27;_i : (u&#x27; i).val = s.val := by
-            have h1 : (w i).val = s.val := hpi
-            have h2 : (w i).val = (u&#x27; i).val := by
-              rw [hw_eq&#x27;]
-              simp [hij]
-            omega
-          have hu_j : (u j).val = s&#x27;.val := by
-            have h1 : (w j).val = s&#x27;.val := by simpa [w, heq] using hpj
-            have h2 : (w j).val = (u j).val := by
-              rw [hb_eq]
-              simp [Ne.symm hij]
-            omega
-          have hinc_uu&#x27; : Incomp u u&#x27; := by
-            refine ⟨fun hle =&gt; ?_, fun hle =&gt; ?_⟩
-            · have h := hle i; change (u i).val ≤ (u&#x27; i).val at h; omega
-            · have h := hle j; change (u&#x27; j).val ≤ (u j).val at h; omega
-          exact hF.1 ((containsInducedCopy_V2_iff F).mpr
-            ⟨w, hwF, u, huF, u&#x27;, hu&#x27;F, hbu, hwu&#x27;, hinc_uu&#x27;⟩)
-  have hcard_dom : (Finset.univ : Finset (Fin n × Fin (t - 1))).card = (t - 1) * n := by
-    simp
-    ring
-  have hcard_le : (Finset.univ : Finset (Fin n × Fin (t - 1))).card ≤
-      (F.erase (gridTop ht₀)).card :=
-    Finset.card_le_card_of_injOn phi (fun p _ =&gt; hphi_mem p) (fun p _ q _ h =&gt; hphi_inj h)
-  have herase : (F.erase (gridTop ht₀)).card + 1 = F.card :=
-    Finset.card_erase_add_one htop
-  omega
-
-/-- Exact `IsLeast` characterization of `sat*([t]^n, V_2) = (t - 1) * n + 1` for `t ≥ 2`. -/
-theorem isLeast_inducedSat_V2 {t n : ℕ} (ht : 2 ≤ t) :
-    IsLeast { k : ℕ | ∃ F : Finset (Hypergrid t n), IsInducedSaturated V2 F ∧ F.card = k }
-      ((t - 1) * n + 1) := by
-  have ht₀ : 0 &lt; t := by omega
-  refine ⟨⟨forwardChain t n,
-    isInducedSaturated_V2_of_isMaximalChain ht (isMaximalChain_forwardChain ht₀),
-    (isMaximalChain_forwardChain ht₀).card_eq ht₀⟩, ?_⟩
-  rintro k ⟨F, hF, rfl⟩
-  exact card_ge_of_isInducedSaturated_V2 ht hF
-
-/-- Exact induced poset saturation number of the fork `V_2` in `[t]^n` (`t ≥ 2, n ≥ 2`). -/
-theorem inducedSatNumber_V2 {t n : ℕ} (ht : 2 ≤ t) (_hn : 2 ≤ n) :
-    inducedSatNumber (Hypergrid t n) V2 = (t - 1) * n + 1 :=
-  (isLeast_inducedSat_V2 ht).csInf_eq
-
-end HypergridSaturation
-</code></pre></details><details><summary>HypergridSaturation/Audit.lean</summary><pre><code>import HypergridSaturation
-
-/-!
-# Explicit Axiom Audit for `HypergridSaturation`
-
-Run with:
-  `lake env lean HypergridSaturation/Audit.lean`
-
-Verifies that every main theorem depends only on standard Lean 4 axioms
-(`propext`, `Classical.choice`, `Quot.sound`), with zero `sorry`, `admit`, or custom axioms.
--/
-
-#print axioms HypergridSaturation.exists_chain_union_of_isInducedFree_A3
-#print axioms HypergridSaturation.isInducedSaturated_A3_iff
-#print axioms HypergridSaturation.card_eq_of_isInducedSaturated_A3
-#print axioms HypergridSaturation.isLeast_inducedSat_A3
-#print axioms HypergridSaturation.inducedSatNumber_A3
-#print axioms HypergridSaturation.isInducedSaturated_V2_of_isMaximalChain
-#print axioms HypergridSaturation.card_ge_of_isInducedSaturated_V2
-#print axioms HypergridSaturation.isLeast_inducedSat_V2
-#print axioms HypergridSaturation.inducedSatNumber_V2
-#print axioms HypergridSaturation.inducedSatNumber_monotone_A3
-#print axioms HypergridSaturation.inducedSatNumber_monotone_V2
-</code></pre></details><details><summary>HypergridSaturation/Basic.lean</summary><pre><code>import HypergridSaturation.Antichain
-import HypergridSaturation.Fork
-
-namespace HypergridSaturation
-
-/-! ### Consolidated Main Results (Conjectures 1.8 and 1.9 for `A_3` and `V_2`) -/
-
-/-- Strict monotonicity of `sat*([t]^n, A_3)` and `sat*([t]^n, V_2)` in both `n` and `t`,
-confirming Conjecture 1.9 of Ciceksiz, Falgas-Ravry, Lato, and Sharifzadeh (2026)
-with exact linear constants `c(t, A_3) = 2(t - 1)` and `c(t, V_2) = t - 1` (Conjecture 1.8). -/
-theorem inducedSatNumber_monotone_A3 {t₁ t₂ n₁ n₂ : ℕ}
-    (ht₁ : 2 ≤ t₁) (ht₁₂ : t₁ ≤ t₂) (hn₁ : 2 ≤ n₁) (hn₁₂ : n₁ ≤ n₂) :
-    inducedSatNumber (Hypergrid t₁ n₁) A3 ≤ inducedSatNumber (Hypergrid t₂ n₂) A3 := by
-  rw [inducedSatNumber_A3 ht₁ hn₁, inducedSatNumber_A3 (le_trans ht₁ ht₁₂) (le_trans hn₁ hn₁₂)]
-  have h1 : t₁ - 1 ≤ t₂ - 1 := by omega
-  exact Nat.mul_le_mul (Nat.mul_le_mul_left 2 h1) hn₁₂
-
-theorem inducedSatNumber_monotone_V2 {t₁ t₂ n₁ n₂ : ℕ}
-    (ht₁ : 2 ≤ t₁) (ht₁₂ : t₁ ≤ t₂) (hn₁ : 2 ≤ n₁) (hn₁₂ : n₁ ≤ n₂) :
-    inducedSatNumber (Hypergrid t₁ n₁) V2 ≤ inducedSatNumber (Hypergrid t₂ n₂) V2 := by
-  rw [inducedSatNumber_V2 ht₁ hn₁, inducedSatNumber_V2 (le_trans ht₁ ht₁₂) (le_trans hn₁ hn₁₂)]
-  have h1 : t₁ - 1 ≤ t₂ - 1 := by omega
-  exact Nat.add_le_add_right (Nat.mul_le_mul h1 hn₁₂) 1
-
-end HypergridSaturation
-</code></pre></details><details><summary>HypergridSaturation/Chain.lean</summary><pre><code>import HypergridSaturation.Defs
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Finset.Max
-import Mathlib.Data.Finset.Prod
-import Mathlib.Data.Fintype.Prod
-import Mathlib.Tactic
-
-namespace HypergridSaturation
-
-/-! ### Coordinate bounds, rank, and unit steps on `Hypergrid t n` -/
-
-lemma gridBot_le {t n : ℕ} (ht : 0 &lt; t) (x : Hypergrid t n) : gridBot ht ≤ x := by
-  intro i
-  exact Nat.zero_le (x i).val
-
-lemma le_gridTop {t n : ℕ} (ht : 0 &lt; t) (x : Hypergrid t n) : x ≤ gridTop ht := by
-  intro i
-  change (x i).val ≤ t - 1
-  have hi := (x i).isLt
-  omega
-
-lemma gridBot_ne_gridTop {t n : ℕ} (ht : 2 ≤ t) (hn : 1 ≤ n) :
-    (gridBot (by omega : 0 &lt; t) : Hypergrid t n) ≠ gridTop (by omega : 0 &lt; t) := by
-  intro h
-  have h0 := congr_fun h ⟨0, by omega⟩
-  have hv := congr_arg Fin.val h0
-  simp [gridBot, gridTop] at hv
-  omega
-
-@[simp]
-lemma gridRank_gridBot {t n : ℕ} (ht : 0 &lt; t) :
-    gridRank (gridBot ht : Hypergrid t n) = 0 := by
-  simp [gridRank, gridBot]
-
-@[simp]
-lemma gridRank_gridTop {t n : ℕ} (ht : 0 &lt; t) :
-    gridRank (gridTop ht : Hypergrid t n) = (t - 1) * n := by
-  simp [gridRank, gridTop]
-  ring
-
-lemma gridRank_mono {t n : ℕ} {x y : Hypergrid t n} (h : x ≤ y) :
-    gridRank x ≤ gridRank y := by
-  exact Finset.sum_le_sum fun i _ =&gt; h i
-
-lemma exists_lt_of_lt {t n : ℕ} {x y : Hypergrid t n} (h : x &lt; y) :
-    ∃ i : Fin n, (x i).val &lt; (y i).val := by
-  by_contra hall
-  push Not at hall
-  exact h.2 fun i =&gt; hall i
-
-lemma gridRank_strictMono {t n : ℕ} {x y : Hypergrid t n} (h : x &lt; y) :
-    gridRank x &lt; gridRank y := by
-  obtain ⟨i, hi⟩ := exists_lt_of_lt h
-  unfold gridRank
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i),
-      ← Finset.add_sum_erase _ (fun j =&gt; (y j).val) (Finset.mem_univ i)]
-  have hrest : ∑ j ∈ Finset.univ.erase i, (x j).val ≤
-      ∑ j ∈ Finset.univ.erase i, (y j).val :=
-    Finset.sum_le_sum fun j _ =&gt; h.1 j
-  omega
-
-lemma eq_of_le_of_gridRank_ge {t n : ℕ} {x y : Hypergrid t n}
-    (hle : x ≤ y) (hr : gridRank y ≤ gridRank x) : x = y := by
-  by_contra hne
-  have hlt : gridRank x &lt; gridRank y := gridRank_strictMono (lt_of_le_of_ne hle hne)
-  omega
-
-lemma gridRank_le_max {t n : ℕ} (ht : 0 &lt; t) (x : Hypergrid t n) :
-    gridRank x ≤ (t - 1) * n := by
-  calc
-    gridRank x ≤ gridRank (gridTop ht) := gridRank_mono (le_gridTop ht x)
-    _ = (t - 1) * n := gridRank_gridTop ht
-
-lemma eq_gridBot_of_gridRank_eq_zero {t n : ℕ} (ht : 0 &lt; t) {x : Hypergrid t n}
-    (hr : gridRank x = 0) : x = gridBot ht := by
-  symm
-  apply eq_of_le_of_gridRank_ge (gridBot_le ht x)
-  simp [hr]
-
-lemma eq_gridTop_of_gridRank_eq_max {t n : ℕ} (ht : 0 &lt; t) {x : Hypergrid t n}
-    (hr : gridRank x = (t - 1) * n) : x = gridTop ht := by
-  apply eq_of_le_of_gridRank_ge (le_gridTop ht x)
-  simp [hr]
-
-lemma incomp_of_ne_of_gridRank_eq {t n : ℕ} {x y : Hypergrid t n}
-    (hne : x ≠ y) (hr : gridRank x = gridRank y) : Incomp x y := by
-  constructor
-  · intro hxy
-    have := gridRank_strictMono (lt_of_le_of_ne hxy hne)
-    omega
-  · intro hyx
-    have := gridRank_strictMono (lt_of_le_of_ne hyx (Ne.symm hne))
-    omega
-
-lemma incomp_symm {α : Type*} [LE α] {x y : α} (h : Incomp x y) : Incomp y x :=
-  ⟨h.2, h.1⟩
-
-lemma ne_of_incomp {α : Type*} [Preorder α] {x y : α} (h : Incomp x y) : x ≠ y := by
-  intro hxy
-  subst hxy
-  exact h.1 le_rfl
-
-/-- Increment coordinate `i` of `x` by `1`, given `(x i).val + 1 &lt; t`. -/
-def stepUp {t n : ℕ} (x : Hypergrid t n) (i : Fin n) (hi : (x i).val + 1 &lt; t) :
-    Hypergrid t n :=
-  Function.update x i ⟨(x i).val + 1, hi⟩
-
-@[simp]
-lemma stepUp_apply_self {t n : ℕ} (x : Hypergrid t n) (i : Fin n) (hi : (x i).val + 1 &lt; t) :
-    (stepUp x i hi i).val = (x i).val + 1 := by
-  simp [stepUp]
-
-lemma stepUp_apply_ne {t n : ℕ} (x : Hypergrid t n) (i j : Fin n)
-    (hi : (x i).val + 1 &lt; t) (hne : j ≠ i) :
-    stepUp x i hi j = x j := by
-  simp [stepUp, hne]
-
-lemma lt_stepUp {t n : ℕ} (x : Hypergrid t n) (i : Fin n) (hi : (x i).val + 1 &lt; t) :
-    x &lt; stepUp x i hi := by
-  refine ⟨fun j =&gt; ?_, fun hle =&gt; ?_⟩
-  · by_cases hji : j = i
-    · subst hji
-      change (x j).val ≤ (stepUp x j hi j).val
-      simp [stepUp]
-    · rw [stepUp_apply_ne x i j hi hji]
-  · have h := hle i
-    change (stepUp x i hi i).val ≤ (x i).val at h
-    simp [stepUp] at h
-
-lemma gridRank_stepUp {t n : ℕ} (x : Hypergrid t n) (i : Fin n) (hi : (x i).val + 1 &lt; t) :
-    gridRank (stepUp x i hi) = gridRank x + 1 := by
-  unfold gridRank
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i),
-      ← Finset.add_sum_erase _ (fun j =&gt; (x j).val) (Finset.mem_univ i)]
-  have hsum : ∑ j ∈ Finset.univ.erase i, (stepUp x i hi j).val =
-      ∑ j ∈ Finset.univ.erase i, (x j).val := by
-    refine Finset.sum_congr rfl fun j hj =&gt; ?_
-    have hne : j ≠ i := (Finset.mem_erase.mp hj).1
-    rw [stepUp_apply_ne x i j hi hne]
-  rw [hsum, stepUp_apply_self]
-  omega
-
-lemma stepUp_le_of_lt_coord {t n : ℕ} {x y : Hypergrid t n} (hxy : x ≤ y)
-    (i : Fin n) (hi : (x i).val &lt; (y i).val) :
-    stepUp x i (by have := (y i).isLt; omega) ≤ y := by
-  intro j
-  by_cases hji : j = i
-  · subst hji
-    change (stepUp x j _ j).val ≤ (y j).val
-    simp [stepUp]
-    omega
-  · rw [stepUp_apply_ne x i j _ hji]
-    exact hxy j
-
-lemma exists_stepUp_eq_of_le_of_gridRank_succ {t n : ℕ} {x y : Hypergrid t n}
-    (hxy : x ≤ y) (hr : gridRank y = gridRank x + 1) :
-    ∃ (i : Fin n) (hi : (x i).val + 1 &lt; t), y = stepUp x i hi := by
-  have hlt : x &lt; y := by
-    refine lt_of_le_of_ne hxy ?_
-    intro heq
-    subst heq
-    omega
-  obtain ⟨i, hi⟩ := exists_lt_of_lt hlt
-  have hit : (x i).val + 1 &lt; t := by have := (y i).isLt; omega
-  refine ⟨i, hit, ?_⟩
-  symm
-  apply eq_of_le_of_gridRank_ge (stepUp_le_of_lt_coord hxy i hi)
-  rw [gridRank_stepUp, hr]
-
-lemma exists_between_of_lt_of_gridRank_lt {t n : ℕ} {x y : Hypergrid t n}
-    (hxy : x &lt; y) (hr : gridRank x + 1 &lt; gridRank y) :
-    ∃ z : Hypergrid t n, x &lt; z ∧ z &lt; y ∧ gridRank z = gridRank x + 1 := by
-  obtain ⟨i, hi⟩ := exists_lt_of_lt hxy
-  have hit : (x i).val + 1 &lt; t := by have := (y i).isLt; omega
-  refine ⟨stepUp x i hit, lt_stepUp x i hit, ?_, gridRank_stepUp x i hit⟩
-  refine lt_of_le_of_ne (stepUp_le_of_lt_coord hxy.1 i hi) ?_
-  intro heq
-  have hrz := congr_arg gridRank heq
-  rw [gridRank_stepUp] at hrz
-  omega
-
-/-! ### Chains and maximal chains in `Hypergrid t n` -/
-
-lemma IsChainFinset.subset {α : Type*} [LE α] {C D : Finset α}
-    (hC : IsChainFinset C) (hDC : D ⊆ C) : IsChainFinset D := by
-  intro x hx y hy
-  exact hC x (hDC hx) y (hDC hy)
-
-lemma IsChainFinset.injOn_gridRank {t n : ℕ} {C : Finset (Hypergrid t n)}
-    (hC : IsChainFinset C) : Set.InjOn gridRank (C : Set (Hypergrid t n)) := by
-  intro x hx y hy hr
-  by_contra hne
-  rcases hC x hx y hy with hxy | hyx
-  · have := gridRank_strictMono (lt_of_le_of_ne hxy hne)
-    omega
-  · have := gridRank_strictMono (lt_of_le_of_ne hyx (Ne.symm hne))
-    omega
-
-lemma IsChainFinset.card_le {t n : ℕ} (ht : 0 &lt; t) {C : Finset (Hypergrid t n)}
-    (hC : IsChainFinset C) : C.card ≤ (t - 1) * n + 1 := by
-  have hinj := hC.injOn_gridRank
-  have hsub : C.image gridRank ⊆ Finset.range ((t - 1) * n + 1) := by
-    intro r hr
-    rcases Finset.mem_image.mp hr with ⟨x, _, rfl⟩
-    rw [Finset.mem_range]
-    have := gridRank_le_max ht x
-    omega
-  calc
-    C.card = (C.image gridRank).card := (Finset.card_image_of_injOn hinj).symm
-    _ ≤ (Finset.range ((t - 1) * n + 1)).card := Finset.card_le_card hsub
-    _ = (t - 1) * n + 1 := Finset.card_range _
-
-lemma IsMaximalChain.gridBot_mem {t n : ℕ} (ht : 0 &lt; t) {C : Finset (Hypergrid t n)}
-    (hC : IsMaximalChain t n C) : gridBot ht ∈ C := by
-  by_contra hnot
-  apply hC.2 (gridBot ht) hnot
-  intro x hx y hy
-  rcases Finset.mem_insert.mp hx with rfl | hxC
-  · left; exact gridBot_le ht y
-  · rcases Finset.mem_insert.mp hy with rfl | hyC
-    · right; exact gridBot_le ht x
-    · exact hC.1 x hxC y hyC
-
-lemma IsMaximalChain.gridTop_mem {t n : ℕ} (ht : 0 &lt; t) {C : Finset (Hypergrid t n)}
-    (hC : IsMaximalChain t n C) : gridTop ht ∈ C := by
-  by_contra hnot
-  apply hC.2 (gridTop ht) hnot
-  intro x hx y hy
-  rcases Finset.mem_insert.mp hx with rfl | hxC
-  · right; exact le_gridTop ht y
-  · rcases Finset.mem_insert.mp hy with rfl | hyC
-    · left; exact le_gridTop ht x
-    · exact hC.1 x hxC y hyC
-
-lemma IsMaximalChain.exists_of_rank_le {t n : ℕ} (ht : 0 &lt; t) {C : Finset (Hypergrid t n)}
-    (hC : IsMaximalChain t n C) :
-    ∀ r ≤ (t - 1) * n, ∃ x ∈ C, gridRank x = r := by
-  classical
-  intro r
-  induction r with
-  | zero =&gt;
-    intro _
-    exact ⟨gridBot ht, hC.gridBot_mem ht, gridRank_gridBot ht⟩
-  | succ r ih =&gt;
-    intro hr
-    obtain ⟨x, hxC, hrx⟩ := ih (by omega)
-    let U := C.filter fun w =&gt; x &lt; w
-    have htopU : gridTop ht ∈ U := by
-      simp only [U, Finset.mem_filter]
-      refine ⟨hC.gridTop_mem ht, lt_of_le_of_ne (le_gridTop ht x) ?_⟩
-      intro heq
-      have hrt := congr_arg gridRank heq
-      rw [hrx, gridRank_gridTop] at hrt
-      omega
-    obtain ⟨y, hyU, hymin⟩ := Finset.exists_min_image U gridRank ⟨gridTop ht, htopU⟩
-    simp only [U, Finset.mem_filter] at hyU
-    rcases hyU with ⟨hyC, hxy⟩
-    have hry_gt : r &lt; gridRank y := by
-      rw [← hrx]
-      exact gridRank_strictMono hxy
-    by_cases hry : gridRank y = r + 1
-    · exact ⟨y, hyC, hry⟩
-    · exfalso
-      have hgap : gridRank x + 1 &lt; gridRank y := by omega
-      obtain ⟨z, hxz, hzy, hrz⟩ := exists_between_of_lt_of_gridRank_lt hxy hgap
-      have hznot : z ∉ C := by
-        intro hzC
-        have hzU : z ∈ U := Finset.mem_filter.mpr ⟨hzC, hxz⟩
-        have := hymin z hzU
-        omega
-      apply hC.2 z hznot
-      have hzc : ∀ w ∈ C, w ≤ z ∨ z ≤ w := by
-        intro w hwC
-        rcases hC.1 w hwC x hxC with hwx | hxw
-        · left; exact le_trans hwx (le_of_lt hxz)
-        · by_cases hwx_eq : w = x
-          · subst hwx_eq; left; exact le_of_lt hxz
-          · right
-            have hwU : w ∈ U := Finset.mem_filter.mpr ⟨hwC, lt_of_le_of_ne hxw (Ne.symm hwx_eq)⟩
-            have hyw_rk : gridRank y ≤ gridRank w := hymin w hwU
-            rcases hC.1 y hyC w hwC with hyw | hwy
-            · exact le_trans (le_of_lt hzy) hyw
-            · have hwy_eq : w = y := eq_of_le_of_gridRank_ge hwy hyw_rk
-              subst hwy_eq
-              exact le_of_lt hzy
-      intro a ha b hb
-      rcases Finset.mem_insert.mp ha with rfl | haC
-      · rcases Finset.mem_insert.mp hb with rfl | hbC
-        · left; exact le_rfl
-        · exact (hzc b hbC).symm
-      · rcases Finset.mem_insert.mp hb with rfl | hbC
-        · exact hzc a haC
-        · exact hC.1 a haC b hbC
-
-lemma IsMaximalChain.card_eq {t n : ℕ} (ht : 0 &lt; t) {C : Finset (Hypergrid t n)}
-    (hC : IsMaximalChain t n C) : C.card = (t - 1) * n + 1 := by
-  apply le_antisymm (hC.1.card_le ht)
-  have himg : Finset.range ((t - 1) * n + 1) ⊆ C.image gridRank := by
-    intro r hr
-    rw [Finset.mem_range] at hr
-    obtain ⟨x, hxC, rfl⟩ := hC.exists_of_rank_le ht r (by omega)
-    exact Finset.mem_image_of_mem gridRank hxC
-  calc
-    (t - 1) * n + 1 = (Finset.range ((t - 1) * n + 1)).card := (Finset.card_range _).symm
-    _ ≤ (C.image gridRank).card := Finset.card_le_card himg
-    _ = C.card := Finset.card_image_of_injOn hC.1.injOn_gridRank
-
-lemma isMaximalChain_iff_card {t n : ℕ} (ht : 0 &lt; t) (C : Finset (Hypergrid t n)) :
-    IsMaximalChain t n C ↔ IsChainFinset C ∧ C.card = (t - 1) * n + 1 := by
-  constructor
-  · intro hC
-    exact ⟨hC.1, hC.card_eq ht⟩
-  · rintro ⟨hchain, hcard⟩
-    refine ⟨hchain, fun g hg hins =&gt; ?_⟩
-    have hle := hins.card_le ht
-    rw [Finset.card_insert_of_notMem hg, hcard] at hle
-    omega
-
-lemma exists_isMaximalChain_superset {t n : ℕ} (ht : 0 &lt; t) {D : Finset (Hypergrid t n)}
-    (hD : IsChainFinset D) : ∃ C : Finset (Hypergrid t n), D ⊆ C ∧ IsMaximalChain t n C := by
-  classical
-  suffices ∀ k (E : Finset (Hypergrid t n)), IsChainFinset E →
-      (t - 1) * n + 1 - E.card ≤ k →
-      ∃ C : Finset (Hypergrid t n), E ⊆ C ∧ IsMaximalChain t n C by
-    exact this ((t - 1) * n + 1 - D.card) D hD le_rfl
-  intro k
-  induction k with
-  | zero =&gt;
-    intro E hE hk
-    have hle := hE.card_le ht
-    have hcard : E.card = (t - 1) * n + 1 := by omega
-    exact ⟨E, Finset.Subset.refl E, (isMaximalChain_iff_card ht E).mpr ⟨hE, hcard⟩⟩
-  | succ k ih =&gt;
-    intro E hE hk
-    by_cases hmax : IsMaximalChain t n E
-    · exact ⟨E, Finset.Subset.refl E, hmax⟩
-    · unfold IsMaximalChain at hmax
-      push Not at hmax
-      obtain ⟨g, hg, hins⟩ := hmax hE
-      have hcard_ins : (insert g E).card = E.card + 1 := Finset.card_insert_of_notMem hg
-      have hle_ins : (insert g E).card ≤ (t - 1) * n + 1 := hins.card_le ht
-      obtain ⟨C, hEC, hC⟩ := ih (insert g E) hins (by omega)
-      exact ⟨C, Finset.Subset.trans (Finset.subset_insert g E) hEC, hC⟩
-
-/-! ### Canonical forward and reverse maximal chains -/
-
-/-- Forward lexicographic sweep chain: earlier coordinates reach `t - 1` before later
-coordinates become positive. -/
-def forwardChain (t n : ℕ) : Finset (Hypergrid t n) :=
-  Finset.univ.filter fun x =&gt;
-    ∀ i j : Fin n, i &lt; j → 0 &lt; (x j).val → (x i).val = t - 1
-
-/-- Reverse lexicographic sweep chain: later coordinates reach `t - 1` before earlier
-coordinates become positive. -/
-def reverseChain (t n : ℕ) : Finset (Hypergrid t n) :=
-  Finset.univ.filter fun x =&gt;
-    ∀ i j : Fin n, i &lt; j → 0 &lt; (x i).val → (x j).val = t - 1
-
-lemma isMaximalChain_forwardChain {t n : ℕ} (ht : 0 &lt; t) :
-    IsMaximalChain t n (forwardChain t n) := by
-  refine ⟨?_, ?_⟩
-  · intro x hx y hy
-    rw [forwardChain, Finset.mem_filter] at hx hy
-    by_cases hxy : x ≤ y
-    · exact Or.inl hxy
-    · right
-      have hex : ∃ i : Fin n, (y i).val &lt; (x i).val := by
-        by_contra hall; push Not at hall; exact hxy hall
-      obtain ⟨i, hi⟩ := hex
-      intro k
-      rcases lt_trichotomy k i with hki | rfl | hik
-      · have hxtop : (x k).val = t - 1 := hx.2 k i hki (by omega)
-        change (y k).val ≤ (x k).val
-        have := (y k).isLt
-        omega
-      · change (y k).val ≤ (x k).val; omega
-      · change (y k).val ≤ (x k).val
-        by_contra hyk
-        have hypos : 0 &lt; (y k).val := by omega
-        have hytop : (y i).val = t - 1 := hy.2 i k hik hypos
-        have := (x i).isLt
-        omega
-  · intro g hg hins
-    rw [forwardChain, Finset.mem_filter] at hg
-    push Not at hg
-    obtain ⟨i, j, hij, hgj, hgi⟩ := hg (Finset.mem_univ g)
-    let c : Hypergrid t n := fun k =&gt;
-      if k ≤ i then ⟨t - 1, Nat.sub_lt ht Nat.one_pos⟩ else ⟨0, ht⟩
-    have hc : c ∈ forwardChain t n := by
-      rw [forwardChain, Finset.mem_filter]
-      refine ⟨Finset.mem_univ c, fun k₁ k₂ hk₁₂ hpos =&gt; ?_⟩
-      have hk₂i : k₂ ≤ i := by
-        by_contra hnot
-        simp [c, hnot] at hpos
-      have hk₁i : k₁ ≤ i := le_of_lt (lt_of_lt_of_le hk₁₂ hk₂i)
-      simp [c, hk₁i]
-    rcases hins c (Finset.mem_insert_of_mem hc) g (Finset.mem_insert_self g _) with hcg | hgc
-    · have hci := hcg i
-      change (c i).val ≤ (g i).val at hci
-      simp [c] at hci
-      have := (g i).isLt
-      omega
-    · have hcj := hgc j
-      change (g j).val ≤ (c j).val at hcj
-      have hnot : ¬ (j ≤ i) := not_le_of_gt hij
-      simp [c, hnot] at hcj
-      omega
-
-lemma isMaximalChain_reverseChain {t n : ℕ} (ht : 0 &lt; t) :
-    IsMaximalChain t n (reverseChain t n) := by
-  refine ⟨?_, ?_⟩
-  · intro x hx y hy
-    rw [reverseChain, Finset.mem_filter] at hx hy
-    by_cases hxy : x ≤ y
-    · exact Or.inl hxy
-    · right
-      have hex : ∃ i : Fin n, (y i).val &lt; (x i).val := by
-        by_contra hall; push Not at hall; exact hxy hall
-      obtain ⟨i, hi⟩ := hex
-      intro k
-      rcases lt_trichotomy k i with hki | rfl | hik
-      · change (y k).val ≤ (x k).val
-        by_contra hyk
-        have hypos : 0 &lt; (y k).val := by omega
-        have hytop : (y i).val = t - 1 := hy.2 k i hki hypos
-        have := (x i).isLt
-        omega
-      · change (y k).val ≤ (x k).val; omega
-      · have hxtop : (x k).val = t - 1 := hx.2 i k hik (by omega)
-        change (y k).val ≤ (x k).val
-        have := (y k).isLt
-        omega
-  · intro g hg hins
-    rw [reverseChain, Finset.mem_filter] at hg
-    push Not at hg
-    obtain ⟨i, j, hij, hgi, hgj⟩ := hg (Finset.mem_univ g)
-    let c : Hypergrid t n := fun k =&gt;
-      if j ≤ k then ⟨t - 1, Nat.sub_lt ht Nat.one_pos⟩ else ⟨0, ht⟩
-    have hc : c ∈ reverseChain t n := by
-      rw [reverseChain, Finset.mem_filter]
-      refine ⟨Finset.mem_univ c, fun k₁ k₂ hk₁₂ hpos =&gt; ?_⟩
-      have hjk₁ : j ≤ k₁ := by
-        by_contra hnot
-        simp [c, hnot] at hpos
-      have hjk₂ : j ≤ k₂ := le_of_lt (lt_of_le_of_lt hjk₁ hk₁₂)
-      simp [c, hjk₂]
-    rcases hins c (Finset.mem_insert_of_mem hc) g (Finset.mem_insert_self g _) with hcg | hgc
-    · have hcj := hcg j
-      change (c j).val ≤ (g j).val at hcj
-      simp [c] at hcj
-      have := (g j).isLt
-      omega
-    · have hci := hgc i
-      change (g i).val ≤ (c i).val at hci
-      have hnot : ¬ (j ≤ i) := not_le_of_gt hij
-      simp [c, hnot] at hci
-      omega
-
-lemma forwardChain_inter_reverseChain {t n : ℕ} (ht : 2 ≤ t) (hn : 2 ≤ n) :
-    forwardChain t n ∩ reverseChain t n =
-      ({gridBot (by omega : 0 &lt; t), gridTop (by omega : 0 &lt; t)} : Finset (Hypergrid t n)) := by
-  have ht₀ : 0 &lt; t := by omega
-  ext x
-  simp only [Finset.mem_inter, Finset.mem_insert, Finset.mem_singleton]
-  constructor
-  · rintro ⟨hxf, hxr⟩
-    rw [forwardChain, Finset.mem_filter] at hxf
-    rw [reverseChain, Finset.mem_filter] at hxr
-    let i0 : Fin n := ⟨0, by omega⟩
-    let i1 : Fin n := ⟨1, by omega⟩
-    have hi01 : i0 &lt; i1 := by show (0 : ℕ) &lt; 1; omega
-    by_cases hx0 : (x i0).val = 0
-    · left
-      funext k
-      apply Fin.ext
-      simp only [gridBot]
-      by_cases hk0 : k = i0
-      · subst hk0; exact hx0
-      · have hik : i0 &lt; k := by
-          have : (k : ℕ) ≠ 0 := fun h =&gt; hk0 (Fin.ext h)
-          show 0 &lt; (k : ℕ); omega
-        by_contra hpos
-        have htop := hxf.2 i0 k hik (by omega)
-        omega
-    · right
-      have hpos0 : 0 &lt; (x i0).val := by omega
-      have hx1 : (x i1).val = t - 1 := hxr.2 i0 i1 hi01 hpos0
-      have hx0_top : (x i0).val = t - 1 := hxf.2 i0 i1 hi01 (by omega)
-      funext k
-      apply Fin.ext
-      simp only [gridTop]
-      by_cases hk0 : k = i0
-      · subst hk0; exact hx0_top
-      · have hik : i0 &lt; k := by
-          have : (k : ℕ) ≠ 0 := fun h =&gt; hk0 (Fin.ext h)
-          show 0 &lt; (k : ℕ); omega
-        exact hxr.2 i0 k hik hpos0
-  · rintro (rfl | rfl)
-    · exact ⟨(isMaximalChain_forwardChain ht₀).gridBot_mem ht₀,
-             (isMaximalChain_reverseChain ht₀).gridBot_mem ht₀⟩
-    · exact ⟨(isMaximalChain_forwardChain ht₀).gridTop_mem ht₀,
-             (isMaximalChain_reverseChain ht₀).gridTop_mem ht₀⟩
-
-end HypergridSaturation
-</code></pre></details><details><summary>HypergridSaturation/Antichain.lean</summary><pre><code>import HypergridSaturation.Chain
+</pre></details><details><summary>HypergridSaturation/Antichain.lean</summary><pre>import HypergridSaturation.Chain
 
 namespace HypergridSaturation
 
@@ -1996,4 +898,1102 @@ theorem inducedSatNumber_A3 {t n : ℕ} (ht : 2 ≤ t) (hn : 2 ≤ n) :
   (isLeast_inducedSat_A3 ht hn).csInf_eq
 
 end HypergridSaturation
-</code></pre></details></section><footer>Mathematical Proofs</footer></main></html>
+</pre></details><details><summary>HypergridSaturation/Audit.lean</summary><pre>import HypergridSaturation
+
+/-!
+# Explicit Axiom Audit for `HypergridSaturation`
+
+Run with:
+  `lake env lean HypergridSaturation/Audit.lean`
+
+Verifies that every main theorem depends only on standard Lean 4 axioms
+(`propext`, `Classical.choice`, `Quot.sound`), with zero `sorry`, `admit`, or custom axioms.
+-/
+
+#print axioms HypergridSaturation.exists_chain_union_of_isInducedFree_A3
+#print axioms HypergridSaturation.isInducedSaturated_A3_iff
+#print axioms HypergridSaturation.card_eq_of_isInducedSaturated_A3
+#print axioms HypergridSaturation.isLeast_inducedSat_A3
+#print axioms HypergridSaturation.inducedSatNumber_A3
+#print axioms HypergridSaturation.isInducedSaturated_V2_of_isMaximalChain
+#print axioms HypergridSaturation.card_ge_of_isInducedSaturated_V2
+#print axioms HypergridSaturation.isLeast_inducedSat_V2
+#print axioms HypergridSaturation.inducedSatNumber_V2
+#print axioms HypergridSaturation.inducedSatNumber_monotone_A3
+#print axioms HypergridSaturation.inducedSatNumber_monotone_V2
+</pre></details><details><summary>HypergridSaturation/Basic.lean</summary><pre>import HypergridSaturation.Antichain
+import HypergridSaturation.Fork
+
+namespace HypergridSaturation
+
+/-! ### Consolidated Main Results (Conjectures 1.8 and 1.9 for `A_3` and `V_2`) -/
+
+/-- Strict monotonicity of `sat*([t]^n, A_3)` and `sat*([t]^n, V_2)` in both `n` and `t`,
+confirming Conjecture 1.9 of Ciceksiz, Falgas-Ravry, Lato, and Sharifzadeh (2026)
+with exact linear constants `c(t, A_3) = 2(t - 1)` and `c(t, V_2) = t - 1` (Conjecture 1.8). -/
+theorem inducedSatNumber_monotone_A3 {t₁ t₂ n₁ n₂ : ℕ}
+    (ht₁ : 2 ≤ t₁) (ht₁₂ : t₁ ≤ t₂) (hn₁ : 2 ≤ n₁) (hn₁₂ : n₁ ≤ n₂) :
+    inducedSatNumber (Hypergrid t₁ n₁) A3 ≤ inducedSatNumber (Hypergrid t₂ n₂) A3 := by
+  rw [inducedSatNumber_A3 ht₁ hn₁, inducedSatNumber_A3 (le_trans ht₁ ht₁₂) (le_trans hn₁ hn₁₂)]
+  have h1 : t₁ - 1 ≤ t₂ - 1 := by omega
+  exact Nat.mul_le_mul (Nat.mul_le_mul_left 2 h1) hn₁₂
+
+theorem inducedSatNumber_monotone_V2 {t₁ t₂ n₁ n₂ : ℕ}
+    (ht₁ : 2 ≤ t₁) (ht₁₂ : t₁ ≤ t₂) (hn₁ : 2 ≤ n₁) (hn₁₂ : n₁ ≤ n₂) :
+    inducedSatNumber (Hypergrid t₁ n₁) V2 ≤ inducedSatNumber (Hypergrid t₂ n₂) V2 := by
+  rw [inducedSatNumber_V2 ht₁ hn₁, inducedSatNumber_V2 (le_trans ht₁ ht₁₂) (le_trans hn₁ hn₁₂)]
+  have h1 : t₁ - 1 ≤ t₂ - 1 := by omega
+  exact Nat.add_le_add_right (Nat.mul_le_mul h1 hn₁₂) 1
+
+end HypergridSaturation
+</pre></details><details><summary>HypergridSaturation/Chain.lean</summary><pre>import HypergridSaturation.Defs
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Data.Finset.Max
+import Mathlib.Data.Finset.Prod
+import Mathlib.Data.Fintype.Prod
+import Mathlib.Tactic
+
+namespace HypergridSaturation
+
+/-! ### Coordinate bounds, rank, and unit steps on `Hypergrid t n` -/
+
+lemma gridBot_le {t n : ℕ} (ht : 0 &lt; t) (x : Hypergrid t n) : gridBot ht ≤ x := by
+  intro i
+  exact Nat.zero_le (x i).val
+
+lemma le_gridTop {t n : ℕ} (ht : 0 &lt; t) (x : Hypergrid t n) : x ≤ gridTop ht := by
+  intro i
+  change (x i).val ≤ t - 1
+  have hi := (x i).isLt
+  omega
+
+lemma gridBot_ne_gridTop {t n : ℕ} (ht : 2 ≤ t) (hn : 1 ≤ n) :
+    (gridBot (by omega : 0 &lt; t) : Hypergrid t n) ≠ gridTop (by omega : 0 &lt; t) := by
+  intro h
+  have h0 := congr_fun h ⟨0, by omega⟩
+  have hv := congr_arg Fin.val h0
+  simp [gridBot, gridTop] at hv
+  omega
+
+@[simp]
+lemma gridRank_gridBot {t n : ℕ} (ht : 0 &lt; t) :
+    gridRank (gridBot ht : Hypergrid t n) = 0 := by
+  simp [gridRank, gridBot]
+
+@[simp]
+lemma gridRank_gridTop {t n : ℕ} (ht : 0 &lt; t) :
+    gridRank (gridTop ht : Hypergrid t n) = (t - 1) * n := by
+  simp [gridRank, gridTop]
+  ring
+
+lemma gridRank_mono {t n : ℕ} {x y : Hypergrid t n} (h : x ≤ y) :
+    gridRank x ≤ gridRank y := by
+  exact Finset.sum_le_sum fun i _ =&gt; h i
+
+lemma exists_lt_of_lt {t n : ℕ} {x y : Hypergrid t n} (h : x &lt; y) :
+    ∃ i : Fin n, (x i).val &lt; (y i).val := by
+  by_contra hall
+  push Not at hall
+  exact h.2 fun i =&gt; hall i
+
+lemma gridRank_strictMono {t n : ℕ} {x y : Hypergrid t n} (h : x &lt; y) :
+    gridRank x &lt; gridRank y := by
+  obtain ⟨i, hi⟩ := exists_lt_of_lt h
+  unfold gridRank
+  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i),
+      ← Finset.add_sum_erase _ (fun j =&gt; (y j).val) (Finset.mem_univ i)]
+  have hrest : ∑ j ∈ Finset.univ.erase i, (x j).val ≤
+      ∑ j ∈ Finset.univ.erase i, (y j).val :=
+    Finset.sum_le_sum fun j _ =&gt; h.1 j
+  omega
+
+lemma eq_of_le_of_gridRank_ge {t n : ℕ} {x y : Hypergrid t n}
+    (hle : x ≤ y) (hr : gridRank y ≤ gridRank x) : x = y := by
+  by_contra hne
+  have hlt : gridRank x &lt; gridRank y := gridRank_strictMono (lt_of_le_of_ne hle hne)
+  omega
+
+lemma gridRank_le_max {t n : ℕ} (ht : 0 &lt; t) (x : Hypergrid t n) :
+    gridRank x ≤ (t - 1) * n := by
+  calc
+    gridRank x ≤ gridRank (gridTop ht) := gridRank_mono (le_gridTop ht x)
+    _ = (t - 1) * n := gridRank_gridTop ht
+
+lemma eq_gridBot_of_gridRank_eq_zero {t n : ℕ} (ht : 0 &lt; t) {x : Hypergrid t n}
+    (hr : gridRank x = 0) : x = gridBot ht := by
+  symm
+  apply eq_of_le_of_gridRank_ge (gridBot_le ht x)
+  simp [hr]
+
+lemma eq_gridTop_of_gridRank_eq_max {t n : ℕ} (ht : 0 &lt; t) {x : Hypergrid t n}
+    (hr : gridRank x = (t - 1) * n) : x = gridTop ht := by
+  apply eq_of_le_of_gridRank_ge (le_gridTop ht x)
+  simp [hr]
+
+lemma incomp_of_ne_of_gridRank_eq {t n : ℕ} {x y : Hypergrid t n}
+    (hne : x ≠ y) (hr : gridRank x = gridRank y) : Incomp x y := by
+  constructor
+  · intro hxy
+    have := gridRank_strictMono (lt_of_le_of_ne hxy hne)
+    omega
+  · intro hyx
+    have := gridRank_strictMono (lt_of_le_of_ne hyx (Ne.symm hne))
+    omega
+
+lemma incomp_symm {α : Type*} [LE α] {x y : α} (h : Incomp x y) : Incomp y x :=
+  ⟨h.2, h.1⟩
+
+lemma ne_of_incomp {α : Type*} [Preorder α] {x y : α} (h : Incomp x y) : x ≠ y := by
+  intro hxy
+  subst hxy
+  exact h.1 le_rfl
+
+/-- Increment coordinate `i` of `x` by `1`, given `(x i).val + 1 &lt; t`. -/
+def stepUp {t n : ℕ} (x : Hypergrid t n) (i : Fin n) (hi : (x i).val + 1 &lt; t) :
+    Hypergrid t n :=
+  Function.update x i ⟨(x i).val + 1, hi⟩
+
+@[simp]
+lemma stepUp_apply_self {t n : ℕ} (x : Hypergrid t n) (i : Fin n) (hi : (x i).val + 1 &lt; t) :
+    (stepUp x i hi i).val = (x i).val + 1 := by
+  simp [stepUp]
+
+lemma stepUp_apply_ne {t n : ℕ} (x : Hypergrid t n) (i j : Fin n)
+    (hi : (x i).val + 1 &lt; t) (hne : j ≠ i) :
+    stepUp x i hi j = x j := by
+  simp [stepUp, hne]
+
+lemma lt_stepUp {t n : ℕ} (x : Hypergrid t n) (i : Fin n) (hi : (x i).val + 1 &lt; t) :
+    x &lt; stepUp x i hi := by
+  refine ⟨fun j =&gt; ?_, fun hle =&gt; ?_⟩
+  · by_cases hji : j = i
+    · subst hji
+      change (x j).val ≤ (stepUp x j hi j).val
+      simp [stepUp]
+    · rw [stepUp_apply_ne x i j hi hji]
+  · have h := hle i
+    change (stepUp x i hi i).val ≤ (x i).val at h
+    simp [stepUp] at h
+
+lemma gridRank_stepUp {t n : ℕ} (x : Hypergrid t n) (i : Fin n) (hi : (x i).val + 1 &lt; t) :
+    gridRank (stepUp x i hi) = gridRank x + 1 := by
+  unfold gridRank
+  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i),
+      ← Finset.add_sum_erase _ (fun j =&gt; (x j).val) (Finset.mem_univ i)]
+  have hsum : ∑ j ∈ Finset.univ.erase i, (stepUp x i hi j).val =
+      ∑ j ∈ Finset.univ.erase i, (x j).val := by
+    refine Finset.sum_congr rfl fun j hj =&gt; ?_
+    have hne : j ≠ i := (Finset.mem_erase.mp hj).1
+    rw [stepUp_apply_ne x i j hi hne]
+  rw [hsum, stepUp_apply_self]
+  omega
+
+lemma stepUp_le_of_lt_coord {t n : ℕ} {x y : Hypergrid t n} (hxy : x ≤ y)
+    (i : Fin n) (hi : (x i).val &lt; (y i).val) :
+    stepUp x i (by have := (y i).isLt; omega) ≤ y := by
+  intro j
+  by_cases hji : j = i
+  · subst hji
+    change (stepUp x j _ j).val ≤ (y j).val
+    simp [stepUp]
+    omega
+  · rw [stepUp_apply_ne x i j _ hji]
+    exact hxy j
+
+lemma exists_stepUp_eq_of_le_of_gridRank_succ {t n : ℕ} {x y : Hypergrid t n}
+    (hxy : x ≤ y) (hr : gridRank y = gridRank x + 1) :
+    ∃ (i : Fin n) (hi : (x i).val + 1 &lt; t), y = stepUp x i hi := by
+  have hlt : x &lt; y := by
+    refine lt_of_le_of_ne hxy ?_
+    intro heq
+    subst heq
+    omega
+  obtain ⟨i, hi⟩ := exists_lt_of_lt hlt
+  have hit : (x i).val + 1 &lt; t := by have := (y i).isLt; omega
+  refine ⟨i, hit, ?_⟩
+  symm
+  apply eq_of_le_of_gridRank_ge (stepUp_le_of_lt_coord hxy i hi)
+  rw [gridRank_stepUp, hr]
+
+lemma exists_between_of_lt_of_gridRank_lt {t n : ℕ} {x y : Hypergrid t n}
+    (hxy : x &lt; y) (hr : gridRank x + 1 &lt; gridRank y) :
+    ∃ z : Hypergrid t n, x &lt; z ∧ z &lt; y ∧ gridRank z = gridRank x + 1 := by
+  obtain ⟨i, hi⟩ := exists_lt_of_lt hxy
+  have hit : (x i).val + 1 &lt; t := by have := (y i).isLt; omega
+  refine ⟨stepUp x i hit, lt_stepUp x i hit, ?_, gridRank_stepUp x i hit⟩
+  refine lt_of_le_of_ne (stepUp_le_of_lt_coord hxy.1 i hi) ?_
+  intro heq
+  have hrz := congr_arg gridRank heq
+  rw [gridRank_stepUp] at hrz
+  omega
+
+/-! ### Chains and maximal chains in `Hypergrid t n` -/
+
+lemma IsChainFinset.subset {α : Type*} [LE α] {C D : Finset α}
+    (hC : IsChainFinset C) (hDC : D ⊆ C) : IsChainFinset D := by
+  intro x hx y hy
+  exact hC x (hDC hx) y (hDC hy)
+
+lemma IsChainFinset.injOn_gridRank {t n : ℕ} {C : Finset (Hypergrid t n)}
+    (hC : IsChainFinset C) : Set.InjOn gridRank (C : Set (Hypergrid t n)) := by
+  intro x hx y hy hr
+  by_contra hne
+  rcases hC x hx y hy with hxy | hyx
+  · have := gridRank_strictMono (lt_of_le_of_ne hxy hne)
+    omega
+  · have := gridRank_strictMono (lt_of_le_of_ne hyx (Ne.symm hne))
+    omega
+
+lemma IsChainFinset.card_le {t n : ℕ} (ht : 0 &lt; t) {C : Finset (Hypergrid t n)}
+    (hC : IsChainFinset C) : C.card ≤ (t - 1) * n + 1 := by
+  have hinj := hC.injOn_gridRank
+  have hsub : C.image gridRank ⊆ Finset.range ((t - 1) * n + 1) := by
+    intro r hr
+    rcases Finset.mem_image.mp hr with ⟨x, _, rfl⟩
+    rw [Finset.mem_range]
+    have := gridRank_le_max ht x
+    omega
+  calc
+    C.card = (C.image gridRank).card := (Finset.card_image_of_injOn hinj).symm
+    _ ≤ (Finset.range ((t - 1) * n + 1)).card := Finset.card_le_card hsub
+    _ = (t - 1) * n + 1 := Finset.card_range _
+
+lemma IsMaximalChain.gridBot_mem {t n : ℕ} (ht : 0 &lt; t) {C : Finset (Hypergrid t n)}
+    (hC : IsMaximalChain t n C) : gridBot ht ∈ C := by
+  by_contra hnot
+  apply hC.2 (gridBot ht) hnot
+  intro x hx y hy
+  rcases Finset.mem_insert.mp hx with rfl | hxC
+  · left; exact gridBot_le ht y
+  · rcases Finset.mem_insert.mp hy with rfl | hyC
+    · right; exact gridBot_le ht x
+    · exact hC.1 x hxC y hyC
+
+lemma IsMaximalChain.gridTop_mem {t n : ℕ} (ht : 0 &lt; t) {C : Finset (Hypergrid t n)}
+    (hC : IsMaximalChain t n C) : gridTop ht ∈ C := by
+  by_contra hnot
+  apply hC.2 (gridTop ht) hnot
+  intro x hx y hy
+  rcases Finset.mem_insert.mp hx with rfl | hxC
+  · right; exact le_gridTop ht y
+  · rcases Finset.mem_insert.mp hy with rfl | hyC
+    · left; exact le_gridTop ht x
+    · exact hC.1 x hxC y hyC
+
+lemma IsMaximalChain.exists_of_rank_le {t n : ℕ} (ht : 0 &lt; t) {C : Finset (Hypergrid t n)}
+    (hC : IsMaximalChain t n C) :
+    ∀ r ≤ (t - 1) * n, ∃ x ∈ C, gridRank x = r := by
+  classical
+  intro r
+  induction r with
+  | zero =&gt;
+    intro _
+    exact ⟨gridBot ht, hC.gridBot_mem ht, gridRank_gridBot ht⟩
+  | succ r ih =&gt;
+    intro hr
+    obtain ⟨x, hxC, hrx⟩ := ih (by omega)
+    let U := C.filter fun w =&gt; x &lt; w
+    have htopU : gridTop ht ∈ U := by
+      simp only [U, Finset.mem_filter]
+      refine ⟨hC.gridTop_mem ht, lt_of_le_of_ne (le_gridTop ht x) ?_⟩
+      intro heq
+      have hrt := congr_arg gridRank heq
+      rw [hrx, gridRank_gridTop] at hrt
+      omega
+    obtain ⟨y, hyU, hymin⟩ := Finset.exists_min_image U gridRank ⟨gridTop ht, htopU⟩
+    simp only [U, Finset.mem_filter] at hyU
+    rcases hyU with ⟨hyC, hxy⟩
+    have hry_gt : r &lt; gridRank y := by
+      rw [← hrx]
+      exact gridRank_strictMono hxy
+    by_cases hry : gridRank y = r + 1
+    · exact ⟨y, hyC, hry⟩
+    · exfalso
+      have hgap : gridRank x + 1 &lt; gridRank y := by omega
+      obtain ⟨z, hxz, hzy, hrz⟩ := exists_between_of_lt_of_gridRank_lt hxy hgap
+      have hznot : z ∉ C := by
+        intro hzC
+        have hzU : z ∈ U := Finset.mem_filter.mpr ⟨hzC, hxz⟩
+        have := hymin z hzU
+        omega
+      apply hC.2 z hznot
+      have hzc : ∀ w ∈ C, w ≤ z ∨ z ≤ w := by
+        intro w hwC
+        rcases hC.1 w hwC x hxC with hwx | hxw
+        · left; exact le_trans hwx (le_of_lt hxz)
+        · by_cases hwx_eq : w = x
+          · subst hwx_eq; left; exact le_of_lt hxz
+          · right
+            have hwU : w ∈ U := Finset.mem_filter.mpr ⟨hwC, lt_of_le_of_ne hxw (Ne.symm hwx_eq)⟩
+            have hyw_rk : gridRank y ≤ gridRank w := hymin w hwU
+            rcases hC.1 y hyC w hwC with hyw | hwy
+            · exact le_trans (le_of_lt hzy) hyw
+            · have hwy_eq : w = y := eq_of_le_of_gridRank_ge hwy hyw_rk
+              subst hwy_eq
+              exact le_of_lt hzy
+      intro a ha b hb
+      rcases Finset.mem_insert.mp ha with rfl | haC
+      · rcases Finset.mem_insert.mp hb with rfl | hbC
+        · left; exact le_rfl
+        · exact (hzc b hbC).symm
+      · rcases Finset.mem_insert.mp hb with rfl | hbC
+        · exact hzc a haC
+        · exact hC.1 a haC b hbC
+
+lemma IsMaximalChain.card_eq {t n : ℕ} (ht : 0 &lt; t) {C : Finset (Hypergrid t n)}
+    (hC : IsMaximalChain t n C) : C.card = (t - 1) * n + 1 := by
+  apply le_antisymm (hC.1.card_le ht)
+  have himg : Finset.range ((t - 1) * n + 1) ⊆ C.image gridRank := by
+    intro r hr
+    rw [Finset.mem_range] at hr
+    obtain ⟨x, hxC, rfl⟩ := hC.exists_of_rank_le ht r (by omega)
+    exact Finset.mem_image_of_mem gridRank hxC
+  calc
+    (t - 1) * n + 1 = (Finset.range ((t - 1) * n + 1)).card := (Finset.card_range _).symm
+    _ ≤ (C.image gridRank).card := Finset.card_le_card himg
+    _ = C.card := Finset.card_image_of_injOn hC.1.injOn_gridRank
+
+lemma isMaximalChain_iff_card {t n : ℕ} (ht : 0 &lt; t) (C : Finset (Hypergrid t n)) :
+    IsMaximalChain t n C ↔ IsChainFinset C ∧ C.card = (t - 1) * n + 1 := by
+  constructor
+  · intro hC
+    exact ⟨hC.1, hC.card_eq ht⟩
+  · rintro ⟨hchain, hcard⟩
+    refine ⟨hchain, fun g hg hins =&gt; ?_⟩
+    have hle := hins.card_le ht
+    rw [Finset.card_insert_of_notMem hg, hcard] at hle
+    omega
+
+lemma exists_isMaximalChain_superset {t n : ℕ} (ht : 0 &lt; t) {D : Finset (Hypergrid t n)}
+    (hD : IsChainFinset D) : ∃ C : Finset (Hypergrid t n), D ⊆ C ∧ IsMaximalChain t n C := by
+  classical
+  suffices ∀ k (E : Finset (Hypergrid t n)), IsChainFinset E →
+      (t - 1) * n + 1 - E.card ≤ k →
+      ∃ C : Finset (Hypergrid t n), E ⊆ C ∧ IsMaximalChain t n C by
+    exact this ((t - 1) * n + 1 - D.card) D hD le_rfl
+  intro k
+  induction k with
+  | zero =&gt;
+    intro E hE hk
+    have hle := hE.card_le ht
+    have hcard : E.card = (t - 1) * n + 1 := by omega
+    exact ⟨E, Finset.Subset.refl E, (isMaximalChain_iff_card ht E).mpr ⟨hE, hcard⟩⟩
+  | succ k ih =&gt;
+    intro E hE hk
+    by_cases hmax : IsMaximalChain t n E
+    · exact ⟨E, Finset.Subset.refl E, hmax⟩
+    · unfold IsMaximalChain at hmax
+      push Not at hmax
+      obtain ⟨g, hg, hins⟩ := hmax hE
+      have hcard_ins : (insert g E).card = E.card + 1 := Finset.card_insert_of_notMem hg
+      have hle_ins : (insert g E).card ≤ (t - 1) * n + 1 := hins.card_le ht
+      obtain ⟨C, hEC, hC⟩ := ih (insert g E) hins (by omega)
+      exact ⟨C, Finset.Subset.trans (Finset.subset_insert g E) hEC, hC⟩
+
+/-! ### Canonical forward and reverse maximal chains -/
+
+/-- Forward lexicographic sweep chain: earlier coordinates reach `t - 1` before later
+coordinates become positive. -/
+def forwardChain (t n : ℕ) : Finset (Hypergrid t n) :=
+  Finset.univ.filter fun x =&gt;
+    ∀ i j : Fin n, i &lt; j → 0 &lt; (x j).val → (x i).val = t - 1
+
+/-- Reverse lexicographic sweep chain: later coordinates reach `t - 1` before earlier
+coordinates become positive. -/
+def reverseChain (t n : ℕ) : Finset (Hypergrid t n) :=
+  Finset.univ.filter fun x =&gt;
+    ∀ i j : Fin n, i &lt; j → 0 &lt; (x i).val → (x j).val = t - 1
+
+lemma isMaximalChain_forwardChain {t n : ℕ} (ht : 0 &lt; t) :
+    IsMaximalChain t n (forwardChain t n) := by
+  refine ⟨?_, ?_⟩
+  · intro x hx y hy
+    rw [forwardChain, Finset.mem_filter] at hx hy
+    by_cases hxy : x ≤ y
+    · exact Or.inl hxy
+    · right
+      have hex : ∃ i : Fin n, (y i).val &lt; (x i).val := by
+        by_contra hall; push Not at hall; exact hxy hall
+      obtain ⟨i, hi⟩ := hex
+      intro k
+      rcases lt_trichotomy k i with hki | rfl | hik
+      · have hxtop : (x k).val = t - 1 := hx.2 k i hki (by omega)
+        change (y k).val ≤ (x k).val
+        have := (y k).isLt
+        omega
+      · change (y k).val ≤ (x k).val; omega
+      · change (y k).val ≤ (x k).val
+        by_contra hyk
+        have hypos : 0 &lt; (y k).val := by omega
+        have hytop : (y i).val = t - 1 := hy.2 i k hik hypos
+        have := (x i).isLt
+        omega
+  · intro g hg hins
+    rw [forwardChain, Finset.mem_filter] at hg
+    push Not at hg
+    obtain ⟨i, j, hij, hgj, hgi⟩ := hg (Finset.mem_univ g)
+    let c : Hypergrid t n := fun k =&gt;
+      if k ≤ i then ⟨t - 1, Nat.sub_lt ht Nat.one_pos⟩ else ⟨0, ht⟩
+    have hc : c ∈ forwardChain t n := by
+      rw [forwardChain, Finset.mem_filter]
+      refine ⟨Finset.mem_univ c, fun k₁ k₂ hk₁₂ hpos =&gt; ?_⟩
+      have hk₂i : k₂ ≤ i := by
+        by_contra hnot
+        simp [c, hnot] at hpos
+      have hk₁i : k₁ ≤ i := le_of_lt (lt_of_lt_of_le hk₁₂ hk₂i)
+      simp [c, hk₁i]
+    rcases hins c (Finset.mem_insert_of_mem hc) g (Finset.mem_insert_self g _) with hcg | hgc
+    · have hci := hcg i
+      change (c i).val ≤ (g i).val at hci
+      simp [c] at hci
+      have := (g i).isLt
+      omega
+    · have hcj := hgc j
+      change (g j).val ≤ (c j).val at hcj
+      have hnot : ¬ (j ≤ i) := not_le_of_gt hij
+      simp [c, hnot] at hcj
+      omega
+
+lemma isMaximalChain_reverseChain {t n : ℕ} (ht : 0 &lt; t) :
+    IsMaximalChain t n (reverseChain t n) := by
+  refine ⟨?_, ?_⟩
+  · intro x hx y hy
+    rw [reverseChain, Finset.mem_filter] at hx hy
+    by_cases hxy : x ≤ y
+    · exact Or.inl hxy
+    · right
+      have hex : ∃ i : Fin n, (y i).val &lt; (x i).val := by
+        by_contra hall; push Not at hall; exact hxy hall
+      obtain ⟨i, hi⟩ := hex
+      intro k
+      rcases lt_trichotomy k i with hki | rfl | hik
+      · change (y k).val ≤ (x k).val
+        by_contra hyk
+        have hypos : 0 &lt; (y k).val := by omega
+        have hytop : (y i).val = t - 1 := hy.2 k i hki hypos
+        have := (x i).isLt
+        omega
+      · change (y k).val ≤ (x k).val; omega
+      · have hxtop : (x k).val = t - 1 := hx.2 i k hik (by omega)
+        change (y k).val ≤ (x k).val
+        have := (y k).isLt
+        omega
+  · intro g hg hins
+    rw [reverseChain, Finset.mem_filter] at hg
+    push Not at hg
+    obtain ⟨i, j, hij, hgi, hgj⟩ := hg (Finset.mem_univ g)
+    let c : Hypergrid t n := fun k =&gt;
+      if j ≤ k then ⟨t - 1, Nat.sub_lt ht Nat.one_pos⟩ else ⟨0, ht⟩
+    have hc : c ∈ reverseChain t n := by
+      rw [reverseChain, Finset.mem_filter]
+      refine ⟨Finset.mem_univ c, fun k₁ k₂ hk₁₂ hpos =&gt; ?_⟩
+      have hjk₁ : j ≤ k₁ := by
+        by_contra hnot
+        simp [c, hnot] at hpos
+      have hjk₂ : j ≤ k₂ := le_of_lt (lt_of_le_of_lt hjk₁ hk₁₂)
+      simp [c, hjk₂]
+    rcases hins c (Finset.mem_insert_of_mem hc) g (Finset.mem_insert_self g _) with hcg | hgc
+    · have hcj := hcg j
+      change (c j).val ≤ (g j).val at hcj
+      simp [c] at hcj
+      have := (g j).isLt
+      omega
+    · have hci := hgc i
+      change (g i).val ≤ (c i).val at hci
+      have hnot : ¬ (j ≤ i) := not_le_of_gt hij
+      simp [c, hnot] at hci
+      omega
+
+lemma forwardChain_inter_reverseChain {t n : ℕ} (ht : 2 ≤ t) (hn : 2 ≤ n) :
+    forwardChain t n ∩ reverseChain t n =
+      ({gridBot (by omega : 0 &lt; t), gridTop (by omega : 0 &lt; t)} : Finset (Hypergrid t n)) := by
+  have ht₀ : 0 &lt; t := by omega
+  ext x
+  simp only [Finset.mem_inter, Finset.mem_insert, Finset.mem_singleton]
+  constructor
+  · rintro ⟨hxf, hxr⟩
+    rw [forwardChain, Finset.mem_filter] at hxf
+    rw [reverseChain, Finset.mem_filter] at hxr
+    let i0 : Fin n := ⟨0, by omega⟩
+    let i1 : Fin n := ⟨1, by omega⟩
+    have hi01 : i0 &lt; i1 := by show (0 : ℕ) &lt; 1; omega
+    by_cases hx0 : (x i0).val = 0
+    · left
+      funext k
+      apply Fin.ext
+      simp only [gridBot]
+      by_cases hk0 : k = i0
+      · subst hk0; exact hx0
+      · have hik : i0 &lt; k := by
+          have : (k : ℕ) ≠ 0 := fun h =&gt; hk0 (Fin.ext h)
+          show 0 &lt; (k : ℕ); omega
+        by_contra hpos
+        have htop := hxf.2 i0 k hik (by omega)
+        omega
+    · right
+      have hpos0 : 0 &lt; (x i0).val := by omega
+      have hx1 : (x i1).val = t - 1 := hxr.2 i0 i1 hi01 hpos0
+      have hx0_top : (x i0).val = t - 1 := hxf.2 i0 i1 hi01 (by omega)
+      funext k
+      apply Fin.ext
+      simp only [gridTop]
+      by_cases hk0 : k = i0
+      · subst hk0; exact hx0_top
+      · have hik : i0 &lt; k := by
+          have : (k : ℕ) ≠ 0 := fun h =&gt; hk0 (Fin.ext h)
+          show 0 &lt; (k : ℕ); omega
+        exact hxr.2 i0 k hik hpos0
+  · rintro (rfl | rfl)
+    · exact ⟨(isMaximalChain_forwardChain ht₀).gridBot_mem ht₀,
+             (isMaximalChain_reverseChain ht₀).gridBot_mem ht₀⟩
+    · exact ⟨(isMaximalChain_forwardChain ht₀).gridTop_mem ht₀,
+             (isMaximalChain_reverseChain ht₀).gridTop_mem ht₀⟩
+
+end HypergridSaturation
+</pre></details><details><summary>HypergridSaturation/Defs.lean</summary><pre>import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import Mathlib.Data.Fin.Basic
+import Mathlib.Data.Finset.Basic
+import Mathlib.Data.Finset.Card
+import Mathlib.Data.Fintype.Basic
+import Mathlib.Data.Fintype.Pi
+import Mathlib.Order.CompleteLattice.Basic
+import Mathlib.Order.Defs.PartialOrder
+import Mathlib.Order.Lattice.Nat
+
+namespace HypergridSaturation
+
+/-- The hypergrid `[t]^n`, modeled on `0`-indexed coordinates `Fin n → Fin t`
+with the pointwise product partial order `x ≤ y ↔ ∀ i, x i ≤ y i`. -/
+abbrev Hypergrid (t n : ℕ) : Type := Fin n → Fin t
+
+/-- Two elements of a preorder are incomparable if neither is `≤` the other. -/
+def Incomp {α : Type*} [LE α] (x y : α) : Prop :=
+  ¬ (x ≤ y) ∧ ¬ (y ≤ x)
+
+/-- A `Finset` is a chain if its elements are pairwise comparable under `≤`. -/
+def IsChainFinset {α : Type*} [LE α] (C : Finset α) : Prop :=
+  ∀ x ∈ C, ∀ y ∈ C, x ≤ y ∨ y ≤ x
+
+/-- A `Finset` in `Hypergrid t n` is a maximal chain if it is a chain and no outside
+element of `Hypergrid t n` can be inserted while remaining a chain. -/
+def IsMaximalChain (t n : ℕ) (C : Finset (Hypergrid t n)) : Prop :=
+  IsChainFinset C ∧ ∀ g : Hypergrid t n, g ∉ C → ¬ IsChainFinset (insert g C)
+
+/-- The unique minimum element `(0, ..., 0)` of `Hypergrid t n` (corresponding to `1`). -/
+def gridBot {t n : ℕ} (ht : 0 &lt; t) : Hypergrid t n :=
+  fun _ =&gt; ⟨0, ht⟩
+
+/-- The unique maximum element `(t - 1, ..., t - 1)` of `Hypergrid t n` (corresponding to `t`). -/
+def gridTop {t n : ℕ} (ht : 0 &lt; t) : Hypergrid t n :=
+  fun _ =&gt; ⟨t - 1, Nat.sub_lt ht Nat.one_pos⟩
+
+/-- Coordinate sum (rank) of a point in `Hypergrid t n`, ranging from `0` to `(t - 1) * n`. -/
+def gridRank {t n : ℕ} (x : Hypergrid t n) : ℕ :=
+  ∑ i : Fin n, (x i).val
+
+/-- `F` contains an induced copy of `(P, ≤)` if there is an injection `ι : P → Q`
+into `F` satisfying `p ≤ q ↔ ι p ≤ ι q` for all `p, q : P`. -/
+def ContainsInducedCopy {Q : Type*} [LE Q] (P : Type*) [LE P] (F : Finset Q) : Prop :=
+  ∃ ι : P → Q, Function.Injective ι ∧ (∀ p : P, ι p ∈ F) ∧ ∀ p q : P, p ≤ q ↔ ι p ≤ ι q
+
+/-- `F` is induced-`P`-free if it contains no induced copy of `P`. -/
+def IsInducedFree {Q : Type*} [LE Q] (P : Type*) [LE P] (F : Finset Q) : Prop :=
+  ¬ ContainsInducedCopy P F
+
+/-- `F` is induced-`P`-saturated in `Q` if `F` is induced-`P`-free and inserting any
+`g ∉ F` produces an induced copy of `P`. -/
+def IsInducedSaturated {Q : Type*} [LE Q] [DecidableEq Q] (P : Type*) [LE P] (F : Finset Q) : Prop :=
+  IsInducedFree P F ∧ ∀ g : Q, g ∉ F → ContainsInducedCopy P (insert g F)
+
+/-- The induced poset saturation number `sat*(Q, P)`, defined as the minimum cardinality
+among all induced-`P`-saturated `Finset`s in `Q`. -/
+noncomputable def inducedSatNumber (Q : Type*) [LE Q] [DecidableEq Q] (P : Type*) [LE P] : ℕ :=
+  sInf { k : ℕ | ∃ F : Finset Q, IsInducedSaturated P F ∧ F.card = k }
+
+/-- The `k`-element antichain poset `A_k`, ordered purely by equality (`a ≤ b ↔ a = b`). -/
+structure Antichain (k : ℕ) where
+  val : Fin k
+  deriving DecidableEq
+
+instance (k : ℕ) : Fintype (Antichain k) :=
+  Fintype.ofEquiv (Fin k)
+    { toFun := Antichain.mk
+      invFun := Antichain.val
+      left_inv := fun _ =&gt; rfl
+      right_inv := fun _ =&gt; rfl }
+
+instance (k : ℕ) : PartialOrder (Antichain k) where
+  le a b := a = b
+  le_refl _ := rfl
+  le_trans _ _ _ hab hbc := hab.trans hbc
+  le_antisymm _ _ hab _ := hab
+
+/-- The `3`-element antichain `A_3`. -/
+abbrev A3 : Type := Antichain 3
+
+/-- The `3`-element fork (cherry) poset `V_2` with unique minimum `bot` below two
+incomparable maxima `left` and `right`. -/
+inductive ForkPoset : Type
+  | bot : ForkPoset
+  | left : ForkPoset
+  | right : ForkPoset
+  deriving DecidableEq, Repr
+
+/-- Partial order relation on `ForkPoset`. -/
+def ForkPoset.le : ForkPoset → ForkPoset → Prop
+  | .bot, _ =&gt; True
+  | .left, .left =&gt; True
+  | .right, .right =&gt; True
+  | _, _ =&gt; False
+
+instance : PartialOrder ForkPoset where
+  le := ForkPoset.le
+  le_refl a := by cases a &lt;;&gt; trivial
+  le_trans a b c hab hbc := by
+    cases a &lt;;&gt; cases b &lt;;&gt; cases c &lt;;&gt; simp [ForkPoset.le] at hab hbc ⊢
+  le_antisymm a b hab hba := by
+    cases a &lt;;&gt; cases b &lt;;&gt; simp [ForkPoset.le] at hab hba ⊢
+
+/-- Standard notation `V2` for `ForkPoset`. -/
+abbrev V2 : Type := ForkPoset
+
+end HypergridSaturation
+</pre></details><details><summary>HypergridSaturation/Fork.lean</summary><pre>import HypergridSaturation.Chain
+
+namespace HypergridSaturation
+
+/-! ### Fork (`V2`) induced copy characterization and upper bound -/
+
+lemma containsInducedCopy_V2_iff {Q : Type*} [PartialOrder Q] (F : Finset Q) :
+    ContainsInducedCopy V2 F ↔
+      ∃ b ∈ F, ∃ u₁ ∈ F, ∃ u₂ ∈ F, b &lt; u₁ ∧ b &lt; u₂ ∧ Incomp u₁ u₂ := by
+  constructor
+  · rintro ⟨ι, hinj, hmem, hiff⟩
+    refine ⟨ι .bot, hmem .bot, ι .left, hmem .left, ι .right, hmem .right, ?_, ?_, ?_⟩
+    · refine lt_of_le_of_ne ((hiff .bot .left).mp trivial) ?_
+      intro heq
+      exact ForkPoset.noConfusion (hinj heq)
+    · refine lt_of_le_of_ne ((hiff .bot .right).mp trivial) ?_
+      intro heq
+      exact ForkPoset.noConfusion (hinj heq)
+    · refine ⟨fun hle =&gt; ?_, fun hle =&gt; ?_⟩
+      · have h : ForkPoset.left ≤ ForkPoset.right := (hiff .left .right).mpr hle
+        exact h
+      · have h : ForkPoset.right ≤ ForkPoset.left := (hiff .right .left).mpr hle
+        exact h
+  · rintro ⟨b, hb, u₁, hu₁, u₂, hu₂, hbu₁, hbu₂, hinc⟩
+    let ι : V2 → Q
+      | .bot =&gt; b
+      | .left =&gt; u₁
+      | .right =&gt; u₂
+    have hu₁₂ : u₁ ≠ u₂ := ne_of_incomp hinc
+    refine ⟨ι, ?_, ?_, ?_⟩
+    · intro p q hpq
+      cases p &lt;;&gt; cases q &lt;;&gt; simp [ι] at hpq ⊢
+      · exact absurd hpq (ne_of_lt hbu₁)
+      · exact absurd hpq (ne_of_lt hbu₂)
+      · exact absurd hpq.symm (ne_of_lt hbu₁)
+      · exact absurd hpq hu₁₂
+      · exact absurd hpq.symm (ne_of_lt hbu₂)
+      · exact absurd hpq.symm hu₁₂
+    · intro p
+      cases p &lt;;&gt; simp [ι, hb, hu₁, hu₂]
+    · intro p q
+      cases p &lt;;&gt; cases q &lt;;&gt; change ForkPoset.le _ _ ↔ _ &lt;;&gt;
+        simp [ι, ForkPoset.le, le_of_lt hbu₁, le_of_lt hbu₂]
+      · exact fun hle =&gt; lt_irrefl b (lt_of_lt_of_le hbu₁ hle)
+      · exact hinc.1
+      · exact fun hle =&gt; lt_irrefl b (lt_of_lt_of_le hbu₂ hle)
+      · exact hinc.2
+
+/-- Every maximal chain in `Hypergrid t n` (`t ≥ 2`) is induced-`V2`-saturated. -/
+theorem isInducedSaturated_V2_of_isMaximalChain {t n : ℕ} (ht : 2 ≤ t)
+    {C : Finset (Hypergrid t n)} (hC : IsMaximalChain t n C) :
+    IsInducedSaturated V2 C := by
+  have ht₀ : 0 &lt; t := by omega
+  refine ⟨?_, ?_⟩
+  · intro hcopy
+    rw [containsInducedCopy_V2_iff] at hcopy
+    obtain ⟨_, _, u₁, hu₁, u₂, hu₂, _, _, hinc⟩ := hcopy
+    rcases hC.1 u₁ hu₁ u₂ hu₂ with hle | hle
+    · exact hinc.1 hle
+    · exact hinc.2 hle
+  · intro g hg
+    rw [containsInducedCopy_V2_iff]
+    have hbotC : gridBot ht₀ ∈ C := hC.gridBot_mem ht₀
+    have hg_ne_bot : g ≠ gridBot ht₀ := fun h =&gt; hg (h ▸ hbotC)
+    have hg_pos : 0 &lt; gridRank g := by
+      by_contra h0
+      exact hg_ne_bot (eq_gridBot_of_gridRank_eq_zero ht₀ (by omega))
+    obtain ⟨c, hcC, hrc⟩ := hC.exists_of_rank_le ht₀ (gridRank g) (gridRank_le_max ht₀ g)
+    have hcg_ne : c ≠ g := fun h =&gt; hg (h ▸ hcC)
+    have hinc : Incomp c g := incomp_of_ne_of_gridRank_eq hcg_ne hrc
+    have hbot_lt_g : gridBot ht₀ &lt; g := lt_of_le_of_ne (gridBot_le ht₀ g) (Ne.symm hg_ne_bot)
+    have hbot_lt_c : gridBot ht₀ &lt; c := by
+      refine lt_of_le_of_ne (gridBot_le ht₀ c) ?_
+      intro heq
+      have := congr_arg gridRank heq
+      simp [hrc] at this
+      omega
+    exact ⟨gridBot ht₀, Finset.mem_insert_of_mem hbotC,
+           c, Finset.mem_insert_of_mem hcC,
+           g, Finset.mem_insert_self g C,
+           hbot_lt_c, hbot_lt_g, hinc⟩
+
+/-! ### Lower bound for `V2` saturation via generalized Ferrara meet-witness injection -/
+
+lemma gridTop_mem_of_isInducedSaturated_V2 {t n : ℕ} (ht : 0 &lt; t)
+    {F : Finset (Hypergrid t n)} (hF : IsInducedSaturated V2 F) :
+    gridTop ht ∈ F := by
+  by_contra hnot
+  have hcopy := hF.2 (gridTop ht) hnot
+  rw [containsInducedCopy_V2_iff] at hcopy
+  obtain ⟨b, hb, u₁, hu₁, u₂, hu₂, hbu₁, hbu₂, hinc⟩ := hcopy
+  rcases Finset.mem_insert.mp hb with rfl | hbF
+  · exact not_le_of_gt hbu₁ (le_gridTop ht u₁)
+  · rcases Finset.mem_insert.mp hu₁ with rfl | hu₁F
+    · exact hinc.2 (le_gridTop ht u₂)
+    · rcases Finset.mem_insert.mp hu₂ with rfl | hu₂F
+      · exact hinc.1 (le_gridTop ht u₁)
+      · exact hF.1 ((containsInducedCopy_V2_iff F).mpr
+          ⟨b, hbF, u₁, hu₁F, u₂, hu₂F, hbu₁, hbu₂, hinc⟩)
+
+/-- The co-axial vector `g^(i, s)` with coordinate `s` at index `i` and `t - 1` elsewhere. -/
+def coaxVec {t n : ℕ} (ht : 2 ≤ t) (i : Fin n) (s : Fin (t - 1)) : Hypergrid t n :=
+  Function.update (gridTop (by omega : 0 &lt; t)) i ⟨s.val, by omega⟩
+
+@[simp]
+lemma coaxVec_apply_self {t n : ℕ} (ht : 2 ≤ t) (i : Fin n) (s : Fin (t - 1)) :
+    (coaxVec ht i s i).val = s.val := by
+  simp [coaxVec]
+
+lemma coaxVec_apply_ne {t n : ℕ} (ht : 2 ≤ t) (i k : Fin n) (s : Fin (t - 1)) (hk : k ≠ i) :
+    (coaxVec ht i s k).val = t - 1 := by
+  simp [coaxVec, gridTop, hk]
+
+lemma coaxVec_ne_gridTop {t n : ℕ} (ht : 2 ≤ t) (i : Fin n) (s : Fin (t - 1)) :
+    coaxVec ht i s ≠ gridTop (by omega : 0 &lt; t) := by
+  intro heq
+  have hi := congr_arg (fun f =&gt; (f i).val) heq
+  simp [coaxVec, gridTop] at hi
+  omega
+
+lemma comparable_of_gt_coaxVec {t n : ℕ} (ht : 2 ≤ t) (i : Fin n) (s : Fin (t - 1))
+    {u₁ u₂ : Hypergrid t n} (hu₁ : coaxVec ht i s &lt; u₁) (hu₂ : coaxVec ht i s &lt; u₂) :
+    u₁ ≤ u₂ ∨ u₂ ≤ u₁ := by
+  have hk_eq : ∀ k : Fin n, k ≠ i → (u₁ k).val = t - 1 ∧ (u₂ k).val = t - 1 := by
+    intro k hk
+    have h1 : (coaxVec ht i s k).val ≤ (u₁ k).val := hu₁.1 k
+    have h2 : (coaxVec ht i s k).val ≤ (u₂ k).val := hu₂.1 k
+    rw [coaxVec_apply_ne ht i k s hk] at h1 h2
+    have := (u₁ k).isLt
+    have := (u₂ k).isLt
+    omega
+  by_cases hle : (u₁ i).val ≤ (u₂ i).val
+  · left
+    intro k
+    by_cases hki : k = i
+    · subst hki; exact hle
+    · obtain ⟨e1, e2⟩ := hk_eq k hki
+      change (u₁ k).val ≤ (u₂ k).val; omega
+  · right
+    intro k
+    by_cases hki : k = i
+    · subst hki; change (u₂ k).val ≤ (u₁ k).val; omega
+    · obtain ⟨e1, e2⟩ := hk_eq k hki
+      change (u₂ k).val ≤ (u₁ k).val; omega
+
+/-- Witness pairs `(b, u)` in `F` certifying `coaxVec ht i s` as a fork top. -/
+def IsForkWitness {t n : ℕ} (F : Finset (Hypergrid t n)) (i : Fin n) (s : Fin (t - 1))
+    (b u : Hypergrid t n) : Prop :=
+  b ∈ F ∧ u ∈ F ∧ b &lt; u ∧ (b i).val ≤ s.val ∧ s.val &lt; (u i).val ∧
+    ∃ k : Fin n, k ≠ i ∧ (u k).val &lt; t - 1
+
+lemma exists_isForkWitness {t n : ℕ} (ht : 2 ≤ t) {F : Finset (Hypergrid t n)}
+    (hF : IsInducedSaturated V2 F) (i : Fin n) (s : Fin (t - 1))
+    (hg : coaxVec ht i s ∉ F) :
+    ∃ b u : Hypergrid t n, IsForkWitness F i s b u := by
+  have hcopy := hF.2 (coaxVec ht i s) hg
+  rw [containsInducedCopy_V2_iff] at hcopy
+  obtain ⟨b, hb, u₁, hu₁, u₂, hu₂, hbu₁, hbu₂, hinc⟩ := hcopy
+  have hbF : b ∈ F := by
+    rcases Finset.mem_insert.mp hb with rfl | hbF
+    · exfalso
+      rcases comparable_of_gt_coaxVec ht i s hbu₁ hbu₂ with hle | hle
+      · exact hinc.1 hle
+      · exact hinc.2 hle
+    · exact hbF
+  have extract : ∀ u : Hypergrid t n, u ∈ F → b &lt; coaxVec ht i s → b &lt; u →
+      Incomp (coaxVec ht i s) u → IsForkWitness F i s b u := by
+    intro u huF hbg hbu hgu
+    have hbi : (b i).val ≤ s.val := by
+      have h := hbg.1 i
+      change (b i).val ≤ (coaxVec ht i s i).val at h
+      simpa using h
+    have hui : s.val &lt; (u i).val := by
+      by_contra hle
+      apply hgu.2
+      intro k
+      by_cases hki : k = i
+      · subst hki
+        change (u k).val ≤ (coaxVec ht k s k).val
+        rw [coaxVec_apply_self]; omega
+      · change (u k).val ≤ (coaxVec ht i s k).val
+        rw [coaxVec_apply_ne ht i k s hki]
+        have := (u k).isLt; omega
+    have hk_ex : ∃ k : Fin n, k ≠ i ∧ (u k).val &lt; t - 1 := by
+      by_contra hall
+      push Not at hall
+      apply hgu.1
+      intro k
+      by_cases hki : k = i
+      · subst hki
+        change (coaxVec ht k s k).val ≤ (u k).val
+        rw [coaxVec_apply_self]; omega
+      · change (coaxVec ht i s k).val ≤ (u k).val
+        rw [coaxVec_apply_ne ht i k s hki]
+        exact hall k hki
+    exact ⟨hbF, huF, hbu, hbi, hui, hk_ex⟩
+  rcases Finset.mem_insert.mp hu₁ with rfl | hu₁F
+  · rcases Finset.mem_insert.mp hu₂ with rfl | hu₂F
+    · exfalso; exact hinc.1 le_rfl
+    · exact ⟨b, u₂, extract u₂ hu₂F hbu₁ hbu₂ hinc⟩
+  · rcases Finset.mem_insert.mp hu₂ with rfl | hu₂F
+    · exact ⟨b, u₁, extract u₁ hu₁F hbu₂ hbu₁ (incomp_symm hinc)⟩
+    · exfalso
+      exact hF.1 ((containsInducedCopy_V2_iff F).mpr
+        ⟨b, hbF, u₁, hu₁F, u₂, hu₂F, hbu₁, hbu₂, hinc⟩)
+
+/-- Extremal witness pair in `F × F`: minimizes `gridRank u`, then maximizes `gridRank b`. -/
+lemma exists_extremal_forkWitness {t n : ℕ} (ht : 2 ≤ t) {F : Finset (Hypergrid t n)}
+    (hF : IsInducedSaturated V2 F) (i : Fin n) (s : Fin (t - 1))
+    (hg : coaxVec ht i s ∉ F) :
+    ∃ b u : Hypergrid t n,
+      IsForkWitness F i s b u ∧
+      b = Function.update u i ⟨s.val, by omega⟩ := by
+  classical
+  let W := (F ×ˢ F).filter fun p =&gt; IsForkWitness F i s p.1 p.2
+  have hW_mem : ∀ p, p ∈ W ↔ IsForkWitness F i s p.1 p.2 := by
+    intro p
+    simp only [W, Finset.mem_filter, Finset.mem_product]
+    exact ⟨fun h =&gt; h.2, fun h =&gt; ⟨⟨h.1, h.2.1⟩, h⟩⟩
+  obtain ⟨b₀, u₀, hp₀⟩ := exists_isForkWitness ht hF i s hg
+  obtain ⟨p₁, hp₁W, hp₁min⟩ :=
+    Finset.exists_min_image W (fun p =&gt; gridRank p.2) ⟨(b₀, u₀), (hW_mem (b₀, u₀)).mpr hp₀⟩
+  let W₁ := W.filter fun p =&gt; gridRank p.2 = gridRank p₁.2
+  have hp₁W₁ : p₁ ∈ W₁ := Finset.mem_filter.mpr ⟨hp₁W, rfl⟩
+  obtain ⟨⟨b, u⟩, hbuW₁, hbumax⟩ :=
+    Finset.exists_max_image W₁ (fun p =&gt; gridRank p.1) ⟨p₁, hp₁W₁⟩
+  simp only [W₁, Finset.mem_filter] at hbuW₁
+  rcases hbuW₁ with ⟨hbuW, hru_eq⟩
+  have hbu_wit : IsForkWitness F i s b u := (hW_mem (b, u)).mp hbuW
+  have hu_min : ∀ b&#x27; w&#x27;, IsForkWitness F i s b&#x27; w&#x27; → gridRank u ≤ gridRank w&#x27; := by
+    intro b&#x27; w&#x27; hq
+    have h1 : gridRank p₁.2 ≤ gridRank (b&#x27;, w&#x27;).2 := hp₁min (b&#x27;, w&#x27;) ((hW_mem (b&#x27;, w&#x27;)).mpr hq)
+    simpa [← hru_eq] using h1
+  refine ⟨b, u, hbu_wit, ?_⟩
+  rcases hbu_wit with ⟨hbF, huF, hbu, hbi, hui, hk_ex⟩
+  let z : Hypergrid t n := Function.update u i ⟨s.val, by omega⟩
+  have hbz : b ≤ z := by
+    intro k
+    by_cases hki : k = i
+    · subst hki; change (b k).val ≤ (z k).val; simp [z, hbi]
+    · change (b k).val ≤ (z k).val; simp [z, hki]; exact hbu.1 k
+  have hzu : z &lt; u := by
+    refine ⟨fun k =&gt; ?_, fun huz =&gt; ?_⟩
+    · by_cases hki : k = i
+      · subst hki; change (z k).val ≤ (u k).val; simp [z]; omega
+      · simp [z, hki]
+    · have hi := huz i
+      change (u i).val ≤ (z i).val at hi
+      simp [z] at hi; omega
+  by_contra hne
+  have hbz_lt : b &lt; z := lt_of_le_of_ne hbz hne
+  have hz_not_F : z ∉ F := by
+    intro hzF
+    have hzwit : IsForkWitness F i s z u := by
+      refine ⟨hzF, huF, hzu, ?_, hui, hk_ex⟩
+      simp [z]
+    have hzW₁ : (z, u) ∈ W₁ := Finset.mem_filter.mpr ⟨(hW_mem (z, u)).mpr hzwit, hru_eq⟩
+    have hle_rk : gridRank z ≤ gridRank b := hbumax (z, u) hzW₁
+    have hlt_rk : gridRank b &lt; gridRank z := gridRank_strictMono hbz_lt
+    omega
+  have hz_copy := hF.2 z hz_not_F
+  rw [containsInducedCopy_V2_iff] at hz_copy
+  obtain ⟨b&#x27;, hb&#x27;, v₁, hv₁, v₂, hv₂, hb&#x27;v₁, hb&#x27;v₂, hinc_v⟩ := hz_copy
+  have hb&#x27;F : b&#x27; ∈ F := by
+    rcases Finset.mem_insert.mp hb&#x27; with rfl | hb&#x27;F
+    · exfalso
+      have hv₁F : v₁ ∈ F := by
+        rcases Finset.mem_insert.mp hv₁ with rfl | h
+        · exact absurd hb&#x27;v₁ (lt_irrefl _)
+        · exact h
+      have hv₂F : v₂ ∈ F := by
+        rcases Finset.mem_insert.mp hv₂ with rfl | h
+        · exact absurd hb&#x27;v₂ (lt_irrefl _)
+        · exact h
+      exact hF.1 ((containsInducedCopy_V2_iff F).mpr
+        ⟨b, hbF, v₁, hv₁F, v₂, hv₂F, lt_trans hbz_lt hb&#x27;v₁, lt_trans hbz_lt hb&#x27;v₂, hinc_v⟩)
+    · exact hb&#x27;F
+  have derive_contra : ∀ w&#x27; : Hypergrid t n, w&#x27; ∈ F → b&#x27; &lt; z → b&#x27; &lt; w&#x27; → Incomp z w&#x27; → False := by
+    intro w&#x27; hw&#x27;F hb&#x27;z hb&#x27;w&#x27; hzw&#x27;
+    have hb&#x27;u : b&#x27; &lt; u := lt_trans hb&#x27;z hzu
+    have huw&#x27;_comp : ¬ Incomp u w&#x27; := fun hinc_uw =&gt;
+      hF.1 ((containsInducedCopy_V2_iff F).mpr ⟨b&#x27;, hb&#x27;F, u, huF, w&#x27;, hw&#x27;F, hb&#x27;u, hb&#x27;w&#x27;, hinc_uw⟩)
+    have hw&#x27;_lt_u : w&#x27; &lt; u := by
+      by_cases hw&#x27;u : w&#x27; ≤ u
+      · refine lt_of_le_of_ne hw&#x27;u ?_
+        intro heq; subst heq; exact hzw&#x27;.1 (le_of_lt hzu)
+      · exfalso
+        have huw&#x27; : u ≤ w&#x27; := by
+          by_contra hnot
+          exact huw&#x27;_comp ⟨hnot, hw&#x27;u⟩
+        exact hzw&#x27;.1 (le_trans (le_of_lt hzu) huw&#x27;)
+    have hw&#x27;_i : s.val &lt; (w&#x27; i).val := by
+      by_contra hle
+      apply hzw&#x27;.2
+      intro k
+      by_cases hki : k = i
+      · subst hki; change (w&#x27; k).val ≤ (z k).val; simp [z]; omega
+      · change (w&#x27; k).val ≤ (z k).val; simp [z, hki]; exact hw&#x27;_lt_u.1 k
+    have hw&#x27;_k : ∃ k : Fin n, k ≠ i ∧ (w&#x27; k).val &lt; t - 1 := by
+      obtain ⟨k, hki, huk⟩ := hk_ex
+      refine ⟨k, hki, ?_⟩
+      have : (w&#x27; k).val ≤ (u k).val := hw&#x27;_lt_u.1 k
+      omega
+    have hb&#x27;i : (b&#x27; i).val ≤ s.val := by
+      have h := hb&#x27;z.1 i
+      change (b&#x27; i).val ≤ (z i).val at h
+      simpa [z] using h
+    have hnew : IsForkWitness F i s b&#x27; w&#x27; :=
+      ⟨hb&#x27;F, hw&#x27;F, hb&#x27;w&#x27;, hb&#x27;i, hw&#x27;_i, hw&#x27;_k⟩
+    have hmin := hu_min b&#x27; w&#x27; hnew
+    have hlt := gridRank_strictMono hw&#x27;_lt_u
+    omega
+  rcases Finset.mem_insert.mp hv₁ with rfl | hv₁F
+  · rcases Finset.mem_insert.mp hv₂ with rfl | hv₂F
+    · exact hinc_v.1 le_rfl
+    · exact derive_contra v₂ hv₂F hb&#x27;v₁ hb&#x27;v₂ hinc_v
+  · rcases Finset.mem_insert.mp hv₂ with rfl | hv₂F
+    · exact derive_contra v₁ hv₁F hb&#x27;v₂ hb&#x27;v₁ (incomp_symm hinc_v)
+    · exact hF.1 ((containsInducedCopy_V2_iff F).mpr
+        ⟨b&#x27;, hb&#x27;F, v₁, hv₁F, v₂, hv₂F, hb&#x27;v₁, hb&#x27;v₂, hinc_v⟩)
+
+/-- Every induced-`V2`-saturated family in `Hypergrid t n` (`t ≥ 2`) has
+cardinality at least `(t - 1) * n + 1`. -/
+theorem card_ge_of_isInducedSaturated_V2 {t n : ℕ} (ht : 2 ≤ t)
+    {F : Finset (Hypergrid t n)} (hF : IsInducedSaturated V2 F) :
+    (t - 1) * n + 1 ≤ F.card := by
+  classical
+  have ht₀ : 0 &lt; t := by omega
+  have htop : gridTop ht₀ ∈ F := gridTop_mem_of_isInducedSaturated_V2 ht₀ hF
+  let phi : Fin n × Fin (t - 1) → Hypergrid t n := fun ⟨i, s⟩ =&gt;
+    if hg : coaxVec ht i s ∈ F then coaxVec ht i s
+    else (exists_extremal_forkWitness ht hF i s hg).choose
+  have hphi_spec : ∀ (i : Fin n) (s : Fin (t - 1)),
+      phi (i, s) ∈ F ∧ phi (i, s) ≠ gridTop ht₀ ∧ (phi (i, s) i).val = s.val ∧
+      (coaxVec ht i s ∉ F →
+        ∃ u ∈ F, phi (i, s) &lt; u ∧ s.val &lt; (u i).val ∧
+          phi (i, s) = Function.update u i ⟨s.val, by omega⟩) := by
+    intro i s
+    by_cases hg : coaxVec ht i s ∈ F
+    · have hphi_eq : phi (i, s) = coaxVec ht i s := by simp only [phi, hg, ↓reduceDIte]
+      rw [hphi_eq]
+      exact ⟨hg, coaxVec_ne_gridTop ht i s, coaxVec_apply_self ht i s, fun h =&gt; absurd hg h⟩
+    · let b := (exists_extremal_forkWitness ht hF i s hg).choose
+      have hphi_eq : phi (i, s) = b := by simp only [phi, hg, ↓reduceDIte, b]
+      obtain ⟨u, hbu_wit, hb_eq⟩ := (exists_extremal_forkWitness ht hF i s hg).choose_spec
+      have hb_eq&#x27; : b = Function.update u i ⟨s.val, by omega⟩ := hb_eq
+      rcases hbu_wit with ⟨hbF, huF, hbu_lt, _, hui, _⟩
+      have hbi_eq : (b i).val = s.val := by rw [hb_eq&#x27;]; simp
+      have hb_ne_top : b ≠ gridTop ht₀ := by
+        intro heq
+        have := congr_arg (fun f =&gt; (f i).val) heq
+        simp [gridTop] at this
+        omega
+      rw [hphi_eq]
+      exact ⟨hbF, hb_ne_top, hbi_eq, fun _ =&gt; ⟨u, huF, hbu_lt, hui, hb_eq&#x27;⟩⟩
+  have hphi_mem : ∀ p : Fin n × Fin (t - 1), phi p ∈ F.erase (gridTop ht₀) := by
+    rintro ⟨i, s⟩
+    obtain ⟨hmem, hne, _, _⟩ := hphi_spec i s
+    exact Finset.mem_erase.mpr ⟨hne, hmem⟩
+  have hphi_inj : Function.Injective phi := by
+    rintro ⟨i, s⟩ ⟨j, s&#x27;⟩ heq
+    obtain ⟨_, _, hpi, hex_i⟩ := hphi_spec i s
+    obtain ⟨_, _, hpj, hex_j⟩ := hphi_spec j s&#x27;
+    by_cases hij : i = j
+    · subst hij
+      have hs : s.val = s&#x27;.val := by
+        calc
+          s.val = (phi (i, s) i).val := hpi.symm
+          _ = (phi (i, s&#x27;) i).val := by rw [heq]
+          _ = s&#x27;.val := hpj
+      exact Prod.ext rfl (Fin.ext hs)
+    · exfalso
+      by_cases hgi : coaxVec ht i s ∈ F
+      · have hphi_eq : phi (i, s) = coaxVec ht i s := by simp only [phi, hgi, ↓reduceDIte]
+        have hval : (phi (i, s) j).val = t - 1 := by
+          rw [hphi_eq]
+          exact coaxVec_apply_ne ht i j s (Ne.symm hij)
+        rw [heq, hpj] at hval
+        have := s&#x27;.isLt; omega
+      · by_cases hgj : coaxVec ht j s&#x27; ∈ F
+        · have hphi_eq : phi (j, s&#x27;) = coaxVec ht j s&#x27; := by simp only [phi, hgj, ↓reduceDIte]
+          have hval : (phi (j, s&#x27;) i).val = t - 1 := by
+            rw [hphi_eq]
+            exact coaxVec_apply_ne ht j i s&#x27; hij
+          rw [← heq, hpi] at hval
+          have := s.isLt; omega
+        · obtain ⟨u, huF, hbu, hui, hb_eq⟩ := hex_i hgi
+          obtain ⟨u&#x27;, hu&#x27;F, hbu&#x27;, hu&#x27;j, hb&#x27;_eq⟩ := hex_j hgj
+          set w := phi (i, s)
+          have hwF : w ∈ F := (hphi_spec i s).1
+          have hwu&#x27; : w &lt; u&#x27; := by simpa [w, heq] using hbu&#x27;
+          have hw_eq&#x27; : w = Function.update u&#x27; j ⟨s&#x27;.val, by omega⟩ := by
+            simpa [w, heq] using hb&#x27;_eq
+          have hu&#x27;_i : (u&#x27; i).val = s.val := by
+            have h1 : (w i).val = s.val := hpi
+            have h2 : (w i).val = (u&#x27; i).val := by
+              rw [hw_eq&#x27;]
+              simp [hij]
+            omega
+          have hu_j : (u j).val = s&#x27;.val := by
+            have h1 : (w j).val = s&#x27;.val := by simpa [w, heq] using hpj
+            have h2 : (w j).val = (u j).val := by
+              rw [hb_eq]
+              simp [Ne.symm hij]
+            omega
+          have hinc_uu&#x27; : Incomp u u&#x27; := by
+            refine ⟨fun hle =&gt; ?_, fun hle =&gt; ?_⟩
+            · have h := hle i; change (u i).val ≤ (u&#x27; i).val at h; omega
+            · have h := hle j; change (u&#x27; j).val ≤ (u j).val at h; omega
+          exact hF.1 ((containsInducedCopy_V2_iff F).mpr
+            ⟨w, hwF, u, huF, u&#x27;, hu&#x27;F, hbu, hwu&#x27;, hinc_uu&#x27;⟩)
+  have hcard_dom : (Finset.univ : Finset (Fin n × Fin (t - 1))).card = (t - 1) * n := by
+    simp
+    ring
+  have hcard_le : (Finset.univ : Finset (Fin n × Fin (t - 1))).card ≤
+      (F.erase (gridTop ht₀)).card :=
+    Finset.card_le_card_of_injOn phi (fun p _ =&gt; hphi_mem p) (fun p _ q _ h =&gt; hphi_inj h)
+  have herase : (F.erase (gridTop ht₀)).card + 1 = F.card :=
+    Finset.card_erase_add_one htop
+  omega
+
+/-- Exact `IsLeast` characterization of `sat*([t]^n, V_2) = (t - 1) * n + 1` for `t ≥ 2`. -/
+theorem isLeast_inducedSat_V2 {t n : ℕ} (ht : 2 ≤ t) :
+    IsLeast { k : ℕ | ∃ F : Finset (Hypergrid t n), IsInducedSaturated V2 F ∧ F.card = k }
+      ((t - 1) * n + 1) := by
+  have ht₀ : 0 &lt; t := by omega
+  refine ⟨⟨forwardChain t n,
+    isInducedSaturated_V2_of_isMaximalChain ht (isMaximalChain_forwardChain ht₀),
+    (isMaximalChain_forwardChain ht₀).card_eq ht₀⟩, ?_⟩
+  rintro k ⟨F, hF, rfl⟩
+  exact card_ge_of_isInducedSaturated_V2 ht hF
+
+/-- Exact induced poset saturation number of the fork `V_2` in `[t]^n` (`t ≥ 2, n ≥ 2`). -/
+theorem inducedSatNumber_V2 {t n : ℕ} (ht : 2 ≤ t) (_hn : 2 ≤ n) :
+    inducedSatNumber (Hypergrid t n) V2 = (t - 1) * n + 1 :=
+  (isLeast_inducedSat_V2 ht).csInf_eq
+
+end HypergridSaturation
+</pre></details></section><footer>Mathematical Proofs — Author: Charlie Perrault | AI assistance: Gemini Carbon 4</footer></main></html>

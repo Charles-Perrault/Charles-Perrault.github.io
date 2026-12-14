@@ -1,9 +1,9 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="../icon.png"><title>Counting Extendably 312-Avoiding Alternating Sign Rectangles - Lean</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title">Lean proof</h1><nav class="bar"><a href="./">Back to paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><h2>Counting Extendably 312-Avoiding Alternating Sign Rectangles</h2><p class="byline">By Charlie Perrault and Gemini Carbon 4</p><p class="note">The download includes the complete Lean project.</p><details open><summary>Asr312Enumeration/MainTheorem.lean</summary><pre><code>import Asr312Enumeration.RefinedSchroder
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" href="../icon.png"><title>Lean proof: Counting Extendably 312-Avoiding Alternating Sign Rectangles</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title"><img src="../icon.png" width="20" height="20" alt=""> Lean proof: Counting Extendably 312-Avoiding Alternating Sign Rectangles</h1><nav class="bar" aria-label="File actions"><a href="../">← File list</a><a href="./">Read paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><details open><summary>Asr312Enumeration/MainTheorem.lean</summary><pre>import Asr312Enumeration.RefinedSchroder
 
 /-!
-# Proof of Conjecture 3.4 for Extendably 312-Avoiding Alternating Sign Rectangles
+# Proof of Conjecture 4.5 for Extendably 312-Avoiding Alternating Sign Rectangles
 
-This module completes the formal resolution of Conjecture 3.4 (`conj:312-formula`) of
+This module completes the formal resolution of Conjecture 4.5 (`conj:312-formula`) of
 Höngesberg, Konvalinka, and Linusson (`arXiv:2610.07442v1`, October 5, 2026):
 for all integers `r, k ≥ 0` and `0 ≤ d ≤ min(r, k)`,
 `s312 r k d = conjecturedFormula r k d`.
@@ -24,7 +24,7 @@ for all integers `r, k ≥ 0` and `0 ≤ d ≤ min(r, k)`,
 4. **Diagonal, Subdiagonal, Row-Complete, and Interior Identities**:
    Combines `bridge_identity`, `rowDiff_diag`, and `even_catalan_schroder` to obtain
    `conjecturedFormula n n n = schroder (n - 1)` and `conjecturedFormulaInt n (n - 1) n = 0`,
-   deduces Proposition 3.1 via `ballotModel`, and lifts Proposition 3.1 to Theorem 3.3 via
+   deduces Proposition 4.2 via `ballotModel`, and lifts Proposition 4.2 to Theorem 4.4 via
    `master_binomial_expansion`.
 -/
 
@@ -33,13 +33,13 @@ open Finset
 
 namespace Asr312
 
-/-- The `k`-dependent binomial–power-of-two sum in Conjecture 3.4. -/
+/-- The `k`-dependent binomial–power-of-two sum in Conjecture 4.5. -/
 def aPart (r k : ℤ) (d : ℕ) : ℤ :=
   ∑ i ∈ Icc 1 d,
     (2 : ℤ) ^ (i - 1) * gbinom k i *
       (gbinom (r - 2) ((d : ℤ) - i) - 2 * gbinom (r - 2) ((d : ℤ) - i - 2))
 
-/-- The simplified `k`-independent boundary + even-Catalan sum in Conjecture 3.4. -/
+/-- The simplified `k`-independent boundary + even-Catalan sum in Conjecture 4.5. -/
 def bPart (r : ℤ) (d : ℕ) : ℤ :=
   gbinom (r - 1) d - gbinom (r - 1) ((d : ℤ) - 1) +
     (if d = 0 then 0 else
@@ -697,7 +697,7 @@ theorem conjecturedFormulaInt_subdiag {n : ℕ} (hn : 1 ≤ n) :
     simpa [Nat.cast_add] using rowDiff_diag m
   linarith
 
-/-- Row-complete recurrence (Proposition 3.1) for `conjecturedFormulaInt` across all `1 ≤ r ≤ k`. -/
+/-- Row-complete recurrence (Proposition 4.2) for `conjecturedFormulaInt` across all `1 ≤ r ≤ k`. -/
 theorem conjecturedFormulaInt_row_complete {r k : ℕ} (hr : 1 ≤ r) (hrk : r ≤ k) :
     conjecturedFormulaInt r k r =
       conjecturedFormulaInt r ((k : ℤ) - 1) r +
@@ -806,7 +806,7 @@ theorem conjecturedFormulaInt_row_complete {r k : ℕ} (hr : 1 ≤ r) (hrk : r �
         exact rowDiff_eq_ballotModel (m - p) (u + 1)
       linarith
 
-/-- Interior recurrence (Theorem 3.3) for `conjecturedFormulaInt` across all `1 ≤ d &lt; min(r, k)`. -/
+/-- Interior recurrence (Theorem 4.4) for `conjecturedFormulaInt` across all `1 ≤ d &lt; min(r, k)`. -/
 theorem conjecturedFormulaInt_interior {r k d : ℕ} (hd : 1 ≤ d) (_hdr : d &lt; r) (hdk : d &lt; k) :
     conjecturedFormulaInt r k d =
       conjecturedFormulaInt r ((k : ℤ) - 1) d +
@@ -929,7 +929,7 @@ theorem conjecturedFormulaInt_interior {r k d : ℕ} (hd : 1 ≤ d) (_hdr : d &l
   have hrc := conjecturedFormulaInt_row_complete hj_mem.1 (by omega : j ≤ k)
   linarith
 
-/-- **Main Theorem (Resolution of Conjecture 3.4 of Höngesberg, Konvalinka, and Linusson, 2026)**:
+/-- **Main Theorem (Resolution of Conjecture 4.5 of Höngesberg, Konvalinka, and Linusson, 2026)**:
 For all integers `r, k ≥ 0` and `0 ≤ d ≤ min(r, k)`, the number `s312 r k d` of extendably
 `312`-avoiding alternating sign rectangles of size `r × k` with `d` nonempty rows equals the
 explicit closed-form binomial–Catalan sum `conjecturedFormula r k d`. -/
@@ -999,7 +999,7 @@ theorem s312_eq_conjecturedFormula (r k d : ℕ) (hd : d ≤ min r k) :
               rw [← e1, ← e2, gbinom_natCast]
   exact hmain (r + k + d) r k d rfl (le_trans hd (min_le_left r k)) (le_trans hd (min_le_right r k))
 
-/-- Integer-quantified statement of Conjecture 3.4 matching the exact brief formulation:
+/-- Integer-quantified statement of Conjecture 4.5 matching the exact brief formulation:
 for all `r, k, d : ℤ` with `0 ≤ r`, `0 ≤ k`, and `0 ≤ d ≤ min(r, k)`,
 `s312Int r k d = conjecturedFormulaInt r k d`. -/
 theorem s312Int_eq_conjecturedFormulaInt {r k d : ℤ}
@@ -1018,12 +1018,12 @@ theorem s312Int_eq_conjecturedFormulaInt {r k d : ℤ}
   exact s312_eq_conjecturedFormula rn kn dn hd_nat
 
 end Asr312
-</code></pre></details><details><summary>Asr312Enumeration.lean</summary><pre><code>import Asr312Enumeration.Defs
+</pre></details><details><summary>Asr312Enumeration.lean</summary><pre>import Asr312Enumeration.Defs
 import Asr312Enumeration.BinomialLemmas
 import Asr312Enumeration.CatalanSchroder
 import Asr312Enumeration.RefinedSchroder
 import Asr312Enumeration.MainTheorem
-</code></pre></details><details><summary>Asr312Enumeration/BinomialLemmas.lean</summary><pre><code>import Asr312Enumeration.Defs
+</pre></details><details><summary>Asr312Enumeration/BinomialLemmas.lean</summary><pre>import Asr312Enumeration.Defs
 
 /-!
 # Generalized Binomial Identities over `ℤ`
@@ -1137,7 +1137,7 @@ theorem sum_alternating_gbinom (r : ℤ) (d : ℕ) :
     ring
 
 /-- Combined boundary binomial identity simplifying the `binom(r, d) + 2 ∑ (-1)^i binom(r, d-i)`
-piece of Conjecture 3.4 to `binom(r - 1, d) - binom(r - 1, d - 1)`. -/
+piece of Conjecture 4.5 to `binom(r - 1, d) - binom(r - 1, d - 1)`. -/
 theorem boundary_alternating_simplification (r : ℤ) (d : ℕ) :
     gbinom r d + 2 * (∑ i ∈ Icc 1 d, (-1 : ℤ) ^ i * gbinom r ((d : ℤ) - i)) =
       gbinom (r - 1) d - gbinom (r - 1) ((d : ℤ) - 1) := by
@@ -1199,7 +1199,7 @@ theorem sum_range_gbinom_parallel_conv (r c : ℤ) (m₀ d : ℕ) :
       omega
 
 end Asr312
-</code></pre></details><details><summary>Asr312Enumeration/CatalanSchroder.lean</summary><pre><code>import Asr312Enumeration.BinomialLemmas
+</pre></details><details><summary>Asr312Enumeration/CatalanSchroder.lean</summary><pre>import Asr312Enumeration.BinomialLemmas
 
 /-!
 # Signed Catalan–Binomial Sum and the Even-Catalan Schröder Identity
@@ -1502,7 +1502,7 @@ theorem even_catalan_schroder {m : ℕ} (hm : 1 ≤ m) :
   exact_mod_cast (Nat.choose_symm_of_eq_add (show m + 2 * i = 2 * (2 * i) + (m - 2 * i) by omega)).symm
 
 end Asr312
-</code></pre></details><details><summary>Asr312Enumeration/Defs.lean</summary><pre><code>import Mathlib.Combinatorics.Enumerative.Catalan.Basic
+</pre></details><details><summary>Asr312Enumeration/Defs.lean</summary><pre>import Mathlib.Combinatorics.Enumerative.Catalan.Basic
 import Mathlib.RingTheory.Binomial
 import Mathlib.Data.Nat.Choose.Vandermonde
 import Mathlib.Data.Nat.Choose.Sum
@@ -1518,8 +1518,8 @@ This module defines:
 * `schroder n`: the `n`-th large Schröder number (`S_0 = 1, S_1 = 2, S_2 = 6, S_3 = 22, ...`).
 * `s312 r k d`: the recursive enumeration `𝔰_{312}(r, k, d)` of extendably `312`-avoiding
   alternating sign rectangles of size `r × k` with `d` nonempty rows, as established by
-  Höngesberg, Konvalinka, and Linusson (`arXiv:2610.07442v1`, Propositions 3.1–3.2 and Theorem 3.3).
-* `conjecturedFormula r k d`: the explicit closed-form binomial–Catalan sum from Conjecture 3.4
+  Höngesberg, Konvalinka, and Linusson (`arXiv:2610.07442v1`, Propositions 4.2–4.3 and Theorem 4.4).
+* `conjecturedFormula r k d`: the explicit closed-form binomial–Catalan sum from Conjecture 4.5
   of Höngesberg, Konvalinka, and Linusson (`arXiv:2610.07442v1`).
 -/
 
@@ -1556,7 +1556,7 @@ theorem schroder_succ (n : ℕ) :
 
 /-- Recursive enumeration `𝔰_{312}(r, k, d)` of extendably `312`-avoiding alternating sign
 rectangles of size `r × k` with `d` nonempty rows (Höngesberg–Konvalinka–Linusson 2026,
-Section 3.1: base cases, Proposition 3.1, Proposition 3.2, and Theorem 3.3). -/
+Section 4.1: base cases, Proposition 4.2, Proposition 4.3, and Theorem 4.4). -/
 def s312 (r k d : ℕ) : ℤ :=
   if d = 0 then
     1
@@ -1636,7 +1636,7 @@ theorem s312_interior {r k d : ℕ} (hd : 1 ≤ d) (hdr : d &lt; r) (hdk : d &lt
 def s312Int (r k d : ℤ) : ℤ :=
   if r &lt; 0 ∨ k &lt; 0 ∨ d &lt; 0 then 0 else s312 r.toNat k.toNat d.toNat
 
-/-- Exact closed-form binomial–Catalan sum from Conjecture 3.4 (`conj:312-formula`) of
+/-- Exact closed-form binomial–Catalan sum from Conjecture 4.5 (`conj:312-formula`) of
 Höngesberg, Konvalinka, and Linusson (`arXiv:2610.07442v1`), evaluated at `(r, k, d) : ℤ³`. -/
 def conjecturedFormulaInt (r k d : ℤ) : ℤ :=
   if d &lt; 0 then
@@ -1660,7 +1660,7 @@ def conjecturedFormula (r k d : ℕ) : ℤ :=
   conjecturedFormulaInt r k d
 
 end Asr312
-</code></pre></details><details><summary>Asr312Enumeration/RefinedSchroder.lean</summary><pre><code>import Asr312Enumeration.CatalanSchroder
+</pre></details><details><summary>Asr312Enumeration/RefinedSchroder.lean</summary><pre>import Asr312Enumeration.CatalanSchroder
 
 /-!
 # Refined Schröder Segment Triangle and the Schröder Ballot Recurrence
@@ -1964,7 +1964,7 @@ theorem ballotModel_step_succ (m u : ℕ) :
   linarith
 
 end Asr312
-</code></pre></details><details><summary>scripts/axiom_audit.lean</summary><pre><code>import Asr312Enumeration
+</pre></details><details><summary>scripts/axiom_audit.lean</summary><pre>import Asr312Enumeration
 
 #check @Asr312.s312_eq_conjecturedFormula
 #check @Asr312.s312Int_eq_conjecturedFormulaInt
@@ -1973,4 +1973,4 @@ end Asr312
 #print axioms Asr312.master_binomial_expansion
 #print axioms Asr312.even_catalan_schroder
 #print axioms Asr312.bridge_identity
-</code></pre></details></section><footer>Mathematical Proofs</footer></main></html>
+</pre></details></section><footer>Mathematical Proofs — Author: Charlie Perrault | AI assistance: Gemini Carbon 4</footer></main></html>

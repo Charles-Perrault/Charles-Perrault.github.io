@@ -1,0 +1,403 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,booktabs,hyperref}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  citecolor=blue,
+  urlcolor=blue
+}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\popcount}{\operatorname{popcount}}
+\newcommand{\ord}{\operatorname{ord}}
+
+\title{\textbf{Infinite Exception Families and a Sharp Binary-Weight Threshold\\
+for Central-Band Coprime Binomial GCDs}}
+\author{Charlie Perrault}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+For an integer $n \ge 2$, let $p^e$ ($p = p(n)$ prime) be the largest prime power not exceeding $n$, let $b(n) = n - p^e$ be Soul\'{e}'s central-band threshold, and let
+\[
+  B_1(n) = \left\{\binom{n}{k} : b(n) < k < n - b(n),\; \gcd(n,k) = 1\right\}.
+\]
+In a December 2026 preprint (\texttt{arXiv:2612.11603v1}), C.-L.\ Chung proved that $np \mid \gcd B_1(n)$ whenever $n$ is not a prime power, introduced the excess $q$-adic valuation $\delta_q(n) = \nu_q(\gcd B_1(n)) - \nu_q(np)$ for primes $q \mid n$, showed that $\gcd B_1(2^r + 2) \ne np$ for all $r \ge 3$, and posed two structural questions in Section~5: (Question~2) whether infinitely many even non-prime-power integers $n$ not of the form $2^r + 2$ satisfy $\gcd B_1(n) \ne np$, and (Question~3) whether $\delta_q(n) \le 2$ holds for all such $n$ and all primes $q$.
+
+We resolve both questions unconditionally, with all main results machine-checked in Lean~4 against Mathlib (\texttt{v4.36.0}). First, we answer Question~2 affirmatively via two distinct infinite families: the $2$-adic binary family $n_a = 2^{2a+1} + 2^{2a-1} + 2$ ($a \ge 3$, $\delta_2(n_a) \ge 1$) and the odd-prime ternary family $m_t = 2 \cdot 3^{20t+7} + 3^{20t+5} + 3$ ($t \ge 0$, $\delta_3(m_t) \ge 1$, beginning at $m_0 = 4620$). Second, we resolve Question~3 in the negative while establishing the exact binary-weight threshold at which the bound $\delta_2(n) \le 2$ breaks down: we prove unconditionally that $\delta_2(n) \le 2$ holds for every even non-prime-power $n \ne 6$ with $\popcount(n - 2) \le 3$, and we construct via an $18$-prime Chinese Remainder Theorem covering system an infinite $4$-bit family $N_t = 2 + 2^{e_1(t)} + 2^{e_2(t)} + 2^{e_3(t)} + 2^{e_3(t)+2}$ ($\popcount(N_t - 2) = 4$) satisfying $\nu_2(\gcd B_1(N_t)) \ge 4$, $p(N_t) \ne 2$, and $\delta_2(N_t) \ge 3$.
+\end{abstract}
+
+\section{Introduction and Main Results}
+
+Let $\nu_q(m)$ denote the $q$-adic valuation of a positive integer $m$ at a prime $q$. By Kummer's theorem~\cite{Kummer,Granv}, for $0 \le k \le n$, $\nu_q\binom{n}{k}$ equals the number of base-$q$ carries when adding $k$ and $n - k$ (equivalently, the number of base-$q$ borrows in subtracting $k$ from $n$). Since Ram's 1909 theorem~\cite{Ram} determining $\gcd\{\binom{n}{k} : 1 \le k \le n - 1\}$, extensive work by Mendelsohn~\cite{Mendel71}, Albree~\cite{Alb72}, Joris, Oestreicher, and Steinig~\cite{JOS85}, Soul\'{e}~\cite{Soule}, Hong~\cite{Hong16}, Xiao, Yuan, and Lin~\cite{Xiao22}, Chiu, Yuan, and Zhou~\cite{CYZ23}, and Chung and collaborators~\cite{CYZ25,CY26,Chung26} has studied greatest common divisors of restricted subfamilies of row $n$ of Pascal's triangle.
+
+Following Soul\'{e}~\cite{Soule} and Granville (see~\cite{Soule}), for each integer $n \ge 2$ let $p^e$ ($p = p(n)$ prime, $e = e(n) \ge 1$) be the largest prime power not exceeding $n$, and define the central-band threshold
+\[
+  b(n) := n - p^e \ge 0.
+\]
+Xiao, Yuan, and Lin~\cite{Xiao22} proved that the full central band $B(n) = \{\binom{n}{k} : b(n) < k < n - b(n)\}$ satisfies $\gcd B(n) = p(n)$, while Hong~\cite{Hong16} proved that the full coprime row $A_1(n) = \{\binom{n}{k} : 1 \le k \le n-1,\; \gcd(n,k)=1\}$ satisfies $\gcd A_1(n) = n$. Intersecting both conditions yields the \emph{coprime central band}
+\[
+  B_1(n) := \left\{\binom{n}{k} : b(n) < k < n - b(n),\; \gcd(n,k) = 1\right\},
+\]
+which is nonempty for every $n \ge 2$ with $n \ne 6$~\cite[Lemma~2.6]{CYZ23}. In~\cite{Chung26}, Chung proved that whenever $n$ is not a prime power, $n p(n) \mid \gcd B_1(n)$, and introduced for each prime $q \mid n$ the \emph{excess $q$-adic valuation}
+\[
+  \delta_q(n) := \nu_q(\gcd B_1(n)) - \nu_q(n p(n)) \ge 0.
+\]
+While $\gcd B_1(n) = n p(n)$ is conjectured to hold for every odd non-prime-power $n > 2$~\cite[Conjecture~5.2]{Chung26}, even upper indices behave quite differently because coprime lower indices $k$ must be odd. Chung proved that $n = 2^r + 2$ ($r \ge 3$) satisfies $\nu_2(\gcd B_1(n)) = 3$ and hence $\gcd B_1(n) \ne np$~\cite[Theorem~4.5]{Chung26}, noted that up to $n \le 20{,}000$ there are $43$ even non-prime-power exceptions ($12$ of the form $2^r + 2$ and $31$ others, all obeying $\delta_q(n) \le 2$), and posed the following open problem~\cite[Section~5, Problem]{Chung26}:
+\begin{enumerate}
+  \item[(1)] Determine the even integers $n$ that are not prime powers and satisfy $\gcd B_1(n) \ne np$.
+  \item[(2)] Are there infinitely many such $n$ not of the form $2^r + 2$?
+  \item[(3)] Is $\delta_q(n) \le 2$ for all such $n$ and all primes $q$?
+\end{enumerate}
+
+In this paper we resolve Questions~(2) and~(3) unconditionally, and we formalize every main theorem in Lean~4 using Mathlib.
+
+\subsection*{Unconditional Resolution of Question~(2)}
+
+We exhibit two infinite families of even non-prime-power exceptions not of the form $2^r + 2$: one driven by $2$-adic carry obstructions and one driven by $3$-adic carry obstructions.
+
+\begin{theorem}[$2$-adic Binary Exception Family]\label{thm:binary-family}
+For every integer $a \ge 3$, define $n_a := 2^{2a+1} + 2^{2a-1} + 2 = 5 \cdot 2^{2a-1} + 2$. Then $n_a$ is an even non-prime-power integer not of the form $2^r + 2$ (for any $r \ge 0$), $p(n_a) \ne 2$, $\nu_2(\gcd B_1(n_a)) \ge 2$ (in fact $\nu_2(\gcd B_1(n_a)) = 2$), $\delta_2(n_a) \ge 1$, and $\gcd B_1(n_a) \ne n_a p(n_a)$.
+\end{theorem}
+
+At $a = 2$, $n_2 = 42 = 2^5 + 2^3 + 2$ ($p(42)^e = 41$, $\gcd B_1(42) = 2 \cdot 42 \cdot 41$) already appears among the small sporadic values noted in~\cite[Section~5]{Chung26}; Theorem~\ref{thm:binary-family} establishes the entire infinite family $a \ge 3$ ($n_3 = 162$, $n_4 = 642$, $n_5 = 2562, \dots$) unconditionally via primes in $(2^{2a+1}, \frac{5}{4} 2^{2a+1})$.
+
+\begin{theorem}[Odd-Prime Ternary Exception Family]\label{thm:ternary-family}
+For every integer $t \ge 0$, define $m_t := 2 \cdot 3^{20t+7} + 3^{20t+5} + 3 = 19 \cdot 3^{20t+5} + 3$ (starting at $m_0 = 4620$). Then $m_t$ is an even non-prime-power integer not of the form $2^r + 2$, $p(m_t) \ne 3$, $\nu_3(\gcd B_1(m_t)) \ge 2$, $\delta_3(m_t) \ge 1$, and $\gcd B_1(m_t) \ne m_t p(m_t)$.
+\end{theorem}
+
+\subsection*{Sharp Threshold and Negative Resolution of Question~(3)}
+
+Let $\popcount(m)$ denote the sum of the binary digits of $m \ge 0$. For an even integer $n \ge 4$, $n - 2$ is even and $\popcount(n - 2)$ counts its binary $1$-bits. Our next two theorems show that $\delta_2(n) \le 2$ holds universally whenever $\popcount(n - 2) \le 3$, and fails already at $\popcount(n - 2) = 4$.
+
+\begin{theorem}[Uniform Low-Weight Bound]\label{thm:low-weight}
+Let $n \ge 2$ be an even integer that is not a prime power, with $n \ne 6$. If $\popcount(n - 2) \le 3$, then $\delta_2(n) \le 2$.
+\end{theorem}
+
+\begin{theorem}[Infinite $4$-Bit Counterexample Family Refuting $\delta_q(n) \le 2$]\label{thm:counterexample}
+Define the modulus and base residues
+\begin{align*}
+  M &:= 15{,}097{,}741{,}036{,}885{,}476{,}409{,}680{,}240,\\
+  R_1 &:= 13{,}884{,}576{,}783{,}067{,}182{,}497{,}083{,}110,\\
+  R_2 &:= 961{,}676{,}532{,}953{,}377{,}342{,}177{,}962,\\
+  R_3 &:= 13{,}737{,}704{,}637{,}035{,}718{,}370{,}237{,}948,
+\end{align*}
+and for every integer $t \ge 0$ set $e_1(t) := R_1 + tM$, $e_2(t) := R_2 + (t+1)M$, $e_3(t) := R_3 + (t+1)M$, and
+\[
+  N_t := 2 + 2^{e_1(t)} + 2^{e_2(t)} + 2^{e_3(t)} + 2^{e_3(t)+2}.
+\]
+Then for every $t \ge 0$, $N_t$ is an even non-prime-power integer ($N_t \ne 6$) with $\popcount(N_t - 2) = 4$, $p(N_t) \ne 2$, $\nu_2(\gcd B_1(N_t)) \ge 4$, and $\delta_2(N_t) \ge 3$.
+\end{theorem}
+
+\begin{corollary}\label{cor:negative-q3}
+The uniform inequality $\delta_q(n) \le 2$ does \emph{not} hold for all even non-prime-power integers $n \ne 6$ and all primes $q$. Moreover, $\popcount(n - 2) \le 3$ is the exact sharp binary-weight threshold for the unconditional bound $\delta_2(n) \le 2$.
+\end{corollary}
+
+\section{Elementary $\mathbb{N}$-Only Proof of Primes in $(x, \frac{5}{4}x)$}
+
+Both Theorem~\ref{thm:binary-family} (showing $p(n_a) \ne 2$), Theorem~\ref{thm:low-weight} (locating universal central-band witnesses), and Theorem~\ref{thm:counterexample} (showing $p(N_t) \ne 2$) rely on the existence of a prime in $(x, \frac{5}{4}x)$. While Nagura~\cite{Nagura52} proved the stronger interval $(x, \frac{6}{5}x)$ for $x \ge 25$ using real-analytic Stirling estimates, we establish $(x, \frac{5}{4}x)$ for all $x \ge 24$ using exclusively natural-number binomial and primorial inequalities, avoiding all floating-point or real-logarithmic machinery.
+
+\begin{theorem}[Nagura's $5/4$ Prime-Interval Bound]\label{thm:nagura-54}
+For every integer $x \ge 24$, there exists a prime $p$ satisfying $x < p$ and $4p < 5x$.
+\end{theorem}
+
+\begin{proof}
+For $m \ge 1$, define $N(m) := \binom{30m}{15m}\binom{15m}{5m}$ and $D(m) := \binom{6m}{m}$. Expanding factorials gives the exact identity
+\[
+  N(m) \cdot (15m)!\,(10m)!\,(6m)! = D(m) \cdot (30m)!\,m!.
+\]
+For any prime $p$ and any $q = p^i \ge 1$, write $w = \lfloor 30m/q \rfloor$. Because $2, 3, 5, 30$ divide $30$, one has $\lfloor 15m/q \rfloor = \lfloor w/2 \rfloor$, $\lfloor 10m/q \rfloor = \lfloor w/3 \rfloor$, $\lfloor 6m/q \rfloor = \lfloor w/5 \rfloor$, and $\lfloor m/q \rfloor = \lfloor w/30 \rfloor$. Direct case inspection modulo $30$ shows that for every integer $w \ge 0$,
+\[
+  0 \le s(w) := w + \lfloor w/30 \rfloor - \lfloor w/2 \rfloor - \lfloor w/3 \rfloor - \lfloor w/5 \rfloor \le 1,
+\]
+with $s(w) = 1$ whenever $1 \le w \le 5$. By Legendre's formula, $\nu_p(D(m)) \le \nu_p(N(m))$ for every prime $p$, so $D(m) \mid N(m)$ and $Q(m) := N(m)/D(m)$ is a positive integer satisfying:
+\begin{enumerate}
+  \item[(a)] $p^{\nu_p(Q(m))} \le 30m$ for all primes $p$, $\nu_p(Q(m)) \le 1$ for $p > \sqrt{30m}$, and $\nu_p(Q(m)) = 0$ for $p > 30m$;
+  \item[(b)] every prime $p \in (5m, 30m]$ satisfies $1 \le \lfloor 30m/p \rfloor \le 5$, hence $p \mid Q(m)$, so $(30m)\# \le (5m)\# \cdot Q(m)$.
+\end{enumerate}
+Next, set $A := 2^{14} \cdot 3^9 \cdot 5^5 = 1{,}007{,}769{,}600{,}000$, noting $4^{15} \cdot 3^{15} \cdot 5^5 = A \cdot 2^{10} \cdot 6^6$. In $(1 + b)^{(b+1)m} = \sum_{j=0}^{(b+1)m} \binom{(b+1)m}{j} b^{(b+1)m - j}$, adjacent-term comparison shows that $j = m$ maximizes the summand. Combining the single-term lower bound and maximum-term upper bound at $b = 2$ and $b = 5$ with $4^{15m}/(15m) \le \binom{30m}{15m} \le 4^{15m}$ yields, for all $m \ge 1$,
+\[
+  \frac{A^m}{15m(15m+1)} \le Q(m) \le (6m + 1) A^m.
+\]
+Using $(n)\# \le 4^n$ for $n \le 690$ and $(30m)\# \le (5m)\# \cdot Q(m)$ with $m = \lfloor n/30 \rfloor + 1 \ge 24$ for $n > 690$ (since $6 A \cdot 4^{25} \le 13^{25}$ and $(6m+1)13^{30} \le 4^{30} 6^m$ for $m \ge 24$), strong induction gives
+\[
+  n\# \cdot 4^n \le 2^{230} \cdot 13^n \qquad (\forall n \ge 0).
+\]
+Bootstrapping once more with $n \le 5970$ (using $65^{10} \le 2 \cdot 61^{10}$) and $m = \lfloor n/30 \rfloor + 1 \ge 200$ for $n > 5970$ (using $5 A \cdot 20^{25} \le 4 \cdot 61^{25}$ and $(6m+1)61^{30} 4^m \le 20^{30} 5^m$ for $m \ge 200$) gives
+\[
+  n\# \cdot 20^n \le 2^{827} \cdot 61^n \qquad (\forall n \ge 0).
+\]
+Now suppose no prime lies in $(49k, 60k]$ for some $k \ge 54{,}000$. Splitting the prime-power factorization of $Q(2k)$ at $\lfloor\sqrt{60k}\rfloor$ via~(a) yields $Q(2k) \le (60k)^{\lfloor\sqrt{60k}\rfloor} (49k)\#$. Let $s = \lfloor\sqrt{60k}\rfloor \ge 1800$. Then $s + 1 \le 163(\lfloor s/163 \rfloor + 1) \le 2^{\lfloor s/163 \rfloor}$, so
+\[
+  30k(30k+1)(60k)^s \cdot 2^{827} < (s+1)^{2s+4} 2^{827} \le 2^{\lfloor s/163 \rfloor (2s+4) + 827} \le 2^{4\lfloor k/5 \rfloor}.
+\]
+Since $2^4 \cdot 4^5 = 16{,}384 < 16{,}807 = 7^5$ and $7 \cdot 61^{49} \le 4 A^2 \cdot 20^{49}$, multiplying by $4^k \cdot 61^{49k}$ gives
+\[
+  30k(30k+1)(60k)^s \cdot 2^{827} \cdot 61^{49k} < A^{2k} \cdot 20^{49k},
+\]
+contradicting $A^{2k} \le 30k(30k+1) Q(2k)$ and $(49k)\# \cdot 20^{49k} \le 2^{827} \cdot 61^{49k}$. Thus $(49k, 60k]$ contains a prime for every $k \ge 54{,}000$.
+
+For $x \ge 2{,}646{,}000$, setting $k = \lfloor x/49 \rfloor + 1 \ge 54{,}001$ yields a prime $p \in (49k, 60k]$ satisfying $x < 49k < p$ and $4p \le 240k < 245(k-1) \le 5x$. Finally, for $24 \le x < 2{,}646{,}000$, the descending $56$-prime chain
+\[
+  2999999,\; 2584291,\; 2067437,\; \dots,\; 43,\; 37,\; 31,\; 29
+\]
+satisfies $q < p$ and $4p < 5q$ for every consecutive pair $(q, p)$ down to $(24, 29)$, covering $[24, 2{,}999{,}999)$.\end{proof}
+
+\begin{corollary}[Central-Band Containment]\label{cor:band-fifth}
+For every integer $n \ge 30$, $b(n) < n/5$ and
+$(n/5, 4n/5) \subseteq (b(n), n - b(n))$.
+\end{corollary}
+\begin{proof}
+Set $x = \lfloor 4n/5 \rfloor \ge 24$. By Theorem~\ref{thm:nagura-54}, there is a prime $p$ with $x < p$ and $4p < 5x \le 4n$, so $p \le n$ and hence $p(n)^{e(n)} \ge p \ge x + 1 > 4n/5$. Thus $b(n) = n - p(n)^{e(n)} < n/5$.
+\end{proof}
+
+\section{Infinite Non-$(2^r + 2)$ Exception Families (Question~2)}
+
+We recall Chung's coprime valuation criterion~\cite[Lemma~3.1]{Chung26}: if $q \mid n$ is prime and $1 \le k \le n - 1$ satisfies $\gcd(n,k) = 1$, then $q \nmid k$ and $\binom{n}{k} k = n \binom{n-1}{k-1}$ gives
+\begin{equation}\label{eq:chung-lem}
+  \nu_q\binom{n}{k} = \nu_q(n) + \nu_q\binom{n-1}{k-1}.
+\end{equation}
+By Kummer's theorem, $\nu_q\binom{N}{u}$ ($0 \le u \le N$) equals the number of $i \ge 1$ such that $q^i \le (u \bmod q^i) + ((N - u) \bmod q^i)$. In particular, if $\nu_q\binom{N}{u} = 0$, then for every $M = q^i$ ($i \ge 1$) one has
+\begin{equation}\label{eq:no-carry}
+  (u \bmod M) + ((N - u) \bmod M) = N \bmod M < M.
+\end{equation}
+
+\begin{proof}[Proof of Theorem~\ref{thm:binary-family}]
+Let $a \ge 3$, $M = 2^{2a-1} \ge 32$, and $n_a = 5M + 2$. Since $M \equiv 2 \pmod 6$, $6 \mid n_a$, so $n_a$ is even and not a prime power ($b(n_a) \ge 1$), while $4M < 5M < 8M$ prevents $n_a = 2^r + 2$. Moreover, $n_a = 2(5 \cdot 2^{2a-2} + 1)$ gives $\nu_2(n_a) = 1$.
+
+Applying Theorem~\ref{thm:nagura-54} to $x = 2^{2a+1} = 4M \ge 128$ yields a prime $q$ with $4M < q$ and $4q < 20M$, so $q \le 5M < n_a$. Hence $p(n_a)^e \ge q > 2^{2a+1}$ while $n_a < 2^{2a+2}$, forcing $p(n_a) \ne 2$ and $\nu_2(n_a p(n_a)) = 1$. Also $k_0 = 2^{2a} + 1 = 2M + 1$ satisfies $n_a = 2k_0 + M$ (so $\gcd(n_a, k_0) = 1$) and $b(n_a) < M + 2 < k_0 < 4M < n_a - b(n_a)$, proving $B_1(n_a) \ne \varnothing$.
+
+Let $k \in (b(n_a), n_a - b(n_a))$ with $\gcd(n_a, k) = 1$. Then $k$ is odd, $u = k - 1$ is even, and $N = n_a - 1 = 5M + 1$. Suppose $\nu_2\binom{N}{u} = 0$. Applying~\eqref{eq:no-carry} at $M$ gives $(u \bmod M) + ((N - u) \bmod M) = 1$; since $2 \mid u$ and $2 \mid M$, $u \bmod M$ is even, forcing $u \bmod M = 0$ and $u = qM$ with $0 \le q \le 5$. Applying~\eqref{eq:no-carry} at $4M = 2^{2a+1}$ gives
+\[
+  (q \bmod 4)M + ((5 - q) \bmod 4)M + 1 < 4M \implies (q \bmod 4) + ((5 - q) \bmod 4) \le 3,
+\]
+which excludes $q \in \{2, 3\}$. The endpoints $q = 0$ ($k = 1 \le b(n_a)$) and $q = 5$ ($k = n_a - 1 \ge n_a - b(n_a)$) lie outside the central band, while $q = 1$ ($k = M + 1 \equiv 0 \pmod 3$) and $q = 4$ ($k = 4M + 1 \equiv 0 \pmod 3$) share the factor $3$ with $n_a$. Thus $\nu_2\binom{N}{u} \ge 1$, so $\nu_2\binom{n_a}{k} \ge 2$ by~\eqref{eq:chung-lem}, giving $\nu_2(\gcd B_1(n_a)) \ge 2$, $\delta_2(n_a) \ge 1$, and $\gcd B_1(n_a) \ne n_a p(n_a)$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:ternary-family}]
+Let $t \ge 0$, $E = 20t + 5$, $M = 3^E \ge 243$, and $m_t = 19M + 3$. Since $3^4 \equiv 1 \pmod 5$ and $3^5 \equiv 1 \pmod{11}$, $M \equiv 3^5 = 243 \equiv 23 \pmod{55}$ and $M \equiv 3 \pmod 4$. Hence $12 \mid m_t$ and $55 \mid m_t$ (as $19 \cdot 23 + 3 = 440 = 8 \cdot 55$). Thus $m_t$ is even, not a prime power, and divisible by $4$ (so $m_t \ne 2^r + 2$ for $r \ge 2$, while $m_t \ge 4620$ excludes $r < 2$). Moreover, $m_t = 3(19 \cdot 3^{E-1} + 1)$ gives $\nu_3(m_t) = 1$.
+
+Applying Theorem~\ref{thm:nagura-54} to $x = 15M \ge 3645$ produces a prime $q$ with $15M < q$ and $4q < 75M < 4 m_t$, so $3^{E+2} = 9M < 15M < q \le p(m_t)^e \le m_t < 27M = 3^{E+3}$. Hence $p(m_t) \ne 3$ and $\nu_3(m_t p(m_t)) = 1$. Furthermore, since $12 \mid m_t$, $k_0 = m_t/2 + 1$ is odd, satisfies $2k_0 - m_t = 2$ (so $\gcd(m_t, k_0) = 1$), and satisfies $b(m_t) < 4M + 3 < k_0 < 15M < m_t - b(m_t)$, so $B_1(m_t) \ne \varnothing$.
+
+Now let $k \in (b(m_t), m_t - b(m_t))$ with $\gcd(m_t, k) = 1$, and put $N = m_t - 1 = 19M + 2$ and $u = k - 1$. Since $2 \mid m_t$ and $3 \mid m_t$, $k$ is odd and $k \not\equiv 0 \pmod 3$, so $u \bmod 3 \in \{0, 1\}$. Suppose $\nu_3\binom{N}{u} = 0$. Applying~\eqref{eq:no-carry} at $M$ gives $(u \bmod M) + ((N - u) \bmod M) = 2$, so $r := u \bmod M \le 2$; since $(u \bmod M) \bmod 3 = u \bmod 3 \in \{0, 1\}$, we have $r \in \{0, 1\}$ and $u = qM + r$ with $0 \le q \le 19$. Applying~\eqref{eq:no-carry} at $3M$ and $9M$ yields
+\[
+  (q \bmod 3) + ((19 - q) \bmod 3) \le 2 \quad\text{and}\quad (q \bmod 9) + ((19 - q) \bmod 9) \le 8,
+\]
+which restricts $q$ to $\{0, 1, 9, 10, 18, 19\}$. Because $k = qM + r + 1$ and $M$ are odd, $q \equiv r \pmod 2$, leaving only six pairs $(q, r)$:
+\begin{itemize}
+  \item $(0, 0)$ gives $k = 1 \le b(m_t)$, and $(19, 1)$ gives $k = m_t - 1 \ge m_t - b(m_t)$;
+  \item $(1, 1)$ gives $k = M + 2 \equiv 23 + 2 = 25 \equiv 0 \pmod 5$, and $(18, 0)$ gives $k = 18M + 1 \equiv 415 \equiv 0 \pmod 5$, contradicting $5 \mid m_t$ and $\gcd(m_t, k) = 1$;
+  \item $(9, 1)$ gives $k = 9M + 2 \equiv 209 = 19 \cdot 11 \equiv 0 \pmod{11}$, and $(10, 0)$ gives $k = 10M + 1 \equiv 231 = 21 \cdot 11 \equiv 0 \pmod{11}$, contradicting $11 \mid m_t$ and $\gcd(m_t, k) = 1$.
+\end{itemize}
+Hence $\nu_3\binom{N}{u} \ge 1$, so $\nu_3(\gcd B_1(m_t)) \ge 2$ and $\delta_3(m_t) \ge 1$.
+\end{proof}
+
+\section{Uniform Bound $\delta_2(n) \le 2$ for $\popcount(n - 2) \le 3$}
+
+\begin{proof}[Proof of Theorem~\ref{thm:low-weight}]
+Let $n \ge 2$ be an even non-prime-power integer with $n \ne 6$ and $\popcount(n - 2) \le 3$. For $n < 30$, the even non-prime-powers $n \ne 6$ are $n \in \{10, 12, 14, 18, 20, 22, 24, 26, 28\}$; direct inspection of the coprime central-band witnesses $k \in \{3, 5, 5, 5, 9, 5, 5, 9, 9\}$ shows $\nu_2\binom{n-1}{k-1} \le 2$ (as $8 \nmid \binom{n-1}{k-1}$ in every case), giving $\delta_2(n) \le 2$.
+
+Assume now $n \ge 30$. By Corollary~\ref{cor:band-fifth}, any odd integer $k$ with $n < 5k < 4n$ and $\gcd(n, k) = 1$ belongs to the coprime central band, and by~\eqref{eq:chung-lem},
+\[
+  \delta_2(n) \le \nu_2\binom{n}{k} - \nu_2(n p(n)) \le \nu_2\binom{n}{k} - \nu_2(n) = \nu_2\binom{n-1}{k-1}.
+\]
+Since $n - 2 > 0$ is even with $\popcount(n - 2) \in \{1, 2, 3\}$, there are three cases:
+\begin{enumerate}
+  \item \emph{Weight $1$:} $n = 2 + 2^r$ with $r \ge 5$. Put $k = 2^{r-2} + 1$ (odd). Then $4k = n + 2$, so $\gcd(n, k) \mid 2$ and hence $\gcd(n, k) = 1$, while $5k = \frac{5}{4} 2^r + 5 \in (n, 4n)$. In $(1 + 2^r) = 2^{r-2} + (1 + 3 \cdot 2^{r-2})$, base-$2$ carries occur only at $2^{r-1}$ and $2^r$, so $\nu_2\binom{n-1}{k-1} \le 2$.
+  \item \emph{Weight $2$:} $n = 2 + 2^s + 2^r$ with $1 \le s < r$ and $r \ge 4$. Put $k = 2^{r-1} + 1$ (odd). Then $n = 2k + 2^s$, so $\gcd(n, k) = \gcd(2^s, k) = 1$, and $5k = \frac{5}{2} 2^r + 5 \in (n, 4n)$ since $2^s \le 2^{r-1}$. In $(1 + 2^s + 2^r) = 2^{r-1} + (1 + 2^s + 2^{r-1})$, $2^i \mid (k - 1)$ for $1 \le i \le r - 1$ and $n - 1 < 2^i$ for $i \ge r + 1$, so carries can occur only at $i = r$. Hence $\nu_2\binom{n-1}{k-1} \le 1 \le 2$.
+  \item \emph{Weight $3$:} $n = 2 + 2^a + 2^b + 2^c$ with $1 \le a < b < c$ and $c \ge 4$ (so $b \ge 2$). Put $k = 2^{b-1} + 2^{c-1} + 1$ (odd). Again $n = 2k + 2^a$ forces $\gcd(n, k) = \gcd(2^a, k) = 1$, and $5k = 5 \cdot 2^{b-1} + 5 \cdot 2^{c-1} + 5 \in (n, 4n)$. Setting $N = n - 1$ and $u = k - 1 = 2^{b-1} + 2^{c-1}$, we check every carry position $i \ge 1$:
+  \begin{itemize}
+    \item for $1 \le i \le b - 1$, $2^i \mid u$, so $u \bmod 2^i = 0$ and no carry occurs;
+    \item for $b + 1 \le i \le c - 1$, $u \bmod 2^i = 2^{b-1}$ and $(N - u) \bmod 2^i = 1 + 2^a + 2^{b-1}$, whose sum is $1 + 2^a + 2^b < 2^{b+1} \le 2^i$, so no carry occurs;
+    \item for $i \ge c + 1$, $N < 2^{c+1} \le 2^i$, so no carry occurs.
+  \end{itemize}
+  Thus the carry set is a subset of $\{b, c\}$, proving $\nu_2\binom{n-1}{k-1} \le 2$.\qedhere
+\end{enumerate}
+\end{proof}
+
+\section{The $4$-Bit CRT Counterexample Family with $\delta_2(n) \ge 3$}
+
+\subsection{Why $\popcount(n - 2) = 4$ Crosses the Coprimality Barrier}
+
+For $\popcount(n - 2) \le 3$, Theorem~\ref{thm:low-weight} succeeded because one can halve the top one or two binary $1$-bits of $n - 2$ ($c_i = 1/2$, costing $1$ borrow per halved bit, hence at most $2$ borrows total) so that $n - 2k$ is a single power of $2$, making $\gcd(n, k) = 1$ automatic. At binary weight $4$, leaving at most $2$ borrows allows halving at most two of the four bits, so $4k - n$ is never a pure power of $2$. This opens the possibility of choosing the exponents via the Chinese Remainder Theorem so that \emph{every} odd index $k \in (1, n - 1)$ with $\nu_2\binom{n-1}{k-1} \le 2$ shares an odd prime divisor with $n$.
+
+Two subtle obstructions arise in executing this CRT program:
+\begin{enumerate}
+  \item \emph{Prime-power threshold control:} To conclude $\delta_2(n) \ge 4 - 1 = 3$ from $\nu_2(\gcd B_1(n)) \ge 4$, we also need $p(n) \ne 2$. Taking the top two bits at distance $2$ ($e_4 = e_3 + 2$) gives
+  \[
+    n = 2 + 2^{e_1} + 2^{e_2} + 2^{e_3} + 2^{e_3+2} = 2 + 2^{e_1} + 2^{e_2} + 5 \cdot 2^{e_3} > \frac{5}{4} \cdot 2^{e_3 + 2}.
+  \]
+  Theorem~\ref{thm:nagura-54} at $x = 2^{e_3 + 2}$ then guarantees a prime $p \in (2^{e_3+2}, n)$, forcing $p(n) \ne 2$.
+  \item \emph{$2$-adic order compatibility:} Covering pure submask pairs such as $k = 1 + 2^{e_1}$ against $n$ modulo $q$ requires $2^{e_1} \equiv -1 \pmod q$ (forcing $\nu_2(\ord_q(2)) = \nu_2(e_1) + 1$), while covering $k = 1 + 2^{e_1 - 1} + 2^{e_2 - 1}$ can require $2^{e_2 - e_1} \equiv -1 \pmod q$ (forcing $\nu_2(\ord_q(2)) = \nu_2(e_2 - e_1) + 1$). Choosing $(e_1, e_2, e_3) \equiv (6, 10, 12) \pmod{16}$ keeps the $2$-adic valuations of the relevant exponent combinations bounded by $3$, allowing simultaneous CRT solvability across primes $q$ whose multiplicative orders $\ord_q(2) = 2^a \ell$ ($a \le 4$, $\ell = 1$ or odd prime) have pairwise coprime odd parts.
+\end{enumerate}
+
+\subsection{Zero-Gap Propagation and the $18$-Prime Covering Proof}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{The $18$ odd primes $q_j$, multiplicative periods $d_j \mid M$ ($2^{d_j} \equiv 1 \pmod{q_j}$), exponent residues $(r_{j,1}, r_{j,2}, r_{j,3}) = (e_1, e_2, e_3) \bmod d_j$, and power residues $x_{j,i} = 2^{r_{j,i}} \bmod q_j$ satisfying $2 + x_{j,1} + x_{j,2} + 5 x_{j,3} \equiv 0 \pmod{q_j}$.}
+\label{tab:crt-primes}
+\begin{tabular}{rrrrrr}
+\toprule
+$j$ & $q_j$ & $d_j$ & $(r_{j,1}, r_{j,2}, r_{j,3})$ & $(x_{j,1}, x_{j,2}, x_{j,3})$ & Pairs covered \\
+\midrule
+$0$  & $3$     & $2$     & $(0, 0, 0)$         & $(1, 1, 1)$           & $22$ \\
+$1$  & $5$     & $4$     & $(2, 2, 0)$         & $(4, 4, 1)$           & $12$ \\
+$2$  & $7$     & $3$     & $(0, 0, 1)$         & $(1, 1, 2)$           & $11$ \\
+$3$  & $11$    & $10$    & $(0, 2, 8)$         & $(1, 4, 3)$           & $6$  \\
+$4$  & $23$    & $11$    & $(2, 6, 5)$         & $(4, 18, 9)$          & $3$  \\
+$5$  & $439$   & $73$    & $(57, 47, 12)$      & $(144, 7, 145)$       & $1$  \\
+$6$  & $977$   & $488$   & $(142, 258, 244)$   & $(755, 225, 976)$     & $1$  \\
+$7$  & $33329$ & $16664$ & $(8334, 2, 1052)$   & $(33325, 4, 19997)$   & $3$  \\
+$8$  & $59$    & $58$    & $(14, 2, 46)$       & $(41, 4, 26)$         & $1$  \\
+$9$  & $29$    & $28$    & $(10, 18, 0)$       & $(9, 13, 1)$          & $2$  \\
+$10$ & $53$    & $52$    & $(46, 2, 40)$       & $(29, 4, 46)$         & $1$  \\
+$11$ & $1697$  & $848$   & $(630, 714, 204)$   & $(789, 1468, 227)$    & $1$  \\
+$12$ & $179$   & $178$   & $(142, 166, 4)$     & $(80, 17, 16)$        & $1$  \\
+$13$ & $3617$  & $1808$  & $(1126, 906, 492)$  & $(2755, 3613, 2343)$  & $1$  \\
+$14$ & $229$   & $76$    & $(74, 42, 60)$      & $(172, 213, 60)$      & $2$  \\
+$15$ & $1889$  & $472$   & $(294, 274, 36)$    & $(902, 1727, 985)$    & $1$  \\
+$16$ & $47$    & $23$    & $(10, 19, 0)$       & $(37, 3, 1)$          & $1$  \\
+$17$ & $137$   & $68$    & $(22, 10, 24)$      & $(49, 65, 59)$        & $1$  \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{proof}[Proof of Theorem~\ref{thm:counterexample}]
+Fix $t \ge 0$ and write $(e_1, e_2, e_3) = (e_1(t), e_2(t), e_3(t))$ and $n = N_t$. Direct comparison of $R_1, R_2 + M, R_3 + M$ gives $6 \le e_1$, $e_1 + 6 \le e_2$, and $e_2 + 6 \le e_3$, so $\popcount(n - 2) = 4$ and $\nu_2(n) = 1$. For each row $j \in \{0, \dots, 17\}$ of Table~\ref{tab:crt-primes}, $d_j \mid M$, $2^{d_j} \equiv 1 \pmod{q_j}$, $(e_1, e_2, e_3) \equiv (r_{j,1}, r_{j,2}, r_{j,3}) \pmod{d_j}$, and $2 + x_{j,1} + x_{j,2} + 5x_{j,3} \equiv 0 \pmod{q_j}$, so $q_j \mid n$ for all $18$ odd primes $q_j$ (in particular $3 \mid n$, so $n$ is not a prime power and $b(n) \ge 1$). Applying Theorem~\ref{thm:nagura-54} to $x = 2^{e_3+2} \ge 256$ yields a prime $p \in (2^{e_3+2}, 5 \cdot 2^{e_3}) \subset (2^{e_3+2}, n)$; since $n < 2^{e_3+3}$, $p(n) \ne 2$ and $\nu_2(n p(n)) = 1$. Also $k_0 = n/2 + 2$ is odd ($n \equiv 2 \pmod 4$), satisfies $2k_0 - n = 4$ (so $\gcd(n, k_0) = 1$), and lies in $(n/5, 4n/5) \subseteq (b(n), n - b(n))$ by Corollary~\ref{cor:band-fifth}, proving $B_1(n) \ne \varnothing$.
+
+Now let $k \in (b(n), n - b(n))$ with $\gcd(n, k) = 1$, and suppose for contradiction that $\nu_2\binom{n}{k} \le 3$. By~\eqref{eq:chung-lem}, $u := k - 1$ is even, $0 < u < N - 1$ where $N := n - 1$, and $\nu_2\binom{N}{u} \le 2$. Put $M_i := 2^{e_i - 2}$ ($i = 1, 2, 3$), so $N = 1 + 4M_1 + 4M_2 + 20M_3$, $M_1 \ge 16$, $M_2 \ge 64 M_1$, and $M_3 \ge 64 M_2$.
+
+Whenever $N \bmod 2^{e-2} = N \bmod 2^{e-1} = N \bmod 2^e = R$, having $u \bmod 2^{e-2} > R$ forces $u \bmod 2^i \ge u \bmod 2^{e-2} > N \bmod 2^i$ and hence a base-$2$ carry at all three positions $e - 2, e - 1, e$ by~\eqref{eq:no-carry}, contradicting $\nu_2\binom{N}{u} \le 2$. Applying this three-position barrier successively:
+\begin{itemize}
+  \item At $e = e_1$ ($R = 1$), $u \bmod M_1 \le 1$; since $2 \mid u$ and $2 \mid M_1$, $u \bmod M_1 = 0$.
+  \item At $e = e_2$ ($R = 1 + 4M_1$), $u \bmod M_2 \le 1 + 4M_1$; since $M_1 \mid (u \bmod M_2)$ and $M_1 > 1$, $u \bmod M_2 = c_1 M_1$ with $0 \le c_1 \le 4$.
+  \item At $e = e_3$ ($R = 1 + 4M_1 + 4M_2$), $u \bmod M_3 \le 1 + 4M_1 + 4M_2$, giving $u \bmod M_3 = c_1 M_1 + c_2 M_2$ with $0 \le c_2 \le 4$.
+  \item Finally, $u < N < 21 M_3$ gives $u = c_1 M_1 + c_2 M_2 + c_3 M_3$ with $0 \le c_3 \le 20$.
+\end{itemize}
+Next, consider the eight pairwise disjoint carry positions
+\[
+  \{e_1 - 1, e_1\} \;\cup\; \{e_2 - 1, e_2\} \;\cup\; \{e_3 - 1, e_3, e_3 + 1, e_3 + 2\}.
+\]
+At each position $K M_i$ ($K \in \{2, 4\}$ for $i = 1, 2$ and $K \in \{2, 4, 8, 16\}$ for $i = 3$), the lower blocks sum to strictly less than $M_i$, so $(u \bmod KM_i) + ((N - u) \bmod KM_i) \ge K M_i$ whenever $(c_i \bmod K) + ((A_i - c_i) \bmod K) \ge K$ ($A_1 = A_2 = 4$, $A_3 = 20$). Summing over these eight positions yields
+\[
+  \gamma(c_1) + \gamma(c_2) + \tau(c_3) \le \nu_2\binom{N}{u} \le 2,
+\]
+where $\gamma(c) = \sum_{K \in \{2,4\}} \mathbf{1}[(c \bmod K) + ((4-c) \bmod K) \ge K]$ and $\tau(c_3) = \sum_{K \in \{2,4,8,16\}} \mathbf{1}[(c_3 \bmod K) + ((20-c_3) \bmod K) \ge K]$. Because $0 < u < N - 1$, $(c_1, c_2, c_3) \notin \{(0,0,0), (4,4,20)\}$. A finite check over the remaining $118$ triples ($59$ complementary pairs) with $\gamma(c_1) + \gamma(c_2) + \tau(c_3) \le 2$ verifies that for every such triple there exists $j \in \{0, \dots, 17\}$ in Table~\ref{tab:crt-primes} with
+\[
+  4 + c_1 x_{j,1} + c_2 x_{j,2} + c_3 x_{j,3} \equiv 0 \pmod{q_j}.
+\]
+Since $4k = 4u + 4 = 4 + c_1 2^{e_1} + c_2 2^{e_2} + c_3 2^{e_3} \equiv 4 + c_1 x_{j,1} + c_2 x_{j,2} + c_3 x_{j,3} \equiv 0 \pmod{q_j}$ and $q_j$ is odd, $q_j \mid k$. Together with $q_j \mid n$, this contradicts $\gcd(n, k) = 1$. Therefore $\nu_2(\gcd B_1(n)) \ge 4$ and $\delta_2(n) \ge 3$.
+\end{proof}
+
+\section{Scope, Open Questions, and Lean~4 Formalization}
+
+\subsection*{Scope and Remaining Questions}
+While Theorems~\ref{thm:binary-family}--\ref{thm:counterexample} settle Questions~(2) and~(3) of Chung's Section~5 Problem, several natural problems remain open:
+\begin{enumerate}
+  \item \emph{Unboundedness of $\delta_2(n)$:} Iterating the CRT covering method on $m$-bit templates $n = 2 + \sum_{i=1}^m 2^{e_i}$ suggests that $\sup_n \delta_2(n) = \infty$, since for any fixed carry budget $B$, choosing $m > 2^B$ eliminates universal power-of-$2$ linear combinations between $k$ and $n$; proving $\sup_n \delta_2(n) = \infty$ unconditionally requires controlling simultaneous $2$-adic order collisions across all $\le B$-borrow vectors.
+  \item \emph{Smallest counterexample with $\delta_2(n) \ge 3$:} Exhaustive computation shows $\delta_2(n) \le 2$ for all even non-prime-powers $n \le 200{,}000$ ($n \ne 6$), while $N_0$ in Theorem~\ref{thm:counterexample} has exponents of order $10^{25}$. Determining the minimum $n > 6$ with $\delta_2(n) \ge 3$ remains an interesting computational challenge.
+  \item \emph{Odd-prime excess valuations and Conjecture~5.3:} Whether $\delta_q(n)$ can also exceed $2$ at odd primes $q \mid n$, and whether $\nu_3(\gcd B_1(2^r + 2)) = 1$ holds for all $r \equiv 0 \pmod 6$~\cite[Conjecture~5.3]{Chung26}, remain open.
+\end{enumerate}
+
+\subsection*{Lean~4 Formalization Mapping}
+The accompanying Lake project pins Lean~4 and Mathlib at version 4.36.0.
+Files below are in the \texttt{CentralBinomialCoprimeGcd} module directory.
+\begin{itemize}
+  \item \texttt{Basic.lean}: central-band definitions and the valuation identity.
+  \item \texttt{PrimeInterval.lean}: Theorem~\ref{thm:nagura-54}.
+  \item \texttt{InfiniteFamilies.lean}: Theorems~\ref{thm:binary-family} and~\ref{thm:ternary-family}.
+  \item \texttt{LowWeightBound.lean}: Corollary~\ref{cor:band-fifth} and Theorem~\ref{thm:low-weight}.
+  \item \texttt{CounterexampleDelta2Ge3.lean}: Theorem~\ref{thm:counterexample} and Corollary~\ref{cor:negative-q3}.
+\end{itemize}
+Run \texttt{lake build}, then use the \texttt{AxiomAudit.lean} command in the README
+to check the main declarations. The audit reports only the standard Lean axioms.
+The source proves the two existence/valuation questions above, not the full
+classification asked for in Question~(1).
+
+\subsection*{Acknowledgements}
+AI assistance from Gemini Carbon 4 was used in proof exploration, Lean~4 formalization, and manuscript preparation.
+
+\begin{thebibliography}{99}
+
+\bibitem{Alb72}
+J.~Albree, The gcd of certain binomial coefficients,
+\emph{Math. Mag.} \textbf{45} (1972), 259--261,
+\url{https://doi.org/10.2307/2688616}.
+
+\bibitem{CYZ23}
+S.~Chiu, P.~Yuan, and T.~Zhou, On the greatest common divisor of binomial coefficients,
+\emph{Bull. Korean Math. Soc.} \textbf{60} (2023), no.~4, 863--872,
+\url{https://doi.org/10.4134/BKMS.b220166}.
+
+\bibitem{Chung26}
+C.-L.~Chung, On the greatest common divisor of central binomial coefficients with coprime lower and upper indices,
+preprint (Dec.~7, 2026), \texttt{arXiv:2612.11603v1},
+\url{https://arxiv.org/abs/2612.11603}.
+
+\bibitem{CY26}
+C.-L.~Chung and T.-C.~Yang, The greatest common divisor of binomial coefficients with non-coprime indices,
+\emph{Mediterr. J. Math.} \textbf{23} (2026), no.~7, Article~209,
+\url{https://doi.org/10.1007/s00009-026-03202-3}.
+
+\bibitem{CYZ25}
+C.-L.~Chung, T.-C.~Yang, and K.~Zhou, The greatest common divisor of sets of binomial coefficients with restrictions,
+\emph{Contemp. Math.} \textbf{6} (2025), no.~1, 971--985,
+\url{https://doi.org/10.37256/cm.6120255017}.
+
+\bibitem{Granv}
+A.~Granville, Arithmetic properties of binomial coefficients~I: Binomial coefficients modulo prime powers,
+in \emph{Organic Mathematics} (Burnaby, BC, 1995), CMS Conf. Proc., vol.~20, Amer. Math. Soc., Providence, RI, 1997, pp.~253--276.
+
+\bibitem{Hong16}
+S.~Hong, The greatest common divisor of certain binomial coefficients,
+\emph{C. R. Math. Acad. Sci. Paris} \textbf{354} (2016), no.~8, 756--761,
+\url{https://doi.org/10.1016/j.crma.2016.06.001}.
+
+\bibitem{JOS85}
+H.~Joris, C.~Oestreicher, and J.~Steinig, The greatest common divisor of certain sets of binomial coefficients,
+\emph{J. Number Theory} \textbf{21} (1985), no.~1, 101--119,
+\url{https://doi.org/10.1016/0022-314X(85)90013-7}.
+
+\bibitem{Kummer}
+E.~E.~Kummer, \"{U}ber die Erg\"{a}nzungss\"{a}tze zu den allgemeinen Reciprocit\"{a}tsgesetzen,
+\emph{J. Reine Angew. Math.} \textbf{44} (1852), 93--146,
+\url{https://doi.org/10.1515/crll.1852.44.93}.
+
+\bibitem{Mendel71}
+N.~S.~Mendelsohn, Divisors of binomial coefficients,
+\emph{Amer. Math. Monthly} \textbf{78} (1971), no.~2, 201--202,
+\url{https://doi.org/10.2307/2317643}.
+
+\bibitem{Nagura52}
+J.~Nagura, On the interval containing at least one prime number,
+\emph{Proc. Japan Acad.} \textbf{28} (1952), no.~4, 177--181,
+\url{https://doi.org/10.3792/pja/1195570997}.
+
+\bibitem{Ram}
+B.~Ram, Common factors of $n!/(m!(n-m)!)$ ($m = 1, 2, \dots, n-1$),
+\emph{J. Indian Math. Club (Madras)} \textbf{1} (1909), 39--43.
+
+\bibitem{Soule}
+C.~Soul\'{e}, Secant varieties and successive minima,
+\emph{J. Algebraic Geom.} \textbf{13} (2004), no.~2, 323--341,
+\url{https://doi.org/10.1090/S1056-3911-03-00351-5}.
+
+\bibitem{Xiao22}
+J.~Xiao, P.~Yuan, and X.~Lin, The greatest common divisor of certain set of binomial coefficients,
+\emph{Math. Theory Appl.} \textbf{42} (2022), no.~1, 85--91.
+
+\end{thebibliography}
+\end{document}

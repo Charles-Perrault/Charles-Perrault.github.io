@@ -1,23 +1,8 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" href="../icon.png"><title>Lean proof: Domatic Bounds for Split Graphs</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title"><img src="../icon.png" width="20" height="20" alt=""> Lean proof: Domatic Bounds for Split Graphs</h1><nav class="bar" aria-label="File actions"><a href="../">← File list</a><a href="./">Read paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><details open><summary>DomaticSplitGraphs.lean</summary><pre><code>import DomaticSplitGraphs.Defs
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" href="../icon.png"><title>Lean proof: Domatic Bounds for Split Graphs</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title"><img src="../icon.png" width="20" height="20" alt=""> Lean proof: Domatic Bounds for Split Graphs</h1><nav class="bar" aria-label="File actions"><a href="../">← File list</a><a href="./">Read paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><details open><summary>DomaticSplitGraphs.lean</summary><pre>import DomaticSplitGraphs.Defs
 import DomaticSplitGraphs.TriangleBlowup
 import DomaticSplitGraphs.FiniteLLL
 import DomaticSplitGraphs.MainTheorem
-</code></pre></details><details><summary>scripts/audit_axioms.lean</summary><pre><code>import DomaticSplitGraphs
-
-#print axioms DomaticSplitGraphs.isSplitGraph_triangleBlowup
-#print axioms DomaticSplitGraphs.isDoubleStarFree_triangleBlowup
-#print axioms DomaticSplitGraphs.minDegree_triangleBlowup
-#print axioms DomaticSplitGraphs.domaticNumber_triangleBlowup
-#print axioms DomaticSplitGraphs.triangleBlowup_two_not_domatically_full
-#print axioms DomaticSplitGraphs.triangleBlowup_even_family
-#print axioms DomaticSplitGraphs.exists_coloring_of_symmetric_lll
-#print axioms DomaticSplitGraphs.exists_coloring_of_bernoulli_lll
-#print axioms DomaticSplitGraphs.card_sdiff_indepNeighbors_le
-#print axioms DomaticSplitGraphs.hasDomaticPartition_domBound
-#print axioms DomaticSplitGraphs.domBound_le_domaticNumber
-#print axioms DomaticSplitGraphs.forb_balanced_doubleStar_split_domBounded
-#print axioms DomaticSplitGraphs.forb_doubleStar_split_domBounded
-</code></pre></details><details><summary>DomaticSplitGraphs/Defs.lean</summary><pre><code>import Mathlib.Combinatorics.SimpleGraph.Basic
+</pre></details><details><summary>DomaticSplitGraphs/Defs.lean</summary><pre>import Mathlib.Combinatorics.SimpleGraph.Basic
 import Mathlib.Combinatorics.SimpleGraph.Clique
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Combinatorics.SimpleGraph.Maps
@@ -320,7 +305,7 @@ theorem IsDoubleStarFree.mono {s t s&#x27; t&#x27; : ℕ} {V : Type*} {G : Simpl
 end SplitAndDoubleStar
 
 end DomaticSplitGraphs
-</code></pre></details><details><summary>DomaticSplitGraphs/FiniteLLL.lean</summary><pre><code>import Mathlib.Algebra.Order.Ring.Pow
+</pre></details><details><summary>DomaticSplitGraphs/FiniteLLL.lean</summary><pre>import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Finset.Prod
 import Mathlib.Data.Fintype.BigOperators
@@ -780,7 +765,7 @@ theorem exists_coloring_of_bernoulli_lll {k m D : ℕ} (hk : 2 ≤ k)
 end SymmetricLLL
 
 end DomaticSplitGraphs
-</code></pre></details><details><summary>DomaticSplitGraphs/MainTheorem.lean</summary><pre><code>import DomaticSplitGraphs.Defs
+</pre></details><details><summary>DomaticSplitGraphs/MainTheorem.lean</summary><pre>import DomaticSplitGraphs.Defs
 import DomaticSplitGraphs.FiniteLLL
 import Mathlib.Data.Nat.Log
 
@@ -1431,7 +1416,7 @@ theorem forb_doubleStar_split_domBounded (s t : ℕ) :
 end MainTheorem
 
 end DomaticSplitGraphs
-</code></pre></details><details><summary>DomaticSplitGraphs/TriangleBlowup.lean</summary><pre><code>import DomaticSplitGraphs.Defs
+</pre></details><details><summary>DomaticSplitGraphs/TriangleBlowup.lean</summary><pre>import DomaticSplitGraphs.Defs
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.Sum
@@ -1869,4 +1854,19 @@ theorem triangleBlowup_even_family (m : ℕ) (hm : 1 ≤ m) :
     omega
 
 end DomaticSplitGraphs
-</code></pre></details></section><footer>Mathematical Proofs</footer></main></html>
+</pre></details><details><summary>scripts/audit_axioms.lean</summary><pre>import DomaticSplitGraphs
+
+#print axioms DomaticSplitGraphs.isSplitGraph_triangleBlowup
+#print axioms DomaticSplitGraphs.isDoubleStarFree_triangleBlowup
+#print axioms DomaticSplitGraphs.minDegree_triangleBlowup
+#print axioms DomaticSplitGraphs.domaticNumber_triangleBlowup
+#print axioms DomaticSplitGraphs.triangleBlowup_two_not_domatically_full
+#print axioms DomaticSplitGraphs.triangleBlowup_even_family
+#print axioms DomaticSplitGraphs.exists_coloring_of_symmetric_lll
+#print axioms DomaticSplitGraphs.exists_coloring_of_bernoulli_lll
+#print axioms DomaticSplitGraphs.card_sdiff_indepNeighbors_le
+#print axioms DomaticSplitGraphs.hasDomaticPartition_domBound
+#print axioms DomaticSplitGraphs.domBound_le_domaticNumber
+#print axioms DomaticSplitGraphs.forb_balanced_doubleStar_split_domBounded
+#print axioms DomaticSplitGraphs.forb_doubleStar_split_domBounded
+</pre></details></section><footer>Mathematical Proofs — Author: Charlie Perrault | AI assistance: Gemini Carbon 4</footer></main></html>

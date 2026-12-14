@@ -1,5 +1,3 @@
-%% Standalone LaTeX Manuscript -- Marker: PAPER-DRAFT-DEC13
-%% Project: Lean Proof 4.3 - Three Signed Prefix Reversals in Hyperoctahedral Groups
 \documentclass[11pt,reqno]{amsart}
 
 \usepackage{amsmath,amssymb,amsthm,mathtools}
@@ -34,17 +32,16 @@
 
 \title[Three Signed Prefix Reversals in Hyperoctahedral Groups]{Cohomological Sign-Kernel Tetrachotomy and Generation of Hyperoctahedral Groups by Three Signed Prefix Reversals}
 
-\author{Charlie Perrault and Gemini Carbon 4}
+\author{Charlie Perrault}
 \date{December 13, 2026}
 \subjclass[2020]{Primary 20B30, 20F55, 05C25; Secondary 20J06, 68V20}
 \keywords{Hyperoctahedral group, burnt pancake graph, signed prefix reversals, cubic Cayley graphs, group cohomology, Lean 4 formalization}
 
 \setlength{\emergencystretch}{3em}
-\setlength{\emergencystretch}{3em}
 \begin{document}
 
 \begin{abstract}
-Let $B_n = \Z_2 \wr \Sym_n = \F_2^n \rtimes \Sym_n$ be the hyperoctahedral group of signed permutations of $[n] = \{0, 1, \dots, n-1\}$ of order $2^n n!$, and for $1 \le t \le n$ let $\tilde{r}_t = (\ele{t}, r_t) \in B_n$ denote the signed (burnt) prefix reversal that reverses the first $t$ positions and negates their signs. Extending the recent characterization of unoriented three-prefix-reversal generation of $\Sym_n$ by Blanco, Golubyatnikov, Konstantinova, Luo, Maslova, and Nikiforov (2026), we classify the signed subgroup $\tilde{H} = \langle \tilde{r}_k, \tilde{r}_m, \tilde{r}_n \rangle \le B_n$ ($1 \le k < m < n$, $n \ge 4$) whenever its unoriented projection $H = \langle r_k, r_m, r_n \rangle \le \Sym_n$ contains $\Alt_n$, and we determine when three burnt prefix reversals generate $B_n$.
+Let $B_n = \Z_2 \wr \Sym_n = \F_2^n \rtimes \Sym_n$ be the hyperoctahedral group of signed permutations of $[n] = \{0, 1, \dots, n-1\}$ of order $2^n n!$, and for $1 \le t \le n$ let $\tilde{r}_t = (\ele{t}, r_t) \in B_n$ denote the signed (burnt) prefix reversal that reverses the first $t$ positions and negates their signs. As a self-posed signed extension of the recent unoriented three-prefix-reversal characterization in $\Sym_n$ by Blanco, Golubyatnikov, Konstantinova, Luo, and Maslova (\texttt{arXiv:2612.09987v1}, December 2026), we classify the signed subgroup $\tilde{H} = \langle \tilde{r}_k, \tilde{r}_m, \tilde{r}_n \rangle \le B_n$ ($1 \le k < m < n$, $n \ge 4$) whenever its unoriented projection $H = \langle r_k, r_m, r_n \rangle \le \Sym_n$ contains $\Alt_n$, and determine when three burnt prefix reversals generate $B_n$.
 
 First, we give elementary, self-contained proofs that for $n \ge 5$ the only $\F_2[\Alt_n]$-submodules of $\F_2^n$ are $\{\zerovec\}$, $\langle \onevec \rangle$, $\onevec^\perp$, and $\F_2^n$ of dimensions $0, 1, n-1, n$, and that $H^1(H, \F_2^n / \langle \onevec \rangle) = 0$ whenever $\Alt_n \le H \le \Sym_n$. Second, we prove the \emph{Cohomological Sign-Kernel Tetrachotomy Theorem}: whenever $n \ge 4$ and $1 \le k < m < n$ satisfy $\Alt_n \le H = \langle r_k, r_m, r_n \rangle$, the pure sign-flip kernel $K = \{v \in \F_2^n : (v, \mathrm{id}) \in \tilde{H}\}$ falls into one of four mutually exclusive regimes:
 \begin{enumerate}[label=(\roman*),nosep]
@@ -53,7 +50,7 @@ First, we give elementary, self-contained proofs that for $n \ge 5$ the only $\F
   \item \emph{Regime II (Demazure Hyperplane, $K = \onevec^\perp$, $\dim K = n-1$, $[\Z_2 \wr H : \tilde{H}] = 2$)}: holds if and only if $\neg(n \text{ odd} \wedge k, m \text{ even})$ and $\{k \bmod 4, m \bmod 4, n \bmod 4\} \subseteq \{0, 3\}$;
   \item \emph{Regime III (Full Wreath Product, $K = \F_2^n$, $\dim K = n$, $\tilde{H} = \Z_2 \wr H$)}: holds in all other cases.
 \end{enumerate}
-Third, we prove via commuting squares in dihedral groups that $\langle \tilde{r}_1, \tilde{r}_m, \tilde{r}_n \rangle \neq B_n$ for all $n \ge 4$, deduce the exact criterion for $\langle \tilde{r}_k, \tilde{r}_m, \tilde{r}_n \rangle = B_n$ (including automatic lifting $\tilde{H} = B_n \iff H = \Sym_n$ whenever $n \equiv 2 \pmod 4$), construct unconditional infinite families in Regimes Ib, II, and III alongside the minimal split witness $(4,8,11)$ in Regime Ia, and derive asymptotic regime densities from the unoriented counts of Blanco et al. Every algebraic, cohomological, and group-generation theorem in this paper (all main results except the analytic M\"obius-inversion asymptotic corollary) is formally certified in Lean~4.36.0 with Mathlib using only the standard axioms \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}.
+Third, we prove unconditionally via commuting squares in dihedral groups that $\langle \tilde{r}_1, \tilde{r}_m, \tilde{r}_n \rangle \neq B_n$ for all $n \ge 4$, establish the unconditional reduction $\langle \tilde{r}_k, \tilde{r}_m, \tilde{r}_n \rangle = B_n \iff \langle r_k, r_m, r_n \rangle = \Sym_n \wedge \neg(n \text{ odd} \wedge k,m \text{ even}) \wedge \{k,m,n\} \not\subseteq \{0,3\} \pmod 4$ (yielding automatic lifting $\tilde{H} = B_n \iff H = \Sym_n$ whenever $n \equiv 2 \pmod 4$), and construct unconditional infinite families in Regimes Ib, II, and III alongside the minimal split witness $(4,8,11)$ in Regime Ia. Combining this reduction with the unoriented criterion of Blanco et al.\ (\texttt{arXiv:2612.09987v1}, Theorem~2)---carried in Lean as an explicit hypothesis \texttt{hBlanco}---gives the conditional arithmetic criterion for $\tilde{H} = B_n$, while M\"obius-inversion regime densities follow as a prose-only corollary (Proposition~\ref{prop:asymptotics}, not formalized in Lean). All unconditional algebraic, cohomological, and group-generation theorems and the conditional \texttt{hBlanco} bridge are certified in Lean~4.36.0 with Mathlib using only \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}.
 \end{abstract}
 
 \maketitle
@@ -64,7 +61,7 @@ The \emph{pancake graph} $\mathcal{P}_n = \Cay(\Sym_n, \{r_2, \dots, r_n\})$, ar
 
 In a recent two-part breakthrough, Blanco, Golubyatnikov, Konstantinova, Maslova, and Nikiforov~\cite{BGKMN26} and Blanco, Golubyatnikov, Konstantinova, Luo, and Maslova~\cite{BGKLM26} (with related index-relation obstructions by Lei, Zhao, Zhu, and Wu~\cite{LZZW26}) completely solved the unoriented three-prefix-reversal generation problem in $\Sym_n$, establishing necessary and sufficient arithmetic conditions on $1 < k < m < n$ for $\langle r_k, r_m, r_n \rangle$ to equal $\Sym_n$ or contain $\Alt_n$.
 
-In this paper we study the signed counterpart in the hyperoctahedral group $B_n = \Z_2 \wr \Sym_n = \F_2^n \rtimes \Sym_n$: given three distinct reversal lengths $1 \le k < m < n$ ($n \ge 4$), what is the structure of the signed subgroup $\tilde{H}_{k,m,n} = \langle \tilde{r}_k, \tilde{r}_m, \tilde{r}_n \rangle \le B_n$, and when is the cubic burnt pancake graph $\Cay(B_n, \{\tilde{r}_k, \tilde{r}_m, \tilde{r}_n\})$ connected (equivalently, $\tilde{H}_{k,m,n} = B_n$)?
+In this paper we formulate and study the self-posed signed counterpart in the hyperoctahedral group $B_n = \Z_2 \wr \Sym_n = \F_2^n \rtimes \Sym_n$: given three distinct reversal lengths $1 \le k < m < n$ ($n \ge 4$), what is the structure of the signed subgroup $\tilde{H}_{k,m,n} = \langle \tilde{r}_k, \tilde{r}_m, \tilde{r}_n \rangle \le B_n$, and when is the cubic burnt pancake graph $\Cay(B_n, \{\tilde{r}_k, \tilde{r}_m, \tilde{r}_n\})$ connected (equivalently, $\tilde{H}_{k,m,n} = B_n$)?
 
 At first sight, one might expect that whenever $H = \langle r_k, r_m, r_n \rangle = \Sym_n$, its signed counterpart $\tilde{H}$ either generates the full wreath product $B_n = \F_2^n \rtimes \Sym_n$ or falls into the index-$2$ Demazure (even-hyperoctahedral) subgroup $\onevec^\perp \rtimes \Sym_n$ of Coxeter type $D_n$ via a sign-sum parity homomorphism. Instead, a striking cohomological collapse occurs whenever $n$ is odd and $k, m$ are both even: conjugating $\tilde{H}$ inside $B_n$ by the alternating position-parity vector $p = (0, 1, 0, 1, \dots) \in \F_2^n$ simultaneously strips the sign components of $\tilde{r}_k$ and $\tilde{r}_m$ to $\zerovec$ while mapping $\tilde{r}_n$ to $(\onevec, r_n)$, where $\onevec = (1,\dots,1)$ is central in $B_n$. Moreover, this diagonal collapse bifurcates into two distinct regimes:
 \begin{itemize}[nosep]
@@ -339,7 +336,7 @@ For Theorem~\ref{thm:generation}: Part~(a) follows from Lemma~\ref{lem:k1} since
 \subsection{Asymptotic Densities Across Regimes}\label{subsec:asymptotics}
 Let $f_B(n)$ denote the number of pairs $(k, m)$ with $1 \le k < m < n$ such that $\langle \tilde{r}_k, \tilde{r}_m, \tilde{r}_n \rangle = B_n$. By Blanco et al.~\cite[Theorem~2 and Corollary~3]{BGKLM26}, up to $O(n \log n)$, unoriented $\Sym_n$-generating triples correspond to coprime pairs $(a, b) = (n-k, n-m)$ with $1 \le b < a$, $a + b \le n$ lying in $|\mathcal{R}_n| \in \{6, 9, 8, 12\}$ admissible residue classes modulo $4$ (for $n \equiv 0, 1, 2, 3 \pmod 4$), with each admissible residue class contributing $\frac{n^2}{8\pi^2} + O(n \log n)$.
 
-\begin{proposition}[{Asymptotic Partition of $\Sym_n$-Generating Triples; Paper Corollary of~{\cite[Corollary~3]{BGKLM26}}}]\label{prop:asymptotics}
+\begin{proposition}[{Asymptotic Partition of $\Sym_n$-Generating Triples; Prose-Only Corollary of~{\cite[Corollary~3]{BGKLM26}}}]\label{prop:asymptotics}
 Assuming~\cite[Theorem~2 and Corollary~3]{BGKLM26}, as $n \to \infty$ the number $f_B(n)$ of triples $\{\tilde{r}_k, \tilde{r}_m, \tilde{r}_n\}$ generating $B_n$ satisfies
 \[
   f_B(n) = \begin{cases}
@@ -426,7 +423,7 @@ To ensure complete clarity regarding what is proved unconditionally, what relies
 \section{Reproducibility and Lean 4 Formalization Appendix}\label{app:lean}
 
 \subsection{Pinned Toolchain, Manifest, and Build Instructions}\label{subsec:build}
-The formalization resides in the standalone Lake workspace \texttt{proof-4.3-three-signed-prefix-reversals}:
+The formalization resides in the \texttt{Lean/} directory of the companion archive:
 \begin{itemize}[nosep]
   \item \textbf{Lean Toolchain} (\texttt{lean-toolchain}): \texttt{leanprover/\allowbreak{}lean4:v4.36.0}.
   \item \textbf{Pinned Mathlib} (\texttt{lakefile.toml}, \texttt{lake-manifest.json}): \texttt{leanprover-community/\allowbreak{}mathlib4} tag \texttt{v4.36.0}, commit \texttt{fc4f59e577feb1a4956671bc04ac18aaaf8cd842}, together with its eight pinned dependencies (\texttt{plausible} \texttt{054b228ce0}, \texttt{LeanSearchClient} \texttt{4fb58e749e}, \texttt{importGraph} \texttt{8370c640af}, \texttt{proofwidgets} \texttt{2f0f3520da}, \texttt{aesop} \texttt{66ff77cf0c}, \texttt{Qq} \texttt{ff055a2fcc}, \texttt{batteries} \texttt{b4b25a3886}, \texttt{Cli} \texttt{50810f72af}).
@@ -434,7 +431,7 @@ The formalization resides in the standalone Lake workspace \texttt{proof-4.3-thr
   \begin{verbatim}
   lake build
   \end{verbatim}
-  from \texttt{proof-4.3-three-signed-prefix-reversals} compiles all 3,522 targets cleanly with zero warnings or errors and executes \texttt{SignedPrefixReversals/\allowbreak{}Audit.lean}.
+  from \texttt{Lean/} compiles all targets cleanly with zero warnings or errors and executes \texttt{SignedPrefixReversals/\allowbreak{}Audit.lean}.
 \end{itemize}
 
 \subsection{Declaration Correspondence Table}\label{subsec:decl-map}
@@ -498,6 +495,9 @@ Module \texttt{SignedPrefixReversals/\allowbreak{}Audit.lean} invokes \texttt{\#
 
 Every declaration reports \texttt{depends on axioms: [propext, Classical.choice, Quot.sound]}, and source-level inspection across all \texttt{.lean} files confirms zero occurrences of \texttt{sorry}, \texttt{admit}, \texttt{native\_\allowbreak{}decide}, or custom \texttt{axiom} declarations.
 
+\subsection*{Acknowledgements}
+AI assistance from Gemini Carbon 4 was used in algebraic exploration, Lean~4 formalization, and manuscript preparation.
+
 \begin{thebibliography}{99}
 
 \bibitem{AK89}
@@ -528,7 +528,7 @@ Discrete Appl.\ Math.\ \textbf{271} (2019), 1--14.
 \bibitem{BGKLM26}
 S.~A.~Blanco, M.~P.~Golubyatnikov, E.~V.~Konstantinova, A.~Luo, and N.~V.~Maslova,
 \emph{Generating the symmetric group by three prefix reversals-II},
-arXiv preprint \href{https://arxiv.org/abs/2612.09987}{arXiv:2612.09987} (December 6, 2026).
+arXiv preprint \href{https://arxiv.org/abs/2612.09987v1}{arXiv:2612.09987v1} (December 6, 2026).
 
 \bibitem{BGKMN26}
 S.~A.~Blanco, M.~P.~Golubyatnikov, E.~V.~Konstantinova, N.~V.~Maslova, and L.~A.~Nikiforov,

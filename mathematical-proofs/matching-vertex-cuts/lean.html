@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" href="../icon.png"><title>Lean proof: Matching Minimum Vertex Cuts</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title"><img src="../icon.png" width="20" height="20" alt=""> Lean proof: Matching Minimum Vertex Cuts</h1><nav class="bar" aria-label="File actions"><a href="../">← File list</a><a href="./">Read paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><details open><summary>MatchingMinCuts.lean</summary><pre><code>import MatchingMinCuts.Defs
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" href="../icon.png"><title>Lean proof: Matching Minimum Vertex Cuts</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title"><img src="../icon.png" width="20" height="20" alt=""> Lean proof: Matching Minimum Vertex Cuts</h1><nav class="bar" aria-label="File actions"><a href="../">← File list</a><a href="./">Read paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><details open><summary>MatchingMinCuts.lean</summary><pre>import MatchingMinCuts.Defs
 import MatchingMinCuts.CliqueClosure
 import MatchingMinCuts.Wheel
 import MatchingMinCuts.Extremal
@@ -29,7 +29,444 @@ Main verified theorems exported in namespace `MatchingMinCuts`:
 #print axioms MatchingMinCuts.minVertexCut_wheelGraph_induces_P3
 #print axioms MatchingMinCuts.extremal_characterization_wheel
 #print axioms MatchingMinCuts.extremal_characterization_wheel_of_five_le
-</code></pre></details><details><summary>MatchingMinCuts/Defs.lean</summary><pre><code>import Mathlib.Combinatorics.SimpleGraph.Basic
+</pre></details><details><summary>MatchingMinCuts/CliqueClosure.lean</summary><pre>import MatchingMinCuts.Defs
+
+open Finset
+
+namespace MatchingMinCuts
+
+section CliqueClosure
+
+variable {V : Type*}
+
+/-- Deleting `v` from `G` and completing its open neighborhood `N_G(v)` into a clique
+on `{u : V // u ≠ v}`. -/
+def cliqueClosure (G : SimpleGraph V) (v : V) : SimpleGraph {u : V // u ≠ v} where
+  Adj a b := a ≠ b ∧ (G.Adj a.1 b.1 ∨ (G.Adj v a.1 ∧ G.Adj v b.1))
+  symm := ⟨fun _ _ h =&gt;
+    ⟨h.1.symm, h.2.elim (fun ha =&gt; Or.inl ha.symm) (fun ⟨h1, h2⟩ =&gt; Or.inr ⟨h2, h1⟩)⟩⟩
+  loopless := ⟨fun _ h =&gt; h.1 rfl⟩
+
+instance instDecidableRelCliqueClosure [DecidableEq V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (v : V) : DecidableRel (cliqueClosure G v).Adj := fun a b =&gt;
+  inferInstanceAs (Decidable (a ≠ b ∧ (G.Adj a.1 b.1 ∨ (G.Adj v a.1 ∧ G.Adj v b.1))))
+
+/-- Lift a vertex subset from `{u : V // u ≠ v}` to `Finset V`. -/
+def liftCut (v : V) (S : Finset {u : V // u ≠ v}) : Finset V :=
+  S.map (Function.Embedding.subtype (· ≠ v))
+
+@[simp]
+theorem card_liftCut (v : V) (S : Finset {u : V // u ≠ v}) : #(liftCut v S) = #S :=
+  card_map _
+
+theorem notMem_liftCut_self (v : V) (S : Finset {u : V // u ≠ v}) : v ∉ liftCut v S := by
+  simp [liftCut]
+
+@[simp]
+theorem mem_liftCut_iff (v : V) (S : Finset {u : V // u ≠ v}) (u : {u : V // u ≠ v}) :
+    u.1 ∈ liftCut v S ↔ u ∈ S := by
+  simp [liftCut, u.2]
+
+private theorem notMem_of_notMem_liftCut {v : V} {S : Finset {u : V // u ≠ v}}
+    {x : {u : V // u ≠ v}} (hx : x.1 ∉ liftCut v S) : x ∉ S :=
+  fun hm =&gt; hx ((mem_liftCut_iff v S x).mpr hm)
+
+private theorem walk_shortcut_aux {G : SimpleGraph V} {v : V}
+    {S : Finset {u : V // u ≠ v}} {a b : {w : V // w ∉ liftCut v S}}
+    (p : (deleteVerts G (liftCut v S)).Walk a b) (hb : b.1 ≠ v) :
+    (∀ ha : a.1 ≠ v,
+      (deleteVerts (cliqueClosure G v) S).Reachable
+        ⟨⟨a.1, ha⟩, notMem_of_notMem_liftCut a.2⟩
+        ⟨⟨b.1, hb⟩, notMem_of_notMem_liftCut b.2⟩) ∧
+    (a.1 = v → ∃ (z : {u : V // u ≠ v}) (hz : z ∉ S),
+      G.Adj v z.1 ∧
+      (deleteVerts (cliqueClosure G v) S).Reachable
+        ⟨z, hz⟩
+        ⟨⟨b.1, hb⟩, notMem_of_notMem_liftCut b.2⟩) := by
+  induction p with
+  | nil =&gt;
+    exact ⟨fun _ =&gt; SimpleGraph.Reachable.refl _, fun hav =&gt; (hb hav).elim⟩
+  | @cons u m w hadj q ih =&gt;
+    have hadjG : G.Adj u.1 m.1 := hadj
+    have ih&#x27; := ih hb
+    refine ⟨fun hu =&gt; ?_, fun huv =&gt; ?_⟩
+    · by_cases hmv : m.1 = v
+      · obtain ⟨z, hz, hvz, hrz⟩ := ih&#x27;.2 hmv
+        have hvu : G.Adj v u.1 := Eq.subst (motive := fun t =&gt; G.Adj t u.1) hmv hadjG.symm
+        let u₀ : {x : {y : V // y ≠ v} // x ∉ S} := ⟨⟨u.1, hu⟩, notMem_of_notMem_liftCut u.2⟩
+        let z₀ : {x : {y : V // y ≠ v} // x ∉ S} := ⟨z, hz⟩
+        by_cases huz : u₀ = z₀
+        · change (deleteVerts (cliqueClosure G v) S).Reachable u₀ _
+          rw [huz]
+          exact hrz
+        · have hne_sub : (⟨u.1, hu⟩ : {y : V // y ≠ v}) ≠ z := fun h =&gt; huz (Subtype.ext h)
+          have hcc : (deleteVerts (cliqueClosure G v) S).Adj u₀ z₀ :=
+            ⟨hne_sub, Or.inr ⟨hvu, hvz⟩⟩
+          exact hcc.reachable.trans hrz
+      · have hrm := ih&#x27;.1 hmv
+        let u₀ : {x : {y : V // y ≠ v} // x ∉ S} := ⟨⟨u.1, hu⟩, notMem_of_notMem_liftCut u.2⟩
+        let m₀ : {x : {y : V // y ≠ v} // x ∉ S} := ⟨⟨m.1, hmv⟩, notMem_of_notMem_liftCut m.2⟩
+        have hne_sub : (⟨u.1, hu⟩ : {y : V // y ≠ v}) ≠ ⟨m.1, hmv⟩ :=
+          fun h =&gt; G.ne_of_adj hadjG (Subtype.mk.inj h)
+        have hcc : (deleteVerts (cliqueClosure G v) S).Adj u₀ m₀ :=
+          ⟨hne_sub, Or.inl hadjG⟩
+        exact hcc.reachable.trans hrm
+    · have hvm : G.Adj v m.1 := Eq.subst (motive := fun t =&gt; G.Adj t m.1) huv hadjG
+      have hmv : m.1 ≠ v := (G.ne_of_adj hvm).symm
+      exact ⟨⟨m.1, hmv⟩, notMem_of_notMem_liftCut m.2, hvm, ih&#x27;.1 hmv⟩
+
+theorem IsVertexCut.lift_cliqueClosure {G : SimpleGraph V} {v : V}
+    {S : Finset {u : V // u ≠ v}} (hcut : IsVertexCut (cliqueClosure G v) S) :
+    IsVertexCut G (liftCut v S) := by
+  rw [isVertexCut_iff] at hcut ⊢
+  obtain ⟨u, hu, w, hw, hnr⟩ := hcut
+  have hu&#x27; : u.1 ∉ liftCut v S := (mem_liftCut_iff v S u).not.mpr hu
+  have hw&#x27; : w.1 ∉ liftCut v S := (mem_liftCut_iff v S w).not.mpr hw
+  refine ⟨u.1, hu&#x27;, w.1, hw&#x27;, ?_⟩
+  rintro ⟨p⟩
+  exact hnr ((walk_shortcut_aux p w.2).1 u.2)
+
+theorem card_subtype_ne [Fintype V] [DecidableEq V] (v : V) :
+    Fintype.card {u : V // u ≠ v} = Fintype.card V - 1 := by
+  have heq : Fintype.card {u : V // u ≠ v} = #(univ.erase v) := by
+    rw [← Fintype.card_coe]
+    refine Fintype.card_congr
+      { toFun := fun x =&gt; ⟨x.1, mem_erase.mpr ⟨x.2, mem_univ x.1⟩⟩
+        invFun := fun y =&gt; ⟨y.1, (mem_erase.mp y.2).1⟩
+        left_inv := fun _ =&gt; rfl
+        right_inv := fun _ =&gt; rfl }
+  rw [heq, card_erase_of_mem (mem_univ v), card_univ]
+
+theorem cliqueClosure_connected [Fintype V] [DecidableEq V] {G : SimpleGraph V} (v : V)
+    (hcard : 2 ≤ Fintype.card V) (hconn : G.Connected) :
+    (cliqueClosure G v).Connected := by
+  have hne : Nonempty {u : V // u ≠ v} := by
+    have hpos : 0 &lt; Fintype.card {u : V // u ≠ v} := by
+      rw [card_subtype_ne]
+      omega
+    exact Fintype.card_pos_iff.mp hpos
+  refine { preconnected := fun x y =&gt; ?_, nonempty := hne }
+  obtain ⟨p₀⟩ := hconn x.1 y.1
+  let toDel : G →g deleteVerts G (liftCut v ∅) :=
+    { toFun := fun z =&gt; ⟨z, by simp [liftCut]⟩
+      map_rel&#x27; := fun hadj =&gt; hadj }
+  have hr := (walk_shortcut_aux (p₀.map toDel) y.2).1 x.2
+  let fromDel : deleteVerts (cliqueClosure G v) ∅ →g cliqueClosure G v :=
+    { toFun := Subtype.val
+      map_rel&#x27; := fun hadj =&gt; hadj }
+  exact hr.map fromDel
+
+theorem maxDegree_induce_liftCut_le [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (v : V) (S : Finset {u : V // u ≠ v}) :
+    (G.induce (liftCut v S : Set V)).maxDegree ≤
+      ((cliqueClosure G v).induce (S : Set {u : V // u ≠ v})).maxDegree := by
+  apply SimpleGraph.maxDegree_le_of_forall_degree_le
+  intro x
+  have hx_mem : x.1 ∈ liftCut v S := x.2
+  have hx_ne : x.1 ≠ v :=
+    fun h =&gt; notMem_liftCut_self v S (Eq.subst (motive := fun t =&gt; t ∈ liftCut v S) h hx_mem)
+  have hx_S : (⟨x.1, hx_ne⟩ : {u : V // u ≠ v}) ∈ S :=
+    (mem_liftCut_iff v S ⟨x.1, hx_ne⟩).mp hx_mem
+  let x₀ : (S : Set {u : V // u ≠ v}) := ⟨⟨x.1, hx_ne⟩, hx_S⟩
+  refine le_trans ?_ (((cliqueClosure G v).induce (S : Set {u : V // u ≠ v})).degree_le_maxDegree x₀)
+  rw [← SimpleGraph.card_neighborSet_eq_degree, ← SimpleGraph.card_neighborSet_eq_degree]
+  refine Fintype.card_le_of_injective
+    (fun y =&gt;
+      let hy_mem : y.1.1 ∈ liftCut v S := y.1.2
+      let hy_ne : y.1.1 ≠ v :=
+        fun h =&gt; notMem_liftCut_self v S (Eq.subst (motive := fun t =&gt; t ∈ liftCut v S) h hy_mem)
+      let hy_S : (⟨y.1.1, hy_ne⟩ : {u : V // u ≠ v}) ∈ S :=
+        (mem_liftCut_iff v S ⟨y.1.1, hy_ne⟩).mp hy_mem
+      let hadj_xy : G.Adj x.1 y.1.1 := y.2
+      ⟨⟨⟨y.1.1, hy_ne⟩, hy_S⟩,
+        ⟨fun h =&gt; G.ne_of_adj hadj_xy (Subtype.mk.inj h), Or.inl hadj_xy⟩⟩)
+    ?_
+  intro y₁ y₂ h
+  apply Subtype.ext
+  apply Subtype.ext
+  exact congrArg (fun z =&gt; z.1.1.1) h
+
+theorem IsVertexCut.card_add_two_le [Fintype V] [DecidableEq V] {G : SimpleGraph V}
+    {S : Finset V} (hS : IsVertexCut G S) : #S + 2 ≤ Fintype.card V := by
+  obtain ⟨u, hu, w, hw, hnr⟩ := (isVertexCut_iff G S).mp hS
+  have huw : u ≠ w := fun h =&gt; by
+    subst h
+    exact hnr (SimpleGraph.Reachable.refl _)
+  have hsub : ({u, w} : Finset V) ⊆ univ \ S := by
+    intro x hx
+    simp only [mem_insert, mem_singleton] at hx
+    rcases hx with rfl | rfl &lt;;&gt; simp [hu, hw]
+  have hle := card_le_card hsub
+  rw [card_pair huw, card_sdiff_of_subset (subset_univ S), card_univ] at hle
+  have hleS : #S ≤ Fintype.card V := by
+    rw [← card_univ]
+    exact card_le_card (subset_univ S)
+  omega
+
+/-- Structure of `N_G(v)` and `cliqueClosure G v` when `deg_G(v) = 3` and `Δ(G[N_G(v)]) ≥ 2`. -/
+theorem degree_three_cliqueClosure_structure [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] {v : V}
+    (hdeg : G.degree v = 3)
+    (hdense : ¬ (G.induce (G.neighborFinset v : Set V)).maxDegree ≤ 1) :
+    ∃ y x z : V,
+      y ≠ x ∧ y ≠ z ∧ x ≠ z ∧
+      G.neighborFinset v = {y, x, z} ∧
+      G.Adj y x ∧ G.Adj y z ∧
+      ((cliqueClosure G v).map (Function.Embedding.subtype (· ≠ v))).edgeFinset =
+        insert s(x, z) (G.edgeFinset \ G.incidenceFinset v) ∧
+      #(cliqueClosure G v).edgeFinset + 2 ≤ #G.edgeFinset ∧
+      (#G.edgeFinset ≤ #(cliqueClosure G v).edgeFinset + 2 → ¬ G.Adj x z) := by
+  have hNcard : #(G.neighborFinset v) = 3 := by simpa using hdeg
+  have : Nonempty (G.neighborFinset v : Set V) := by
+    obtain ⟨u, hu⟩ := card_pos.mp (by omega : 0 &lt; #(G.neighborFinset v))
+    exact ⟨⟨u, hu⟩⟩
+  obtain ⟨y₀, hy₀_deg⟩ := (G.induce (G.neighborFinset v : Set V)).exists_maximal_degree_vertex
+  have hy₀_ge : 2 ≤ (G.induce (G.neighborFinset v : Set V)).degree y₀ := by omega
+  let y : V := y₀.1
+  have hyN : y ∈ G.neighborFinset v := y₀.2
+  have herase : #((G.neighborFinset v).erase y) = 2 := by
+    rw [card_erase_of_mem hyN, hNcard]
+  obtain ⟨x, z, hxz, hNerase⟩ := card_eq_two.mp herase
+  have hx_mem_erase : x ∈ (G.neighborFinset v).erase y := by rw [hNerase]; simp
+  have hz_mem_erase : z ∈ (G.neighborFinset v).erase y := by rw [hNerase]; simp
+  have hyx : y ≠ x := (mem_erase.mp hx_mem_erase).1.symm
+  have hyz : y ≠ z := (mem_erase.mp hz_mem_erase).1.symm
+  have hxN : x ∈ G.neighborFinset v := (mem_erase.mp hx_mem_erase).2
+  have hzN : z ∈ G.neighborFinset v := (mem_erase.mp hz_mem_erase).2
+  have hNeq : G.neighborFinset v = {y, x, z} := by
+    rw [← insert_erase hyN, hNerase]
+  let M : Finset V :=
+    ((G.induce (G.neighborFinset v : Set V)).neighborFinset y₀).map (Function.Embedding.subtype _)
+  have hMcard : 2 ≤ #M := by
+    simpa [M, SimpleGraph.card_neighborFinset_eq_degree] using hy₀_ge
+  have hMsub : M ⊆ {x, z} := by
+    intro w hw
+    obtain ⟨w₀, hw₀_nb, rfl⟩ := mem_map.mp hw
+    have hadj_yw : G.Adj y w₀.1 := ((G.induce _).mem_neighborFinset y₀ w₀).mp hw₀_nb
+    have hwy : w₀.1 ≠ y := (G.ne_of_adj hadj_yw).symm
+    have hw_erase : w₀.1 ∈ (G.neighborFinset v).erase y := mem_erase.mpr ⟨hwy, w₀.2⟩
+    rwa [hNerase] at hw_erase
+  have hyx_adj : G.Adj y x := by
+    by_contra hna
+    have hMsub_z : M ⊆ {z} := by
+      intro w hw
+      have hw_xz := hMsub hw
+      obtain ⟨w₀, hw₀_nb, rfl⟩ := mem_map.mp hw
+      have hadj_yw : G.Adj y w₀.1 := ((G.induce _).mem_neighborFinset y₀ w₀).mp hw₀_nb
+      simp only [mem_insert, mem_singleton] at hw_xz ⊢
+      rcases hw_xz with hwx | hwz
+      · have hwx&#x27; : w₀.1 = x := hwx
+        rw [hwx&#x27;] at hadj_yw
+        exact (hna hadj_yw).elim
+      · exact hwz
+    have hle1 : #M ≤ 1 := by simpa using card_le_card hMsub_z
+    omega
+  have hyz_adj : G.Adj y z := by
+    by_contra hna
+    have hMsub_x : M ⊆ {x} := by
+      intro w hw
+      have hw_xz := hMsub hw
+      obtain ⟨w₀, hw₀_nb, rfl⟩ := mem_map.mp hw
+      have hadj_yw : G.Adj y w₀.1 := ((G.induce _).mem_neighborFinset y₀ w₀).mp hw₀_nb
+      simp only [mem_insert, mem_singleton] at hw_xz ⊢
+      rcases hw_xz with hwx | hwz
+      · exact hwx
+      · have hwz&#x27; : w₀.1 = z := hwz
+        rw [hwz&#x27;] at hadj_yw
+        exact (hna hadj_yw).elim
+    have hle1 : #M ≤ 1 := by simpa using card_le_card hMsub_x
+    omega
+  let emb : {u : V // u ≠ v} ↪ V := Function.Embedding.subtype (· ≠ v)
+  have hvx : G.Adj v x := (G.mem_neighborFinset v x).mp hxN
+  have hvz : G.Adj v z := (G.mem_neighborFinset v z).mp hzN
+  have hxv : x ≠ v := (G.ne_of_adj hvx).symm
+  have hzv : z ≠ v := (G.ne_of_adj hvz).symm
+  have hedge_eq :
+      ((cliqueClosure G v).map emb).edgeFinset =
+        insert s(x, z) (G.edgeFinset \ G.incidenceFinset v) := by
+    ext e
+    refine Sym2.ind (fun a b =&gt; ?_) e
+    simp only [SimpleGraph.mem_edgeFinset, SimpleGraph.mem_edgeSet, SimpleGraph.map_adj,
+      mem_insert, Sym2.eq_iff, mem_sdiff, G.incidenceFinset_eq_filter v, mem_filter,
+      Sym2.mem_iff]
+    constructor
+    · rintro ⟨a&#x27;, b&#x27;, ⟨hne&#x27;, hadj | ⟨hva, hvb⟩⟩, rfl, rfl⟩
+      · right
+        exact ⟨hadj, fun ⟨_, hv⟩ =&gt; hv.elim (fun h =&gt; a&#x27;.2 h.symm) (fun h =&gt; b&#x27;.2 h.symm)⟩
+      · have haN : a&#x27;.1 ∈ ({y, x, z} : Finset V) := hNeq ▸ (G.mem_neighborFinset v a&#x27;.1).mpr hva
+        have hbN : b&#x27;.1 ∈ ({y, x, z} : Finset V) := hNeq ▸ (G.mem_neighborFinset v b&#x27;.1).mpr hvb
+        have hab_ne : a&#x27;.1 ≠ b&#x27;.1 := fun h =&gt; hne&#x27; (Subtype.ext h)
+        simp only [mem_insert, mem_singleton] at haN hbN
+        rcases haN with hay | hax | haz
+        · rcases hbN with hby | hbx | hbz
+          · exact (hab_ne (hay.trans hby.symm)).elim
+          · right
+            have hadj : G.Adj a&#x27;.1 b&#x27;.1 := by rw [hay, hbx]; exact hyx_adj
+            exact ⟨hadj, fun ⟨_, hv⟩ =&gt; hv.elim (fun h =&gt; a&#x27;.2 h.symm) (fun h =&gt; b&#x27;.2 h.symm)⟩
+          · right
+            have hadj : G.Adj a&#x27;.1 b&#x27;.1 := by rw [hay, hbz]; exact hyz_adj
+            exact ⟨hadj, fun ⟨_, hv⟩ =&gt; hv.elim (fun h =&gt; a&#x27;.2 h.symm) (fun h =&gt; b&#x27;.2 h.symm)⟩
+        · rcases hbN with hby | hbx | hbz
+          · right
+            have hadj : G.Adj a&#x27;.1 b&#x27;.1 := by rw [hax, hby]; exact hyx_adj.symm
+            exact ⟨hadj, fun ⟨_, hv⟩ =&gt; hv.elim (fun h =&gt; a&#x27;.2 h.symm) (fun h =&gt; b&#x27;.2 h.symm)⟩
+          · exact (hab_ne (hax.trans hbx.symm)).elim
+          · left; left; exact ⟨hax, hbz⟩
+        · rcases hbN with hby | hbx | hbz
+          · right
+            have hadj : G.Adj a&#x27;.1 b&#x27;.1 := by rw [haz, hby]; exact hyz_adj.symm
+            exact ⟨hadj, fun ⟨_, hv⟩ =&gt; hv.elim (fun h =&gt; a&#x27;.2 h.symm) (fun h =&gt; b&#x27;.2 h.symm)⟩
+          · left; right; exact ⟨haz, hbx⟩
+          · exact (hab_ne (haz.trans hbz.symm)).elim
+    · rintro ((⟨hax, hbz⟩ | ⟨haz, hbx⟩) | ⟨hadj, hnotinc⟩)
+      · exact ⟨⟨x, hxv⟩, ⟨z, hzv⟩,
+          ⟨fun h =&gt; hxz (congrArg Subtype.val h), Or.inr ⟨hvx, hvz⟩⟩, hax.symm, hbz.symm⟩
+      · exact ⟨⟨z, hzv⟩, ⟨x, hxv⟩,
+          ⟨fun h =&gt; hxz.symm (congrArg Subtype.val h), Or.inr ⟨hvz, hvx⟩⟩, haz.symm, hbx.symm⟩
+      · have hav : a ≠ v := fun h =&gt; hnotinc ⟨hadj, Or.inl h.symm⟩
+        have hbv : b ≠ v := fun h =&gt; hnotinc ⟨hadj, Or.inr h.symm⟩
+        exact ⟨⟨a, hav⟩, ⟨b, hbv⟩,
+          ⟨fun h =&gt; G.ne_of_adj hadj (congrArg Subtype.val h), Or.inl hadj⟩, rfl, rfl⟩
+  have hcard_map : #((cliqueClosure G v).map emb).edgeFinset = #(cliqueClosure G v).edgeFinset :=
+    SimpleGraph.card_edgeFinset_map emb (cliqueClosure G v)
+  have hinc_sub : G.incidenceFinset v ⊆ G.edgeFinset := G.incidenceFinset_subset v
+  have hinc_card : #(G.incidenceFinset v) = 3 := by
+    rw [G.card_incidenceFinset_eq_degree v, hdeg]
+  have hge3 : 3 ≤ #G.edgeFinset := by
+    rw [← hdeg]
+    exact G.degree_le_card_edgeFinset v
+  have hsdiff_card : #(G.edgeFinset \ G.incidenceFinset v) = #G.edgeFinset - 3 := by
+    rw [card_sdiff_of_subset hinc_sub, hinc_card]
+  have hbound : #(cliqueClosure G v).edgeFinset + 2 ≤ #G.edgeFinset := by
+    have hins_le : #(insert s(x, z) (G.edgeFinset \ G.incidenceFinset v)) ≤
+        #(G.edgeFinset \ G.incidenceFinset v) + 1 := card_insert_le _ _
+    rw [← hcard_map, hedge_eq]
+    omega
+  have hnonadj : #G.edgeFinset ≤ #(cliqueClosure G v).edgeFinset + 2 → ¬ G.Adj x z := by
+    intro hle hadj_xz
+    have hmem_sdiff : s(x, z) ∈ G.edgeFinset \ G.incidenceFinset v := by
+      rw [mem_sdiff, SimpleGraph.mem_edgeFinset, SimpleGraph.mem_edgeSet,
+        G.incidenceFinset_eq_filter v, mem_filter, Sym2.mem_iff]
+      exact ⟨hadj_xz, fun ⟨_, hv⟩ =&gt; hv.elim (fun h =&gt; hxv h.symm) (fun h =&gt; hzv h.symm)⟩
+    have hcard_eq : #(cliqueClosure G v).edgeFinset = #G.edgeFinset - 3 := by
+      rw [← hcard_map, hedge_eq, insert_eq_of_mem hmem_sdiff, hsdiff_card]
+    omega
+  exact ⟨y, x, z, hyx, hyz, hxz, hNeq, hyx_adj, hyz_adj, hedge_eq, hbound, hnonadj⟩
+
+/-- Unified lifting lemma: whenever `6 ≤ n`, `m ≤ 2n - 2`, `3 ≤ κ(G)`, and `deg_G(v) = 3`
+with `Δ(G[N_G(v)]) ≥ 2`, any matching minimum vertex cut of `cliqueClosure G v` lifts to a
+matching minimum vertex cut of `G`. -/
+theorem lift_matchingMinVertexCut_cliqueClosure [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] {v : V}
+    (hn : 6 ≤ Fintype.card V)
+    (hm : #G.edgeFinset ≤ 2 * Fintype.card V - 2)
+    (hκ : 3 ≤ vertexConnectivity G)
+    (hdeg : G.degree v = 3)
+    (hdense : ¬ (G.induce (G.neighborFinset v : Set V)).maxDegree ≤ 1)
+    {S : Finset {u : V // u ≠ v}}
+    (hS : IsMatchingMinVertexCut (cliqueClosure G v) S) :
+    IsMatchingMinVertexCut G (liftCut v S) := by
+  have hcard&#x27; : Fintype.card {u : V // u ≠ v} = Fintype.card V - 1 := card_subtype_ne v
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, hbound, _⟩ :=
+    degree_three_cliqueClosure_structure G hdeg hdense
+  have hm&#x27; : #(cliqueClosure G v).edgeFinset ≤ 2 * Fintype.card {u : V // u ≠ v} - 2 := by omega
+  have hScard_le3 : #S ≤ 3 := by
+    by_cases hn6 : Fintype.card V = 6
+    · have hle := hS.1.1.card_add_two_le
+      omega
+    · obtain ⟨u, hu_deg⟩ := exists_deg_le_three_of_edge_bound (cliqueClosure G v) (by omega) hm&#x27;
+      have hu_cut : IsVertexCut (cliqueClosure G v) ((cliqueClosure G v).neighborFinset u) :=
+        isVertexCut_neighborFinset (cliqueClosure G v) (by omega)
+      have hle := hS.1.2 ((cliqueClosure G v).neighborFinset u) hu_cut
+      rw [(cliqueClosure G v).card_neighborFinset_eq_degree u] at hle
+      omega
+  have hlift_cut : IsVertexCut G (liftCut v S) := hS.1.1.lift_cliqueClosure
+  refine ⟨⟨hlift_cut, fun T hT =&gt; ?_⟩, ?_⟩
+  · have hT_ge : vertexConnectivity G ≤ #T := vertexConnectivity_le_card_of_isVertexCut hT
+    rw [card_liftCut]
+    omega
+  · exact le_trans (maxDegree_induce_liftCut_le G v S) hS.2
+
+end CliqueClosure
+
+section SharpExistenceTheorem
+
+/-- Auxiliary induction for the sharp `2n - 3` existence theorem on `n = k + 5` vertices. -/
+theorem exists_matching_min_vertex_cut_aux :
+    ∀ (k : ℕ) {V : Type*} [Fintype V] [DecidableEq V] (G : SimpleGraph V) [DecidableRel G.Adj],
+      Fintype.card V = k + 5 →
+      G.Connected →
+      #G.edgeFinset ≤ 2 * Fintype.card V - 3 →
+      ∃ S : Finset V, IsMatchingMinVertexCut G S
+  | 0, V, _, _, G, _, hcard, _, hm =&gt; by
+      obtain ⟨v, hv⟩ := exists_deg_le_two_of_card_five G hcard (by omega)
+      have hcut_v : IsVertexCut G (G.neighborFinset v) := isVertexCut_neighborFinset G (by omega)
+      obtain ⟨S, hSmin, _⟩ := exists_minVertexCut_of_exists_vertexCut ⟨G.neighborFinset v, hcut_v⟩
+      have hScard : #S ≤ 2 := by
+        have hle := hSmin.2 (G.neighborFinset v) hcut_v
+        rw [G.card_neighborFinset_eq_degree v] at hle
+        omega
+      exact ⟨S, hSmin, maxDegree_induce_le_one_of_card_le_two G hScard⟩
+  | k + 1, V, _, _, G, _, hcard, hconn, hm =&gt; by
+      have hn6 : 6 ≤ Fintype.card V := by omega
+      have hne_top : G ≠ ⊤ := ne_top_of_edge_bound G (by omega) (by omega)
+      obtain ⟨S₀, hS₀min, hS₀card⟩ :=
+        exists_minVertexCut_of_exists_vertexCut (exists_vertexCut_of_ne_top hne_top)
+      by_cases hκ2 : vertexConnectivity G ≤ 2
+      · exact ⟨S₀, hS₀min, maxDegree_induce_le_one_of_card_le_two G (by omega)⟩
+      · have hκ3 : 3 ≤ vertexConnectivity G := by omega
+        obtain ⟨v, hv_le⟩ := exists_deg_le_three_of_edge_bound G (by omega) (by omega)
+        have hcut_v : IsVertexCut G (G.neighborFinset v) :=
+          isVertexCut_neighborFinset G (by omega)
+        have hv_ge : vertexConnectivity G ≤ G.degree v := by
+          simpa [G.card_neighborFinset_eq_degree v] using
+            vertexConnectivity_le_card_of_isVertexCut hcut_v
+        have hdeg3 : G.degree v = 3 := by omega
+        have hNv_min : IsMinVertexCut G (G.neighborFinset v) := by
+          refine ⟨hcut_v, fun T hT =&gt; ?_⟩
+          have hT_ge := vertexConnectivity_le_card_of_isVertexCut hT
+          rw [G.card_neighborFinset_eq_degree v]
+          omega
+        by_cases hNv_ok : (G.induce (G.neighborFinset v : Set V)).maxDegree ≤ 1
+        · exact ⟨G.neighborFinset v, hNv_min, hNv_ok⟩
+        · have hcard&#x27; : Fintype.card {u : V // u ≠ v} = k + 5 := by
+            have hc := card_subtype_ne v
+            omega
+          have hconn&#x27; : (cliqueClosure G v).Connected := cliqueClosure_connected v (by omega) hconn
+          obtain ⟨_, _, _, _, _, _, _, _, _, _, hbound, _⟩ :=
+            degree_three_cliqueClosure_structure G hdeg3 hNv_ok
+          have hm&#x27; : #(cliqueClosure G v).edgeFinset ≤ 2 * Fintype.card {u : V // u ≠ v} - 3 := by
+            omega
+          obtain ⟨S&#x27;, hS&#x27;⟩ := exists_matching_min_vertex_cut_aux k (cliqueClosure G v) hcard&#x27; hconn&#x27; hm&#x27;
+          exact ⟨liftCut v S&#x27;,
+            lift_matchingMinVertexCut_cliqueClosure G hn6 (by omega) hκ3 hdeg3 hNv_ok hS&#x27;⟩
+
+/-- **Sharp Existence Theorem ($n \ge 5$):** Every connected simple graph `G` of order `n ≥ 5`
+with `#G.edgeFinset ≤ 2 * n - 3` admits a minimum vertex cut `S` satisfying `Δ(G[S]) ≤ 1`. -/
+theorem exists_matching_min_vertex_cut_of_five_le {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj]
+    (hconn : G.Connected)
+    (hn : 5 ≤ Fintype.card V)
+    (hm : #G.edgeFinset ≤ 2 * Fintype.card V - 3) :
+    ∃ S : Finset V, IsMatchingMinVertexCut G S :=
+  exists_matching_min_vertex_cut_aux (Fintype.card V - 5) G (by omega) hconn hm
+
+/-- **Main Sharp Existence Theorem ($n \ge 6$):** Every connected simple graph `G` of order
+`n ≥ 6` with `#G.edgeFinset ≤ 2 * n - 3` is non-complete and admits a minimum vertex cut `S`
+satisfying `Δ(G[S]) ≤ 1`. -/
+theorem exists_matching_min_vertex_cut {V : Type*} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj]
+    (hconn : G.Connected)
+    (hn : 6 ≤ Fintype.card V)
+    (hm : #G.edgeFinset ≤ 2 * Fintype.card V - 3) :
+    G ≠ ⊤ ∧ ∃ S : Finset V, IsMatchingMinVertexCut G S :=
+  ⟨ne_top_of_edge_bound G (by omega) (by omega),
+   exists_matching_min_vertex_cut_of_five_le G hconn (by omega) hm⟩
+
+end SharpExistenceTheorem
+
+end MatchingMinCuts
+</pre></details><details><summary>MatchingMinCuts/Defs.lean</summary><pre>import Mathlib.Combinatorics.SimpleGraph.Basic
 import Mathlib.Combinatorics.SimpleGraph.Finite
 import Mathlib.Combinatorics.SimpleGraph.Maps
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
@@ -261,579 +698,7 @@ theorem exists_deg_le_two_of_card_five [Fintype V] (G : SimpleGraph V) [Decidabl
 end BasicLemmas
 
 end MatchingMinCuts
-</code></pre></details><details><summary>MatchingMinCuts/Wheel.lean</summary><pre><code>import MatchingMinCuts.Defs
-import Mathlib.Combinatorics.SimpleGraph.CycleGraph
-
-open Finset
-
-namespace MatchingMinCuts
-
-section CycleLemmas
-
-/-- Stepping along `Fin (k + 4)` starting at `b + 1`. -/
-private def arcStep (k : ℕ) (b : Fin (k + 4)) : ℕ → Fin (k + 4)
-  | 0 =&gt; b + 1
-  | d + 1 =&gt; arcStep k b d + 1
-
-private theorem arcStep_eq_add_mk {k : ℕ} (b : Fin (k + 4)) :
-    ∀ {d : ℕ} (hd : d + 1 &lt; k + 4), arcStep k b d = b + ⟨d + 1, hd⟩
-  | 0, _ =&gt; rfl
-  | d + 1, hd =&gt; by
-    have hd&#x27; : d + 1 &lt; k + 4 := by omega
-    have h1 : (⟨d + 1, hd&#x27;⟩ : Fin (k + 4)) + 1 = ⟨d + 2, hd⟩ := by
-      apply Fin.ext
-      simp only [Fin.val_add, Fin.val_one, Nat.mod_eq_of_lt hd]
-    rw [arcStep, arcStep_eq_add_mk b hd&#x27;, add_assoc, h1]
-
-private theorem arcStep_ne_base {k : ℕ} {b : Fin (k + 4)} {d : ℕ} (hd : d + 1 &lt; k + 4) :
-    arcStep k b d ≠ b := by
-  intro h
-  rw [arcStep_eq_add_mk b hd] at h
-  have hsub := congrArg (· - b) h
-  simp [add_sub_cancel_left] at hsub
-
-private theorem arcStep_ne_prev {k : ℕ} {b : Fin (k + 4)} {d : ℕ} (hd : d + 1 &lt; k + 3) :
-    arcStep k b d ≠ b - 1 := by
-  intro h
-  have hnext : arcStep k b (d + 1) = b := by
-    rw [arcStep, h, sub_add_cancel]
-  exact arcStep_ne_base (by omega : d + 1 + 1 &lt; k + 4) hnext
-
-private theorem arcStep_adj_succ {k : ℕ} (b : Fin (k + 4)) (d : ℕ) :
-    (SimpleGraph.cycleGraph (k + 4)).Adj (arcStep k b d) (arcStep k b (d + 1)) := by
-  rw [SimpleGraph.cycleGraph_adj]
-  right
-  rw [arcStep, add_sub_cancel_left]
-
-/-- Deleting at most one vertex from `cycleGraph (k + 4)` leaves a preconnected graph. -/
-theorem preconnected_deleteVerts_cycleGraph_of_card_le_one (k : ℕ) (R : Finset (Fin (k + 4)))
-    (hR : #R ≤ 1) : (deleteVerts (SimpleGraph.cycleGraph (k + 4)) R).Preconnected := by
-  rcases Nat.eq_zero_or_pos (#R) with h0 | hpos
-  · have hRempty : R = ∅ := card_eq_zero.mp h0
-    subst hRempty
-    intro x y
-    obtain ⟨p⟩ := SimpleGraph.preconnected_cycleGraph x.1 y.1
-    let f : SimpleGraph.cycleGraph (k + 4) →g deleteVerts (SimpleGraph.cycleGraph (k + 4)) ∅ :=
-      { toFun := fun z =&gt; ⟨z, by simp⟩
-        map_rel&#x27; := fun hadj =&gt; hadj }
-    exact ⟨p.map f⟩
-  · have hR1 : #R = 1 := by omega
-    obtain ⟨b, rfl⟩ := card_eq_one.mp hR1
-    have hreach_step : ∀ (d : ℕ) (hd : d + 1 &lt; k + 4),
-        (deleteVerts (SimpleGraph.cycleGraph (k + 4)) {b}).Reachable
-          ⟨arcStep k b 0, by simpa using arcStep_ne_base (by omega : 0 + 1 &lt; k + 4)⟩
-          ⟨arcStep k b d, by simpa using arcStep_ne_base hd⟩ := by
-      intro d
-      induction d with
-      | zero =&gt;
-        intro _
-        exact SimpleGraph.Reachable.refl _
-      | succ d ih =&gt;
-        intro hd
-        have hd&#x27; : d + 1 &lt; k + 4 := by omega
-        have hadj : (deleteVerts (SimpleGraph.cycleGraph (k + 4)) {b}).Adj
-            ⟨arcStep k b d, by simpa using arcStep_ne_base hd&#x27;⟩
-            ⟨arcStep k b (d + 1), by simpa using arcStep_ne_base hd⟩ :=
-          arcStep_adj_succ b d
-        exact (ih hd&#x27;).trans hadj.reachable
-    have hreach_any : ∀ x : {v : Fin (k + 4) // v ∉ ({b} : Finset (Fin (k + 4)))},
-        (deleteVerts (SimpleGraph.cycleGraph (k + 4)) {b}).Reachable
-          ⟨arcStep k b 0, by simpa using arcStep_ne_base (by omega : 0 + 1 &lt; k + 4)⟩ x := by
-      intro x
-      have hxb : x.1 ≠ b := by simpa using x.2
-      let c : Fin (k + 4) := x.1 - b
-      have hc0 : c ≠ 0 := sub_ne_zero.mpr hxb
-      have hc_pos : 1 ≤ c.val := by
-        by_contra hlt
-        have hcz : c.val = 0 := by omega
-        exact hc0 (Fin.ext hcz)
-      let d : ℕ := c.val - 1
-      have hd_lt : d + 1 &lt; k + 4 := by
-        have := c.isLt
-        omega
-      have hstep_eq : arcStep k b d = x.1 := by
-        rw [arcStep_eq_add_mk b hd_lt]
-        have hc_eq : (⟨d + 1, hd_lt⟩ : Fin (k + 4)) = c := Fin.ext (by dsimp only [d]; omega)
-        rw [hc_eq]
-        exact add_sub_cancel b x.1
-      have hx_eq : (⟨arcStep k b d, by simpa using arcStep_ne_base hd_lt⟩ :
-          {v : Fin (k + 4) // v ∉ ({b} : Finset (Fin (k + 4)))}) = x :=
-        Subtype.ext hstep_eq
-      rw [← hx_eq]
-      exact hreach_step d hd_lt
-    intro x y
-    exact (hreach_any x).symm.trans (hreach_any y)
-
-/-- Deleting two adjacent vertices from `cycleGraph (k + 4)` also leaves a preconnected graph. -/
-theorem preconnected_deleteVerts_cycleGraph_of_adj_pair (k : ℕ) {u w : Fin (k + 4)}
-    (hadj : (SimpleGraph.cycleGraph (k + 4)).Adj u w) :
-    (deleteVerts (SimpleGraph.cycleGraph (k + 4)) {u, w}).Preconnected := by
-  have hex_b : ∃ b : Fin (k + 4), ({u, w} : Finset (Fin (k + 4))) = {b - 1, b} := by
-    rw [SimpleGraph.cycleGraph_adj] at hadj
-    rcases hadj with h1 | h2
-    · refine ⟨u, ?_⟩
-      have hw : w = u - 1 := by
-        calc
-          w = u - (u - w) := (sub_sub_self u w).symm
-          _ = u - 1 := by rw [h1]
-      rw [hw, pair_comm]
-    · refine ⟨w, ?_⟩
-      have hu : u = w - 1 := by
-        calc
-          u = w - (w - u) := (sub_sub_self w u).symm
-          _ = w - 1 := by rw [h2]
-      rw [hu]
-  obtain ⟨b, hpair⟩ := hex_b
-  rw [hpair]
-  have hnotMem : ∀ {d : ℕ}, d + 1 &lt; k + 3 → arcStep k b d ∉ ({b - 1, b} : Finset (Fin (k + 4))) := by
-    intro d hd
-    rw [mem_insert, mem_singleton, not_or]
-    exact ⟨arcStep_ne_prev hd, arcStep_ne_base (by omega)⟩
-  have hreach_step : ∀ (d : ℕ) (hd : d + 1 &lt; k + 3),
-      (deleteVerts (SimpleGraph.cycleGraph (k + 4)) {b - 1, b}).Reachable
-        ⟨arcStep k b 0, hnotMem (by omega : 0 + 1 &lt; k + 3)⟩
-        ⟨arcStep k b d, hnotMem hd⟩ := by
-    intro d
-    induction d with
-    | zero =&gt;
-      intro _
-      exact SimpleGraph.Reachable.refl _
-    | succ d ih =&gt;
-      intro hd
-      have hd&#x27; : d + 1 &lt; k + 3 := by omega
-      have hadj_step : (deleteVerts (SimpleGraph.cycleGraph (k + 4)) {b - 1, b}).Adj
-          ⟨arcStep k b d, hnotMem hd&#x27;⟩
-          ⟨arcStep k b (d + 1), hnotMem hd⟩ :=
-        arcStep_adj_succ b d
-      exact (ih hd&#x27;).trans hadj_step.reachable
-  have hreach_any : ∀ x : {v : Fin (k + 4) // v ∉ ({b - 1, b} : Finset (Fin (k + 4)))},
-      (deleteVerts (SimpleGraph.cycleGraph (k + 4)) {b - 1, b}).Reachable
-        ⟨arcStep k b 0, hnotMem (by omega : 0 + 1 &lt; k + 3)⟩ x := by
-    intro x
-    have hx_mem := x.2
-    rw [mem_insert, mem_singleton, not_or] at hx_mem
-    obtain ⟨hx_prev, hx_base⟩ := hx_mem
-    let c : Fin (k + 4) := x.1 - b
-    have hc0 : c ≠ 0 := sub_ne_zero.mpr hx_base
-    have hc_pos : 1 ≤ c.val := by
-      by_contra hlt
-      have hcz : c.val = 0 := by omega
-      exact hc0 (Fin.ext hcz)
-    have hc_lt : c.val &lt; k + 3 := by
-      have hlt4 := c.isLt
-      by_contra hge
-      have hc_eq : c.val = k + 3 := by omega
-      have hc1 : c + 1 = 0 := by
-        apply Fin.ext
-        simp [Fin.val_add, hc_eq]
-      have hx_eq_prev : x.1 = b - 1 := by
-        have hxb1 : (x.1 - b) + 1 = 0 := hc1
-        calc
-          x.1 = b + (x.1 - b) := (add_sub_cancel b x.1).symm
-          _ = b + ((x.1 - b + 1) - 1) := by rw [add_sub_cancel_right]
-          _ = b + (0 - 1) := by rw [hxb1]
-          _ = b - 1 := by rw [zero_sub, sub_eq_add_neg]
-      exact hx_prev hx_eq_prev
-    let d : ℕ := c.val - 1
-    have hd_lt : d + 1 &lt; k + 3 := by omega
-    have hstep_eq : arcStep k b d = x.1 := by
-      have hd_lt4 : d + 1 &lt; k + 4 := by omega
-      rw [arcStep_eq_add_mk b hd_lt4]
-      have hc_eq : (⟨d + 1, hd_lt4⟩ : Fin (k + 4)) = c := Fin.ext (by dsimp only [d]; omega)
-      rw [hc_eq]
-      exact add_sub_cancel b x.1
-    have hx_eq : (⟨arcStep k b d, hnotMem hd_lt⟩ :
-        {v : Fin (k + 4) // v ∉ ({b - 1, b} : Finset (Fin (k + 4)))}) = x :=
-      Subtype.ext hstep_eq
-    rw [← hx_eq]
-    exact hreach_step d hd_lt
-  intro x y
-  exact (hreach_any x).symm.trans (hreach_any y)
-
-/-- Explicit `Fin.val` characterization of adjacency in `cycleGraph (k + 4)`. -/
-theorem cycleGraph_adj_val_cases {k : ℕ} {x y : Fin (k + 4)}
-    (h : (SimpleGraph.cycleGraph (k + 4)).Adj x y) :
-    x.val = y.val + 1 ∨ y.val = x.val + 1 ∨
-      (x.val = 0 ∧ y.val = k + 3) ∨ (y.val = 0 ∧ x.val = k + 3) := by
-  have hstep : ∀ {u w : Fin (k + 4)}, u - w = 1 →
-      u.val = w.val + 1 ∨ (u.val = 0 ∧ w.val = k + 3) := by
-    intro u w huw
-    have hu : u = w + 1 := (sub_eq_iff_eq_add.mp huw).trans (add_comm 1 w)
-    have hval : u.val = (w.val + 1) % (k + 4) := by
-      rw [hu, Fin.val_add, Fin.val_one]
-    have hw_lt := w.isLt
-    by_cases hlt : w.val + 1 &lt; k + 4
-    · left; rw [hval, Nat.mod_eq_of_lt hlt]
-    · right
-      have hw_eq : w.val = k + 3 := by omega
-      refine ⟨?_, hw_eq⟩
-      rw [hval, show w.val + 1 = k + 4 by omega, Nat.mod_self]
-  rw [SimpleGraph.cycleGraph_adj] at h
-  rcases h with h1 | h2
-  · rcases hstep h1 with hL | hR
-    · exact Or.inl hL
-    · exact Or.inr (Or.inr (Or.inl hR))
-  · rcases hstep h2 with hL | hR
-    · exact Or.inr (Or.inl hL)
-    · exact Or.inr (Or.inr (Or.inr hR))
-
-theorem cycleGraph_adj_iff_val_cases {k : ℕ} {x y : Fin (k + 4)} :
-    (SimpleGraph.cycleGraph (k + 4)).Adj x y ↔
-      x.val = y.val + 1 ∨ y.val = x.val + 1 ∨
-        (x.val = 0 ∧ y.val = k + 3) ∨ (y.val = 0 ∧ x.val = k + 3) := by
-  refine ⟨cycleGraph_adj_val_cases, ?_⟩
-  have hmk : ∀ {u w : Fin (k + 4)}, (u.val = w.val + 1 ∨ (u.val = 0 ∧ w.val = k + 3)) →
-      u - w = 1 := by
-    intro u w h
-    have h1 : u = w + 1 := by
-      apply Fin.ext
-      rw [Fin.val_add, Fin.val_one]
-      rcases h with h1 | ⟨hu0, hw3⟩
-      · have hu_lt := u.isLt
-        rw [Nat.mod_eq_of_lt (by omega)]
-        exact h1
-      · rw [hu0, hw3, show k + 3 + 1 = k + 4 by omega, Nat.mod_self]
-    rw [h1, add_sub_cancel_left]
-  rintro (h1 | h2 | h3 | h4)
-  · exact SimpleGraph.cycleGraph_adj.mpr (Or.inl (hmk (Or.inl h1)))
-  · exact SimpleGraph.cycleGraph_adj.mpr (Or.inr (hmk (Or.inl h2)))
-  · exact SimpleGraph.cycleGraph_adj.mpr (Or.inl (hmk (Or.inr h3)))
-  · exact SimpleGraph.cycleGraph_adj.mpr (Or.inr (hmk (Or.inr h4)))
-
-/-- `cycleGraph (k + 4)` (`m ≥ 4`) is triangle-free. -/
-theorem cycleGraph_triangle_free (k : ℕ) {a b c : Fin (k + 4)}
-    (hab : (SimpleGraph.cycleGraph (k + 4)).Adj a b)
-    (hbc : (SimpleGraph.cycleGraph (k + 4)).Adj b c)
-    (hac : (SimpleGraph.cycleGraph (k + 4)).Adj a c) : False := by
-  have h1 := cycleGraph_adj_val_cases hab
-  have h2 := cycleGraph_adj_val_cases hbc
-  have h3 := cycleGraph_adj_val_cases hac
-  omega
-
-end CycleLemmas
-
-section WheelGraph
-
-/-- The wheel graph `W_n = K₁ ∨ C_{n-1}` on `Fin n`: vertex `0` is the universal hub
-joined to the `(n - 1)`-cycle `SimpleGraph.cycleGraph (n - 1)` on the non-zero vertices. -/
-def wheelGraph : (n : ℕ) → SimpleGraph (Fin n)
-  | 0 =&gt; ⊥
-  | m + 1 =&gt;
-    { Adj := fun u w =&gt;
-        u ≠ w ∧
-          (u = 0 ∨ w = 0 ∨
-            ∃ (hu : u ≠ 0) (hw : w ≠ 0),
-              (SimpleGraph.cycleGraph m).Adj (u.pred hu) (w.pred hw))
-      symm := ⟨fun u w h =&gt; by
-        refine ⟨h.1.symm, ?_⟩
-        rcases h.2 with rfl | rfl | ⟨hu, hw, hadj⟩
-        · exact Or.inr (Or.inl rfl)
-        · exact Or.inl rfl
-        · exact Or.inr (Or.inr ⟨hw, hu, hadj.symm⟩)⟩
-      loopless := ⟨fun _ h =&gt; h.1 rfl⟩ }
-
-instance instDecidableRelWheelGraph : (n : ℕ) → DecidableRel (wheelGraph n).Adj
-  | 0 =&gt; fun a =&gt; a.elim0
-  | m + 1 =&gt; fun u w =&gt; by
-      unfold wheelGraph
-      dsimp only
-      exact inferInstance
-
-theorem wheelGraph_adj_zero_left {m : ℕ} {w : Fin (m + 1)} (hw : w ≠ 0) :
-    (wheelGraph (m + 1)).Adj 0 w :=
-  ⟨hw.symm, Or.inl rfl⟩
-
-theorem wheelGraph_adj_zero_right {m : ℕ} {u : Fin (m + 1)} (hu : u ≠ 0) :
-    (wheelGraph (m + 1)).Adj u 0 :=
-  ⟨hu, Or.inr (Or.inl rfl)⟩
-
-theorem wheelGraph_adj_succ_iff {m : ℕ} (i j : Fin m) :
-    (wheelGraph (m + 1)).Adj i.succ j.succ ↔ (SimpleGraph.cycleGraph m).Adj i j := by
-  unfold wheelGraph
-  dsimp only
-  constructor
-  · rintro ⟨_, h0 | h0 | ⟨hi, hj, hadj⟩⟩
-    · exact (Fin.succ_ne_zero i h0).elim
-    · exact (Fin.succ_ne_zero j h0).elim
-    · simpa using hadj
-  · intro hadj
-    have hij : i ≠ j := (SimpleGraph.cycleGraph m).ne_of_adj hadj
-    refine ⟨fun h =&gt; hij (Fin.succ_injective m h),
-      Or.inr (Or.inr ⟨Fin.succ_ne_zero i, Fin.succ_ne_zero j, ?_⟩)⟩
-    simpa using hadj
-
-theorem wheelGraph_isUniversal_zero (m : ℕ) : (wheelGraph (m + 1)).IsUniversal 0 := by
-  intro w hw
-  exact wheelGraph_adj_zero_left hw.symm
-
-theorem wheelGraph_connected (m : ℕ) : (wheelGraph (m + 1)).Connected where
-  preconnected u w := (SimpleGraph.Reachable.of_isUniversal u (wheelGraph_isUniversal_zero m)).symm.trans
-    (SimpleGraph.Reachable.of_isUniversal w (wheelGraph_isUniversal_zero m))
-  nonempty := ⟨0⟩
-
-theorem wheelGraph_degree_zero (m : ℕ) : (wheelGraph (m + 1)).degree 0 = m := by
-  have h := ((wheelGraph (m + 1)).degree_eq_card_sub_one 0).mpr (wheelGraph_isUniversal_zero m)
-  simpa using h
-
-theorem wheelGraph_neighborFinset_succ (m : ℕ) (i : Fin m) :
-    (wheelGraph (m + 1)).neighborFinset i.succ =
-      insert 0 (((SimpleGraph.cycleGraph m).neighborFinset i).map ⟨Fin.succ, Fin.succ_injective m⟩) := by
-  ext w
-  refine Fin.cases ?_ ?_ w
-  · simp [wheelGraph_adj_zero_right (Fin.succ_ne_zero i)]
-  · intro j
-    simp [wheelGraph_adj_succ_iff, Fin.succ_ne_zero]
-
-theorem wheelGraph_degree_succ (k : ℕ) (i : Fin (k + 3)) :
-    (wheelGraph (k + 4)).degree i.succ = 3 := by
-  rw [← SimpleGraph.card_neighborFinset_eq_degree, wheelGraph_neighborFinset_succ]
-  have hnot0 : (0 : Fin (k + 4)) ∉
-      ((SimpleGraph.cycleGraph (k + 3)).neighborFinset i).map ⟨Fin.succ, Fin.succ_injective (k + 3)⟩ := by
-    simp [Fin.succ_ne_zero]
-  rw [card_insert_of_notMem hnot0, card_map, SimpleGraph.card_neighborFinset_eq_degree,
-    SimpleGraph.cycleGraph_degree_three_le]
-
-theorem wheelGraph_card_edgeFinset {n : ℕ} (hn : 4 ≤ n) :
-    #(wheelGraph n).edgeFinset = 2 * n - 2 := by
-  obtain ⟨k, rfl⟩ : ∃ k, n = k + 4 := ⟨n - 4, by omega⟩
-  have hsum := (wheelGraph (k + 4)).sum_degrees_eq_twice_card_edges
-  have hsplit := (add_sum_erase univ (fun v =&gt; (wheelGraph (k + 4)).degree v) (mem_univ (0 : Fin (k + 4)))).symm
-  have hrem_sum : ∑ v ∈ univ.erase (0 : Fin (k + 4)), (wheelGraph (k + 4)).degree v = (k + 3) * 3 := by
-    have hcongr : ∑ v ∈ univ.erase (0 : Fin (k + 4)), (wheelGraph (k + 4)).degree v =
-        ∑ _v ∈ univ.erase (0 : Fin (k + 4)), 3 := by
-      refine sum_congr rfl fun v hv =&gt; ?_
-      have hv0 : v ≠ 0 := (mem_erase.mp hv).1
-      rw [← Fin.succ_pred v hv0]
-      exact wheelGraph_degree_succ k (v.pred hv0)
-    rw [hcongr, sum_const, card_erase_of_mem (mem_univ _), card_univ, Fintype.card_fin, smul_eq_mul]
-    simp
-  rw [hsplit, wheelGraph_degree_zero, hrem_sum] at hsum
-  omega
-
-/-- Every vertex cut of `wheelGraph (m + 1)` must contain the universal hub `0`. -/
-theorem zero_mem_of_isVertexCut_wheelGraph {m : ℕ} {S : Finset (Fin (m + 1))}
-    (hcut : IsVertexCut (wheelGraph (m + 1)) S) : (0 : Fin (m + 1)) ∈ S := by
-  by_contra h0
-  obtain ⟨u, hu, w, hw, hnr⟩ := (isVertexCut_iff (wheelGraph (m + 1)) S).mp hcut
-  let z₀ : {v : Fin (m + 1) // v ∉ S} := ⟨0, h0⟩
-  have hru : (deleteVerts (wheelGraph (m + 1)) S).Reachable z₀ ⟨u, hu⟩ := by
-    by_cases hu0 : u = 0
-    · subst hu0; exact SimpleGraph.Reachable.refl _
-    · exact SimpleGraph.Adj.reachable (wheelGraph_adj_zero_left hu0)
-  have hrw : (deleteVerts (wheelGraph (m + 1)) S).Reachable z₀ ⟨w, hw⟩ := by
-    by_cases hw0 : w = 0
-    · subst hw0; exact SimpleGraph.Reachable.refl _
-    · exact SimpleGraph.Adj.reachable (wheelGraph_adj_zero_left hw0)
-  exact hnr (hru.symm.trans hrw)
-
-/-- Isomorphism between `wheelGraph (m + 1) - S` (when `0 ∈ S`) and `cycleGraph m - R`. -/
-def deleteVertsWheelIsoCycle {m : ℕ} {S : Finset (Fin (m + 1))} (h0 : (0 : Fin (m + 1)) ∈ S) :
-    deleteVerts (wheelGraph (m + 1)) S ≃g
-      deleteVerts (SimpleGraph.cycleGraph m) (univ.filter fun i : Fin m =&gt; i.succ ∈ S) where
-  toFun x :=
-    let hx0 : x.1 ≠ 0 := fun h =&gt; x.2 (h ▸ h0)
-    ⟨x.1.pred hx0, by simp [x.2]⟩
-  invFun y := ⟨y.1.succ, by simpa using y.2⟩
-  left_inv x := by
-    apply Subtype.ext
-    dsimp only
-    exact Fin.succ_pred x.1 (fun h =&gt; x.2 (h ▸ h0))
-  right_inv y := by
-    apply Subtype.ext
-    dsimp only
-    exact Fin.pred_succ y.1
-  map_rel_iff&#x27; {a b} := by
-    have ha0 : a.1 ≠ 0 := fun h =&gt; a.2 (h ▸ h0)
-    have hb0 : b.1 ≠ 0 := fun h =&gt; b.2 (h ▸ h0)
-    have h1 := wheelGraph_adj_succ_iff (a.1.pred ha0) (b.1.pred hb0)
-    rw [Fin.succ_pred a.1 ha0, Fin.succ_pred b.1 hb0] at h1
-    exact h1.symm
-
-theorem card_cut_wheelGraph_eq_succ_rim {m : ℕ} {S : Finset (Fin (m + 1))}
-    (h0 : (0 : Fin (m + 1)) ∈ S) :
-    #S = #(univ.filter fun i : Fin m =&gt; i.succ ∈ S) + 1 := by
-  let R := univ.filter fun i : Fin m =&gt; i.succ ∈ S
-  have hSeq : S = insert 0 (R.map ⟨Fin.succ, Fin.succ_injective m⟩) := by
-    ext x
-    refine Fin.cases ?_ ?_ x
-    · simp [h0]
-    · intro i
-      simp [R, Fin.succ_ne_zero]
-  have hnot0 : (0 : Fin (m + 1)) ∉ R.map ⟨Fin.succ, Fin.succ_injective m⟩ := by
-    simp [Fin.succ_ne_zero]
-  conv_lhs =&gt; rw [hSeq]
-  rw [card_insert_of_notMem hnot0, card_map]
-
-/-- Every vertex cut of `W_n` (`n ≥ 5`) has cardinality at least `3`. -/
-theorem three_le_card_of_isVertexCut_wheelGraph {n : ℕ} (hn : 5 ≤ n)
-    {S : Finset (Fin n)} (hcut : IsVertexCut (wheelGraph n) S) : 3 ≤ #S := by
-  obtain ⟨k, rfl⟩ : ∃ k, n = k + 5 := ⟨n - 5, by omega⟩
-  have h0 : (0 : Fin (k + 5)) ∈ S := zero_mem_of_isVertexCut_wheelGraph hcut
-  have hcard := card_cut_wheelGraph_eq_succ_rim h0
-  by_contra hlt
-  have hR_le : #(univ.filter fun i : Fin (k + 4) =&gt; i.succ ∈ S) ≤ 1 := by omega
-  have hpre_cycle := preconnected_deleteVerts_cycleGraph_of_card_le_one k _ hR_le
-  have hpre_wheel : (deleteVerts (wheelGraph (k + 5)) S).Preconnected :=
-    (deleteVertsWheelIsoCycle h0).symm.preconnected_iff.mp hpre_cycle
-  obtain ⟨hne, hnc⟩ := hcut
-  exact hnc { preconnected := hpre_wheel, nonempty := hne }
-
-theorem vertexConnectivity_wheelGraph {n : ℕ} (hn : 5 ≤ n) :
-    vertexConnectivity (wheelGraph n) = 3 := by
-  obtain ⟨k, rfl⟩ : ∃ k, n = k + 5 := ⟨n - 5, by omega⟩
-  let v : Fin (k + 5) := (0 : Fin (k + 4)).succ
-  have hv_deg : (wheelGraph (k + 5)).degree v = 3 := wheelGraph_degree_succ (k + 1) 0
-  have hv_cut : IsVertexCut (wheelGraph (k + 5)) ((wheelGraph (k + 5)).neighborFinset v) :=
-    isVertexCut_neighborFinset (wheelGraph (k + 5)) (by simp [hv_deg])
-  have hle : vertexConnectivity (wheelGraph (k + 5)) ≤ 3 := by
-    have h := vertexConnectivity_le_card_of_isVertexCut hv_cut
-    rwa [(wheelGraph (k + 5)).card_neighborFinset_eq_degree v, hv_deg] at h
-  obtain ⟨M, hMmin, hMcard⟩ :=
-    exists_minVertexCut_of_exists_vertexCut ⟨_, hv_cut⟩
-  have hge : 3 ≤ #M := three_le_card_of_isVertexCut_wheelGraph (by omega) hMmin.1
-  omega
-
-/-- Explicit `P₃` structure of every minimum vertex cut of `wheelGraph (m + 1)` (`m ≥ 4`): it
-consists of the hub `0` together with two non-adjacent rim vertices, and induces maximum degree `2`. -/
-theorem minVertexCut_wheelGraph_succ_induces_P3 {m : ℕ} (hm : 4 ≤ m)
-    {S : Finset (Fin (m + 1))} (hS : IsMinVertexCut (wheelGraph (m + 1)) S) :
-    (∃ u w : Fin (m + 1), u ≠ 0 ∧ w ≠ 0 ∧ u ≠ w ∧ S = {0, u, w} ∧
-      (wheelGraph (m + 1)).Adj 0 u ∧ (wheelGraph (m + 1)).Adj 0 w ∧
-      ¬ (wheelGraph (m + 1)).Adj u w) ∧
-    ((wheelGraph (m + 1)).induce (S : Set (Fin (m + 1)))).maxDegree = 2 := by
-  obtain ⟨k, rfl⟩ : ∃ k, m = k + 4 := ⟨m - 4, by omega⟩
-  have hScard : #S = 3 := by
-    rw [hS.card_eq_vertexConnectivity, vertexConnectivity_wheelGraph (by omega)]
-  have h0 : (0 : Fin (k + 5)) ∈ S := zero_mem_of_isVertexCut_wheelGraph hS.1
-  have hRcard : #(univ.filter fun i : Fin (k + 4) =&gt; i.succ ∈ S) = 2 := by
-    have hc := card_cut_wheelGraph_eq_succ_rim h0
-    omega
-  obtain ⟨i, j, hij, hReq⟩ := card_eq_two.mp hRcard
-  have hiS : i.succ ∈ S := by
-    have hiR : i ∈ univ.filter fun r : Fin (k + 4) =&gt; r.succ ∈ S := by rw [hReq]; simp
-    exact (mem_filter.mp hiR).2
-  have hjS : j.succ ∈ S := by
-    have hjR : j ∈ univ.filter fun r : Fin (k + 4) =&gt; r.succ ∈ S := by rw [hReq]; simp
-    exact (mem_filter.mp hjR).2
-  have hij_succ : i.succ ≠ j.succ := fun h =&gt; hij (Fin.succ_injective _ h)
-  have hSeq : S = {0, i.succ, j.succ} := by
-    ext x
-    refine Fin.cases ?_ ?_ x
-    · simp [h0]
-    · intro r
-      have hr : r.succ ∈ S ↔ r ∈ univ.filter fun q : Fin (k + 4) =&gt; q.succ ∈ S := by simp
-      rw [hr, hReq]
-      simp [Fin.succ_ne_zero, (Fin.succ_injective _).eq_iff]
-  have hnot_adj_ij : ¬ (SimpleGraph.cycleGraph (k + 4)).Adj i j := by
-    intro hadj
-    have hpre_cycle :
-        (deleteVerts (SimpleGraph.cycleGraph (k + 4))
-          (univ.filter fun q : Fin (k + 4) =&gt; q.succ ∈ S)).Preconnected := by
-      rw [hReq]
-      exact preconnected_deleteVerts_cycleGraph_of_adj_pair k hadj
-    have hpre_wheel : (deleteVerts (wheelGraph (k + 5)) S).Preconnected :=
-      (deleteVertsWheelIsoCycle h0).symm.preconnected_iff.mp hpre_cycle
-    obtain ⟨hne, hnc⟩ := hS.1
-    exact hnc { preconnected := hpre_wheel, nonempty := hne }
-  have hnot_adj_wheel : ¬ (wheelGraph (k + 5)).Adj i.succ j.succ :=
-    (wheelGraph_adj_succ_iff i j).not.mpr hnot_adj_ij
-  have hmax2 : ((wheelGraph (k + 5)).induce (S : Set (Fin (k + 5)))).maxDegree = 2 := by
-    have hle2 : ((wheelGraph (k + 5)).induce (S : Set (Fin (k + 5)))).maxDegree ≤ 2 := by
-      have : Nonempty (S : Set (Fin (k + 5))) := ⟨⟨0, h0⟩⟩
-      have hlt := ((wheelGraph (k + 5)).induce (S : Set (Fin (k + 5)))).maxDegree_lt_card_verts
-      have hcoe : Fintype.card (S : Set (Fin (k + 5))) = #S := by convert Fintype.card_coe S
-      omega
-    have hdeg0_ge2 : 2 ≤ ((wheelGraph (k + 5)).induce (S : Set (Fin (k + 5)))).degree ⟨0, h0⟩ := by
-      let u₀ : (S : Set (Fin (k + 5))) := ⟨i.succ, hiS⟩
-      let w₀ : (S : Set (Fin (k + 5))) := ⟨j.succ, hjS⟩
-      have huw₀ : u₀ ≠ w₀ := fun h =&gt; hij_succ (congrArg Subtype.val h)
-      have hsub : ({u₀, w₀} : Finset (S : Set (Fin (k + 5)))) ⊆
-          ((wheelGraph (k + 5)).induce (S : Set (Fin (k + 5)))).neighborFinset ⟨0, h0⟩ := by
-        intro z hz
-        simp only [mem_insert, mem_singleton] at hz
-        rcases hz with rfl | rfl
-        · exact (((wheelGraph (k + 5)).induce _).mem_neighborFinset ⟨0, h0⟩ u₀).mpr
-            (wheelGraph_adj_zero_left (Fin.succ_ne_zero i))
-        · exact (((wheelGraph (k + 5)).induce _).mem_neighborFinset ⟨0, h0⟩ w₀).mpr
-            (wheelGraph_adj_zero_left (Fin.succ_ne_zero j))
-      have hcard_le := card_le_card hsub
-      rwa [card_pair huw₀, SimpleGraph.card_neighborFinset_eq_degree] at hcard_le
-    have hge2 : 2 ≤ ((wheelGraph (k + 5)).induce (S : Set (Fin (k + 5)))).maxDegree :=
-      le_trans hdeg0_ge2
-        (((wheelGraph (k + 5)).induce (S : Set (Fin (k + 5)))).degree_le_maxDegree ⟨0, h0⟩)
-    omega
-  refine ⟨⟨i.succ, j.succ, Fin.succ_ne_zero i, Fin.succ_ne_zero j, hij_succ, hSeq,
-    wheelGraph_adj_zero_left (Fin.succ_ne_zero i),
-    wheelGraph_adj_zero_left (Fin.succ_ne_zero j), hnot_adj_wheel⟩, hmax2⟩
-
-/-- Every minimum vertex cut `S` of `W_n` (`n ≥ 5`) induces `P₃` and has `Δ(W_n[S]) = 2`. -/
-theorem minVertexCut_wheelGraph_induces_P3 {n : ℕ} (hn : 5 ≤ n)
-    {S : Finset (Fin n)} (hS : IsMinVertexCut (wheelGraph n) S) :
-    (∃ h u w : Fin n, h ≠ u ∧ h ≠ w ∧ u ≠ w ∧ S = {h, u, w} ∧
-      (wheelGraph n).Adj h u ∧ (wheelGraph n).Adj h w ∧ ¬ (wheelGraph n).Adj u w) ∧
-    ((wheelGraph n).induce (S : Set (Fin n))).maxDegree = 2 := by
-  obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
-  obtain ⟨⟨u, w, hu0, hw0, huw, hSeq, h0u, h0w, hnuw⟩, hmax⟩ :=
-    minVertexCut_wheelGraph_succ_induces_P3 (by omega) hS
-  exact ⟨⟨0, u, w, hu0.symm, hw0.symm, huw, hSeq, h0u, h0w, hnuw⟩, hmax⟩
-
-theorem not_exists_matchingMinVertexCut_wheelGraph {n : ℕ} (hn : 5 ≤ n) :
-    ¬ ∃ S : Finset (Fin n), IsMatchingMinVertexCut (wheelGraph n) S := by
-  rintro ⟨S, hSmin, hSdeg⟩
-  have h2 := (minVertexCut_wheelGraph_induces_P3 hn hSmin).2
-  omega
-
-/-- **Main Wheel Sharpness Theorem ($n \ge 6$):** For every `n ≥ 6`, the wheel graph `W_n` on
-`Fin n` is connected and non-complete, has size `2n - 2` and vertex connectivity `3`,
-every minimum vertex cut induces `P₃` (`Δ = 2`), and `W_n` admits no matching minimum vertex cut. -/
-theorem wheelGraph_sharpness {n : ℕ} (hn : 6 ≤ n) :
-    (wheelGraph n).Connected ∧
-    wheelGraph n ≠ ⊤ ∧
-    #(wheelGraph n).edgeFinset = 2 * n - 2 ∧
-    vertexConnectivity (wheelGraph n) = 3 ∧
-    (∀ S : Finset (Fin n), IsMinVertexCut (wheelGraph n) S →
-      ((wheelGraph n).induce (S : Set (Fin n))).maxDegree = 2) ∧
-    ¬ (∃ S : Finset (Fin n), IsMatchingMinVertexCut (wheelGraph n) S) := by
-  obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
-  have hedge := wheelGraph_card_edgeFinset (n := m + 1) (by omega)
-  refine ⟨wheelGraph_connected m,
-    ne_top_of_edge_bound (wheelGraph (m + 1)) (by simp; omega) (by simp [hedge]),
-    hedge,
-    vertexConnectivity_wheelGraph (by omega),
-    fun S hS =&gt; (minVertexCut_wheelGraph_induces_P3 (by omega) hS).2,
-    not_exists_matchingMinVertexCut_wheelGraph (by omega)⟩
-
-/-- Every triangle in `wheelGraph (m + 1)` (`m ≥ 4`) contains the universal hub `0`. -/
-theorem zero_mem_triangle_wheelGraph {m : ℕ} (hm : 4 ≤ m) {a b c : Fin (m + 1)}
-    (hab : (wheelGraph (m + 1)).Adj a b)
-    (hbc : (wheelGraph (m + 1)).Adj b c)
-    (hac : (wheelGraph (m + 1)).Adj a c) :
-    a = 0 ∨ b = 0 ∨ c = 0 := by
-  obtain ⟨k, rfl⟩ : ∃ k, m = k + 4 := ⟨m - 4, by omega⟩
-  by_contra hnot0
-  push Not at hnot0
-  obtain ⟨ha0, hb0, hc0⟩ := hnot0
-  have ha_eq : (a.pred ha0).succ = a := Fin.succ_pred a ha0
-  have hb_eq : (b.pred hb0).succ = b := Fin.succ_pred b hb0
-  have hc_eq : (c.pred hc0).succ = c := Fin.succ_pred c hc0
-  have hab&#x27; : (SimpleGraph.cycleGraph (k + 4)).Adj (a.pred ha0) (b.pred hb0) := by
-    apply (wheelGraph_adj_succ_iff _ _).mp
-    rw [ha_eq, hb_eq]
-    exact hab
-  have hbc&#x27; : (SimpleGraph.cycleGraph (k + 4)).Adj (b.pred hb0) (c.pred hc0) := by
-    apply (wheelGraph_adj_succ_iff _ _).mp
-    rw [hb_eq, hc_eq]
-    exact hbc
-  have hac&#x27; : (SimpleGraph.cycleGraph (k + 4)).Adj (a.pred ha0) (c.pred hc0) := by
-    apply (wheelGraph_adj_succ_iff _ _).mp
-    rw [ha_eq, hc_eq]
-    exact hac
-  exact cycleGraph_triangle_free k hab&#x27; hbc&#x27; hac&#x27;
-
-end WheelGraph
-
-end MatchingMinCuts
-</code></pre></details><details><summary>MatchingMinCuts/Extremal.lean</summary><pre><code>import MatchingMinCuts.CliqueClosure
+</pre></details><details><summary>MatchingMinCuts/Extremal.lean</summary><pre>import MatchingMinCuts.CliqueClosure
 import MatchingMinCuts.Wheel
 
 open Finset
@@ -1837,441 +1702,576 @@ theorem extremal_characterization_wheel {V : Type*} [Fintype V] [DecidableEq V]
 end ExtremalCharacterization
 
 end MatchingMinCuts
-</code></pre></details><details><summary>MatchingMinCuts/CliqueClosure.lean</summary><pre><code>import MatchingMinCuts.Defs
+</pre></details><details><summary>MatchingMinCuts/Wheel.lean</summary><pre>import MatchingMinCuts.Defs
+import Mathlib.Combinatorics.SimpleGraph.CycleGraph
 
 open Finset
 
 namespace MatchingMinCuts
 
-section CliqueClosure
+section CycleLemmas
 
-variable {V : Type*}
+/-- Stepping along `Fin (k + 4)` starting at `b + 1`. -/
+private def arcStep (k : ℕ) (b : Fin (k + 4)) : ℕ → Fin (k + 4)
+  | 0 =&gt; b + 1
+  | d + 1 =&gt; arcStep k b d + 1
 
-/-- Deleting `v` from `G` and completing its open neighborhood `N_G(v)` into a clique
-on `{u : V // u ≠ v}`. -/
-def cliqueClosure (G : SimpleGraph V) (v : V) : SimpleGraph {u : V // u ≠ v} where
-  Adj a b := a ≠ b ∧ (G.Adj a.1 b.1 ∨ (G.Adj v a.1 ∧ G.Adj v b.1))
-  symm := ⟨fun _ _ h =&gt;
-    ⟨h.1.symm, h.2.elim (fun ha =&gt; Or.inl ha.symm) (fun ⟨h1, h2⟩ =&gt; Or.inr ⟨h2, h1⟩)⟩⟩
-  loopless := ⟨fun _ h =&gt; h.1 rfl⟩
+private theorem arcStep_eq_add_mk {k : ℕ} (b : Fin (k + 4)) :
+    ∀ {d : ℕ} (hd : d + 1 &lt; k + 4), arcStep k b d = b + ⟨d + 1, hd⟩
+  | 0, _ =&gt; rfl
+  | d + 1, hd =&gt; by
+    have hd&#x27; : d + 1 &lt; k + 4 := by omega
+    have h1 : (⟨d + 1, hd&#x27;⟩ : Fin (k + 4)) + 1 = ⟨d + 2, hd⟩ := by
+      apply Fin.ext
+      simp only [Fin.val_add, Fin.val_one, Nat.mod_eq_of_lt hd]
+    rw [arcStep, arcStep_eq_add_mk b hd&#x27;, add_assoc, h1]
 
-instance instDecidableRelCliqueClosure [DecidableEq V] (G : SimpleGraph V) [DecidableRel G.Adj]
-    (v : V) : DecidableRel (cliqueClosure G v).Adj := fun a b =&gt;
-  inferInstanceAs (Decidable (a ≠ b ∧ (G.Adj a.1 b.1 ∨ (G.Adj v a.1 ∧ G.Adj v b.1))))
+private theorem arcStep_ne_base {k : ℕ} {b : Fin (k + 4)} {d : ℕ} (hd : d + 1 &lt; k + 4) :
+    arcStep k b d ≠ b := by
+  intro h
+  rw [arcStep_eq_add_mk b hd] at h
+  have hsub := congrArg (· - b) h
+  simp [add_sub_cancel_left] at hsub
 
-/-- Lift a vertex subset from `{u : V // u ≠ v}` to `Finset V`. -/
-def liftCut (v : V) (S : Finset {u : V // u ≠ v}) : Finset V :=
-  S.map (Function.Embedding.subtype (· ≠ v))
+private theorem arcStep_ne_prev {k : ℕ} {b : Fin (k + 4)} {d : ℕ} (hd : d + 1 &lt; k + 3) :
+    arcStep k b d ≠ b - 1 := by
+  intro h
+  have hnext : arcStep k b (d + 1) = b := by
+    rw [arcStep, h, sub_add_cancel]
+  exact arcStep_ne_base (by omega : d + 1 + 1 &lt; k + 4) hnext
 
-@[simp]
-theorem card_liftCut (v : V) (S : Finset {u : V // u ≠ v}) : #(liftCut v S) = #S :=
-  card_map _
+private theorem arcStep_adj_succ {k : ℕ} (b : Fin (k + 4)) (d : ℕ) :
+    (SimpleGraph.cycleGraph (k + 4)).Adj (arcStep k b d) (arcStep k b (d + 1)) := by
+  rw [SimpleGraph.cycleGraph_adj]
+  right
+  rw [arcStep, add_sub_cancel_left]
 
-theorem notMem_liftCut_self (v : V) (S : Finset {u : V // u ≠ v}) : v ∉ liftCut v S := by
-  simp [liftCut]
+/-- Deleting at most one vertex from `cycleGraph (k + 4)` leaves a preconnected graph. -/
+theorem preconnected_deleteVerts_cycleGraph_of_card_le_one (k : ℕ) (R : Finset (Fin (k + 4)))
+    (hR : #R ≤ 1) : (deleteVerts (SimpleGraph.cycleGraph (k + 4)) R).Preconnected := by
+  rcases Nat.eq_zero_or_pos (#R) with h0 | hpos
+  · have hRempty : R = ∅ := card_eq_zero.mp h0
+    subst hRempty
+    intro x y
+    obtain ⟨p⟩ := SimpleGraph.preconnected_cycleGraph x.1 y.1
+    let f : SimpleGraph.cycleGraph (k + 4) →g deleteVerts (SimpleGraph.cycleGraph (k + 4)) ∅ :=
+      { toFun := fun z =&gt; ⟨z, by simp⟩
+        map_rel&#x27; := fun hadj =&gt; hadj }
+    exact ⟨p.map f⟩
+  · have hR1 : #R = 1 := by omega
+    obtain ⟨b, rfl⟩ := card_eq_one.mp hR1
+    have hreach_step : ∀ (d : ℕ) (hd : d + 1 &lt; k + 4),
+        (deleteVerts (SimpleGraph.cycleGraph (k + 4)) {b}).Reachable
+          ⟨arcStep k b 0, by simpa using arcStep_ne_base (by omega : 0 + 1 &lt; k + 4)⟩
+          ⟨arcStep k b d, by simpa using arcStep_ne_base hd⟩ := by
+      intro d
+      induction d with
+      | zero =&gt;
+        intro _
+        exact SimpleGraph.Reachable.refl _
+      | succ d ih =&gt;
+        intro hd
+        have hd&#x27; : d + 1 &lt; k + 4 := by omega
+        have hadj : (deleteVerts (SimpleGraph.cycleGraph (k + 4)) {b}).Adj
+            ⟨arcStep k b d, by simpa using arcStep_ne_base hd&#x27;⟩
+            ⟨arcStep k b (d + 1), by simpa using arcStep_ne_base hd⟩ :=
+          arcStep_adj_succ b d
+        exact (ih hd&#x27;).trans hadj.reachable
+    have hreach_any : ∀ x : {v : Fin (k + 4) // v ∉ ({b} : Finset (Fin (k + 4)))},
+        (deleteVerts (SimpleGraph.cycleGraph (k + 4)) {b}).Reachable
+          ⟨arcStep k b 0, by simpa using arcStep_ne_base (by omega : 0 + 1 &lt; k + 4)⟩ x := by
+      intro x
+      have hxb : x.1 ≠ b := by simpa using x.2
+      let c : Fin (k + 4) := x.1 - b
+      have hc0 : c ≠ 0 := sub_ne_zero.mpr hxb
+      have hc_pos : 1 ≤ c.val := by
+        by_contra hlt
+        have hcz : c.val = 0 := by omega
+        exact hc0 (Fin.ext hcz)
+      let d : ℕ := c.val - 1
+      have hd_lt : d + 1 &lt; k + 4 := by
+        have := c.isLt
+        omega
+      have hstep_eq : arcStep k b d = x.1 := by
+        rw [arcStep_eq_add_mk b hd_lt]
+        have hc_eq : (⟨d + 1, hd_lt⟩ : Fin (k + 4)) = c := Fin.ext (by dsimp only [d]; omega)
+        rw [hc_eq]
+        exact add_sub_cancel b x.1
+      have hx_eq : (⟨arcStep k b d, by simpa using arcStep_ne_base hd_lt⟩ :
+          {v : Fin (k + 4) // v ∉ ({b} : Finset (Fin (k + 4)))}) = x :=
+        Subtype.ext hstep_eq
+      rw [← hx_eq]
+      exact hreach_step d hd_lt
+    intro x y
+    exact (hreach_any x).symm.trans (hreach_any y)
 
-@[simp]
-theorem mem_liftCut_iff (v : V) (S : Finset {u : V // u ≠ v}) (u : {u : V // u ≠ v}) :
-    u.1 ∈ liftCut v S ↔ u ∈ S := by
-  simp [liftCut, u.2]
+/-- Deleting two adjacent vertices from `cycleGraph (k + 4)` also leaves a preconnected graph. -/
+theorem preconnected_deleteVerts_cycleGraph_of_adj_pair (k : ℕ) {u w : Fin (k + 4)}
+    (hadj : (SimpleGraph.cycleGraph (k + 4)).Adj u w) :
+    (deleteVerts (SimpleGraph.cycleGraph (k + 4)) {u, w}).Preconnected := by
+  have hex_b : ∃ b : Fin (k + 4), ({u, w} : Finset (Fin (k + 4))) = {b - 1, b} := by
+    rw [SimpleGraph.cycleGraph_adj] at hadj
+    rcases hadj with h1 | h2
+    · refine ⟨u, ?_⟩
+      have hw : w = u - 1 := by
+        calc
+          w = u - (u - w) := (sub_sub_self u w).symm
+          _ = u - 1 := by rw [h1]
+      rw [hw, pair_comm]
+    · refine ⟨w, ?_⟩
+      have hu : u = w - 1 := by
+        calc
+          u = w - (w - u) := (sub_sub_self w u).symm
+          _ = w - 1 := by rw [h2]
+      rw [hu]
+  obtain ⟨b, hpair⟩ := hex_b
+  rw [hpair]
+  have hnotMem : ∀ {d : ℕ}, d + 1 &lt; k + 3 → arcStep k b d ∉ ({b - 1, b} : Finset (Fin (k + 4))) := by
+    intro d hd
+    rw [mem_insert, mem_singleton, not_or]
+    exact ⟨arcStep_ne_prev hd, arcStep_ne_base (by omega)⟩
+  have hreach_step : ∀ (d : ℕ) (hd : d + 1 &lt; k + 3),
+      (deleteVerts (SimpleGraph.cycleGraph (k + 4)) {b - 1, b}).Reachable
+        ⟨arcStep k b 0, hnotMem (by omega : 0 + 1 &lt; k + 3)⟩
+        ⟨arcStep k b d, hnotMem hd⟩ := by
+    intro d
+    induction d with
+    | zero =&gt;
+      intro _
+      exact SimpleGraph.Reachable.refl _
+    | succ d ih =&gt;
+      intro hd
+      have hd&#x27; : d + 1 &lt; k + 3 := by omega
+      have hadj_step : (deleteVerts (SimpleGraph.cycleGraph (k + 4)) {b - 1, b}).Adj
+          ⟨arcStep k b d, hnotMem hd&#x27;⟩
+          ⟨arcStep k b (d + 1), hnotMem hd⟩ :=
+        arcStep_adj_succ b d
+      exact (ih hd&#x27;).trans hadj_step.reachable
+  have hreach_any : ∀ x : {v : Fin (k + 4) // v ∉ ({b - 1, b} : Finset (Fin (k + 4)))},
+      (deleteVerts (SimpleGraph.cycleGraph (k + 4)) {b - 1, b}).Reachable
+        ⟨arcStep k b 0, hnotMem (by omega : 0 + 1 &lt; k + 3)⟩ x := by
+    intro x
+    have hx_mem := x.2
+    rw [mem_insert, mem_singleton, not_or] at hx_mem
+    obtain ⟨hx_prev, hx_base⟩ := hx_mem
+    let c : Fin (k + 4) := x.1 - b
+    have hc0 : c ≠ 0 := sub_ne_zero.mpr hx_base
+    have hc_pos : 1 ≤ c.val := by
+      by_contra hlt
+      have hcz : c.val = 0 := by omega
+      exact hc0 (Fin.ext hcz)
+    have hc_lt : c.val &lt; k + 3 := by
+      have hlt4 := c.isLt
+      by_contra hge
+      have hc_eq : c.val = k + 3 := by omega
+      have hc1 : c + 1 = 0 := by
+        apply Fin.ext
+        simp [Fin.val_add, hc_eq]
+      have hx_eq_prev : x.1 = b - 1 := by
+        have hxb1 : (x.1 - b) + 1 = 0 := hc1
+        calc
+          x.1 = b + (x.1 - b) := (add_sub_cancel b x.1).symm
+          _ = b + ((x.1 - b + 1) - 1) := by rw [add_sub_cancel_right]
+          _ = b + (0 - 1) := by rw [hxb1]
+          _ = b - 1 := by rw [zero_sub, sub_eq_add_neg]
+      exact hx_prev hx_eq_prev
+    let d : ℕ := c.val - 1
+    have hd_lt : d + 1 &lt; k + 3 := by omega
+    have hstep_eq : arcStep k b d = x.1 := by
+      have hd_lt4 : d + 1 &lt; k + 4 := by omega
+      rw [arcStep_eq_add_mk b hd_lt4]
+      have hc_eq : (⟨d + 1, hd_lt4⟩ : Fin (k + 4)) = c := Fin.ext (by dsimp only [d]; omega)
+      rw [hc_eq]
+      exact add_sub_cancel b x.1
+    have hx_eq : (⟨arcStep k b d, hnotMem hd_lt⟩ :
+        {v : Fin (k + 4) // v ∉ ({b - 1, b} : Finset (Fin (k + 4)))}) = x :=
+      Subtype.ext hstep_eq
+    rw [← hx_eq]
+    exact hreach_step d hd_lt
+  intro x y
+  exact (hreach_any x).symm.trans (hreach_any y)
 
-private theorem notMem_of_notMem_liftCut {v : V} {S : Finset {u : V // u ≠ v}}
-    {x : {u : V // u ≠ v}} (hx : x.1 ∉ liftCut v S) : x ∉ S :=
-  fun hm =&gt; hx ((mem_liftCut_iff v S x).mpr hm)
+/-- Explicit `Fin.val` characterization of adjacency in `cycleGraph (k + 4)`. -/
+theorem cycleGraph_adj_val_cases {k : ℕ} {x y : Fin (k + 4)}
+    (h : (SimpleGraph.cycleGraph (k + 4)).Adj x y) :
+    x.val = y.val + 1 ∨ y.val = x.val + 1 ∨
+      (x.val = 0 ∧ y.val = k + 3) ∨ (y.val = 0 ∧ x.val = k + 3) := by
+  have hstep : ∀ {u w : Fin (k + 4)}, u - w = 1 →
+      u.val = w.val + 1 ∨ (u.val = 0 ∧ w.val = k + 3) := by
+    intro u w huw
+    have hu : u = w + 1 := (sub_eq_iff_eq_add.mp huw).trans (add_comm 1 w)
+    have hval : u.val = (w.val + 1) % (k + 4) := by
+      rw [hu, Fin.val_add, Fin.val_one]
+    have hw_lt := w.isLt
+    by_cases hlt : w.val + 1 &lt; k + 4
+    · left; rw [hval, Nat.mod_eq_of_lt hlt]
+    · right
+      have hw_eq : w.val = k + 3 := by omega
+      refine ⟨?_, hw_eq⟩
+      rw [hval, show w.val + 1 = k + 4 by omega, Nat.mod_self]
+  rw [SimpleGraph.cycleGraph_adj] at h
+  rcases h with h1 | h2
+  · rcases hstep h1 with hL | hR
+    · exact Or.inl hL
+    · exact Or.inr (Or.inr (Or.inl hR))
+  · rcases hstep h2 with hL | hR
+    · exact Or.inr (Or.inl hL)
+    · exact Or.inr (Or.inr (Or.inr hR))
 
-private theorem walk_shortcut_aux {G : SimpleGraph V} {v : V}
-    {S : Finset {u : V // u ≠ v}} {a b : {w : V // w ∉ liftCut v S}}
-    (p : (deleteVerts G (liftCut v S)).Walk a b) (hb : b.1 ≠ v) :
-    (∀ ha : a.1 ≠ v,
-      (deleteVerts (cliqueClosure G v) S).Reachable
-        ⟨⟨a.1, ha⟩, notMem_of_notMem_liftCut a.2⟩
-        ⟨⟨b.1, hb⟩, notMem_of_notMem_liftCut b.2⟩) ∧
-    (a.1 = v → ∃ (z : {u : V // u ≠ v}) (hz : z ∉ S),
-      G.Adj v z.1 ∧
-      (deleteVerts (cliqueClosure G v) S).Reachable
-        ⟨z, hz⟩
-        ⟨⟨b.1, hb⟩, notMem_of_notMem_liftCut b.2⟩) := by
-  induction p with
-  | nil =&gt;
-    exact ⟨fun _ =&gt; SimpleGraph.Reachable.refl _, fun hav =&gt; (hb hav).elim⟩
-  | @cons u m w hadj q ih =&gt;
-    have hadjG : G.Adj u.1 m.1 := hadj
-    have ih&#x27; := ih hb
-    refine ⟨fun hu =&gt; ?_, fun huv =&gt; ?_⟩
-    · by_cases hmv : m.1 = v
-      · obtain ⟨z, hz, hvz, hrz⟩ := ih&#x27;.2 hmv
-        have hvu : G.Adj v u.1 := Eq.subst (motive := fun t =&gt; G.Adj t u.1) hmv hadjG.symm
-        let u₀ : {x : {y : V // y ≠ v} // x ∉ S} := ⟨⟨u.1, hu⟩, notMem_of_notMem_liftCut u.2⟩
-        let z₀ : {x : {y : V // y ≠ v} // x ∉ S} := ⟨z, hz⟩
-        by_cases huz : u₀ = z₀
-        · change (deleteVerts (cliqueClosure G v) S).Reachable u₀ _
-          rw [huz]
-          exact hrz
-        · have hne_sub : (⟨u.1, hu⟩ : {y : V // y ≠ v}) ≠ z := fun h =&gt; huz (Subtype.ext h)
-          have hcc : (deleteVerts (cliqueClosure G v) S).Adj u₀ z₀ :=
-            ⟨hne_sub, Or.inr ⟨hvu, hvz⟩⟩
-          exact hcc.reachable.trans hrz
-      · have hrm := ih&#x27;.1 hmv
-        let u₀ : {x : {y : V // y ≠ v} // x ∉ S} := ⟨⟨u.1, hu⟩, notMem_of_notMem_liftCut u.2⟩
-        let m₀ : {x : {y : V // y ≠ v} // x ∉ S} := ⟨⟨m.1, hmv⟩, notMem_of_notMem_liftCut m.2⟩
-        have hne_sub : (⟨u.1, hu⟩ : {y : V // y ≠ v}) ≠ ⟨m.1, hmv⟩ :=
-          fun h =&gt; G.ne_of_adj hadjG (Subtype.mk.inj h)
-        have hcc : (deleteVerts (cliqueClosure G v) S).Adj u₀ m₀ :=
-          ⟨hne_sub, Or.inl hadjG⟩
-        exact hcc.reachable.trans hrm
-    · have hvm : G.Adj v m.1 := Eq.subst (motive := fun t =&gt; G.Adj t m.1) huv hadjG
-      have hmv : m.1 ≠ v := (G.ne_of_adj hvm).symm
-      exact ⟨⟨m.1, hmv⟩, notMem_of_notMem_liftCut m.2, hvm, ih&#x27;.1 hmv⟩
+theorem cycleGraph_adj_iff_val_cases {k : ℕ} {x y : Fin (k + 4)} :
+    (SimpleGraph.cycleGraph (k + 4)).Adj x y ↔
+      x.val = y.val + 1 ∨ y.val = x.val + 1 ∨
+        (x.val = 0 ∧ y.val = k + 3) ∨ (y.val = 0 ∧ x.val = k + 3) := by
+  refine ⟨cycleGraph_adj_val_cases, ?_⟩
+  have hmk : ∀ {u w : Fin (k + 4)}, (u.val = w.val + 1 ∨ (u.val = 0 ∧ w.val = k + 3)) →
+      u - w = 1 := by
+    intro u w h
+    have h1 : u = w + 1 := by
+      apply Fin.ext
+      rw [Fin.val_add, Fin.val_one]
+      rcases h with h1 | ⟨hu0, hw3⟩
+      · have hu_lt := u.isLt
+        rw [Nat.mod_eq_of_lt (by omega)]
+        exact h1
+      · rw [hu0, hw3, show k + 3 + 1 = k + 4 by omega, Nat.mod_self]
+    rw [h1, add_sub_cancel_left]
+  rintro (h1 | h2 | h3 | h4)
+  · exact SimpleGraph.cycleGraph_adj.mpr (Or.inl (hmk (Or.inl h1)))
+  · exact SimpleGraph.cycleGraph_adj.mpr (Or.inr (hmk (Or.inl h2)))
+  · exact SimpleGraph.cycleGraph_adj.mpr (Or.inl (hmk (Or.inr h3)))
+  · exact SimpleGraph.cycleGraph_adj.mpr (Or.inr (hmk (Or.inr h4)))
 
-theorem IsVertexCut.lift_cliqueClosure {G : SimpleGraph V} {v : V}
-    {S : Finset {u : V // u ≠ v}} (hcut : IsVertexCut (cliqueClosure G v) S) :
-    IsVertexCut G (liftCut v S) := by
-  rw [isVertexCut_iff] at hcut ⊢
-  obtain ⟨u, hu, w, hw, hnr⟩ := hcut
-  have hu&#x27; : u.1 ∉ liftCut v S := (mem_liftCut_iff v S u).not.mpr hu
-  have hw&#x27; : w.1 ∉ liftCut v S := (mem_liftCut_iff v S w).not.mpr hw
-  refine ⟨u.1, hu&#x27;, w.1, hw&#x27;, ?_⟩
-  rintro ⟨p⟩
-  exact hnr ((walk_shortcut_aux p w.2).1 u.2)
-
-theorem card_subtype_ne [Fintype V] [DecidableEq V] (v : V) :
-    Fintype.card {u : V // u ≠ v} = Fintype.card V - 1 := by
-  have heq : Fintype.card {u : V // u ≠ v} = #(univ.erase v) := by
-    rw [← Fintype.card_coe]
-    refine Fintype.card_congr
-      { toFun := fun x =&gt; ⟨x.1, mem_erase.mpr ⟨x.2, mem_univ x.1⟩⟩
-        invFun := fun y =&gt; ⟨y.1, (mem_erase.mp y.2).1⟩
-        left_inv := fun _ =&gt; rfl
-        right_inv := fun _ =&gt; rfl }
-  rw [heq, card_erase_of_mem (mem_univ v), card_univ]
-
-theorem cliqueClosure_connected [Fintype V] [DecidableEq V] {G : SimpleGraph V} (v : V)
-    (hcard : 2 ≤ Fintype.card V) (hconn : G.Connected) :
-    (cliqueClosure G v).Connected := by
-  have hne : Nonempty {u : V // u ≠ v} := by
-    have hpos : 0 &lt; Fintype.card {u : V // u ≠ v} := by
-      rw [card_subtype_ne]
-      omega
-    exact Fintype.card_pos_iff.mp hpos
-  refine { preconnected := fun x y =&gt; ?_, nonempty := hne }
-  obtain ⟨p₀⟩ := hconn x.1 y.1
-  let toDel : G →g deleteVerts G (liftCut v ∅) :=
-    { toFun := fun z =&gt; ⟨z, by simp [liftCut]⟩
-      map_rel&#x27; := fun hadj =&gt; hadj }
-  have hr := (walk_shortcut_aux (p₀.map toDel) y.2).1 x.2
-  let fromDel : deleteVerts (cliqueClosure G v) ∅ →g cliqueClosure G v :=
-    { toFun := Subtype.val
-      map_rel&#x27; := fun hadj =&gt; hadj }
-  exact hr.map fromDel
-
-theorem maxDegree_induce_liftCut_le [Fintype V] [DecidableEq V]
-    (G : SimpleGraph V) [DecidableRel G.Adj] (v : V) (S : Finset {u : V // u ≠ v}) :
-    (G.induce (liftCut v S : Set V)).maxDegree ≤
-      ((cliqueClosure G v).induce (S : Set {u : V // u ≠ v})).maxDegree := by
-  apply SimpleGraph.maxDegree_le_of_forall_degree_le
-  intro x
-  have hx_mem : x.1 ∈ liftCut v S := x.2
-  have hx_ne : x.1 ≠ v :=
-    fun h =&gt; notMem_liftCut_self v S (Eq.subst (motive := fun t =&gt; t ∈ liftCut v S) h hx_mem)
-  have hx_S : (⟨x.1, hx_ne⟩ : {u : V // u ≠ v}) ∈ S :=
-    (mem_liftCut_iff v S ⟨x.1, hx_ne⟩).mp hx_mem
-  let x₀ : (S : Set {u : V // u ≠ v}) := ⟨⟨x.1, hx_ne⟩, hx_S⟩
-  refine le_trans ?_ (((cliqueClosure G v).induce (S : Set {u : V // u ≠ v})).degree_le_maxDegree x₀)
-  rw [← SimpleGraph.card_neighborSet_eq_degree, ← SimpleGraph.card_neighborSet_eq_degree]
-  refine Fintype.card_le_of_injective
-    (fun y =&gt;
-      let hy_mem : y.1.1 ∈ liftCut v S := y.1.2
-      let hy_ne : y.1.1 ≠ v :=
-        fun h =&gt; notMem_liftCut_self v S (Eq.subst (motive := fun t =&gt; t ∈ liftCut v S) h hy_mem)
-      let hy_S : (⟨y.1.1, hy_ne⟩ : {u : V // u ≠ v}) ∈ S :=
-        (mem_liftCut_iff v S ⟨y.1.1, hy_ne⟩).mp hy_mem
-      let hadj_xy : G.Adj x.1 y.1.1 := y.2
-      ⟨⟨⟨y.1.1, hy_ne⟩, hy_S⟩,
-        ⟨fun h =&gt; G.ne_of_adj hadj_xy (Subtype.mk.inj h), Or.inl hadj_xy⟩⟩)
-    ?_
-  intro y₁ y₂ h
-  apply Subtype.ext
-  apply Subtype.ext
-  exact congrArg (fun z =&gt; z.1.1.1) h
-
-theorem IsVertexCut.card_add_two_le [Fintype V] [DecidableEq V] {G : SimpleGraph V}
-    {S : Finset V} (hS : IsVertexCut G S) : #S + 2 ≤ Fintype.card V := by
-  obtain ⟨u, hu, w, hw, hnr⟩ := (isVertexCut_iff G S).mp hS
-  have huw : u ≠ w := fun h =&gt; by
-    subst h
-    exact hnr (SimpleGraph.Reachable.refl _)
-  have hsub : ({u, w} : Finset V) ⊆ univ \ S := by
-    intro x hx
-    simp only [mem_insert, mem_singleton] at hx
-    rcases hx with rfl | rfl &lt;;&gt; simp [hu, hw]
-  have hle := card_le_card hsub
-  rw [card_pair huw, card_sdiff_of_subset (subset_univ S), card_univ] at hle
-  have hleS : #S ≤ Fintype.card V := by
-    rw [← card_univ]
-    exact card_le_card (subset_univ S)
+/-- `cycleGraph (k + 4)` (`m ≥ 4`) is triangle-free. -/
+theorem cycleGraph_triangle_free (k : ℕ) {a b c : Fin (k + 4)}
+    (hab : (SimpleGraph.cycleGraph (k + 4)).Adj a b)
+    (hbc : (SimpleGraph.cycleGraph (k + 4)).Adj b c)
+    (hac : (SimpleGraph.cycleGraph (k + 4)).Adj a c) : False := by
+  have h1 := cycleGraph_adj_val_cases hab
+  have h2 := cycleGraph_adj_val_cases hbc
+  have h3 := cycleGraph_adj_val_cases hac
   omega
 
-/-- Structure of `N_G(v)` and `cliqueClosure G v` when `deg_G(v) = 3` and `Δ(G[N_G(v)]) ≥ 2`. -/
-theorem degree_three_cliqueClosure_structure [Fintype V] [DecidableEq V]
-    (G : SimpleGraph V) [DecidableRel G.Adj] {v : V}
-    (hdeg : G.degree v = 3)
-    (hdense : ¬ (G.induce (G.neighborFinset v : Set V)).maxDegree ≤ 1) :
-    ∃ y x z : V,
-      y ≠ x ∧ y ≠ z ∧ x ≠ z ∧
-      G.neighborFinset v = {y, x, z} ∧
-      G.Adj y x ∧ G.Adj y z ∧
-      ((cliqueClosure G v).map (Function.Embedding.subtype (· ≠ v))).edgeFinset =
-        insert s(x, z) (G.edgeFinset \ G.incidenceFinset v) ∧
-      #(cliqueClosure G v).edgeFinset + 2 ≤ #G.edgeFinset ∧
-      (#G.edgeFinset ≤ #(cliqueClosure G v).edgeFinset + 2 → ¬ G.Adj x z) := by
-  have hNcard : #(G.neighborFinset v) = 3 := by simpa using hdeg
-  have : Nonempty (G.neighborFinset v : Set V) := by
-    obtain ⟨u, hu⟩ := card_pos.mp (by omega : 0 &lt; #(G.neighborFinset v))
-    exact ⟨⟨u, hu⟩⟩
-  obtain ⟨y₀, hy₀_deg⟩ := (G.induce (G.neighborFinset v : Set V)).exists_maximal_degree_vertex
-  have hy₀_ge : 2 ≤ (G.induce (G.neighborFinset v : Set V)).degree y₀ := by omega
-  let y : V := y₀.1
-  have hyN : y ∈ G.neighborFinset v := y₀.2
-  have herase : #((G.neighborFinset v).erase y) = 2 := by
-    rw [card_erase_of_mem hyN, hNcard]
-  obtain ⟨x, z, hxz, hNerase⟩ := card_eq_two.mp herase
-  have hx_mem_erase : x ∈ (G.neighborFinset v).erase y := by rw [hNerase]; simp
-  have hz_mem_erase : z ∈ (G.neighborFinset v).erase y := by rw [hNerase]; simp
-  have hyx : y ≠ x := (mem_erase.mp hx_mem_erase).1.symm
-  have hyz : y ≠ z := (mem_erase.mp hz_mem_erase).1.symm
-  have hxN : x ∈ G.neighborFinset v := (mem_erase.mp hx_mem_erase).2
-  have hzN : z ∈ G.neighborFinset v := (mem_erase.mp hz_mem_erase).2
-  have hNeq : G.neighborFinset v = {y, x, z} := by
-    rw [← insert_erase hyN, hNerase]
-  let M : Finset V :=
-    ((G.induce (G.neighborFinset v : Set V)).neighborFinset y₀).map (Function.Embedding.subtype _)
-  have hMcard : 2 ≤ #M := by
-    simpa [M, SimpleGraph.card_neighborFinset_eq_degree] using hy₀_ge
-  have hMsub : M ⊆ {x, z} := by
-    intro w hw
-    obtain ⟨w₀, hw₀_nb, rfl⟩ := mem_map.mp hw
-    have hadj_yw : G.Adj y w₀.1 := ((G.induce _).mem_neighborFinset y₀ w₀).mp hw₀_nb
-    have hwy : w₀.1 ≠ y := (G.ne_of_adj hadj_yw).symm
-    have hw_erase : w₀.1 ∈ (G.neighborFinset v).erase y := mem_erase.mpr ⟨hwy, w₀.2⟩
-    rwa [hNerase] at hw_erase
-  have hyx_adj : G.Adj y x := by
-    by_contra hna
-    have hMsub_z : M ⊆ {z} := by
-      intro w hw
-      have hw_xz := hMsub hw
-      obtain ⟨w₀, hw₀_nb, rfl⟩ := mem_map.mp hw
-      have hadj_yw : G.Adj y w₀.1 := ((G.induce _).mem_neighborFinset y₀ w₀).mp hw₀_nb
-      simp only [mem_insert, mem_singleton] at hw_xz ⊢
-      rcases hw_xz with hwx | hwz
-      · have hwx&#x27; : w₀.1 = x := hwx
-        rw [hwx&#x27;] at hadj_yw
-        exact (hna hadj_yw).elim
-      · exact hwz
-    have hle1 : #M ≤ 1 := by simpa using card_le_card hMsub_z
-    omega
-  have hyz_adj : G.Adj y z := by
-    by_contra hna
-    have hMsub_x : M ⊆ {x} := by
-      intro w hw
-      have hw_xz := hMsub hw
-      obtain ⟨w₀, hw₀_nb, rfl⟩ := mem_map.mp hw
-      have hadj_yw : G.Adj y w₀.1 := ((G.induce _).mem_neighborFinset y₀ w₀).mp hw₀_nb
-      simp only [mem_insert, mem_singleton] at hw_xz ⊢
-      rcases hw_xz with hwx | hwz
-      · exact hwx
-      · have hwz&#x27; : w₀.1 = z := hwz
-        rw [hwz&#x27;] at hadj_yw
-        exact (hna hadj_yw).elim
-    have hle1 : #M ≤ 1 := by simpa using card_le_card hMsub_x
-    omega
-  let emb : {u : V // u ≠ v} ↪ V := Function.Embedding.subtype (· ≠ v)
-  have hvx : G.Adj v x := (G.mem_neighborFinset v x).mp hxN
-  have hvz : G.Adj v z := (G.mem_neighborFinset v z).mp hzN
-  have hxv : x ≠ v := (G.ne_of_adj hvx).symm
-  have hzv : z ≠ v := (G.ne_of_adj hvz).symm
-  have hedge_eq :
-      ((cliqueClosure G v).map emb).edgeFinset =
-        insert s(x, z) (G.edgeFinset \ G.incidenceFinset v) := by
-    ext e
-    refine Sym2.ind (fun a b =&gt; ?_) e
-    simp only [SimpleGraph.mem_edgeFinset, SimpleGraph.mem_edgeSet, SimpleGraph.map_adj,
-      mem_insert, Sym2.eq_iff, mem_sdiff, G.incidenceFinset_eq_filter v, mem_filter,
-      Sym2.mem_iff]
-    constructor
-    · rintro ⟨a&#x27;, b&#x27;, ⟨hne&#x27;, hadj | ⟨hva, hvb⟩⟩, rfl, rfl⟩
-      · right
-        exact ⟨hadj, fun ⟨_, hv⟩ =&gt; hv.elim (fun h =&gt; a&#x27;.2 h.symm) (fun h =&gt; b&#x27;.2 h.symm)⟩
-      · have haN : a&#x27;.1 ∈ ({y, x, z} : Finset V) := hNeq ▸ (G.mem_neighborFinset v a&#x27;.1).mpr hva
-        have hbN : b&#x27;.1 ∈ ({y, x, z} : Finset V) := hNeq ▸ (G.mem_neighborFinset v b&#x27;.1).mpr hvb
-        have hab_ne : a&#x27;.1 ≠ b&#x27;.1 := fun h =&gt; hne&#x27; (Subtype.ext h)
-        simp only [mem_insert, mem_singleton] at haN hbN
-        rcases haN with hay | hax | haz
-        · rcases hbN with hby | hbx | hbz
-          · exact (hab_ne (hay.trans hby.symm)).elim
-          · right
-            have hadj : G.Adj a&#x27;.1 b&#x27;.1 := by rw [hay, hbx]; exact hyx_adj
-            exact ⟨hadj, fun ⟨_, hv⟩ =&gt; hv.elim (fun h =&gt; a&#x27;.2 h.symm) (fun h =&gt; b&#x27;.2 h.symm)⟩
-          · right
-            have hadj : G.Adj a&#x27;.1 b&#x27;.1 := by rw [hay, hbz]; exact hyz_adj
-            exact ⟨hadj, fun ⟨_, hv⟩ =&gt; hv.elim (fun h =&gt; a&#x27;.2 h.symm) (fun h =&gt; b&#x27;.2 h.symm)⟩
-        · rcases hbN with hby | hbx | hbz
-          · right
-            have hadj : G.Adj a&#x27;.1 b&#x27;.1 := by rw [hax, hby]; exact hyx_adj.symm
-            exact ⟨hadj, fun ⟨_, hv⟩ =&gt; hv.elim (fun h =&gt; a&#x27;.2 h.symm) (fun h =&gt; b&#x27;.2 h.symm)⟩
-          · exact (hab_ne (hax.trans hbx.symm)).elim
-          · left; left; exact ⟨hax, hbz⟩
-        · rcases hbN with hby | hbx | hbz
-          · right
-            have hadj : G.Adj a&#x27;.1 b&#x27;.1 := by rw [haz, hby]; exact hyz_adj.symm
-            exact ⟨hadj, fun ⟨_, hv⟩ =&gt; hv.elim (fun h =&gt; a&#x27;.2 h.symm) (fun h =&gt; b&#x27;.2 h.symm)⟩
-          · left; right; exact ⟨haz, hbx⟩
-          · exact (hab_ne (haz.trans hbz.symm)).elim
-    · rintro ((⟨hax, hbz⟩ | ⟨haz, hbx⟩) | ⟨hadj, hnotinc⟩)
-      · exact ⟨⟨x, hxv⟩, ⟨z, hzv⟩,
-          ⟨fun h =&gt; hxz (congrArg Subtype.val h), Or.inr ⟨hvx, hvz⟩⟩, hax.symm, hbz.symm⟩
-      · exact ⟨⟨z, hzv⟩, ⟨x, hxv⟩,
-          ⟨fun h =&gt; hxz.symm (congrArg Subtype.val h), Or.inr ⟨hvz, hvx⟩⟩, haz.symm, hbx.symm⟩
-      · have hav : a ≠ v := fun h =&gt; hnotinc ⟨hadj, Or.inl h.symm⟩
-        have hbv : b ≠ v := fun h =&gt; hnotinc ⟨hadj, Or.inr h.symm⟩
-        exact ⟨⟨a, hav⟩, ⟨b, hbv⟩,
-          ⟨fun h =&gt; G.ne_of_adj hadj (congrArg Subtype.val h), Or.inl hadj⟩, rfl, rfl⟩
-  have hcard_map : #((cliqueClosure G v).map emb).edgeFinset = #(cliqueClosure G v).edgeFinset :=
-    SimpleGraph.card_edgeFinset_map emb (cliqueClosure G v)
-  have hinc_sub : G.incidenceFinset v ⊆ G.edgeFinset := G.incidenceFinset_subset v
-  have hinc_card : #(G.incidenceFinset v) = 3 := by
-    rw [G.card_incidenceFinset_eq_degree v, hdeg]
-  have hge3 : 3 ≤ #G.edgeFinset := by
-    rw [← hdeg]
-    exact G.degree_le_card_edgeFinset v
-  have hsdiff_card : #(G.edgeFinset \ G.incidenceFinset v) = #G.edgeFinset - 3 := by
-    rw [card_sdiff_of_subset hinc_sub, hinc_card]
-  have hbound : #(cliqueClosure G v).edgeFinset + 2 ≤ #G.edgeFinset := by
-    have hins_le : #(insert s(x, z) (G.edgeFinset \ G.incidenceFinset v)) ≤
-        #(G.edgeFinset \ G.incidenceFinset v) + 1 := card_insert_le _ _
-    rw [← hcard_map, hedge_eq]
-    omega
-  have hnonadj : #G.edgeFinset ≤ #(cliqueClosure G v).edgeFinset + 2 → ¬ G.Adj x z := by
-    intro hle hadj_xz
-    have hmem_sdiff : s(x, z) ∈ G.edgeFinset \ G.incidenceFinset v := by
-      rw [mem_sdiff, SimpleGraph.mem_edgeFinset, SimpleGraph.mem_edgeSet,
-        G.incidenceFinset_eq_filter v, mem_filter, Sym2.mem_iff]
-      exact ⟨hadj_xz, fun ⟨_, hv⟩ =&gt; hv.elim (fun h =&gt; hxv h.symm) (fun h =&gt; hzv h.symm)⟩
-    have hcard_eq : #(cliqueClosure G v).edgeFinset = #G.edgeFinset - 3 := by
-      rw [← hcard_map, hedge_eq, insert_eq_of_mem hmem_sdiff, hsdiff_card]
-    omega
-  exact ⟨y, x, z, hyx, hyz, hxz, hNeq, hyx_adj, hyz_adj, hedge_eq, hbound, hnonadj⟩
+end CycleLemmas
 
-/-- Unified lifting lemma: whenever `6 ≤ n`, `m ≤ 2n - 2`, `3 ≤ κ(G)`, and `deg_G(v) = 3`
-with `Δ(G[N_G(v)]) ≥ 2`, any matching minimum vertex cut of `cliqueClosure G v` lifts to a
-matching minimum vertex cut of `G`. -/
-theorem lift_matchingMinVertexCut_cliqueClosure [Fintype V] [DecidableEq V]
-    (G : SimpleGraph V) [DecidableRel G.Adj] {v : V}
-    (hn : 6 ≤ Fintype.card V)
-    (hm : #G.edgeFinset ≤ 2 * Fintype.card V - 2)
-    (hκ : 3 ≤ vertexConnectivity G)
-    (hdeg : G.degree v = 3)
-    (hdense : ¬ (G.induce (G.neighborFinset v : Set V)).maxDegree ≤ 1)
-    {S : Finset {u : V // u ≠ v}}
-    (hS : IsMatchingMinVertexCut (cliqueClosure G v) S) :
-    IsMatchingMinVertexCut G (liftCut v S) := by
-  have hcard&#x27; : Fintype.card {u : V // u ≠ v} = Fintype.card V - 1 := card_subtype_ne v
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, hbound, _⟩ :=
-    degree_three_cliqueClosure_structure G hdeg hdense
-  have hm&#x27; : #(cliqueClosure G v).edgeFinset ≤ 2 * Fintype.card {u : V // u ≠ v} - 2 := by omega
-  have hScard_le3 : #S ≤ 3 := by
-    by_cases hn6 : Fintype.card V = 6
-    · have hle := hS.1.1.card_add_two_le
+section WheelGraph
+
+/-- The wheel graph `W_n = K₁ ∨ C_{n-1}` on `Fin n`: vertex `0` is the universal hub
+joined to the `(n - 1)`-cycle `SimpleGraph.cycleGraph (n - 1)` on the non-zero vertices. -/
+def wheelGraph : (n : ℕ) → SimpleGraph (Fin n)
+  | 0 =&gt; ⊥
+  | m + 1 =&gt;
+    { Adj := fun u w =&gt;
+        u ≠ w ∧
+          (u = 0 ∨ w = 0 ∨
+            ∃ (hu : u ≠ 0) (hw : w ≠ 0),
+              (SimpleGraph.cycleGraph m).Adj (u.pred hu) (w.pred hw))
+      symm := ⟨fun u w h =&gt; by
+        refine ⟨h.1.symm, ?_⟩
+        rcases h.2 with rfl | rfl | ⟨hu, hw, hadj⟩
+        · exact Or.inr (Or.inl rfl)
+        · exact Or.inl rfl
+        · exact Or.inr (Or.inr ⟨hw, hu, hadj.symm⟩)⟩
+      loopless := ⟨fun _ h =&gt; h.1 rfl⟩ }
+
+instance instDecidableRelWheelGraph : (n : ℕ) → DecidableRel (wheelGraph n).Adj
+  | 0 =&gt; fun a =&gt; a.elim0
+  | m + 1 =&gt; fun u w =&gt; by
+      unfold wheelGraph
+      dsimp only
+      exact inferInstance
+
+theorem wheelGraph_adj_zero_left {m : ℕ} {w : Fin (m + 1)} (hw : w ≠ 0) :
+    (wheelGraph (m + 1)).Adj 0 w :=
+  ⟨hw.symm, Or.inl rfl⟩
+
+theorem wheelGraph_adj_zero_right {m : ℕ} {u : Fin (m + 1)} (hu : u ≠ 0) :
+    (wheelGraph (m + 1)).Adj u 0 :=
+  ⟨hu, Or.inr (Or.inl rfl)⟩
+
+theorem wheelGraph_adj_succ_iff {m : ℕ} (i j : Fin m) :
+    (wheelGraph (m + 1)).Adj i.succ j.succ ↔ (SimpleGraph.cycleGraph m).Adj i j := by
+  unfold wheelGraph
+  dsimp only
+  constructor
+  · rintro ⟨_, h0 | h0 | ⟨hi, hj, hadj⟩⟩
+    · exact (Fin.succ_ne_zero i h0).elim
+    · exact (Fin.succ_ne_zero j h0).elim
+    · simpa using hadj
+  · intro hadj
+    have hij : i ≠ j := (SimpleGraph.cycleGraph m).ne_of_adj hadj
+    refine ⟨fun h =&gt; hij (Fin.succ_injective m h),
+      Or.inr (Or.inr ⟨Fin.succ_ne_zero i, Fin.succ_ne_zero j, ?_⟩)⟩
+    simpa using hadj
+
+theorem wheelGraph_isUniversal_zero (m : ℕ) : (wheelGraph (m + 1)).IsUniversal 0 := by
+  intro w hw
+  exact wheelGraph_adj_zero_left hw.symm
+
+theorem wheelGraph_connected (m : ℕ) : (wheelGraph (m + 1)).Connected where
+  preconnected u w := (SimpleGraph.Reachable.of_isUniversal u (wheelGraph_isUniversal_zero m)).symm.trans
+    (SimpleGraph.Reachable.of_isUniversal w (wheelGraph_isUniversal_zero m))
+  nonempty := ⟨0⟩
+
+theorem wheelGraph_degree_zero (m : ℕ) : (wheelGraph (m + 1)).degree 0 = m := by
+  have h := ((wheelGraph (m + 1)).degree_eq_card_sub_one 0).mpr (wheelGraph_isUniversal_zero m)
+  simpa using h
+
+theorem wheelGraph_neighborFinset_succ (m : ℕ) (i : Fin m) :
+    (wheelGraph (m + 1)).neighborFinset i.succ =
+      insert 0 (((SimpleGraph.cycleGraph m).neighborFinset i).map ⟨Fin.succ, Fin.succ_injective m⟩) := by
+  ext w
+  refine Fin.cases ?_ ?_ w
+  · simp [wheelGraph_adj_zero_right (Fin.succ_ne_zero i)]
+  · intro j
+    simp [wheelGraph_adj_succ_iff, Fin.succ_ne_zero]
+
+theorem wheelGraph_degree_succ (k : ℕ) (i : Fin (k + 3)) :
+    (wheelGraph (k + 4)).degree i.succ = 3 := by
+  rw [← SimpleGraph.card_neighborFinset_eq_degree, wheelGraph_neighborFinset_succ]
+  have hnot0 : (0 : Fin (k + 4)) ∉
+      ((SimpleGraph.cycleGraph (k + 3)).neighborFinset i).map ⟨Fin.succ, Fin.succ_injective (k + 3)⟩ := by
+    simp [Fin.succ_ne_zero]
+  rw [card_insert_of_notMem hnot0, card_map, SimpleGraph.card_neighborFinset_eq_degree,
+    SimpleGraph.cycleGraph_degree_three_le]
+
+theorem wheelGraph_card_edgeFinset {n : ℕ} (hn : 4 ≤ n) :
+    #(wheelGraph n).edgeFinset = 2 * n - 2 := by
+  obtain ⟨k, rfl⟩ : ∃ k, n = k + 4 := ⟨n - 4, by omega⟩
+  have hsum := (wheelGraph (k + 4)).sum_degrees_eq_twice_card_edges
+  have hsplit := (add_sum_erase univ (fun v =&gt; (wheelGraph (k + 4)).degree v) (mem_univ (0 : Fin (k + 4)))).symm
+  have hrem_sum : ∑ v ∈ univ.erase (0 : Fin (k + 4)), (wheelGraph (k + 4)).degree v = (k + 3) * 3 := by
+    have hcongr : ∑ v ∈ univ.erase (0 : Fin (k + 4)), (wheelGraph (k + 4)).degree v =
+        ∑ _v ∈ univ.erase (0 : Fin (k + 4)), 3 := by
+      refine sum_congr rfl fun v hv =&gt; ?_
+      have hv0 : v ≠ 0 := (mem_erase.mp hv).1
+      rw [← Fin.succ_pred v hv0]
+      exact wheelGraph_degree_succ k (v.pred hv0)
+    rw [hcongr, sum_const, card_erase_of_mem (mem_univ _), card_univ, Fintype.card_fin, smul_eq_mul]
+    simp
+  rw [hsplit, wheelGraph_degree_zero, hrem_sum] at hsum
+  omega
+
+/-- Every vertex cut of `wheelGraph (m + 1)` must contain the universal hub `0`. -/
+theorem zero_mem_of_isVertexCut_wheelGraph {m : ℕ} {S : Finset (Fin (m + 1))}
+    (hcut : IsVertexCut (wheelGraph (m + 1)) S) : (0 : Fin (m + 1)) ∈ S := by
+  by_contra h0
+  obtain ⟨u, hu, w, hw, hnr⟩ := (isVertexCut_iff (wheelGraph (m + 1)) S).mp hcut
+  let z₀ : {v : Fin (m + 1) // v ∉ S} := ⟨0, h0⟩
+  have hru : (deleteVerts (wheelGraph (m + 1)) S).Reachable z₀ ⟨u, hu⟩ := by
+    by_cases hu0 : u = 0
+    · subst hu0; exact SimpleGraph.Reachable.refl _
+    · exact SimpleGraph.Adj.reachable (wheelGraph_adj_zero_left hu0)
+  have hrw : (deleteVerts (wheelGraph (m + 1)) S).Reachable z₀ ⟨w, hw⟩ := by
+    by_cases hw0 : w = 0
+    · subst hw0; exact SimpleGraph.Reachable.refl _
+    · exact SimpleGraph.Adj.reachable (wheelGraph_adj_zero_left hw0)
+  exact hnr (hru.symm.trans hrw)
+
+/-- Isomorphism between `wheelGraph (m + 1) - S` (when `0 ∈ S`) and `cycleGraph m - R`. -/
+def deleteVertsWheelIsoCycle {m : ℕ} {S : Finset (Fin (m + 1))} (h0 : (0 : Fin (m + 1)) ∈ S) :
+    deleteVerts (wheelGraph (m + 1)) S ≃g
+      deleteVerts (SimpleGraph.cycleGraph m) (univ.filter fun i : Fin m =&gt; i.succ ∈ S) where
+  toFun x :=
+    let hx0 : x.1 ≠ 0 := fun h =&gt; x.2 (h ▸ h0)
+    ⟨x.1.pred hx0, by simp [x.2]⟩
+  invFun y := ⟨y.1.succ, by simpa using y.2⟩
+  left_inv x := by
+    apply Subtype.ext
+    dsimp only
+    exact Fin.succ_pred x.1 (fun h =&gt; x.2 (h ▸ h0))
+  right_inv y := by
+    apply Subtype.ext
+    dsimp only
+    exact Fin.pred_succ y.1
+  map_rel_iff&#x27; {a b} := by
+    have ha0 : a.1 ≠ 0 := fun h =&gt; a.2 (h ▸ h0)
+    have hb0 : b.1 ≠ 0 := fun h =&gt; b.2 (h ▸ h0)
+    have h1 := wheelGraph_adj_succ_iff (a.1.pred ha0) (b.1.pred hb0)
+    rw [Fin.succ_pred a.1 ha0, Fin.succ_pred b.1 hb0] at h1
+    exact h1.symm
+
+theorem card_cut_wheelGraph_eq_succ_rim {m : ℕ} {S : Finset (Fin (m + 1))}
+    (h0 : (0 : Fin (m + 1)) ∈ S) :
+    #S = #(univ.filter fun i : Fin m =&gt; i.succ ∈ S) + 1 := by
+  let R := univ.filter fun i : Fin m =&gt; i.succ ∈ S
+  have hSeq : S = insert 0 (R.map ⟨Fin.succ, Fin.succ_injective m⟩) := by
+    ext x
+    refine Fin.cases ?_ ?_ x
+    · simp [h0]
+    · intro i
+      simp [R, Fin.succ_ne_zero]
+  have hnot0 : (0 : Fin (m + 1)) ∉ R.map ⟨Fin.succ, Fin.succ_injective m⟩ := by
+    simp [Fin.succ_ne_zero]
+  conv_lhs =&gt; rw [hSeq]
+  rw [card_insert_of_notMem hnot0, card_map]
+
+/-- Every vertex cut of `W_n` (`n ≥ 5`) has cardinality at least `3`. -/
+theorem three_le_card_of_isVertexCut_wheelGraph {n : ℕ} (hn : 5 ≤ n)
+    {S : Finset (Fin n)} (hcut : IsVertexCut (wheelGraph n) S) : 3 ≤ #S := by
+  obtain ⟨k, rfl⟩ : ∃ k, n = k + 5 := ⟨n - 5, by omega⟩
+  have h0 : (0 : Fin (k + 5)) ∈ S := zero_mem_of_isVertexCut_wheelGraph hcut
+  have hcard := card_cut_wheelGraph_eq_succ_rim h0
+  by_contra hlt
+  have hR_le : #(univ.filter fun i : Fin (k + 4) =&gt; i.succ ∈ S) ≤ 1 := by omega
+  have hpre_cycle := preconnected_deleteVerts_cycleGraph_of_card_le_one k _ hR_le
+  have hpre_wheel : (deleteVerts (wheelGraph (k + 5)) S).Preconnected :=
+    (deleteVertsWheelIsoCycle h0).symm.preconnected_iff.mp hpre_cycle
+  obtain ⟨hne, hnc⟩ := hcut
+  exact hnc { preconnected := hpre_wheel, nonempty := hne }
+
+theorem vertexConnectivity_wheelGraph {n : ℕ} (hn : 5 ≤ n) :
+    vertexConnectivity (wheelGraph n) = 3 := by
+  obtain ⟨k, rfl⟩ : ∃ k, n = k + 5 := ⟨n - 5, by omega⟩
+  let v : Fin (k + 5) := (0 : Fin (k + 4)).succ
+  have hv_deg : (wheelGraph (k + 5)).degree v = 3 := wheelGraph_degree_succ (k + 1) 0
+  have hv_cut : IsVertexCut (wheelGraph (k + 5)) ((wheelGraph (k + 5)).neighborFinset v) :=
+    isVertexCut_neighborFinset (wheelGraph (k + 5)) (by simp [hv_deg])
+  have hle : vertexConnectivity (wheelGraph (k + 5)) ≤ 3 := by
+    have h := vertexConnectivity_le_card_of_isVertexCut hv_cut
+    rwa [(wheelGraph (k + 5)).card_neighborFinset_eq_degree v, hv_deg] at h
+  obtain ⟨M, hMmin, hMcard⟩ :=
+    exists_minVertexCut_of_exists_vertexCut ⟨_, hv_cut⟩
+  have hge : 3 ≤ #M := three_le_card_of_isVertexCut_wheelGraph (by omega) hMmin.1
+  omega
+
+/-- Explicit `P₃` structure of every minimum vertex cut of `wheelGraph (m + 1)` (`m ≥ 4`): it
+consists of the hub `0` together with two non-adjacent rim vertices, and induces maximum degree `2`. -/
+theorem minVertexCut_wheelGraph_succ_induces_P3 {m : ℕ} (hm : 4 ≤ m)
+    {S : Finset (Fin (m + 1))} (hS : IsMinVertexCut (wheelGraph (m + 1)) S) :
+    (∃ u w : Fin (m + 1), u ≠ 0 ∧ w ≠ 0 ∧ u ≠ w ∧ S = {0, u, w} ∧
+      (wheelGraph (m + 1)).Adj 0 u ∧ (wheelGraph (m + 1)).Adj 0 w ∧
+      ¬ (wheelGraph (m + 1)).Adj u w) ∧
+    ((wheelGraph (m + 1)).induce (S : Set (Fin (m + 1)))).maxDegree = 2 := by
+  obtain ⟨k, rfl⟩ : ∃ k, m = k + 4 := ⟨m - 4, by omega⟩
+  have hScard : #S = 3 := by
+    rw [hS.card_eq_vertexConnectivity, vertexConnectivity_wheelGraph (by omega)]
+  have h0 : (0 : Fin (k + 5)) ∈ S := zero_mem_of_isVertexCut_wheelGraph hS.1
+  have hRcard : #(univ.filter fun i : Fin (k + 4) =&gt; i.succ ∈ S) = 2 := by
+    have hc := card_cut_wheelGraph_eq_succ_rim h0
+    omega
+  obtain ⟨i, j, hij, hReq⟩ := card_eq_two.mp hRcard
+  have hiS : i.succ ∈ S := by
+    have hiR : i ∈ univ.filter fun r : Fin (k + 4) =&gt; r.succ ∈ S := by rw [hReq]; simp
+    exact (mem_filter.mp hiR).2
+  have hjS : j.succ ∈ S := by
+    have hjR : j ∈ univ.filter fun r : Fin (k + 4) =&gt; r.succ ∈ S := by rw [hReq]; simp
+    exact (mem_filter.mp hjR).2
+  have hij_succ : i.succ ≠ j.succ := fun h =&gt; hij (Fin.succ_injective _ h)
+  have hSeq : S = {0, i.succ, j.succ} := by
+    ext x
+    refine Fin.cases ?_ ?_ x
+    · simp [h0]
+    · intro r
+      have hr : r.succ ∈ S ↔ r ∈ univ.filter fun q : Fin (k + 4) =&gt; q.succ ∈ S := by simp
+      rw [hr, hReq]
+      simp [Fin.succ_ne_zero, (Fin.succ_injective _).eq_iff]
+  have hnot_adj_ij : ¬ (SimpleGraph.cycleGraph (k + 4)).Adj i j := by
+    intro hadj
+    have hpre_cycle :
+        (deleteVerts (SimpleGraph.cycleGraph (k + 4))
+          (univ.filter fun q : Fin (k + 4) =&gt; q.succ ∈ S)).Preconnected := by
+      rw [hReq]
+      exact preconnected_deleteVerts_cycleGraph_of_adj_pair k hadj
+    have hpre_wheel : (deleteVerts (wheelGraph (k + 5)) S).Preconnected :=
+      (deleteVertsWheelIsoCycle h0).symm.preconnected_iff.mp hpre_cycle
+    obtain ⟨hne, hnc⟩ := hS.1
+    exact hnc { preconnected := hpre_wheel, nonempty := hne }
+  have hnot_adj_wheel : ¬ (wheelGraph (k + 5)).Adj i.succ j.succ :=
+    (wheelGraph_adj_succ_iff i j).not.mpr hnot_adj_ij
+  have hmax2 : ((wheelGraph (k + 5)).induce (S : Set (Fin (k + 5)))).maxDegree = 2 := by
+    have hle2 : ((wheelGraph (k + 5)).induce (S : Set (Fin (k + 5)))).maxDegree ≤ 2 := by
+      have : Nonempty (S : Set (Fin (k + 5))) := ⟨⟨0, h0⟩⟩
+      have hlt := ((wheelGraph (k + 5)).induce (S : Set (Fin (k + 5)))).maxDegree_lt_card_verts
+      have hcoe : Fintype.card (S : Set (Fin (k + 5))) = #S := by convert Fintype.card_coe S
       omega
-    · obtain ⟨u, hu_deg⟩ := exists_deg_le_three_of_edge_bound (cliqueClosure G v) (by omega) hm&#x27;
-      have hu_cut : IsVertexCut (cliqueClosure G v) ((cliqueClosure G v).neighborFinset u) :=
-        isVertexCut_neighborFinset (cliqueClosure G v) (by omega)
-      have hle := hS.1.2 ((cliqueClosure G v).neighborFinset u) hu_cut
-      rw [(cliqueClosure G v).card_neighborFinset_eq_degree u] at hle
-      omega
-  have hlift_cut : IsVertexCut G (liftCut v S) := hS.1.1.lift_cliqueClosure
-  refine ⟨⟨hlift_cut, fun T hT =&gt; ?_⟩, ?_⟩
-  · have hT_ge : vertexConnectivity G ≤ #T := vertexConnectivity_le_card_of_isVertexCut hT
-    rw [card_liftCut]
+    have hdeg0_ge2 : 2 ≤ ((wheelGraph (k + 5)).induce (S : Set (Fin (k + 5)))).degree ⟨0, h0⟩ := by
+      let u₀ : (S : Set (Fin (k + 5))) := ⟨i.succ, hiS⟩
+      let w₀ : (S : Set (Fin (k + 5))) := ⟨j.succ, hjS⟩
+      have huw₀ : u₀ ≠ w₀ := fun h =&gt; hij_succ (congrArg Subtype.val h)
+      have hsub : ({u₀, w₀} : Finset (S : Set (Fin (k + 5)))) ⊆
+          ((wheelGraph (k + 5)).induce (S : Set (Fin (k + 5)))).neighborFinset ⟨0, h0⟩ := by
+        intro z hz
+        simp only [mem_insert, mem_singleton] at hz
+        rcases hz with rfl | rfl
+        · exact (((wheelGraph (k + 5)).induce _).mem_neighborFinset ⟨0, h0⟩ u₀).mpr
+            (wheelGraph_adj_zero_left (Fin.succ_ne_zero i))
+        · exact (((wheelGraph (k + 5)).induce _).mem_neighborFinset ⟨0, h0⟩ w₀).mpr
+            (wheelGraph_adj_zero_left (Fin.succ_ne_zero j))
+      have hcard_le := card_le_card hsub
+      rwa [card_pair huw₀, SimpleGraph.card_neighborFinset_eq_degree] at hcard_le
+    have hge2 : 2 ≤ ((wheelGraph (k + 5)).induce (S : Set (Fin (k + 5)))).maxDegree :=
+      le_trans hdeg0_ge2
+        (((wheelGraph (k + 5)).induce (S : Set (Fin (k + 5)))).degree_le_maxDegree ⟨0, h0⟩)
     omega
-  · exact le_trans (maxDegree_induce_liftCut_le G v S) hS.2
+  refine ⟨⟨i.succ, j.succ, Fin.succ_ne_zero i, Fin.succ_ne_zero j, hij_succ, hSeq,
+    wheelGraph_adj_zero_left (Fin.succ_ne_zero i),
+    wheelGraph_adj_zero_left (Fin.succ_ne_zero j), hnot_adj_wheel⟩, hmax2⟩
 
-end CliqueClosure
+/-- Every minimum vertex cut `S` of `W_n` (`n ≥ 5`) induces `P₃` and has `Δ(W_n[S]) = 2`. -/
+theorem minVertexCut_wheelGraph_induces_P3 {n : ℕ} (hn : 5 ≤ n)
+    {S : Finset (Fin n)} (hS : IsMinVertexCut (wheelGraph n) S) :
+    (∃ h u w : Fin n, h ≠ u ∧ h ≠ w ∧ u ≠ w ∧ S = {h, u, w} ∧
+      (wheelGraph n).Adj h u ∧ (wheelGraph n).Adj h w ∧ ¬ (wheelGraph n).Adj u w) ∧
+    ((wheelGraph n).induce (S : Set (Fin n))).maxDegree = 2 := by
+  obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+  obtain ⟨⟨u, w, hu0, hw0, huw, hSeq, h0u, h0w, hnuw⟩, hmax⟩ :=
+    minVertexCut_wheelGraph_succ_induces_P3 (by omega) hS
+  exact ⟨⟨0, u, w, hu0.symm, hw0.symm, huw, hSeq, h0u, h0w, hnuw⟩, hmax⟩
 
-section SharpExistenceTheorem
+theorem not_exists_matchingMinVertexCut_wheelGraph {n : ℕ} (hn : 5 ≤ n) :
+    ¬ ∃ S : Finset (Fin n), IsMatchingMinVertexCut (wheelGraph n) S := by
+  rintro ⟨S, hSmin, hSdeg⟩
+  have h2 := (minVertexCut_wheelGraph_induces_P3 hn hSmin).2
+  omega
 
-/-- Auxiliary induction for the sharp `2n - 3` existence theorem on `n = k + 5` vertices. -/
-theorem exists_matching_min_vertex_cut_aux :
-    ∀ (k : ℕ) {V : Type*} [Fintype V] [DecidableEq V] (G : SimpleGraph V) [DecidableRel G.Adj],
-      Fintype.card V = k + 5 →
-      G.Connected →
-      #G.edgeFinset ≤ 2 * Fintype.card V - 3 →
-      ∃ S : Finset V, IsMatchingMinVertexCut G S
-  | 0, V, _, _, G, _, hcard, _, hm =&gt; by
-      obtain ⟨v, hv⟩ := exists_deg_le_two_of_card_five G hcard (by omega)
-      have hcut_v : IsVertexCut G (G.neighborFinset v) := isVertexCut_neighborFinset G (by omega)
-      obtain ⟨S, hSmin, _⟩ := exists_minVertexCut_of_exists_vertexCut ⟨G.neighborFinset v, hcut_v⟩
-      have hScard : #S ≤ 2 := by
-        have hle := hSmin.2 (G.neighborFinset v) hcut_v
-        rw [G.card_neighborFinset_eq_degree v] at hle
-        omega
-      exact ⟨S, hSmin, maxDegree_induce_le_one_of_card_le_two G hScard⟩
-  | k + 1, V, _, _, G, _, hcard, hconn, hm =&gt; by
-      have hn6 : 6 ≤ Fintype.card V := by omega
-      have hne_top : G ≠ ⊤ := ne_top_of_edge_bound G (by omega) (by omega)
-      obtain ⟨S₀, hS₀min, hS₀card⟩ :=
-        exists_minVertexCut_of_exists_vertexCut (exists_vertexCut_of_ne_top hne_top)
-      by_cases hκ2 : vertexConnectivity G ≤ 2
-      · exact ⟨S₀, hS₀min, maxDegree_induce_le_one_of_card_le_two G (by omega)⟩
-      · have hκ3 : 3 ≤ vertexConnectivity G := by omega
-        obtain ⟨v, hv_le⟩ := exists_deg_le_three_of_edge_bound G (by omega) (by omega)
-        have hcut_v : IsVertexCut G (G.neighborFinset v) :=
-          isVertexCut_neighborFinset G (by omega)
-        have hv_ge : vertexConnectivity G ≤ G.degree v := by
-          simpa [G.card_neighborFinset_eq_degree v] using
-            vertexConnectivity_le_card_of_isVertexCut hcut_v
-        have hdeg3 : G.degree v = 3 := by omega
-        have hNv_min : IsMinVertexCut G (G.neighborFinset v) := by
-          refine ⟨hcut_v, fun T hT =&gt; ?_⟩
-          have hT_ge := vertexConnectivity_le_card_of_isVertexCut hT
-          rw [G.card_neighborFinset_eq_degree v]
-          omega
-        by_cases hNv_ok : (G.induce (G.neighborFinset v : Set V)).maxDegree ≤ 1
-        · exact ⟨G.neighborFinset v, hNv_min, hNv_ok⟩
-        · have hcard&#x27; : Fintype.card {u : V // u ≠ v} = k + 5 := by
-            have hc := card_subtype_ne v
-            omega
-          have hconn&#x27; : (cliqueClosure G v).Connected := cliqueClosure_connected v (by omega) hconn
-          obtain ⟨_, _, _, _, _, _, _, _, _, _, hbound, _⟩ :=
-            degree_three_cliqueClosure_structure G hdeg3 hNv_ok
-          have hm&#x27; : #(cliqueClosure G v).edgeFinset ≤ 2 * Fintype.card {u : V // u ≠ v} - 3 := by
-            omega
-          obtain ⟨S&#x27;, hS&#x27;⟩ := exists_matching_min_vertex_cut_aux k (cliqueClosure G v) hcard&#x27; hconn&#x27; hm&#x27;
-          exact ⟨liftCut v S&#x27;,
-            lift_matchingMinVertexCut_cliqueClosure G hn6 (by omega) hκ3 hdeg3 hNv_ok hS&#x27;⟩
+/-- **Main Wheel Sharpness Theorem ($n \ge 6$):** For every `n ≥ 6`, the wheel graph `W_n` on
+`Fin n` is connected and non-complete, has size `2n - 2` and vertex connectivity `3`,
+every minimum vertex cut induces `P₃` (`Δ = 2`), and `W_n` admits no matching minimum vertex cut. -/
+theorem wheelGraph_sharpness {n : ℕ} (hn : 6 ≤ n) :
+    (wheelGraph n).Connected ∧
+    wheelGraph n ≠ ⊤ ∧
+    #(wheelGraph n).edgeFinset = 2 * n - 2 ∧
+    vertexConnectivity (wheelGraph n) = 3 ∧
+    (∀ S : Finset (Fin n), IsMinVertexCut (wheelGraph n) S →
+      ((wheelGraph n).induce (S : Set (Fin n))).maxDegree = 2) ∧
+    ¬ (∃ S : Finset (Fin n), IsMatchingMinVertexCut (wheelGraph n) S) := by
+  obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+  have hedge := wheelGraph_card_edgeFinset (n := m + 1) (by omega)
+  refine ⟨wheelGraph_connected m,
+    ne_top_of_edge_bound (wheelGraph (m + 1)) (by simp; omega) (by simp [hedge]),
+    hedge,
+    vertexConnectivity_wheelGraph (by omega),
+    fun S hS =&gt; (minVertexCut_wheelGraph_induces_P3 (by omega) hS).2,
+    not_exists_matchingMinVertexCut_wheelGraph (by omega)⟩
 
-/-- **Sharp Existence Theorem ($n \ge 5$):** Every connected simple graph `G` of order `n ≥ 5`
-with `#G.edgeFinset ≤ 2 * n - 3` admits a minimum vertex cut `S` satisfying `Δ(G[S]) ≤ 1`. -/
-theorem exists_matching_min_vertex_cut_of_five_le {V : Type*} [Fintype V] [DecidableEq V]
-    (G : SimpleGraph V) [DecidableRel G.Adj]
-    (hconn : G.Connected)
-    (hn : 5 ≤ Fintype.card V)
-    (hm : #G.edgeFinset ≤ 2 * Fintype.card V - 3) :
-    ∃ S : Finset V, IsMatchingMinVertexCut G S :=
-  exists_matching_min_vertex_cut_aux (Fintype.card V - 5) G (by omega) hconn hm
+/-- Every triangle in `wheelGraph (m + 1)` (`m ≥ 4`) contains the universal hub `0`. -/
+theorem zero_mem_triangle_wheelGraph {m : ℕ} (hm : 4 ≤ m) {a b c : Fin (m + 1)}
+    (hab : (wheelGraph (m + 1)).Adj a b)
+    (hbc : (wheelGraph (m + 1)).Adj b c)
+    (hac : (wheelGraph (m + 1)).Adj a c) :
+    a = 0 ∨ b = 0 ∨ c = 0 := by
+  obtain ⟨k, rfl⟩ : ∃ k, m = k + 4 := ⟨m - 4, by omega⟩
+  by_contra hnot0
+  push Not at hnot0
+  obtain ⟨ha0, hb0, hc0⟩ := hnot0
+  have ha_eq : (a.pred ha0).succ = a := Fin.succ_pred a ha0
+  have hb_eq : (b.pred hb0).succ = b := Fin.succ_pred b hb0
+  have hc_eq : (c.pred hc0).succ = c := Fin.succ_pred c hc0
+  have hab&#x27; : (SimpleGraph.cycleGraph (k + 4)).Adj (a.pred ha0) (b.pred hb0) := by
+    apply (wheelGraph_adj_succ_iff _ _).mp
+    rw [ha_eq, hb_eq]
+    exact hab
+  have hbc&#x27; : (SimpleGraph.cycleGraph (k + 4)).Adj (b.pred hb0) (c.pred hc0) := by
+    apply (wheelGraph_adj_succ_iff _ _).mp
+    rw [hb_eq, hc_eq]
+    exact hbc
+  have hac&#x27; : (SimpleGraph.cycleGraph (k + 4)).Adj (a.pred ha0) (c.pred hc0) := by
+    apply (wheelGraph_adj_succ_iff _ _).mp
+    rw [ha_eq, hc_eq]
+    exact hac
+  exact cycleGraph_triangle_free k hab&#x27; hbc&#x27; hac&#x27;
 
-/-- **Main Sharp Existence Theorem ($n \ge 6$):** Every connected simple graph `G` of order
-`n ≥ 6` with `#G.edgeFinset ≤ 2 * n - 3` is non-complete and admits a minimum vertex cut `S`
-satisfying `Δ(G[S]) ≤ 1`. -/
-theorem exists_matching_min_vertex_cut {V : Type*} [Fintype V] [DecidableEq V]
-    (G : SimpleGraph V) [DecidableRel G.Adj]
-    (hconn : G.Connected)
-    (hn : 6 ≤ Fintype.card V)
-    (hm : #G.edgeFinset ≤ 2 * Fintype.card V - 3) :
-    G ≠ ⊤ ∧ ∃ S : Finset V, IsMatchingMinVertexCut G S :=
-  ⟨ne_top_of_edge_bound G (by omega) (by omega),
-   exists_matching_min_vertex_cut_of_five_le G hconn (by omega) hm⟩
-
-end SharpExistenceTheorem
+end WheelGraph
 
 end MatchingMinCuts
-</code></pre></details></section><footer>Mathematical Proofs</footer></main></html>
+</pre></details></section><footer>Mathematical Proofs — Author: Charlie Perrault | AI assistance: Gemini Carbon 4</footer></main></html>

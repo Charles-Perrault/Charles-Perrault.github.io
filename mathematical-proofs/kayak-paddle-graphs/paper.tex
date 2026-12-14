@@ -27,7 +27,7 @@
 
 \title{\textbf{Leap Groups and Reclusivity of Kayak Paddle Graphs:\\
 A Complete Four-Regime Classification Formalized in Lean 4}}
-\author{Charlie Perrault and Gemini Carbon 4}
+\author{Charlie Perrault}
 \date{December 13, 2026}
 
 \setlength{\emergencystretch}{3em}
@@ -471,14 +471,14 @@ To be completely transparent about scope, we record the exact hypotheses of our 
 \appendix
 \section{Reproducibility and Certified Lean 4 Artifact Reference}\label{app:repro}
 
-All mathematical claims in Sections~\ref{sec:intro}--\ref{sec:odd} correspond directly to machine-checked theorems in the standalone Lake project \texttt{proof-4.4-leap-groups-kayak-paddle}.
+All mathematical claims in Sections~\ref{sec:intro}--\ref{sec:odd} correspond directly to machine-checked theorems in the standalone Lake project in \texttt{Lean/}.
 
 \subsection{Pinned Toolchain and Build Command}
 \begin{itemize}[nosep]
   \item \textbf{Lean 4 toolchain (\texttt{lean-toolchain}):} \texttt{leanprover/\allowbreak{}lean4:v4.36.0}
   \item \textbf{Mathlib4 revision (\texttt{lake-manifest.json}):} \texttt{fc4f59e577feb1a4956671bc04ac18aaaf8cd842} (tag \texttt{v4.36.0})
   \item \textbf{Compiler hygiene options (\texttt{lakefile.toml}):} \texttt{autoImplicit = false}, \texttt{relaxedAutoImplicit = false}, default target \texttt{KayakPaddle}
-  \item \textbf{Verification command:} Run from \texttt{proof-4.4-leap-groups-kayak-paddle/\allowbreak{}} (with \texttt{git} on \texttt{PATH}):
+  \item \textbf{Verification command:} Run from \texttt{Lean/} (with \texttt{git} on \texttt{PATH}):
   \begin{verbatim}
   lake build --wfail
   \end{verbatim}
@@ -544,6 +544,10 @@ Module \texttt{KayakPaddle/\allowbreak{}AxiomAudit.lean} executes \texttt{\#guar
 '... ' depends on axioms: [propext, Classical.choice, Quot.sound]
 \end{verbatim}
 In particular, no declaration depends on \texttt{sorryAx}, \texttt{Lean.ofReduceBool} (\texttt{native\_\allowbreak{}decide}), or any user-defined axiom, and scanning all \texttt{.lean} source files confirms zero occurrences of \texttt{sorry}, \texttt{admit}, \texttt{native\_\allowbreak{}decide}, or \texttt{axiom}.
+
+
+\subsection*{Acknowledgements}
+AI assistance from Gemini Carbon 4 was used in proof exploration, Lean~4 formalization, and manuscript preparation.
 
 \begin{thebibliography}{9}
 

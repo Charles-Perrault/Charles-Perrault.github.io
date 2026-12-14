@@ -1,7 +1,7 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" href="../icon.png"><title>Lean proof: Three Signed Prefix Reversals</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title"><img src="../icon.png" width="20" height="20" alt=""> Lean proof: Three Signed Prefix Reversals</h1><nav class="bar" aria-label="File actions"><a href="../">← File list</a><a href="./">Read paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><details open><summary>SignedPrefixReversals.lean</summary><pre><code>/-
-Copyright (c) 2026 Lean Research Lab. All rights reserved.
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" href="../icon.png"><title>Lean proof: Three Signed Prefix Reversals in Hyperoctahedral Groups</title><link rel="stylesheet" href="../proofs.css"><main class="window"><h1 class="title"><img src="../icon.png" width="20" height="20" alt=""> Lean proof: Three Signed Prefix Reversals in Hyperoctahedral Groups</h1><nav class="bar" aria-label="File actions"><a href="../">← File list</a><a href="./">Read paper</a><a class="btn" href="paper-and-lean.zip" download>Download paper + Lean</a></nav><section class="body"><details open><summary>SignedPrefixReversals.lean</summary><pre>/-
+Copyright (c) 2026 Charlie Perrault. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Lean Research Lab
+Authors: Charlie Perrault
 -/
 module
 
@@ -17,474 +17,10 @@ public import SignedPrefixReversals.Audit
 
 Root module exporting the formalization of signed prefix reversals in `B_n`.
 -/
-</code></pre></details><details><summary>SignedPrefixReversals/Defs.lean</summary><pre><code>/-
-Copyright (c) 2026 Lean Research Lab. All rights reserved.
+</pre></details><details><summary>SignedPrefixReversals/Audit.lean</summary><pre>/-
+Copyright (c) 2026 Charlie Perrault. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Lean Research Lab
--/
-module
-
-public import Mathlib.Data.ZMod.Basic
-public import Mathlib.GroupTheory.Perm.Sign
-public import Mathlib.GroupTheory.SemidirectProduct
-public import Mathlib.GroupTheory.SpecificGroups.Alternating
-public import Mathlib.LinearAlgebra.Dimension.Finrank
-
-/-!
-# Hyperoctahedral Groups and Signed Prefix Reversals
-
-This file defines unoriented prefix reversals `prefixRev n t` in `Equiv.Perm (Fin n)`,
-the hyperoctahedral group `SignedPerm n` (`B_n = (ℤ/2ℤ)^n ⋊ S_n`) together with its explicit
-isomorphism to Mathlib&#x27;s `SemidirectProduct`, signed (burnt) prefix reversals `signedPrefixRev n t`,
-the generated subgroups `unsignedSubgroup n k m` and `signedSubgroup n k m`, and the pure sign-flip
-kernel `signKernel n k m` as an `𝔽₂`-submodule of `Fin n → ZMod 2`.
--/
-
-@[expose] public section
-
-namespace SignedPrefixReversals
-
-open Equiv Equiv.Perm Finset BigOperators
-
-/-- Left permutation action of `S_n` on `Fin n → ZMod 2` given by `(σ • v) i = v (σ⁻¹ i)`. -/
-def permAct {n : ℕ} (σ : Perm (Fin n)) (v : Fin n → ZMod 2) : Fin n → ZMod 2 :=
-  fun i ↦ v (σ⁻¹ i)
-
-@[simp]
-theorem permAct_apply {n : ℕ} (σ : Perm (Fin n)) (v : Fin n → ZMod 2) (i : Fin n) :
-    permAct σ v i = v (σ⁻¹ i) := rfl
-
-@[simp]
-theorem permAct_one {n : ℕ} (v : Fin n → ZMod 2) : permAct (1 : Perm (Fin n)) v = v := by
-  ext i
-  simp
-
-@[simp]
-theorem permAct_mul {n : ℕ} (σ τ : Perm (Fin n)) (v : Fin n → ZMod 2) :
-    permAct (σ * τ) v = permAct σ (permAct τ v) := by
-  ext i
-  simp [Perm.mul_def]
-
-@[simp]
-theorem permAct_zero {n : ℕ} (σ : Perm (Fin n)) : permAct σ (0 : Fin n → ZMod 2) = 0 := by
-  ext i
-  simp
-
-@[simp]
-theorem permAct_add {n : ℕ} (σ : Perm (Fin n)) (u v : Fin n → ZMod 2) :
-    permAct σ (u + v) = permAct σ u + permAct σ v := by
-  ext i
-  simp
-
-theorem sum_permAct {n : ℕ} (σ : Perm (Fin n)) (v : Fin n → ZMod 2) :
-    (∑ i : Fin n, permAct σ v i) = ∑ i : Fin n, v i :=
-  Equiv.sum_comp σ⁻¹ v
-
-theorem zmod2_add_self (x : ZMod 2) : x + x = 0 :=
-  CharTwo.add_self_eq_zero x
-
-theorem zmod2_eq_zero_or_one (x : ZMod 2) : x = 0 ∨ x = 1 := by
-  fin_cases x
-  · left; rfl
-  · right; rfl
-
-theorem zmod2_add_eq_zero_iff (x y : ZMod 2) : x + y = 0 ↔ x = y := by
-  rcases zmod2_eq_zero_or_one x with rfl | rfl &lt;;&gt;
-    rcases zmod2_eq_zero_or_one y with rfl | rfl &lt;;&gt; decide
-
-theorem zmod2_neg_eq_self (x : ZMod 2) : -x = x := by
-  rw [neg_eq_iff_add_eq_zero]
-  exact zmod2_add_self x
-
-theorem vec_add_self {n : ℕ} (v : Fin n → ZMod 2) : v + v = 0 := by
-  ext i
-  exact zmod2_add_self (v i)
-
-theorem vec_neg_eq_self {n : ℕ} (v : Fin n → ZMod 2) : -v = v := by
-  ext i
-  exact zmod2_neg_eq_self (v i)
-
-/-- The hyperoctahedral group `B_n = (ℤ/2ℤ)^n ⋊ S_n` of signed permutations of `Fin n`. -/
-@[ext]
-structure SignedPerm (n : ℕ) where
-  /-- Sign-flip vector in `𝔽₂^n` applied at output positions. -/
-  signs : Fin n → ZMod 2
-  /-- Underlying permutation in `S_n`. -/
-  perm : Perm (Fin n)
-  deriving DecidableEq
-
-namespace SignedPerm
-
-/-- Equivalence between `SignedPerm n` and `(Fin n → ZMod 2) × Perm (Fin n)`. -/
-def equivProd (n : ℕ) : SignedPerm n ≃ (Fin n → ZMod 2) × Perm (Fin n) where
-  toFun g := (g.signs, g.perm)
-  invFun p := ⟨p.1, p.2⟩
-  left_inv g := by cases g; rfl
-  right_inv p := by cases p; rfl
-
-instance {n : ℕ} : Fintype (SignedPerm n) :=
-  Fintype.ofEquiv ((Fin n → ZMod 2) × Perm (Fin n)) (equivProd n).symm
-
-instance {n : ℕ} : One (SignedPerm n) where
-  one := ⟨0, 1⟩
-
-instance {n : ℕ} : Mul (SignedPerm n) where
-  mul a b := ⟨a.signs + permAct a.perm b.signs, a.perm * b.perm⟩
-
-instance {n : ℕ} : Inv (SignedPerm n) where
-  inv a := ⟨permAct a.perm⁻¹ a.signs, a.perm⁻¹⟩
-
-@[simp] theorem one_signs {n : ℕ} : (1 : SignedPerm n).signs = 0 := rfl
-@[simp] theorem one_perm {n : ℕ} : (1 : SignedPerm n).perm = 1 := rfl
-@[simp] theorem mul_signs {n : ℕ} (a b : SignedPerm n) :
-    (a * b).signs = a.signs + permAct a.perm b.signs := rfl
-@[simp] theorem mul_perm {n : ℕ} (a b : SignedPerm n) :
-    (a * b).perm = a.perm * b.perm := rfl
-@[simp] theorem inv_signs {n : ℕ} (a : SignedPerm n) :
-    a⁻¹.signs = permAct a.perm⁻¹ a.signs := rfl
-@[simp] theorem inv_perm {n : ℕ} (a : SignedPerm n) :
-    a⁻¹.perm = a.perm⁻¹ := rfl
-
-instance {n : ℕ} : Group (SignedPerm n) where
-  mul_assoc a b c := by
-    ext i
-    · simp [add_assoc]
-    · simp [mul_assoc]
-  one_mul a := by
-    ext i &lt;;&gt; simp
-  mul_one a := by
-    ext i &lt;;&gt; simp
-  inv_mul_cancel a := by
-    ext i
-    · simp [zmod2_add_self]
-    · simp
-
-theorem card_eq (n : ℕ) : Fintype.card (SignedPerm n) = 2 ^ n * n.factorial := by
-  rw [Fintype.card_congr (equivProd n), Fintype.card_prod, Fintype.card_fun, ZMod.card,
-    Fintype.card_perm, Fintype.card_fin]
-
-/-- Canonical projection homomorphism `B_n →* S_n`. -/
-def permHom (n : ℕ) : SignedPerm n →* Perm (Fin n) where
-  toFun := SignedPerm.perm
-  map_one&#x27; := rfl
-  map_mul&#x27; _ _ := rfl
-
-@[simp]
-theorem permHom_apply {n : ℕ} (g : SignedPerm n) : permHom n g = g.perm := rfl
-
-/-- Action homomorphism `S_n →* MulAut (Multiplicative (Fin n → ZMod 2))` for the semidirect
-product realization of `B_n`. -/
-def permMulAut (n : ℕ) : Perm (Fin n) →* MulAut (Multiplicative (Fin n → ZMod 2)) where
-  toFun σ :=
-    { toFun := fun v ↦ Multiplicative.ofAdd (permAct σ (Multiplicative.toAdd v))
-      invFun := fun v ↦ Multiplicative.ofAdd (permAct σ⁻¹ (Multiplicative.toAdd v))
-      left_inv := fun v ↦ by
-        change Multiplicative.ofAdd (permAct σ⁻¹ (permAct σ (Multiplicative.toAdd v))) = v
-        rw [← permAct_mul, inv_mul_cancel, permAct_one, ofAdd_toAdd]
-      right_inv := fun v ↦ by
-        change Multiplicative.ofAdd (permAct σ (permAct σ⁻¹ (Multiplicative.toAdd v))) = v
-        rw [← permAct_mul, mul_inv_cancel, permAct_one, ofAdd_toAdd]
-      map_mul&#x27; := fun u v ↦ by
-        change Multiplicative.ofAdd
-          (permAct σ (Multiplicative.toAdd u + Multiplicative.toAdd v)) = _
-        rw [permAct_add, ofAdd_add] }
-  map_one&#x27; := by
-    ext v x
-    simp [MulAut.one_apply]
-  map_mul&#x27; σ τ := by
-    ext v x
-    simp [MulAut.mul_apply, Perm.mul_def]
-
-/-- Canonical group isomorphism `SignedPerm n ≃* (𝔽₂^n) ⋊ S_n`. -/
-def equivSemidirectProduct (n : ℕ) :
-    SignedPerm n ≃* Multiplicative (Fin n → ZMod 2) ⋊[permMulAut n] Perm (Fin n) where
-  toFun g := ⟨Multiplicative.ofAdd g.signs, g.perm⟩
-  invFun p := ⟨Multiplicative.toAdd p.left, p.right⟩
-  left_inv g := by cases g; rfl
-  right_inv p := by cases p; rfl
-  map_mul&#x27; _ _ := by
-    ext &lt;;&gt; rfl
-
-end SignedPerm
-
-/-- Underlying function of the unoriented prefix reversal `r_t` on `Fin n`:
-reverses `0, …, t - 1` when `t ≤ n` (and acts as identity if `t &gt; n`). -/
-def prefixRevFun (n t : ℕ) (i : Fin n) : Fin n :=
-  if h : t ≤ n ∧ (i : ℕ) &lt; t then
-    ⟨t - 1 - (i : ℕ), by omega⟩
-  else
-    i
-
-theorem prefixRevFun_involutive (n t : ℕ) : Function.Involutive (prefixRevFun n t) := by
-  intro i
-  unfold prefixRevFun
-  by_cases h : t ≤ n ∧ (i : ℕ) &lt; t
-  · rw [dite_eq_left_of_eq_true (eq_true h)]
-    have h2 : t ≤ n ∧ t - 1 - (i : ℕ) &lt; t := by omega
-    rw [dite_eq_left_of_eq_true (eq_true h2)]
-    ext
-    dsimp
-    omega
-  · rw [dite_eq_right_of_eq_false (eq_false h), dite_eq_right_of_eq_false (eq_false h)]
-
-/-- Unoriented prefix reversal `r_t ∈ S_n`. -/
-def prefixRev (n t : ℕ) : Perm (Fin n) :=
-  (prefixRevFun_involutive n t).toPerm
-
-@[simp]
-theorem prefixRev_apply (n t : ℕ) (i : Fin n) :
-    prefixRev n t i = prefixRevFun n t i :=
-  congr_fun (Function.Involutive.coe_toPerm (prefixRevFun_involutive n t)) i
-
-theorem prefixRev_apply_lt {n t : ℕ} (ht : t ≤ n) {i : Fin n} (hi : (i : ℕ) &lt; t) :
-    ((prefixRev n t i : Fin n) : ℕ) = t - 1 - (i : ℕ) := by
-  have h : t ≤ n ∧ (i : ℕ) &lt; t := ⟨ht, hi⟩
-  rw [prefixRev_apply, prefixRevFun, dite_eq_left_of_eq_true (eq_true h)]
-
-theorem prefixRev_apply_ge {n t : ℕ} {i : Fin n} (hi : t ≤ (i : ℕ)) :
-    prefixRev n t i = i := by
-  have h : ¬ (t ≤ n ∧ (i : ℕ) &lt; t) := by omega
-  rw [prefixRev_apply, prefixRevFun, dite_eq_right_of_eq_false (eq_false h)]
-
-@[simp]
-theorem prefixRev_mul_self (n t : ℕ) : prefixRev n t * prefixRev n t = 1 := by
-  ext i
-  simp [Perm.mul_def, prefixRevFun_involutive n t i]
-
-@[simp]
-theorem prefixRev_inv (n t : ℕ) : (prefixRev n t)⁻¹ = prefixRev n t :=
-  inv_eq_of_mul_eq_one_right (prefixRev_mul_self n t)
-
-@[simp]
-theorem prefixRev_zero (n : ℕ) : prefixRev n 0 = 1 := by
-  ext i
-  simp [prefixRevFun]
-
-@[simp]
-theorem prefixRev_one (n : ℕ) : prefixRev n 1 = 1 := by
-  ext i
-  rw [prefixRev_apply, Perm.one_apply]
-  unfold prefixRevFun
-  split_ifs with h
-  · dsimp
-    omega
-  · rfl
-
-/-- Sign indicator vector `e_{≤ t} ∈ 𝔽₂^n` negating the first `t` positions. -/
-def prefixSignVec (n t : ℕ) : Fin n → ZMod 2 :=
-  fun i ↦ if (i : ℕ) &lt; t then 1 else 0
-
-@[simp]
-theorem prefixSignVec_apply (n t : ℕ) (i : Fin n) :
-    prefixSignVec n t i = if (i : ℕ) &lt; t then 1 else 0 := rfl
-
-theorem permAct_prefixRev_prefixSignVec {n t : ℕ} (ht : t ≤ n) :
-    permAct (prefixRev n t) (prefixSignVec n t) = prefixSignVec n t := by
-  ext i
-  rw [permAct_apply, prefixRev_inv]
-  by_cases hi : (i : ℕ) &lt; t
-  · have hval := prefixRev_apply_lt ht hi
-    have hlt : ((prefixRev n t i : Fin n) : ℕ) &lt; t := by omega
-    rw [prefixSignVec_apply, prefixSignVec_apply]
-    simp only [hlt, hi, ↓reduceIte]
-  · have hge : t ≤ (i : ℕ) := by omega
-    rw [prefixRev_apply_ge hge]
-
-/-- Signed (burnt) prefix reversal `r̃_t = (e_{≤ t}, r_t) ∈ B_n`. -/
-def signedPrefixRev (n t : ℕ) : SignedPerm n :=
-  ⟨prefixSignVec n t, prefixRev n t⟩
-
-@[simp]
-theorem signedPrefixRev_signs (n t : ℕ) : (signedPrefixRev n t).signs = prefixSignVec n t := rfl
-
-@[simp]
-theorem signedPrefixRev_perm (n t : ℕ) : (signedPrefixRev n t).perm = prefixRev n t := rfl
-
-theorem signedPrefixRev_mul_self {n t : ℕ} (ht : t ≤ n) :
-    signedPrefixRev n t * signedPrefixRev n t = 1 := by
-  ext i
-  · change (prefixSignVec n t + permAct (prefixRev n t) (prefixSignVec n t)) i = 0
-    rw [permAct_prefixRev_prefixSignVec ht, vec_add_self]
-    rfl
-  · simp
-
-theorem signedPrefixRev_inv {n t : ℕ} (ht : t ≤ n) :
-    (signedPrefixRev n t)⁻¹ = signedPrefixRev n t :=
-  inv_eq_of_mul_eq_one_right (signedPrefixRev_mul_self ht)
-
-/-- Unoriented 3-prefix-reversal subgroup `H = ⟨r_k, r_m, r_n⟩ ≤ S_n`. -/
-def unsignedSubgroup (n k m : ℕ) : Subgroup (Perm (Fin n)) :=
-  Subgroup.closure ({prefixRev n k, prefixRev n m, prefixRev n n} : Set (Perm (Fin n)))
-
-/-- Signed 3-prefix-reversal subgroup `H̃ = ⟨r̃_k, r̃_m, r̃_n⟩ ≤ B_n`. -/
-def signedSubgroup (n k m : ℕ) : Subgroup (SignedPerm n) :=
-  Subgroup.closure ({signedPrefixRev n k, signedPrefixRev n m, signedPrefixRev n n} :
-    Set (SignedPerm n))
-
-theorem map_permHom_signedSubgroup (n k m : ℕ) :
-    (signedSubgroup n k m).map (SignedPerm.permHom n) = unsignedSubgroup n k m := by
-  unfold signedSubgroup unsignedSubgroup
-  rw [MonoidHom.map_closure]
-  simp
-
-theorem mem_unsignedSubgroup_iff_exists_signs {n k m : ℕ} {σ : Perm (Fin n)} :
-    σ ∈ unsignedSubgroup n k m ↔
-      ∃ ε : Fin n → ZMod 2, (⟨ε, σ⟩ : SignedPerm n) ∈ signedSubgroup n k m := by
-  rw [← map_permHom_signedSubgroup n k m, Subgroup.mem_map]
-  constructor
-  · rintro ⟨⟨ε, τ⟩, hg, rfl⟩
-    exact ⟨ε, hg⟩
-  · rintro ⟨ε, hg⟩
-    exact ⟨⟨ε, σ⟩, hg, rfl⟩
-
-/-- Pure sign-flip kernel `K = { v ∈ 𝔽₂^n | (v, 1) ∈ H̃ }` as an `𝔽₂`-submodule. -/
-def signKernel (n k m : ℕ) : Submodule (ZMod 2) (Fin n → ZMod 2) where
-  carrier := { v | (⟨v, 1⟩ : SignedPerm n) ∈ signedSubgroup n k m }
-  zero_mem&#x27; := (signedSubgroup n k m).one_mem
-  add_mem&#x27; {u v} hu hv := by
-    have hmul := (signedSubgroup n k m).mul_mem hu hv
-    have heq : (⟨u, 1⟩ : SignedPerm n) * ⟨v, 1⟩ = ⟨u + v, 1⟩ := by
-      ext &lt;;&gt; simp
-    rwa [heq] at hmul
-  smul_mem&#x27; c v hv := by
-    rcases zmod2_eq_zero_or_one c with rfl | rfl
-    · rw [zero_smul]
-      exact (signedSubgroup n k m).one_mem
-    · rw [one_smul]
-      exact hv
-
-@[simp]
-theorem mem_signKernel_iff {n k m : ℕ} {v : Fin n → ZMod 2} :
-    v ∈ signKernel n k m ↔ (⟨v, 1⟩ : SignedPerm n) ∈ signedSubgroup n k m := Iff.rfl
-
-theorem signKernel_permAct_mem {n k m : ℕ} {σ : Perm (Fin n)}
-    (hσ : σ ∈ unsignedSubgroup n k m) {v : Fin n → ZMod 2} (hv : v ∈ signKernel n k m) :
-    permAct σ v ∈ signKernel n k m := by
-  obtain ⟨ε, hε⟩ := mem_unsignedSubgroup_iff_exists_signs.mp hσ
-  have hconj : (⟨ε, σ⟩ : SignedPerm n) * ⟨v, 1⟩ * (⟨ε, σ⟩ : SignedPerm n)⁻¹ ∈
-      signedSubgroup n k m :=
-    (signedSubgroup n k m).mul_mem ((signedSubgroup n k m).mul_mem hε hv)
-      ((signedSubgroup n k m).inv_mem hε)
-  have heq : (⟨ε, σ⟩ : SignedPerm n) * ⟨v, 1⟩ * (⟨ε, σ⟩ : SignedPerm n)⁻¹ =
-      ⟨permAct σ v, 1⟩ := by
-    ext i
-    · simp only [SignedPerm.mul_signs, SignedPerm.mul_perm, mul_one, SignedPerm.inv_signs,
-        ← permAct_mul, mul_inv_cancel, permAct_one, Pi.add_apply, permAct_apply]
-      rw [add_assoc, add_comm (v (σ⁻¹ i)) (ε i), ← add_assoc, zmod2_add_self, zero_add]
-    · simp
-  rw [mem_signKernel_iff, ← heq]
-  exact hconj
-
-/-- Expressing `r_t` (`t ≤ n`) as the product of `⌊t/2⌋` disjoint swaps `(j, t - 1 - j)`. -/
-def prefixRevSwapProd (n t : ℕ) (ht : t ≤ n) : Perm (Fin n) :=
-  ((List.range (t / 2)).map fun j ↦
-    if hj : j &lt; t / 2 then
-      Equiv.swap (⟨j, by omega⟩ : Fin n) (⟨t - 1 - j, by omega⟩ : Fin n)
-    else 1).prod
-
-theorem prefixRev_eq_swapProd {n t : ℕ} (ht : t ≤ n) :
-    prefixRev n t = prefixRevSwapProd n t ht := by
-  have haux : ∀ (m : ℕ), m ≤ t / 2 → ∀ (x : Fin n),
-      (((List.range m).map fun j ↦
-        if hj : j &lt; t / 2 then
-          Equiv.swap (⟨j, by omega⟩ : Fin n) (⟨t - 1 - j, by omega⟩ : Fin n)
-        else 1).prod x : Fin n) =
-      if h1 : (x : ℕ) &lt; m ∨ (t - m ≤ (x : ℕ) ∧ (x : ℕ) &lt; t) then
-        ⟨t - 1 - (x : ℕ), by omega⟩
-      else x := by
-    intro m hm
-    induction m with
-    | zero =&gt;
-      intro x
-      have hfalse : ¬ ((x : ℕ) &lt; 0 ∨ (t - 0 ≤ (x : ℕ) ∧ (x : ℕ) &lt; t)) := by omega
-      rw [List.range_zero, List.map_nil, List.prod_nil, Perm.one_apply,
-        dite_eq_right_of_eq_false (eq_false hfalse)]
-    | succ m ih =&gt;
-      intro x
-      rw [List.range_succ, List.map_append, List.prod_append, List.map_singleton,
-        List.prod_singleton, Perm.mul_apply]
-      have hm&#x27; : m &lt; t / 2 := by omega
-      rw [dite_eq_left_of_eq_true (eq_true hm&#x27;)]
-      set a : Fin n := ⟨m, by omega⟩
-      set b : Fin n := ⟨t - 1 - m, by omega⟩
-      by_cases hxa : x = a
-      · rw [hxa, Equiv.swap_apply_left, ih (by omega) b]
-        have hnot : ¬ ((b : ℕ) &lt; m ∨ (t - m ≤ (b : ℕ) ∧ (b : ℕ) &lt; t)) := by
-          change ¬ (t - 1 - m &lt; m ∨ (t - m ≤ t - 1 - m ∧ t - 1 - m &lt; t))
-          omega
-        have hyes : (a : ℕ) &lt; m + 1 ∨ (t - (m + 1) ≤ (a : ℕ) ∧ (a : ℕ) &lt; t) := by
-          change m &lt; m + 1 ∨ (t - (m + 1) ≤ m ∧ m &lt; t)
-          omega
-        rw [dite_eq_right_of_eq_false (eq_false hnot), dite_eq_left_of_eq_true (eq_true hyes)]
-      · by_cases hxb : x = b
-        · rw [hxb, Equiv.swap_apply_right, ih (by omega) a]
-          have hnot : ¬ ((a : ℕ) &lt; m ∨ (t - m ≤ (a : ℕ) ∧ (a : ℕ) &lt; t)) := by
-            change ¬ (m &lt; m ∨ (t - m ≤ m ∧ m &lt; t))
-            omega
-          have hyes : (b : ℕ) &lt; m + 1 ∨ (t - (m + 1) ≤ (b : ℕ) ∧ (b : ℕ) &lt; t) := by
-            change t - 1 - m &lt; m + 1 ∨ (t - (m + 1) ≤ t - 1 - m ∧ t - 1 - m &lt; t)
-            omega
-          rw [dite_eq_right_of_eq_false (eq_false hnot), dite_eq_left_of_eq_true (eq_true hyes)]
-          ext
-          change m = t - 1 - (t - 1 - m)
-          omega
-        · rw [Equiv.swap_apply_of_ne_of_ne hxa hxb, ih (by omega) x]
-          have hxam : (x : ℕ) ≠ m := fun h ↦ hxa (Fin.ext h)
-          have hxbm : (x : ℕ) ≠ t - 1 - m := fun h ↦ hxb (Fin.ext h)
-          by_cases hprev : (x : ℕ) &lt; m ∨ (t - m ≤ (x : ℕ) ∧ (x : ℕ) &lt; t)
-          · have hnext : (x : ℕ) &lt; m + 1 ∨ (t - (m + 1) ≤ (x : ℕ) ∧ (x : ℕ) &lt; t) := by omega
-            rw [dite_eq_left_of_eq_true (eq_true hprev), dite_eq_left_of_eq_true (eq_true hnext)]
-          · have hnext : ¬ ((x : ℕ) &lt; m + 1 ∨ (t - (m + 1) ≤ (x : ℕ) ∧ (x : ℕ) &lt; t)) := by omega
-            rw [dite_eq_right_of_eq_false (eq_false hprev),
-              dite_eq_right_of_eq_false (eq_false hnext)]
-  ext i
-  unfold prefixRevSwapProd
-  rw [haux (t / 2) le_rfl i, prefixRev_apply, prefixRevFun]
-  by_cases hi : (i : ℕ) &lt; t
-  · have hcond : t ≤ n ∧ (i : ℕ) &lt; t := ⟨ht, hi⟩
-    rw [dite_eq_left_of_eq_true (eq_true hcond)]
-    by_cases hmid : (i : ℕ) &lt; t / 2 ∨ (t - t / 2 ≤ (i : ℕ) ∧ (i : ℕ) &lt; t)
-    · rw [dite_eq_left_of_eq_true (eq_true hmid)]
-    · rw [dite_eq_right_of_eq_false (eq_false hmid)]
-      dsimp
-      omega
-  · have hcond : ¬ (t ≤ n ∧ (i : ℕ) &lt; t) := by omega
-    have hmid : ¬ ((i : ℕ) &lt; t / 2 ∨ (t - t / 2 ≤ (i : ℕ) ∧ (i : ℕ) &lt; t)) := by omega
-    rw [dite_eq_right_of_eq_false (eq_false hcond), dite_eq_right_of_eq_false (eq_false hmid)]
-
-theorem sign_prefixRev {n t : ℕ} (ht : t ≤ n) :
-    Perm.sign (prefixRev n t) = (-1 : ℤˣ) ^ (t / 2) := by
-  rw [prefixRev_eq_swapProd ht]
-  unfold prefixRevSwapProd
-  set l := (List.range (t / 2)).map fun j ↦
-    if hj : j &lt; t / 2 then
-      Equiv.swap (⟨j, by omega⟩ : Fin n) (⟨t - 1 - j, by omega⟩ : Fin n)
-    else 1
-  have hl : ∀ g ∈ l, g.IsSwap := by
-    intro g hg
-    rw [List.mem_map] at hg
-    obtain ⟨j, hj_mem, rfl⟩ := hg
-    have hj : j &lt; t / 2 := List.mem_range.mp hj_mem
-    simp only [hj, dite_true]
-    refine ⟨⟨j, by omega⟩, ⟨t - 1 - j, by omega⟩, ?_, rfl⟩
-    intro heq
-    have hval := congr_arg Fin.val heq
-    dsimp at hval
-    omega
-  rw [Perm.sign_prod_list_swap hl]
-  simp [l]
-
-theorem prefixRev_mem_alternatingGroup_iff {n t : ℕ} (ht : t ≤ n) :
-    prefixRev n t ∈ alternatingGroup (Fin n) ↔ (t % 4 = 0 ∨ t % 4 = 1) := by
-  rw [Perm.mem_alternatingGroup, sign_prefixRev ht, neg_one_pow_eq_one_iff_even (by decide)]
-  rw [Nat.even_iff]
-  omega
-
-end SignedPrefixReversals
-</code></pre></details><details><summary>SignedPrefixReversals/Audit.lean</summary><pre><code>/-
-Copyright (c) 2026 Lean Research Lab. All rights reserved.
-Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Lean Research Lab
+Authors: Charlie Perrault
 -/
 module
 
@@ -536,11 +72,16 @@ namespace SignedPrefixReversals
 #print axioms split_collapse_four_eight_eleven
 
 end SignedPrefixReversals
-</code></pre></details><details><summary>SignedPrefixReversals/Basic.lean</summary><pre><code>def hello := &quot;world&quot;
-</code></pre></details><details><summary>SignedPrefixReversals/Cocycle.lean</summary><pre><code>/-
-Copyright (c) 2026 Lean Research Lab. All rights reserved.
+</pre></details><details><summary>SignedPrefixReversals/Basic.lean</summary><pre>/-
+Copyright (c) 2026 Charlie Perrault. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Lean Research Lab
+Authors: Charlie Perrault
+-/
+def hello := &quot;world&quot;
+</pre></details><details><summary>SignedPrefixReversals/Cocycle.lean</summary><pre>/-
+Copyright (c) 2026 Charlie Perrault. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Charlie Perrault
 -/
 module
 
@@ -1386,10 +927,474 @@ theorem first_cohomology_quot_diag_trivial {n : ℕ} (hn : 5 ≤ n)
     exact zmod2_add_eq_zero_iff (u x) (u i₀) |&gt;.mp hcx
 
 end SignedPrefixReversals
-</code></pre></details><details><summary>SignedPrefixReversals/Generation.lean</summary><pre><code>/-
-Copyright (c) 2026 Lean Research Lab. All rights reserved.
+</pre></details><details><summary>SignedPrefixReversals/Defs.lean</summary><pre>/-
+Copyright (c) 2026 Charlie Perrault. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Lean Research Lab
+Authors: Charlie Perrault
+-/
+module
+
+public import Mathlib.Data.ZMod.Basic
+public import Mathlib.GroupTheory.Perm.Sign
+public import Mathlib.GroupTheory.SemidirectProduct
+public import Mathlib.GroupTheory.SpecificGroups.Alternating
+public import Mathlib.LinearAlgebra.Dimension.Finrank
+
+/-!
+# Hyperoctahedral Groups and Signed Prefix Reversals
+
+This file defines unoriented prefix reversals `prefixRev n t` in `Equiv.Perm (Fin n)`,
+the hyperoctahedral group `SignedPerm n` (`B_n = (ℤ/2ℤ)^n ⋊ S_n`) together with its explicit
+isomorphism to Mathlib&#x27;s `SemidirectProduct`, signed (burnt) prefix reversals `signedPrefixRev n t`,
+the generated subgroups `unsignedSubgroup n k m` and `signedSubgroup n k m`, and the pure sign-flip
+kernel `signKernel n k m` as an `𝔽₂`-submodule of `Fin n → ZMod 2`.
+-/
+
+@[expose] public section
+
+namespace SignedPrefixReversals
+
+open Equiv Equiv.Perm Finset BigOperators
+
+/-- Left permutation action of `S_n` on `Fin n → ZMod 2` given by `(σ • v) i = v (σ⁻¹ i)`. -/
+def permAct {n : ℕ} (σ : Perm (Fin n)) (v : Fin n → ZMod 2) : Fin n → ZMod 2 :=
+  fun i ↦ v (σ⁻¹ i)
+
+@[simp]
+theorem permAct_apply {n : ℕ} (σ : Perm (Fin n)) (v : Fin n → ZMod 2) (i : Fin n) :
+    permAct σ v i = v (σ⁻¹ i) := rfl
+
+@[simp]
+theorem permAct_one {n : ℕ} (v : Fin n → ZMod 2) : permAct (1 : Perm (Fin n)) v = v := by
+  ext i
+  simp
+
+@[simp]
+theorem permAct_mul {n : ℕ} (σ τ : Perm (Fin n)) (v : Fin n → ZMod 2) :
+    permAct (σ * τ) v = permAct σ (permAct τ v) := by
+  ext i
+  simp [Perm.mul_def]
+
+@[simp]
+theorem permAct_zero {n : ℕ} (σ : Perm (Fin n)) : permAct σ (0 : Fin n → ZMod 2) = 0 := by
+  ext i
+  simp
+
+@[simp]
+theorem permAct_add {n : ℕ} (σ : Perm (Fin n)) (u v : Fin n → ZMod 2) :
+    permAct σ (u + v) = permAct σ u + permAct σ v := by
+  ext i
+  simp
+
+theorem sum_permAct {n : ℕ} (σ : Perm (Fin n)) (v : Fin n → ZMod 2) :
+    (∑ i : Fin n, permAct σ v i) = ∑ i : Fin n, v i :=
+  Equiv.sum_comp σ⁻¹ v
+
+theorem zmod2_add_self (x : ZMod 2) : x + x = 0 :=
+  CharTwo.add_self_eq_zero x
+
+theorem zmod2_eq_zero_or_one (x : ZMod 2) : x = 0 ∨ x = 1 := by
+  fin_cases x
+  · left; rfl
+  · right; rfl
+
+theorem zmod2_add_eq_zero_iff (x y : ZMod 2) : x + y = 0 ↔ x = y := by
+  rcases zmod2_eq_zero_or_one x with rfl | rfl &lt;;&gt;
+    rcases zmod2_eq_zero_or_one y with rfl | rfl &lt;;&gt; decide
+
+theorem zmod2_neg_eq_self (x : ZMod 2) : -x = x := by
+  rw [neg_eq_iff_add_eq_zero]
+  exact zmod2_add_self x
+
+theorem vec_add_self {n : ℕ} (v : Fin n → ZMod 2) : v + v = 0 := by
+  ext i
+  exact zmod2_add_self (v i)
+
+theorem vec_neg_eq_self {n : ℕ} (v : Fin n → ZMod 2) : -v = v := by
+  ext i
+  exact zmod2_neg_eq_self (v i)
+
+/-- The hyperoctahedral group `B_n = (ℤ/2ℤ)^n ⋊ S_n` of signed permutations of `Fin n`. -/
+@[ext]
+structure SignedPerm (n : ℕ) where
+  /-- Sign-flip vector in `𝔽₂^n` applied at output positions. -/
+  signs : Fin n → ZMod 2
+  /-- Underlying permutation in `S_n`. -/
+  perm : Perm (Fin n)
+  deriving DecidableEq
+
+namespace SignedPerm
+
+/-- Equivalence between `SignedPerm n` and `(Fin n → ZMod 2) × Perm (Fin n)`. -/
+def equivProd (n : ℕ) : SignedPerm n ≃ (Fin n → ZMod 2) × Perm (Fin n) where
+  toFun g := (g.signs, g.perm)
+  invFun p := ⟨p.1, p.2⟩
+  left_inv g := by cases g; rfl
+  right_inv p := by cases p; rfl
+
+instance {n : ℕ} : Fintype (SignedPerm n) :=
+  Fintype.ofEquiv ((Fin n → ZMod 2) × Perm (Fin n)) (equivProd n).symm
+
+instance {n : ℕ} : One (SignedPerm n) where
+  one := ⟨0, 1⟩
+
+instance {n : ℕ} : Mul (SignedPerm n) where
+  mul a b := ⟨a.signs + permAct a.perm b.signs, a.perm * b.perm⟩
+
+instance {n : ℕ} : Inv (SignedPerm n) where
+  inv a := ⟨permAct a.perm⁻¹ a.signs, a.perm⁻¹⟩
+
+@[simp] theorem one_signs {n : ℕ} : (1 : SignedPerm n).signs = 0 := rfl
+@[simp] theorem one_perm {n : ℕ} : (1 : SignedPerm n).perm = 1 := rfl
+@[simp] theorem mul_signs {n : ℕ} (a b : SignedPerm n) :
+    (a * b).signs = a.signs + permAct a.perm b.signs := rfl
+@[simp] theorem mul_perm {n : ℕ} (a b : SignedPerm n) :
+    (a * b).perm = a.perm * b.perm := rfl
+@[simp] theorem inv_signs {n : ℕ} (a : SignedPerm n) :
+    a⁻¹.signs = permAct a.perm⁻¹ a.signs := rfl
+@[simp] theorem inv_perm {n : ℕ} (a : SignedPerm n) :
+    a⁻¹.perm = a.perm⁻¹ := rfl
+
+instance {n : ℕ} : Group (SignedPerm n) where
+  mul_assoc a b c := by
+    ext i
+    · simp [add_assoc]
+    · simp [mul_assoc]
+  one_mul a := by
+    ext i &lt;;&gt; simp
+  mul_one a := by
+    ext i &lt;;&gt; simp
+  inv_mul_cancel a := by
+    ext i
+    · simp [zmod2_add_self]
+    · simp
+
+theorem card_eq (n : ℕ) : Fintype.card (SignedPerm n) = 2 ^ n * n.factorial := by
+  rw [Fintype.card_congr (equivProd n), Fintype.card_prod, Fintype.card_fun, ZMod.card,
+    Fintype.card_perm, Fintype.card_fin]
+
+/-- Canonical projection homomorphism `B_n →* S_n`. -/
+def permHom (n : ℕ) : SignedPerm n →* Perm (Fin n) where
+  toFun := SignedPerm.perm
+  map_one&#x27; := rfl
+  map_mul&#x27; _ _ := rfl
+
+@[simp]
+theorem permHom_apply {n : ℕ} (g : SignedPerm n) : permHom n g = g.perm := rfl
+
+/-- Action homomorphism `S_n →* MulAut (Multiplicative (Fin n → ZMod 2))` for the semidirect
+product realization of `B_n`. -/
+def permMulAut (n : ℕ) : Perm (Fin n) →* MulAut (Multiplicative (Fin n → ZMod 2)) where
+  toFun σ :=
+    { toFun := fun v ↦ Multiplicative.ofAdd (permAct σ (Multiplicative.toAdd v))
+      invFun := fun v ↦ Multiplicative.ofAdd (permAct σ⁻¹ (Multiplicative.toAdd v))
+      left_inv := fun v ↦ by
+        change Multiplicative.ofAdd (permAct σ⁻¹ (permAct σ (Multiplicative.toAdd v))) = v
+        rw [← permAct_mul, inv_mul_cancel, permAct_one, ofAdd_toAdd]
+      right_inv := fun v ↦ by
+        change Multiplicative.ofAdd (permAct σ (permAct σ⁻¹ (Multiplicative.toAdd v))) = v
+        rw [← permAct_mul, mul_inv_cancel, permAct_one, ofAdd_toAdd]
+      map_mul&#x27; := fun u v ↦ by
+        change Multiplicative.ofAdd
+          (permAct σ (Multiplicative.toAdd u + Multiplicative.toAdd v)) = _
+        rw [permAct_add, ofAdd_add] }
+  map_one&#x27; := by
+    ext v x
+    simp [MulAut.one_apply]
+  map_mul&#x27; σ τ := by
+    ext v x
+    simp [MulAut.mul_apply, Perm.mul_def]
+
+/-- Canonical group isomorphism `SignedPerm n ≃* (𝔽₂^n) ⋊ S_n`. -/
+def equivSemidirectProduct (n : ℕ) :
+    SignedPerm n ≃* Multiplicative (Fin n → ZMod 2) ⋊[permMulAut n] Perm (Fin n) where
+  toFun g := ⟨Multiplicative.ofAdd g.signs, g.perm⟩
+  invFun p := ⟨Multiplicative.toAdd p.left, p.right⟩
+  left_inv g := by cases g; rfl
+  right_inv p := by cases p; rfl
+  map_mul&#x27; _ _ := by
+    ext &lt;;&gt; rfl
+
+end SignedPerm
+
+/-- Underlying function of the unoriented prefix reversal `r_t` on `Fin n`:
+reverses `0, …, t - 1` when `t ≤ n` (and acts as identity if `t &gt; n`). -/
+def prefixRevFun (n t : ℕ) (i : Fin n) : Fin n :=
+  if h : t ≤ n ∧ (i : ℕ) &lt; t then
+    ⟨t - 1 - (i : ℕ), by omega⟩
+  else
+    i
+
+theorem prefixRevFun_involutive (n t : ℕ) : Function.Involutive (prefixRevFun n t) := by
+  intro i
+  unfold prefixRevFun
+  by_cases h : t ≤ n ∧ (i : ℕ) &lt; t
+  · rw [dite_eq_left_of_eq_true (eq_true h)]
+    have h2 : t ≤ n ∧ t - 1 - (i : ℕ) &lt; t := by omega
+    rw [dite_eq_left_of_eq_true (eq_true h2)]
+    ext
+    dsimp
+    omega
+  · rw [dite_eq_right_of_eq_false (eq_false h), dite_eq_right_of_eq_false (eq_false h)]
+
+/-- Unoriented prefix reversal `r_t ∈ S_n`. -/
+def prefixRev (n t : ℕ) : Perm (Fin n) :=
+  (prefixRevFun_involutive n t).toPerm
+
+@[simp]
+theorem prefixRev_apply (n t : ℕ) (i : Fin n) :
+    prefixRev n t i = prefixRevFun n t i :=
+  congr_fun (Function.Involutive.coe_toPerm (prefixRevFun_involutive n t)) i
+
+theorem prefixRev_apply_lt {n t : ℕ} (ht : t ≤ n) {i : Fin n} (hi : (i : ℕ) &lt; t) :
+    ((prefixRev n t i : Fin n) : ℕ) = t - 1 - (i : ℕ) := by
+  have h : t ≤ n ∧ (i : ℕ) &lt; t := ⟨ht, hi⟩
+  rw [prefixRev_apply, prefixRevFun, dite_eq_left_of_eq_true (eq_true h)]
+
+theorem prefixRev_apply_ge {n t : ℕ} {i : Fin n} (hi : t ≤ (i : ℕ)) :
+    prefixRev n t i = i := by
+  have h : ¬ (t ≤ n ∧ (i : ℕ) &lt; t) := by omega
+  rw [prefixRev_apply, prefixRevFun, dite_eq_right_of_eq_false (eq_false h)]
+
+@[simp]
+theorem prefixRev_mul_self (n t : ℕ) : prefixRev n t * prefixRev n t = 1 := by
+  ext i
+  simp [Perm.mul_def, prefixRevFun_involutive n t i]
+
+@[simp]
+theorem prefixRev_inv (n t : ℕ) : (prefixRev n t)⁻¹ = prefixRev n t :=
+  inv_eq_of_mul_eq_one_right (prefixRev_mul_self n t)
+
+@[simp]
+theorem prefixRev_zero (n : ℕ) : prefixRev n 0 = 1 := by
+  ext i
+  simp [prefixRevFun]
+
+@[simp]
+theorem prefixRev_one (n : ℕ) : prefixRev n 1 = 1 := by
+  ext i
+  rw [prefixRev_apply, Perm.one_apply]
+  unfold prefixRevFun
+  split_ifs with h
+  · dsimp
+    omega
+  · rfl
+
+/-- Sign indicator vector `e_{≤ t} ∈ 𝔽₂^n` negating the first `t` positions. -/
+def prefixSignVec (n t : ℕ) : Fin n → ZMod 2 :=
+  fun i ↦ if (i : ℕ) &lt; t then 1 else 0
+
+@[simp]
+theorem prefixSignVec_apply (n t : ℕ) (i : Fin n) :
+    prefixSignVec n t i = if (i : ℕ) &lt; t then 1 else 0 := rfl
+
+theorem permAct_prefixRev_prefixSignVec {n t : ℕ} (ht : t ≤ n) :
+    permAct (prefixRev n t) (prefixSignVec n t) = prefixSignVec n t := by
+  ext i
+  rw [permAct_apply, prefixRev_inv]
+  by_cases hi : (i : ℕ) &lt; t
+  · have hval := prefixRev_apply_lt ht hi
+    have hlt : ((prefixRev n t i : Fin n) : ℕ) &lt; t := by omega
+    rw [prefixSignVec_apply, prefixSignVec_apply]
+    simp only [hlt, hi, ↓reduceIte]
+  · have hge : t ≤ (i : ℕ) := by omega
+    rw [prefixRev_apply_ge hge]
+
+/-- Signed (burnt) prefix reversal `r̃_t = (e_{≤ t}, r_t) ∈ B_n`. -/
+def signedPrefixRev (n t : ℕ) : SignedPerm n :=
+  ⟨prefixSignVec n t, prefixRev n t⟩
+
+@[simp]
+theorem signedPrefixRev_signs (n t : ℕ) : (signedPrefixRev n t).signs = prefixSignVec n t := rfl
+
+@[simp]
+theorem signedPrefixRev_perm (n t : ℕ) : (signedPrefixRev n t).perm = prefixRev n t := rfl
+
+theorem signedPrefixRev_mul_self {n t : ℕ} (ht : t ≤ n) :
+    signedPrefixRev n t * signedPrefixRev n t = 1 := by
+  ext i
+  · change (prefixSignVec n t + permAct (prefixRev n t) (prefixSignVec n t)) i = 0
+    rw [permAct_prefixRev_prefixSignVec ht, vec_add_self]
+    rfl
+  · simp
+
+theorem signedPrefixRev_inv {n t : ℕ} (ht : t ≤ n) :
+    (signedPrefixRev n t)⁻¹ = signedPrefixRev n t :=
+  inv_eq_of_mul_eq_one_right (signedPrefixRev_mul_self ht)
+
+/-- Unoriented 3-prefix-reversal subgroup `H = ⟨r_k, r_m, r_n⟩ ≤ S_n`. -/
+def unsignedSubgroup (n k m : ℕ) : Subgroup (Perm (Fin n)) :=
+  Subgroup.closure ({prefixRev n k, prefixRev n m, prefixRev n n} : Set (Perm (Fin n)))
+
+/-- Signed 3-prefix-reversal subgroup `H̃ = ⟨r̃_k, r̃_m, r̃_n⟩ ≤ B_n`. -/
+def signedSubgroup (n k m : ℕ) : Subgroup (SignedPerm n) :=
+  Subgroup.closure ({signedPrefixRev n k, signedPrefixRev n m, signedPrefixRev n n} :
+    Set (SignedPerm n))
+
+theorem map_permHom_signedSubgroup (n k m : ℕ) :
+    (signedSubgroup n k m).map (SignedPerm.permHom n) = unsignedSubgroup n k m := by
+  unfold signedSubgroup unsignedSubgroup
+  rw [MonoidHom.map_closure]
+  simp
+
+theorem mem_unsignedSubgroup_iff_exists_signs {n k m : ℕ} {σ : Perm (Fin n)} :
+    σ ∈ unsignedSubgroup n k m ↔
+      ∃ ε : Fin n → ZMod 2, (⟨ε, σ⟩ : SignedPerm n) ∈ signedSubgroup n k m := by
+  rw [← map_permHom_signedSubgroup n k m, Subgroup.mem_map]
+  constructor
+  · rintro ⟨⟨ε, τ⟩, hg, rfl⟩
+    exact ⟨ε, hg⟩
+  · rintro ⟨ε, hg⟩
+    exact ⟨⟨ε, σ⟩, hg, rfl⟩
+
+/-- Pure sign-flip kernel `K = { v ∈ 𝔽₂^n | (v, 1) ∈ H̃ }` as an `𝔽₂`-submodule. -/
+def signKernel (n k m : ℕ) : Submodule (ZMod 2) (Fin n → ZMod 2) where
+  carrier := { v | (⟨v, 1⟩ : SignedPerm n) ∈ signedSubgroup n k m }
+  zero_mem&#x27; := (signedSubgroup n k m).one_mem
+  add_mem&#x27; {u v} hu hv := by
+    have hmul := (signedSubgroup n k m).mul_mem hu hv
+    have heq : (⟨u, 1⟩ : SignedPerm n) * ⟨v, 1⟩ = ⟨u + v, 1⟩ := by
+      ext &lt;;&gt; simp
+    rwa [heq] at hmul
+  smul_mem&#x27; c v hv := by
+    rcases zmod2_eq_zero_or_one c with rfl | rfl
+    · rw [zero_smul]
+      exact (signedSubgroup n k m).one_mem
+    · rw [one_smul]
+      exact hv
+
+@[simp]
+theorem mem_signKernel_iff {n k m : ℕ} {v : Fin n → ZMod 2} :
+    v ∈ signKernel n k m ↔ (⟨v, 1⟩ : SignedPerm n) ∈ signedSubgroup n k m := Iff.rfl
+
+theorem signKernel_permAct_mem {n k m : ℕ} {σ : Perm (Fin n)}
+    (hσ : σ ∈ unsignedSubgroup n k m) {v : Fin n → ZMod 2} (hv : v ∈ signKernel n k m) :
+    permAct σ v ∈ signKernel n k m := by
+  obtain ⟨ε, hε⟩ := mem_unsignedSubgroup_iff_exists_signs.mp hσ
+  have hconj : (⟨ε, σ⟩ : SignedPerm n) * ⟨v, 1⟩ * (⟨ε, σ⟩ : SignedPerm n)⁻¹ ∈
+      signedSubgroup n k m :=
+    (signedSubgroup n k m).mul_mem ((signedSubgroup n k m).mul_mem hε hv)
+      ((signedSubgroup n k m).inv_mem hε)
+  have heq : (⟨ε, σ⟩ : SignedPerm n) * ⟨v, 1⟩ * (⟨ε, σ⟩ : SignedPerm n)⁻¹ =
+      ⟨permAct σ v, 1⟩ := by
+    ext i
+    · simp only [SignedPerm.mul_signs, SignedPerm.mul_perm, mul_one, SignedPerm.inv_signs,
+        ← permAct_mul, mul_inv_cancel, permAct_one, Pi.add_apply, permAct_apply]
+      rw [add_assoc, add_comm (v (σ⁻¹ i)) (ε i), ← add_assoc, zmod2_add_self, zero_add]
+    · simp
+  rw [mem_signKernel_iff, ← heq]
+  exact hconj
+
+/-- Expressing `r_t` (`t ≤ n`) as the product of `⌊t/2⌋` disjoint swaps `(j, t - 1 - j)`. -/
+def prefixRevSwapProd (n t : ℕ) (ht : t ≤ n) : Perm (Fin n) :=
+  ((List.range (t / 2)).map fun j ↦
+    if hj : j &lt; t / 2 then
+      Equiv.swap (⟨j, by omega⟩ : Fin n) (⟨t - 1 - j, by omega⟩ : Fin n)
+    else 1).prod
+
+theorem prefixRev_eq_swapProd {n t : ℕ} (ht : t ≤ n) :
+    prefixRev n t = prefixRevSwapProd n t ht := by
+  have haux : ∀ (m : ℕ), m ≤ t / 2 → ∀ (x : Fin n),
+      (((List.range m).map fun j ↦
+        if hj : j &lt; t / 2 then
+          Equiv.swap (⟨j, by omega⟩ : Fin n) (⟨t - 1 - j, by omega⟩ : Fin n)
+        else 1).prod x : Fin n) =
+      if h1 : (x : ℕ) &lt; m ∨ (t - m ≤ (x : ℕ) ∧ (x : ℕ) &lt; t) then
+        ⟨t - 1 - (x : ℕ), by omega⟩
+      else x := by
+    intro m hm
+    induction m with
+    | zero =&gt;
+      intro x
+      have hfalse : ¬ ((x : ℕ) &lt; 0 ∨ (t - 0 ≤ (x : ℕ) ∧ (x : ℕ) &lt; t)) := by omega
+      rw [List.range_zero, List.map_nil, List.prod_nil, Perm.one_apply,
+        dite_eq_right_of_eq_false (eq_false hfalse)]
+    | succ m ih =&gt;
+      intro x
+      rw [List.range_succ, List.map_append, List.prod_append, List.map_singleton,
+        List.prod_singleton, Perm.mul_apply]
+      have hm&#x27; : m &lt; t / 2 := by omega
+      rw [dite_eq_left_of_eq_true (eq_true hm&#x27;)]
+      set a : Fin n := ⟨m, by omega⟩
+      set b : Fin n := ⟨t - 1 - m, by omega⟩
+      by_cases hxa : x = a
+      · rw [hxa, Equiv.swap_apply_left, ih (by omega) b]
+        have hnot : ¬ ((b : ℕ) &lt; m ∨ (t - m ≤ (b : ℕ) ∧ (b : ℕ) &lt; t)) := by
+          change ¬ (t - 1 - m &lt; m ∨ (t - m ≤ t - 1 - m ∧ t - 1 - m &lt; t))
+          omega
+        have hyes : (a : ℕ) &lt; m + 1 ∨ (t - (m + 1) ≤ (a : ℕ) ∧ (a : ℕ) &lt; t) := by
+          change m &lt; m + 1 ∨ (t - (m + 1) ≤ m ∧ m &lt; t)
+          omega
+        rw [dite_eq_right_of_eq_false (eq_false hnot), dite_eq_left_of_eq_true (eq_true hyes)]
+      · by_cases hxb : x = b
+        · rw [hxb, Equiv.swap_apply_right, ih (by omega) a]
+          have hnot : ¬ ((a : ℕ) &lt; m ∨ (t - m ≤ (a : ℕ) ∧ (a : ℕ) &lt; t)) := by
+            change ¬ (m &lt; m ∨ (t - m ≤ m ∧ m &lt; t))
+            omega
+          have hyes : (b : ℕ) &lt; m + 1 ∨ (t - (m + 1) ≤ (b : ℕ) ∧ (b : ℕ) &lt; t) := by
+            change t - 1 - m &lt; m + 1 ∨ (t - (m + 1) ≤ t - 1 - m ∧ t - 1 - m &lt; t)
+            omega
+          rw [dite_eq_right_of_eq_false (eq_false hnot), dite_eq_left_of_eq_true (eq_true hyes)]
+          ext
+          change m = t - 1 - (t - 1 - m)
+          omega
+        · rw [Equiv.swap_apply_of_ne_of_ne hxa hxb, ih (by omega) x]
+          have hxam : (x : ℕ) ≠ m := fun h ↦ hxa (Fin.ext h)
+          have hxbm : (x : ℕ) ≠ t - 1 - m := fun h ↦ hxb (Fin.ext h)
+          by_cases hprev : (x : ℕ) &lt; m ∨ (t - m ≤ (x : ℕ) ∧ (x : ℕ) &lt; t)
+          · have hnext : (x : ℕ) &lt; m + 1 ∨ (t - (m + 1) ≤ (x : ℕ) ∧ (x : ℕ) &lt; t) := by omega
+            rw [dite_eq_left_of_eq_true (eq_true hprev), dite_eq_left_of_eq_true (eq_true hnext)]
+          · have hnext : ¬ ((x : ℕ) &lt; m + 1 ∨ (t - (m + 1) ≤ (x : ℕ) ∧ (x : ℕ) &lt; t)) := by omega
+            rw [dite_eq_right_of_eq_false (eq_false hprev),
+              dite_eq_right_of_eq_false (eq_false hnext)]
+  ext i
+  unfold prefixRevSwapProd
+  rw [haux (t / 2) le_rfl i, prefixRev_apply, prefixRevFun]
+  by_cases hi : (i : ℕ) &lt; t
+  · have hcond : t ≤ n ∧ (i : ℕ) &lt; t := ⟨ht, hi⟩
+    rw [dite_eq_left_of_eq_true (eq_true hcond)]
+    by_cases hmid : (i : ℕ) &lt; t / 2 ∨ (t - t / 2 ≤ (i : ℕ) ∧ (i : ℕ) &lt; t)
+    · rw [dite_eq_left_of_eq_true (eq_true hmid)]
+    · rw [dite_eq_right_of_eq_false (eq_false hmid)]
+      dsimp
+      omega
+  · have hcond : ¬ (t ≤ n ∧ (i : ℕ) &lt; t) := by omega
+    have hmid : ¬ ((i : ℕ) &lt; t / 2 ∨ (t - t / 2 ≤ (i : ℕ) ∧ (i : ℕ) &lt; t)) := by omega
+    rw [dite_eq_right_of_eq_false (eq_false hcond), dite_eq_right_of_eq_false (eq_false hmid)]
+
+theorem sign_prefixRev {n t : ℕ} (ht : t ≤ n) :
+    Perm.sign (prefixRev n t) = (-1 : ℤˣ) ^ (t / 2) := by
+  rw [prefixRev_eq_swapProd ht]
+  unfold prefixRevSwapProd
+  set l := (List.range (t / 2)).map fun j ↦
+    if hj : j &lt; t / 2 then
+      Equiv.swap (⟨j, by omega⟩ : Fin n) (⟨t - 1 - j, by omega⟩ : Fin n)
+    else 1
+  have hl : ∀ g ∈ l, g.IsSwap := by
+    intro g hg
+    rw [List.mem_map] at hg
+    obtain ⟨j, hj_mem, rfl⟩ := hg
+    have hj : j &lt; t / 2 := List.mem_range.mp hj_mem
+    simp only [hj, dite_true]
+    refine ⟨⟨j, by omega⟩, ⟨t - 1 - j, by omega⟩, ?_, rfl⟩
+    intro heq
+    have hval := congr_arg Fin.val heq
+    dsimp at hval
+    omega
+  rw [Perm.sign_prod_list_swap hl]
+  simp [l]
+
+theorem prefixRev_mem_alternatingGroup_iff {n t : ℕ} (ht : t ≤ n) :
+    prefixRev n t ∈ alternatingGroup (Fin n) ↔ (t % 4 = 0 ∨ t % 4 = 1) := by
+  rw [Perm.mem_alternatingGroup, sign_prefixRev ht, neg_one_pow_eq_one_iff_even (by decide)]
+  rw [Nat.even_iff]
+  omega
+
+end SignedPrefixReversals
+</pre></details><details><summary>SignedPrefixReversals/Generation.lean</summary><pre>/-
+Copyright (c) 2026 Charlie Perrault. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Charlie Perrault
 -/
 module
 
@@ -2236,10 +2241,10 @@ theorem split_collapse_four_eight_eleven :
   exact ⟨hU, hbot_pair.1, hbot_pair.2, ⟨e1.trans eU⟩⟩
 
 end SignedPrefixReversals
-</code></pre></details><details><summary>SignedPrefixReversals/Submodules.lean</summary><pre><code>/-
-Copyright (c) 2026 Lean Research Lab. All rights reserved.
+</pre></details><details><summary>SignedPrefixReversals/Submodules.lean</summary><pre>/-
+Copyright (c) 2026 Charlie Perrault. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Lean Research Lab
+Authors: Charlie Perrault
 -/
 module
 
@@ -2683,10 +2688,10 @@ theorem an_invariant_submodule_classification {n : ℕ} (hn : 5 ≤ n)
         exact U.add_mem huwU hwU
 
 end SignedPrefixReversals
-</code></pre></details><details><summary>SignedPrefixReversals/Trichotomy.lean</summary><pre><code>/-
-Copyright (c) 2026 Lean Research Lab. All rights reserved.
+</pre></details><details><summary>SignedPrefixReversals/Trichotomy.lean</summary><pre>/-
+Copyright (c) 2026 Charlie Perrault. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Lean Research Lab
+Authors: Charlie Perrault
 -/
 module
 
@@ -3801,4 +3806,4 @@ theorem signKernel_classification {n k m : ℕ} (hn : 4 ≤ n) (hk : 1 ≤ k) (h
       exact ⟨heq, by rw [heq, finrank_top_submodule]⟩
 
 end SignedPrefixReversals
-</code></pre></details></section><footer>Mathematical Proofs</footer></main></html>
+</pre></details></section><footer>Mathematical Proofs — Author: Charlie Perrault | AI assistance: Gemini Carbon 4</footer></main></html>
