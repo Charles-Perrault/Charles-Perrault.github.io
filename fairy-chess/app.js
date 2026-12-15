@@ -26,6 +26,9 @@ let positions = new Map([[chess.positionKey(game), 1]]);
 let draft = null;
 let selected = null;
 let targets = [];
+let inspected = null;
+let inspectTargets = [];
+let showUnblocked = false;
 let computerTimer;
 let computerWorker;
 let computerWatchdog;
@@ -193,6 +196,37 @@ function showBoard() {
   const hintDest = activeHint ? (activeHint.castle?.byRook ? activeHint.castle.from : activeHint.to) : -1;
   const check = !draft && chess.inCheck(game) ? chess.kingSquare(game, turn) : -1;
   const destinations = new Map(targets.map(move => [move.castle?.byRook ? move.castle.from : move.to, move]));
+  const inspectDestinations = new Map(inspectTargets.map(move => [move.castle?.byRook ? move.castle.from : move.to, move]));
+  const activeSq = !draft ? (selected ?? inspected) : null;
+  const activePiece = activeSq !== null ? position.board[activeSq] : null;
+  const activeMovesCount = selected !== null ? targets.length : inspectTargets.length;
+  const potentialBySq = new Map();
+  let patternArcs = null;
+  if (activePiece) {
+    const autoPattern = showUnblocked || activeMovesCount === 0;
+    if (autoPattern) {
+      const emptyPos = chess.empty(size, activePiece.side, pieces, height);
+      emptyPos.pawnHome = position.pawnHome;
+      emptyPos.captureRoyals = true;
+      emptyPos.board[activeSq] = activePiece;
+      const rawDemo = chess.demoMoves(emptyPos, activeSq);
+      if (rawDemo.roseArcs?.length) patternArcs = rawDemo.roseArcs;
+      for (const dm of rawDemo) {
+        if (!dm.pass && dm.to !== activeSq && !destinations.has(dm.to) && !inspectDestinations.has(dm.to)) {
+          potentialBySq.set(dm.to, dm);
+        }
+      }
+    } else {
+      const realDemo = chess.demoMoves(position, activeSq);
+      if (realDemo.roseArcs?.length) patternArcs = realDemo.roseArcs;
+      for (const dm of realDemo) {
+        if (!dm.pass && dm.kind === "capture-only" && dm.to !== activeSq &&
+            !destinations.has(dm.to) && !inspectDestinations.has(dm.to)) {
+          potentialBySq.set(dm.to, dm);
+        }
+      }
+    }
+  }
   const fragment = document.createDocumentFragment();
   board.style.setProperty("--size", size);
   $("board-row").style.setProperty("--files", size);
@@ -200,6 +234,7 @@ function showBoard() {
   $("board-row").classList.toggle("tall", height > size);
   board.dataset.mode = draft ? "setup" : "play";
   $("board-size").textContent = size + " × " + height;
+  if (patternArcs) fragment.append(buildBoardArcsSvg(size, height, patternArcs));
   position.board.forEach((piece, index) => {
     const col = index % size;
     const row = Math.floor(index / size);
@@ -216,13 +251,30 @@ function showBoard() {
       cell.append(icon(position, piece.type, piece.side));
     }
     cell.classList.toggle("active-square", index === selected);
+    cell.classList.toggle("inspect-square", index === inspected);
     cell.classList.toggle("last-square", latest?.from === index || latest?.to === index ||
       latest?.castle?.from === index || latest?.castle?.to === index || latest?.captureAt === index);
     cell.classList.toggle("in-check", check === index);
     cell.classList.toggle("engine-from", activeHint?.from === index);
     cell.classList.toggle("engine-to", hintDest === index);
     cell.classList.toggle(piece ? "capture-square" : "target-square", destinations.has(index));
-    const special = destinations.get(index);
+    if (!destinations.has(index) && inspectDestinations.has(index)) {
+      cell.classList.add(piece ? "inspect-capture" : "inspect-target");
+    }
+    const pot = potentialBySq.get(index);
+    if (pot) {
+      if (pot.kind === "capture-only") {
+        cell.classList.add("demo-capture-only");
+        cell.title = "Capture-only square";
+      } else if (pot.kind === "hop-preview") {
+        cell.classList.add("demo-hop-preview");
+        cell.title = "Hop line (needs a piece to hop over)";
+      } else {
+        cell.classList.add("potential-square");
+        cell.title = "Unblocked range square";
+      }
+    }
+    const special = destinations.get(index) || inspectDestinations.get(index);
     if (special?.castle || special?.pass || special?.captureAt !== undefined) {
       const description = special.castle ? "castle" : special.pass ? "complete the Rose’s circuit" : "capture en passant";
       cell.classList.add("special-move");
@@ -314,6 +366,7 @@ function acceptEvaluation(result) {
 
 function render() {
   showBoard();
+  renderInspector();
   renderLegend();
   $("play-panel").hidden = Boolean(draft);
   $("setup-panel").hidden = !draft;
@@ -405,6 +458,70 @@ function renderPalette() {
 function clearSelection() {
   selected = null;
   targets = [];
+  inspected = null;
+  inspectTargets = [];
+  showUnblocked = false;
+}
+
+function possibleMovesAt(position, from) {
+  const piece = position.board[from];
+  if (!piece) return [];
+  if (!chess.goalWinner(position) && (position.captureRoyals || chess.kingSquare(position, piece.side) >= 0)) {
+    const probe = piece.side === position.turn ? position :
+      { ...position, turn: piece.side, enPassant: null };
+    return chess.legalMoves(probe, from);
+  }
+  return chess.demoMoves(position, from)
+    .filter(m => m.kind === "move" || m.kind === "capture" || m.pass);
+}
+
+function buildBoardArcsSvg(width, height, arcs) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("class", "demo-arc-layer");
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.setAttribute("aria-hidden", "true");
+  for (const chain of arcs) {
+    const poly = document.createElementNS(ns, "polyline");
+    poly.setAttribute("points", chain.map(sq => `${(sq % width) + 0.5},${Math.floor(sq / width) + 0.5}`).join(" "));
+    poly.setAttribute("fill", "none");
+    poly.setAttribute("stroke", "#25372055");
+    poly.setAttribute("stroke-width", "0.055");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.append(poly);
+  }
+  return svg;
+}
+
+function renderInspector() {
+  const box = $("piece-inspector");
+  const activeSq = !draft ? (selected ?? inspected) : null;
+  const occ = activeSq !== null ? game.board[activeSq] : null;
+  if (!occ) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  const def = game.pieces[occ.type];
+  const sideLabel = occ.side === "white" ? "White" : "Black";
+  const sqLabel = squareName(activeSq, game);
+  const titleEl = $("inspector-piece");
+  titleEl.replaceChildren(icon(game, occ.type, occ.side), `${sideLabel} ${def.name} (${def.mark}) · ${sqLabel}`);
+  $("inspector-points").textContent = formatPiecePoints(def);
+  const moves = selected !== null ? targets : inspectTargets;
+  const count = new Set(moves.map(m => m.pass ? "pass" : (m.castle?.byRook ? m.castle.from : m.to))).size;
+  const desc = legendDescriptions[occ.type] || describeCustomRules(def, game);
+  const modeText = count === 0 ?
+    "0 moves on current board (blocked or pinned; showing unblocked range). " :
+    `${count} possible ${count === 1 ? "move" : "moves"} on current board` +
+      (selected !== null ? ". " : " (inspecting). ");
+  $("inspector-detail").textContent = modeText + desc;
+  const unblockedBtn = $("toggle-unblocked");
+  const autoLocked = count === 0;
+  unblockedBtn.disabled = autoLocked;
+  unblockedBtn.setAttribute("aria-pressed", String(showUnblocked || autoLocked));
+  unblockedBtn.textContent = (showUnblocked || autoLocked) ? "Showing unblocked range" : "Show unblocked range";
 }
 
 function stopComputer() {
@@ -596,18 +713,34 @@ board.addEventListener("click", event => {
     render();
     return;
   }
-  if (isComputer(game.turn) || repeatCount() >= 3) return;
-  const moves = targets.filter(move => (move.castle?.byRook ? move.castle.from : move.to) === index);
-  if (moves.length) {
-    if (moves.length === 1) play(moves[0]);
-    else choosePromotion(moves);
-    return;
+  const canHumanPlay = !isComputer(game.turn) && repeatCount() < 3 && !chess.goalWinner(game);
+  if (canHumanPlay && selected !== null) {
+    const moves = targets.filter(move => (move.castle?.byRook ? move.castle.from : move.to) === index);
+    if (moves.length) {
+      if (moves.length === 1) play(moves[0]);
+      else choosePromotion(moves);
+      return;
+    }
   }
-  if (index !== selected && game.board[index]?.side === game.turn) {
-    selected = index;
-    targets = chess.legalMoves(game, index);
-  } else clearSelection();
+  const clicked = game.board[index];
+  if (!clicked) {
+    clearSelection();
+  } else if (canHumanPlay && clicked.side === game.turn) {
+    if (index === selected) clearSelection();
+    else {
+      clearSelection();
+      selected = index;
+      targets = chess.legalMoves(game, index);
+    }
+  } else if (index === inspected) {
+    clearSelection();
+  } else {
+    clearSelection();
+    inspected = index;
+    inspectTargets = possibleMovesAt(game, index);
+  }
   showBoard();
+  renderInspector();
 });
 
 board.addEventListener("keydown", event => {
@@ -1147,6 +1280,17 @@ function openPieceDemo(type, side = "white", customDraftPiece = null) {
 $("fairy-legend").addEventListener("click", event => {
   const btn = event.target.closest("[data-demo-type]");
   if (btn) openPieceDemo(btn.dataset.demoType, "white");
+});
+$("toggle-unblocked").addEventListener("click", () => {
+  if ((selected ?? inspected) === null) return;
+  showUnblocked = !showUnblocked;
+  showBoard();
+  renderInspector();
+});
+$("inspector-demo").addEventListener("click", () => {
+  const activeSq = selected ?? inspected;
+  const occ = activeSq !== null ? game.board[activeSq] : null;
+  if (occ) openPieceDemo(occ.type, occ.side);
 });
 $("close-demo").addEventListener("click", () => $("demo-dialog").close());
 $("demo-piece-select").addEventListener("change", event => {

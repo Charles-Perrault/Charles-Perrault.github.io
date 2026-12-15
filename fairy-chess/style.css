@@ -112,6 +112,7 @@ h1 { font-size: 1.65rem; letter-spacing: -.045em; line-height: 1.1; }
 .square.dark:hover { background: #91ab7b; }
 .square.last-square { background: #bfc66b; }
 .square.active-square { background: #dbe486; }
+.square.inspect-square { background: #9fc5de; }
 .square.in-check { background: #db8a76; }
 .square.engine-from { box-shadow: inset 0 0 0 max(2px, 0.45cqw) #3c82c4cc; }
 .square.engine-to { box-shadow: inset 0 0 0 max(2.5px, 0.55cqw) #2f74b5ee; }
@@ -135,7 +136,7 @@ h1 { font-size: 1.65rem; letter-spacing: -.045em; line-height: 1.1; }
 }
 .rank { left: 5%; top: 5%; }
 .file { right: 6%; bottom: 4%; }
-.target-square::after, .capture-square::after {
+.target-square::after, .capture-square::after, .inspect-target::after, .inspect-capture::after, .potential-square::after {
   content: "";
   position: absolute;
   border-radius: 50%;
@@ -143,6 +144,9 @@ h1 { font-size: 1.65rem; letter-spacing: -.045em; line-height: 1.1; }
 }
 .target-square::after { width: 29%; height: 29%; background: #26382265; }
 .capture-square::after { inset: 3%; border: max(2px, 0.45cqw) solid #263822a6; }
+.inspect-target::after { width: 29%; height: 29%; background: #1c578980; }
+.inspect-capture::after { inset: 3%; border: max(2px, 0.45cqw) solid #1c5789c4; }
+.potential-square::after { width: 29%; height: 29%; border: max(1.5px, 0.38cqw) dashed #26382288; }
 
 .panel { margin-top: 10px; border: 1px solid #42463a; background: var(--surface); border-radius: 10px; overflow: hidden; }
 .tabs { display: grid; grid-template-columns: 1fr 1fr; background: #292c25; border-bottom: 1px solid var(--border); }
@@ -162,6 +166,32 @@ h1 { font-size: 1.65rem; letter-spacing: -.045em; line-height: 1.1; }
 }
 .turn-dot { flex: 0 0 11px; height: 11px; background: #f3eed6; border: 1px solid #e7e5c6; border-radius: 50%; margin-top: 5px; }
 .turn-dot.black { background: #222621; border-color: #8f9b80; }
+.piece-inspector {
+  display: grid;
+  gap: 7px;
+  border: 1px solid #484e40;
+  border-radius: 7px;
+  background: #2b3026;
+  padding: 10px 11px;
+  margin-top: -6px;
+}
+.inspector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.inspector-piece {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: .86rem;
+  font-weight: 700;
+  min-width: 0;
+}
+.inspector-piece .piece { width: 26px; height: 26px; flex: 0 0 26px; }
+.inspector-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.inspector-actions button[aria-pressed="true"] { background: #4a5940; border-color: #a5bd77; }
 h2 { font-size: 1.08rem; line-height: 1.25; }
 h3 { font-size: .91rem; }
 #status-detail, .hint, #empty-moves, .guide p { color: var(--muted); font-size: .83rem; line-height: 1.45; }
