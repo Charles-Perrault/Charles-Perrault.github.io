@@ -744,6 +744,123 @@
     return false;
   }
 
+  function demoMoves(position, from) {
+    const { board, size, pieces, height = size } = position;
+    const piece = board[from];
+    if (!piece || !pieces[piece.type]) return [];
+    const { type, side } = piece;
+    const col = from % size;
+    const row = (from - col) / size;
+    const forward = side === "white" ? -1 : 1;
+    const rankOf = { "hop-preview": 1, "capture-only": 2, move: 3, special: 4, capture: 5 };
+    const byTarget = new Map();
+    const record = (key, entry) => {
+      const prev = byTarget.get(key);
+      if (!prev || rankOf[entry.kind] > rankOf[prev.kind]) byTarget.set(key, entry);
+    };
+
+    if (type === "rose") {
+      const arcs = [];
+      for (const direction of [-1, 1]) {
+        for (let heading = 0; heading < 8; heading++) {
+          let x = col;
+          let y = row;
+          const chain = [from];
+          for (let count = 0; count < 8; count++) {
+            const [dx, dy] = roseSteps[(heading + direction * count + 8) % 8];
+            x += dx;
+            y += dy;
+            if (x < 0 || x >= size || y < 0 || y >= height) break;
+            const to = y * size + x;
+            chain.push(to);
+            const target = board[to];
+            if (to === from) {
+              record("pass", { from, to, kind: "special", pass: true });
+            } else if (!target) {
+              record(to, { from, to, kind: "move" });
+            } else {
+              if (target.side !== side) record(to, { from, to, kind: "capture" });
+              break;
+            }
+          }
+          if (chain.length > 1) arcs.push(chain);
+        }
+      }
+      const out = [...byTarget.values()];
+      out.roseArcs = arcs;
+      return out;
+    }
+
+    let hasOtherPieces = false;
+    for (let i = 0; i < board.length; i++) {
+      if (i !== from && board[i]) { hasOtherPieces = true; break; }
+    }
+
+    const rules = pieces[type].rules;
+    for (let i = 0; i < rules.length; i++) {
+      const rule = rules[i];
+      if (!rule || (!rule.dx && !rule.dy)) continue;
+      const dr = forward * rule.dy;
+      if (rule.type === "hop") {
+        let hurdleStep = -1;
+        let step = 0;
+        for (let x = col + rule.dx, y = row + dr;
+             x >= 0 && x < size && y >= 0 && y < height;
+             x += rule.dx, y += dr) {
+          step++;
+          if (board[y * size + x]) { hurdleStep = step; break; }
+        }
+        if (hurdleStep > 0) {
+          const lx = col + (hurdleStep + 1) * rule.dx;
+          const ly = row + (hurdleStep + 1) * dr;
+          if (lx >= 0 && lx < size && ly >= 0 && ly < height) {
+            const to = ly * size + lx;
+            const target = board[to];
+            if (target) {
+              if (target.side !== side && rule.mode !== "quiet") record(to, { from, to, kind: "capture" });
+            } else if (rule.mode !== "capture") {
+              record(to, { from, to, kind: "move" });
+            } else {
+              record(to, { from, to, kind: "capture-only" });
+            }
+          }
+        } else if (!hasOtherPieces) {
+          let s = 0;
+          for (let x = col + rule.dx, y = row + dr;
+               x >= 0 && x < size && y >= 0 && y < height;
+               x += rule.dx, y += dr) {
+            s++;
+            if (s >= 2) record(y * size + x, { from, to: y * size + x, kind: "hop-preview" });
+          }
+        }
+        continue;
+      }
+      for (let x = col + rule.dx, y = row + dr;
+           x >= 0 && x < size && y >= 0 && y < height;
+           x += rule.dx, y += dr) {
+        const to = y * size + x;
+        const target = board[to];
+        if (target) {
+          if (target.side !== side && rule.mode !== "quiet") record(to, { from, to, kind: "capture" });
+          break;
+        }
+        if (rule.mode !== "capture") record(to, { from, to, kind: "move" });
+        else record(to, { from, to, kind: "capture-only" });
+        if (rule.type !== "slide") break;
+      }
+    }
+
+    if (type === "pawn" &&
+        row === (side === "white" ? height - 1 - position.pawnHome : position.pawnHome)) {
+      const step1 = from + forward * size;
+      const step2 = from + forward * size * 2;
+      if (step2 >= 0 && step2 < board.length && !board[step1] && !board[step2]) {
+        record(step2, { from, to: step2, kind: "move" });
+      }
+    }
+    return [...byTarget.values()];
+  }
+
   function kingSquare(position, side) {
     const { board, pieces } = position;
     for (let i = 0; i < board.length; i++) {
@@ -4149,7 +4266,7 @@
   }
 
   Object.assign(exports, {
-    MIN_SIZE, MAX_SIZE, empty, starter, resize, definePiece, estimatePieceValue, opposite,
+    MIN_SIZE, MAX_SIZE, empty, starter, resize, definePiece, estimatePieceValue, demoMoves, opposite,
     inCheck, kingSquare, goalWinner, setupError, legalMoves, make, unmake, evaluate, search, features, positionKey,
     createSearchCache, selectRootResult,
     tierSpec: tierSpec || null,

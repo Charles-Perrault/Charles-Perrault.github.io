@@ -6,15 +6,15 @@
   <meta name="color-scheme" content="dark">
   <title>Fairy Chess Engine</title>
   <link rel="icon" type="image/png" href="icon.png">
-  <link rel="stylesheet" href="style.css?v=bar-3">
+  <link rel="stylesheet" href="style.css?v=bar-4">
   <script defer src="piece-art.js"></script>
   <script defer src="neural-weights.js"></script>
   <script defer src="neural-rect-weights.js"></script>
   <script defer src="neural-rect-base-weights.js"></script>
   <script defer src="neural-trained-weights.js?v=1"></script>
   <script defer src="neural-tier-models.js?v=1"></script>
-  <script defer src="engine.js?v=bar-5"></script>
-  <script defer src="app.js?v=bar-5"></script>
+  <script defer src="engine.js?v=bar-6"></script>
+  <script defer src="app.js?v=bar-6"></script>
   <style>.masthead .main-site-link{color:inherit;white-space:nowrap;font-size:.8rem}.masthead .main-site-link:focus-visible{outline:2px solid currentColor;outline-offset:3px}@media(max-width:450px){.masthead{flex-wrap:wrap;gap:8px}.masthead .main-site-link{margin-left:auto}}</style>
 </head>
 <body>
@@ -132,6 +132,7 @@
         <div class="actions">
           <button id="custom">+ Custom piece</button>
           <button id="edit-piece" hidden>Edit piece</button>
+          <button id="demo-palette-piece" type="button">Demo moves</button>
         </div>
         <div class="setup-presets">
           <label class="field">Layout
@@ -178,7 +179,10 @@
       </div>
       <div class="piece-estimate-row">
         <span id="piece-estimate" class="hint"></span>
-        <button type="button" id="use-estimate" class="subtle-button">Use estimate</button>
+        <div class="estimate-actions">
+          <button type="button" id="use-estimate" class="subtle-button">Use estimate</button>
+          <button type="button" id="demo-draft-piece" class="subtle-button">Demo board</button>
+        </div>
       </div>
       <p class="hint">Value is measured in pawns and guides the computer. Positive offsets go right on the board or forward toward the opponent.</p>
       <div class="rule-labels" aria-hidden="true"><span>Movement</span><span>Right</span><span>Forward</span><span>Use for</span><span></span></div>
@@ -188,6 +192,41 @@
       <p id="piece-error" aria-live="polite"></p>
       <button class="primary">Save piece</button>
     </form>
+  </dialog>
+  <dialog id="demo-dialog" aria-labelledby="demo-title">
+    <div class="demo-shell">
+      <div class="dialog-head">
+        <h2 id="demo-title">Piece demonstration</h2>
+        <button type="button" id="close-demo" aria-label="Close">×</button>
+      </div>
+      <div class="demo-controls">
+        <label class="field">Piece
+          <select id="demo-piece-select"></select>
+        </label>
+        <label class="field">Board
+          <select id="demo-board-size">
+            <option value="8" selected>8 × 8</option>
+            <option value="12">12 × 12</option>
+            <option value="16">16 × 16</option>
+          </select>
+        </label>
+        <label class="field">Side
+          <select id="demo-side">
+            <option value="white" selected>White</option>
+            <option value="black">Black</option>
+          </select>
+        </label>
+      </div>
+      <div class="demo-toolbar">
+        <button type="button" id="demo-reset" class="subtle-button">Reset on empty board</button>
+        <label class="toggle-field demo-toggle">
+          <input id="demo-blockers" type="checkbox">
+          <span>Sample blockers</span>
+        </label>
+      </div>
+      <div id="demo-board" class="demo-board" aria-label="Piece demonstration board"></div>
+      <p id="demo-summary" class="hint" aria-live="polite"></p>
+    </div>
   </dialog>
 </body>
 </html>

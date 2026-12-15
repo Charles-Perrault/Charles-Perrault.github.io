@@ -393,6 +393,7 @@ function renderPalette() {
   }));
   if (focused) palette.querySelector('[data-type="' + focused + '"]')?.focus();
   $("edit-piece").hidden = !paletteType.startsWith("custom-");
+  $("demo-palette-piece").hidden = paletteType === "erase";
   $("placement-hint").textContent = paletteType === "erase" ?
     "Eraser selected. Choose a square to clear it." :
     "Select a square to place " + paletteSide + " " + draft.pieces[paletteType].name +
@@ -795,6 +796,7 @@ function refreshPieceEstimate() {
     "Add a valid non-zero rule to estimate point value." :
     `Estimated on ${w}×${h}: ${formatPointsNumber(est)}`;
   $("use-estimate").disabled = est === null;
+  $("demo-draft-piece").disabled = est === null;
   if (!customValueEdited && est !== null) $("piece-value").value = String(est);
 }
 
@@ -843,6 +845,21 @@ $("use-estimate").addEventListener("click", () => {
     $("piece-value").value = String(est);
     customValueEdited = false;
   }
+});
+$("demo-palette-piece").addEventListener("click", () => {
+  if (paletteType !== "erase") openPieceDemo(paletteType, paletteSide);
+});
+$("demo-draft-piece").addEventListener("click", () => {
+  const valid = readDraftRules().filter(r =>
+    Number.isInteger(r.dx) && Number.isInteger(r.dy) && (r.dx !== 0 || r.dy !== 0) &&
+    Math.abs(r.dx) < 24 && Math.abs(r.dy) < 24 &&
+    (r.type !== "hop" || (Math.abs(r.dx) <= 1 && Math.abs(r.dy) <= 1)));
+  if (!valid.length) return;
+  const rawName = $("piece-name").value.trim() || "Custom piece";
+  const rawMark = /^[A-Za-z]{1,2}$/.test($("piece-mark").value.trim()) ? $("piece-mark").value.trim() : "CP";
+  const rawVal = Number.isFinite($("piece-value").valueAsNumber) ?
+    Math.max(0.5, Math.min(100, $("piece-value").valueAsNumber)) : 3;
+  openPieceDemo("__draft__", paletteSide, chess.definePiece(rawName, rawMark, rawVal, valid));
 });
 $("custom").addEventListener("click", () => openPiece(null));
 $("edit-piece").addEventListener("click", () => openPiece(paletteType));
@@ -922,10 +939,19 @@ function renderLegend() {
     head.className = "legend-head";
     const title = document.createElement("strong");
     title.textContent = `${piece.name} (${piece.mark})`;
+    const actions = document.createElement("div");
+    actions.className = "legend-actions";
     const pts = document.createElement("span");
     pts.className = "piece-points";
     pts.textContent = formatPiecePoints(piece);
-    head.append(title, pts);
+    const demoBtn = document.createElement("button");
+    demoBtn.type = "button";
+    demoBtn.className = "demo-btn";
+    demoBtn.dataset.demoType = type;
+    demoBtn.textContent = "Demo";
+    demoBtn.setAttribute("aria-label", `See how ${piece.name} moves on an empty board`);
+    actions.append(pts, demoBtn);
+    head.append(title, actions);
     const desc = document.createElement("span");
     desc.textContent = legendDescriptions[type] || describeCustomRules(piece, position);
     text.append(head, desc);
@@ -933,6 +959,265 @@ function renderLegend() {
     return item;
   }));
 }
+
+const demoBoard = $("demo-board");
+let demoState = {
+  type: "knight",
+  side: "white",
+  size: 8,
+  square: 27,
+  blockers: false,
+  draftPiece: null,
+  board: null
+};
+
+function demoCatalog() {
+  const basePieces = { ...(draft || game).pieces };
+  if (demoState.draftPiece) basePieces.__draft__ = demoState.draftPiece;
+  return basePieces;
+}
+
+function defaultDemoSize(type, pieces) {
+  if (type === "rose") return 12;
+  const rules = pieces[type]?.rules || [];
+  const maxSpan = rules.reduce((m, r) => Math.max(m, Math.abs(r.dx || 0), Math.abs(r.dy || 0)), 0);
+  return maxSpan >= 4 ? 12 : 8;
+}
+
+function defaultDemoSquare(type, side, size) {
+  const midX = Math.floor((size - 1) / 2);
+  if (type === "pawn") {
+    const homeRow = side === "white" ? size - 2 : 1;
+    return homeRow * size + midX;
+  }
+  const midY = type === "rose" ? Math.floor(size / 2) : Math.floor(size / 2);
+  return midY * size + (type === "rose" ? Math.floor(size / 2) : midX);
+}
+
+function buildDemoPosition() {
+  const pieces = demoCatalog();
+  const { size, side, type, square, blockers } = demoState;
+  const pos = chess.empty(size, side, pieces, size);
+  pos.captureRoyals = true;
+  pos.board[square] = { type, side };
+  if (blockers) {
+    const enemy = chess.opposite(side);
+    const forward = side === "white" ? -1 : 1;
+    const cx = square % size;
+    const cy = Math.floor(square / size);
+    const offsets = [[0, 2], [2, 2], [-2, 0], [1, 1], [-2, -2], [0, -2]];
+    for (const [dx, dy] of offsets) {
+      const nx = cx + dx;
+      const ny = cy + forward * dy;
+      if (nx < 0 || nx >= size || ny < 0 || ny >= size) continue;
+      const idx = ny * size + nx;
+      if (idx !== square && !pos.board[idx]) pos.board[idx] = { type: "pawn", side: enemy };
+    }
+  }
+  demoState.board = pos;
+  return pos;
+}
+
+function buildDemoArcsSvg(size, arcs) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("class", "demo-arc-layer");
+  svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
+  svg.setAttribute("aria-hidden", "true");
+  for (const chain of arcs) {
+    const poly = document.createElementNS(ns, "polyline");
+    poly.setAttribute("points", chain.map(sq => `${(sq % size) + 0.5},${Math.floor(sq / size) + 0.5}`).join(" "));
+    poly.setAttribute("fill", "none");
+    poly.setAttribute("stroke", "#25372055");
+    poly.setAttribute("stroke-width", "0.055");
+    poly.setAttribute("stroke-linecap", "round");
+    poly.setAttribute("stroke-linejoin", "round");
+    svg.append(poly);
+  }
+  return svg;
+}
+
+function renderDemo() {
+  const pos = demoState.board || buildDemoPosition();
+  const { size } = pos;
+  const piece = pos.pieces[demoState.type];
+  if (!piece) return;
+  $("demo-title").textContent = `${piece.name} (${piece.mark}) · ${formatPiecePoints(piece)}`;
+  const moves = chess.demoMoves(pos, demoState.square);
+  const bySq = new Map();
+  let hasPass = false;
+  for (const m of moves) {
+    if (m.pass) hasPass = true;
+    else bySq.set(m.to, m);
+  }
+  demoBoard.style.setProperty("--size", size);
+  demoBoard.style.setProperty("--ranks", size);
+  const formerFocus = demoBoard.contains(document.activeElement) ? document.activeElement.dataset.square : null;
+  const fragment = document.createDocumentFragment();
+  if (moves.roseArcs?.length) fragment.append(buildDemoArcsSvg(size, moves.roseArcs));
+  pos.board.forEach((occ, index) => {
+    const col = index % size;
+    const row = Math.floor(index / size);
+    const sqLabel = squareName(index, pos);
+    const cell = document.createElement("button");
+    cell.type = "button";
+    cell.className = "square " + ((size - row + col) % 2 ? "dark" : "light");
+    cell.dataset.square = sqLabel;
+    cell.dataset.index = index;
+    cell.tabIndex = index === demoState.square ? 0 : -1;
+    const entry = bySq.get(index);
+    cell.classList.toggle("active-square", index === demoState.square);
+    if (index === demoState.square && hasPass) {
+      cell.classList.add("target-square", "special-move");
+      cell.title = "Complete the Rose’s full octagonal circuit (pass turn)";
+    }
+    if (entry) {
+      if (entry.kind === "move") cell.classList.add("target-square");
+      else if (entry.kind === "capture") cell.classList.add("capture-square");
+      else if (entry.kind === "capture-only") {
+        cell.classList.add("demo-capture-only");
+        cell.title = "Capture-only square";
+      } else if (entry.kind === "hop-preview") {
+        cell.classList.add("demo-hop-preview");
+        cell.title = "Hop line (needs a piece to hop over)";
+      }
+    }
+    if (occ) cell.append(icon(pos, occ.type, occ.side));
+    const actionDesc = index === demoState.square ? `${piece.name} on ${sqLabel}` :
+      entry?.kind === "move" ? `${sqLabel}, legal move` :
+      entry?.kind === "capture" ? `${sqLabel}, capture sample blocker` :
+      entry?.kind === "capture-only" ? `${sqLabel}, capture-only target` :
+      entry?.kind === "hop-preview" ? `${sqLabel}, hop line` : `${sqLabel}, place ${piece.name} here`;
+    cell.setAttribute("aria-label", actionDesc);
+    if (col === 0) cell.append(coordinate("rank", size - row));
+    if (row === size - 1) cell.append(coordinate("file", sqLabel[0]));
+    fragment.append(cell);
+  });
+  demoBoard.replaceChildren(fragment);
+  if (formerFocus) demoBoard.querySelector('[data-square="' + formerFocus + '"]')?.focus({ preventScroll: true });
+
+  const moveCount = moves.filter(m => m.kind === "move" || m.kind === "capture" || m.pass).length;
+  const capOnlyCount = moves.filter(m => m.kind === "capture-only").length;
+  const hopPreviewCount = moves.filter(m => m.kind === "hop-preview").length;
+  const baseDesc = legendDescriptions[demoState.type] || describeCustomRules(piece, pos);
+  const extras = [];
+  if (capOnlyCount) extras.push(`${capOnlyCount} capture-only ${capOnlyCount === 1 ? "square" : "squares"} (dashed red)`);
+  if (hopPreviewCount) extras.push("enable Sample blockers to hop over pieces");
+  if (hasPass) extras.push("can also return to its start square on a full circuit");
+  const fromName = squareName(demoState.square, pos);
+  $("demo-summary").textContent = `${baseDesc} From ${fromName}: ${moveCount} ${moveCount === 1 ? "move" : "moves"}` +
+    (extras.length ? ` (${extras.join("; ")}). ` : ". ") +
+    "Click any highlighted square to move, or any other square to reposition.";
+}
+
+function populateDemoPieceSelect() {
+  const pieces = demoCatalog();
+  const customKeys = Object.keys(pieces).filter(k => !Object.hasOwn(legendDescriptions, k));
+  const keys = [...legendOrder.filter(k => pieces[k]), ...customKeys];
+  const sel = $("demo-piece-select");
+  sel.replaceChildren(...keys.map(k => {
+    const opt = document.createElement("option");
+    opt.value = k;
+    opt.textContent = `${pieces[k].name} (${pieces[k].mark}) · ${formatPiecePoints(pieces[k])}`;
+    return opt;
+  }));
+  sel.value = demoState.type;
+}
+
+function openPieceDemo(type, side = "white", customDraftPiece = null) {
+  demoState.draftPiece = type === "__draft__" ? customDraftPiece : null;
+  const pieces = demoCatalog();
+  if (!pieces[type]) type = "knight";
+  demoState.type = type;
+  demoState.side = side;
+  demoState.blockers = false;
+  demoState.size = defaultDemoSize(type, pieces);
+  demoState.square = defaultDemoSquare(type, side, demoState.size);
+  demoState.board = null;
+  $("demo-blockers").checked = false;
+  $("demo-side").value = side;
+  $("demo-board-size").value = String(demoState.size);
+  populateDemoPieceSelect();
+  buildDemoPosition();
+  renderDemo();
+  const dlg = $("demo-dialog");
+  if (!dlg.open) dlg.showModal();
+}
+
+$("fairy-legend").addEventListener("click", event => {
+  const btn = event.target.closest("[data-demo-type]");
+  if (btn) openPieceDemo(btn.dataset.demoType, "white");
+});
+$("close-demo").addEventListener("click", () => $("demo-dialog").close());
+$("demo-piece-select").addEventListener("change", event => {
+  const next = event.target.value;
+  const pieces = demoCatalog();
+  demoState.type = next;
+  const recSize = defaultDemoSize(next, pieces);
+  if (recSize > demoState.size || next === "pawn") {
+    demoState.size = recSize;
+    $("demo-board-size").value = String(demoState.size);
+  }
+  demoState.square = defaultDemoSquare(next, demoState.side, demoState.size);
+  buildDemoPosition();
+  renderDemo();
+});
+$("demo-board-size").addEventListener("change", event => {
+  demoState.size = Number(event.target.value) || 8;
+  demoState.square = defaultDemoSquare(demoState.type, demoState.side, demoState.size);
+  buildDemoPosition();
+  renderDemo();
+});
+$("demo-side").addEventListener("change", event => {
+  demoState.side = event.target.value === "black" ? "black" : "white";
+  if (demoState.type === "pawn" || demoState.blockers) {
+    if (demoState.type === "pawn") {
+      demoState.square = defaultDemoSquare("pawn", demoState.side, demoState.size);
+    }
+    buildDemoPosition();
+  } else if (demoState.board) {
+    demoState.board.turn = demoState.side;
+    demoState.board.board[demoState.square] = { type: demoState.type, side: demoState.side };
+  }
+  renderDemo();
+});
+$("demo-reset").addEventListener("click", () => {
+  demoState.blockers = false;
+  $("demo-blockers").checked = false;
+  demoState.square = defaultDemoSquare(demoState.type, demoState.side, demoState.size);
+  buildDemoPosition();
+  renderDemo();
+});
+$("demo-blockers").addEventListener("change", event => {
+  demoState.blockers = event.target.checked;
+  buildDemoPosition();
+  renderDemo();
+});
+demoBoard.addEventListener("click", event => {
+  const sqBtn = event.target.closest(".square");
+  if (!sqBtn) return;
+  const idx = Number(sqBtn.dataset.index);
+  if (idx === demoState.square) return;
+  const pos = demoState.board || buildDemoPosition();
+  pos.board[demoState.square] = null;
+  demoState.square = idx;
+  pos.board[idx] = { type: demoState.type, side: demoState.side };
+  renderDemo();
+});
+demoBoard.addEventListener("keydown", event => {
+  const sqBtn = event.target.closest(".square");
+  if (!sqBtn) return;
+  const size = demoState.size;
+  const index = Number(sqBtn.dataset.index);
+  const step = { ArrowUp: -size, ArrowDown: size, ArrowLeft: -1, ArrowRight: 1 }[event.key];
+  if (!step) return;
+  event.preventDefault();
+  const next = index + step;
+  if (next >= 0 && next < size * size &&
+      (Math.abs(step) === size || Math.floor(next / size) === Math.floor(index / size))) {
+    demoBoard.querySelector(`.square[data-index="${next}"]`)?.focus();
+  }
+});
 document.querySelector(".brand-icon").append(icon(start, "knight", "white"));
 render();
 scheduleComputer();
