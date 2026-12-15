@@ -192,6 +192,7 @@ export const catalogSections = [
       entry("Mystic Puzzle 5", "dynamic-ports/?puzzle=mystic-puzzle-5", "A shape-shifting hexagonal puzzle with six turn axes and unusual stops. Simulator only.", "mystic puzzle 5 matt galla shape shifting jumbling"),
       entry("Qboid 1×2×3", "dynamic-ports/?puzzle=qboid-1x2x3", "David Pitcher’s tapered pocket puzzle with five half-turn slices. Simulator only.", "qboid 1x2x3 1-2-3 pocket puzzle david pitcher"),
       entry("Triaxe", "dynamic-ports/?puzzle=triaxe", "Ben Streeter’s three-axis puzzle with 72° corner turns. Simulator only.", "triaxe ben streeter 4922 corner turning"),
+      entry("Void Cuboctahedron", "dynamic-ports/?puzzle=void-cuboctahedron", "A hollow cuboctahedron with square quarter turns and triangular third turns. Simulator only.", "void cuboctahedron hollow archimedean"),
       entry("Void Pentagonal Prism", "dynamic-ports/?puzzle=void-pentagonal-prism", "Matthew Ray’s hollow five-sided prism with 180° side flips and 72° slice turns. Simulator only.", "void pentagonal prism matthew ray hollow five-sided"),
       entry("Comboctahedron", "dynamic-ports/?puzzle=comboctahedron", "An octahedron with face and vertex turns and fixed middle slices. Simulator only.", "mixed turning octahedron"),
       entry("Hexagram Octahedron", "dynamic-ports/?puzzle=hexagram-octahedron", "A chamfered mixed-turn octahedron with quarter turns, third turns, and free middle slices. Simulator only.", "mixed turning octahedron"),

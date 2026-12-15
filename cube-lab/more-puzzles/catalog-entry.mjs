@@ -1,4 +1,4 @@
-import { catalogSections } from '../puzzle-catalog.mjs?v=mystic-puzzle-5-port-1';
+import { catalogSections } from '../puzzle-catalog.mjs?v=void-cuboctahedron-port-1';
 
 const directory = document.querySelector('[data-puzzle-directory]');
 if (directory) {
