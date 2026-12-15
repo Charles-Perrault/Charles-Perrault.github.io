@@ -188,6 +188,7 @@ export const catalogSections = [
       entry("Pentangle", "dynamic-ports/?puzzle=pentangle", "Justin Costa’s crossed pentagonal prisms with shape-changing slices. Simulator only.", "pentangle justin costa boris crossed pentagonal prisms"),
       entry("UFO FTO", "dynamic-ports/?puzzle=ufo-fto", "Arno Brugger’s saucer-shaped face-turning octahedron. Simulator only.", "ufo fto arno brugger 3347 saucer face turning octahedron"),
       entry("Tetrasect", "dynamic-ports/?puzzle=tetrasect", "Sam Jiang’s shape-shifting puzzle with slice and shallow corner turns. Simulator only.", "tetrasect sam jiang 6255 corner turning"),
+      entry("Qboid 1×2×3", "dynamic-ports/?puzzle=qboid-1x2x3", "David Pitcher’s tapered pocket puzzle with five half-turn slices. Simulator only.", "qboid 1x2x3 1-2-3 pocket puzzle david pitcher"),
       entry("Triaxe", "dynamic-ports/?puzzle=triaxe", "Ben Streeter’s three-axis puzzle with 72° corner turns. Simulator only.", "triaxe ben streeter 4922 corner turning"),
       entry("Void Pentagonal Prism", "dynamic-ports/?puzzle=void-pentagonal-prism", "Matthew Ray’s hollow five-sided prism with 180° side flips and 72° slice turns. Simulator only.", "void pentagonal prism matthew ray hollow five-sided"),
       entry("Comboctahedron", "dynamic-ports/?puzzle=comboctahedron", "An octahedron with face and vertex turns and fixed middle slices. Simulator only.", "mixed turning octahedron"),
