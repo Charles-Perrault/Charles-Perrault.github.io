@@ -1,0 +1,706 @@
+\documentclass[11pt]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{microtype}
+\PassOptionsToPackage{hyphens}{url}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{
+  pdftitle={Optimal Diameter-Two Anticodes, Difference-Type Stability, and A6 Lattice Tiling Obstructions in Root Lattices An: Combinatorial Proofs and Lean 4 Formalization},
+  pdfauthor={Charles Perrault and Gemini Carbon 4}
+}
+\urlstyle{tt}
+\expandafter\def\expandafter\UrlBreaks\expandafter{\UrlBreaks\do\/\do\-\do\_\do\.}
+\pdfstringdefDisableCommands{\def\cW{W}\def\da{d_a}}
+
+\numberwithin{equation}{section}
+\setlength{\emergencystretch}{2em}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\F}{\mathbb{F}}
+\newcommand{\cF}{\mathcal{F}}
+\newcommand{\cW}{\mathcal{W}}
+\newcommand{\da}{d_{\mathrm{a}}}
+\newcommand{\norm}[1]{\lVert #1 \rVert_1}
+\newcommand{\posm}{p}
+\newcommand{\negm}{q}
+\newcommand{\meet}{\mathbin{\wedge}}
+\newcommand{\ord}{\operatorname{ord}}
+\newcommand{\diam}{\operatorname{diam}}
+
+\title{Optimal Diameter-Two Anticodes, Difference-Type Stability,\\
+and $A_6$ Lattice Tiling Obstructions in Root Lattices $A_n$:\\
+Combinatorial Proofs and Lean~4 Formalization}
+
+\author{Charles Perrault and Gemini Carbon 4}
+\date{December 14, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Let $A_n = \{z \in \Z^{n+1} : \sum_{i=0}^n z_i = 0\}$ carry its graph metric
+$d(z,w) = \frac{1}{2}\norm{z-w}$, isometric to $\Z^n$ under the asymmetric Manhattan metric
+$\da(x,y) = \max\{\sum_{i=1}^n (x_i-y_i)^+,\, \sum_{i=1}^n (y_i-x_i)^+\}$.
+Building on M.~Kova\v{c}evi\'c's formulation of the anticode and diameter-perfect lattice tiling
+problems in $A_n$ (\texttt{arXiv:2607.21037v1}) and related Luminary Research Archive preprints of S.~Schubr~\cite{SchubrAn2026,SchubrD3_2026}
+(\url{https://research.luminaryoddities.org}; \texttt{doi:10.5281/zenodo.24802725},
+\texttt{doi:10.5281/zenodo.24663821}), we give self-contained,
+computer-search-free proofs of four diameter-two results and formalize all of them in Lean~4
+(\texttt{v4.36.0}) with Mathlib (\texttt{v4.36.0}) using zero \texttt{sorry}s and zero custom axioms:
+\begin{enumerate}[leftmargin=2em]
+\item \textbf{All-Dimension Diameter-Two Isodiametric Theorem and Extremal Classification (Theorem~A):}
+For every integer $n \ge 1$, the maximum cardinality of a diameter-$2$ subset of $(A_n, d)$
+(equivalently $(\Z^n, \da)$) is $A_n(2) = M_n(2) = n^2 + n + 1$, with equality if and only if
+the subset is a unit ball $B_1(c)$ ($c \in A_n$), i.e., a translate $t + S_{n,2}$ in $\Z^n$
+(covering in particular all $n \ge 3$). Consequently, every $(K-2)$-intersecting family of
+$K$-multisets on $n+1$ symbols has size at most $n^2 + n + 1$, attained whenever $K \ge n + 1$.
+\item \textbf{Sharp $\{-1,0,1\}$-Difference (Case-3) Bound and Exact Maximizers:}
+For every $n \ge 2$, any diameter-$2$ anticode $\cF \subseteq A_n$ with
+$\cF - \cF \subseteq \{-1,0,1\}^{n+1}$ satisfies $|\cF| \le \binom{n+1}{2} = n(n+1)/2$
+(and $|\cF| \le 2$ for $n = 1$), with equality for $n \ge 2$ if and only if $\cF$ is a punctured
+simplex section $\Sigma_n^{\circ,+}(c) = \{c + e_i + e_j : 0 \le i < j \le n\}$ ($\sum_k c_k = -2$)
+or $\Sigma_n^{\circ,-}(c) = \{c - e_i - e_j : 0 \le i < j \le n\}$ ($\sum_k c_k = 2$).
+\item \textbf{All-Rank Non-Unit-Ball Stability and Rank-Three Exception:}
+For every $n \ge 2$, any diameter-$2$ anticode $\cF \subseteq A_n$ contained in no unit ball
+satisfies $|\cF| \le \binom{n+2}{2} = (n+1)(n+2)/2$. For $n = 2$ and all $n \ge 4$, equality holds
+if and only if $\cF$ is a full simplex section $\Sigma_n^+(c)$ ($\sum_k c_k = -2$) or
+$\Sigma_n^-(c)$ ($\sum_k c_k = 2$), whereas at $n = 3$ an explicit $10$-element family $\cW_3$ outside all ambient radius-$2$
+$\ell_1$-sections (hence outside all unit balls and simplex sections) also attains $\binom{5}{2} = 10$.
+\item \textbf{Dimension-Six Lattice Tiling Obstruction (Theorem~B, Lattice-Subgroup Scope):}
+In $A_6$ ($A_6(2) = 43$), a self-contained double-counting proof of Hall's $p = 2$ multiplier
+obstruction~\cite{Hall1947} in $\Z/43\Z$ via $\ord_{43}(2) = 14$ shows that no \emph{lattice}
+diameter-perfect code (sublattice $L \le \Z^6$ of minimum distance $\da(L) \ge 3$ and finite index
+$[\Z^6 : L] \le 43$) exists, and no $43$-element diameter-$2$ anticode lattice-tiles $\Z^6$ by a
+sublattice (arbitrary non-lattice translational tilings lie outside our formalized scope).
+\end{enumerate}
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+
+\subsection{Background and geometric setting}
+Let $\Z^n$ ($n \ge 1$) be equipped with the \emph{asymmetric Manhattan metric}
+\begin{equation}\label{eq:da}
+  \da(x,y) := \max\!\left\{\sum_{i=1}^n (x_i - y_i)^+,\; \sum_{i=1}^n (y_i - x_i)^+\right\},
+  \qquad u^+ := \max\{u, 0\},
+\end{equation}
+which models asymmetric, permutation, and multiset error-correcting channels
+\cite{KovacevicTan2018,Kovacevic2026}. Appending the zero-sum coordinate
+$\Phi(x_1,\dots,x_n) = (x_1,\dots,x_n, -\sum_{i=1}^n x_i)$ defines a bijective isometry onto the
+root lattice
+\begin{equation}\label{eq:An}
+  A_n := \left\{z = (z_0, \dots, z_n) \in \Z^{n+1} : \sum_{i=0}^n z_i = 0\right\},
+  \qquad d(z,w) := \frac{1}{2}\norm{z - w} = \frac{1}{2}\sum_{i=0}^n |z_i - w_i|.
+\end{equation}
+A finite subset $\cF \subseteq A_n$ is a \emph{diameter-$D$ anticode} in $(A_n, d)$ if $d(z,w) \le D$
+(equivalently $\norm{z-w} \le 2D$) for all $z, w \in \cF$; via $\Phi$, a finite subset
+$\cF \subseteq \Z^n$ is a \emph{diameter-$D$ anticode} in $(\Z^n, \da)$ if $\da(x,y) \le D$ for all
+$x, y \in \cF$ (for the classical $\ell_1$/grid isodiametric problem, cf.~\cite{KleitmanFellows1989,AhlswedeCaiZhang1992,BollobasLeader1993}).
+Let $A_n(D)$ denote the maximum cardinality of a diameter-$D$ anticode in $A_n$. For nonnegative integers
+$P, Q$, put
+\begin{equation}\label{eq:SnPQ}
+  S_n(P, Q) := \left\{x \in \Z^n : \posm(x) := \sum_{i=1}^n x_i^+ \le P,\;
+  \negm(x) := \sum_{i=1}^n (-x_i)^+ \le Q\right\},
+\end{equation}
+and define the balanced simplex difference $S_{n,D} := S_n(\lceil D/2\rceil, \lfloor D/2\rfloor)$
+of cardinality
+\begin{equation}\label{eq:MnD}
+  M_n(D) := |S_{n,D}| = \sum_{j=0}^n \binom{n}{j}\binom{\lceil D/2\rceil}{j}
+  \binom{\lfloor D/2\rfloor + n - j}{n - j}.
+\end{equation}
+
+Kova\v{c}evi\'c \cite{Kovacevic2026} proved $A_3(D) = M_3(D)$ for all $D \ge 0$, classified
+lattice diameter-perfect codes in $A_3$ ($D \in \{1,2\}$), posed the general conjecture
+$A_n(D) = M_n(D)$ (\cite[Conjecture~7.1]{Kovacevic2026}), and established its equivalence to the
+fixed-ground-set, fixed-defect Erd\H{o}s--Ko--Rado problem for uniform multisets
+(\cite[Proposition~7.2]{Kovacevic2026}; cf.~\cite{AhlswedeKhachatrian1997} for sets and
+\cite{FurediGerbnerVizer2015,MeagherPurdy2016} for large-ground-set multisets).
+Writing $e_0, \dots, e_n \in \Z^{n+1}$ for the standard basis vectors of $\Z^{n+1}$, at diameter
+$D = 2$ the set $S_{n,2} = S_n(1,1)$ corresponds under $\Phi$ to the unit $A_n$-ball
+\begin{equation}\label{eq:unitball}
+  B_1(c) := \{z \in A_n : \norm{z - c} \le 2\}
+  = \{c\} \cup \{c + e_i - e_j : 0 \le i \ne j \le n\} \qquad (c \in A_n),
+\end{equation}
+of cardinality $M_n(2) = n^2 + n + 1$. When $n$ is a prime power, Singer planar difference sets
+yield lattice tilings of $\Z^n$ by $S_{n,2}$ \cite{Singer1938,KovacevicTan2018}. The smallest
+non-prime-power dimension $n \ge 2$ is $n = 6$, where $M_6(2) = 43$ is prime.
+
+\subsection{Related literature and formalization scope}\label{sec:literature}
+Alongside Kova\v{c}evi\'c's rank-$3$ paper \cite{Kovacevic2026} and difference-set correspondence
+\cite{Kovacevic2022}, recent preprints of S.~Schubr \cite{SchubrAn2026,SchubrD3_2026,SchubrSmall2026}
+and A.~Latour \cite{Latour2026} study higher-rank anticodes and tilings:
+\begin{itemize}[leftmargin=2em]
+\item In \cite{SchubrAn2026}, Schubr proves $A_n(D) = M_n(D)$ for $n \ge 256 D^2$
+(\cite[Theorem~3.2]{SchubrAn2026}), bounds non-section anticodes for $n \ge 256 D^2$
+(\cite[Theorem~3.3]{SchubrAn2026}), proves second-extremal stability outside balanced sections
+for $n \ge 1000 D^2$ (\cite[Theorem~3.4]{SchubrAn2026}, which does not cover $2 \le n < 4000$ at $D = 2$),
+establishes $A_n(2) = n^2 + n + 1$ and unit-ball uniqueness by combining Frankl's
+Hamming-diameter stability theorem \cite{Frankl2017} for $n \ge 8$ with an external Python clique
+search for $2 \le n \le 7$ (\cite[Proposition~3.5 and Theorem~3.6]{SchubrAn2026}), and rules out
+translational tilings by $S_{6,2}$ via prime-tile periodicity and Bruck--Ryser \cite{BruckRyser1949}
+(\cite[Section~8.2 and Theorem~8.1]{SchubrAn2026}).
+\item In \cite[Theorems~1.2 and~3.1]{SchubrD3_2026} (see also \cite[Theorem~F]{SchubrSmall2026}),
+Schubr treats diameter $D = 3$ via Wu--Li--Feng--Liu--Yu \cite{WuEtAl2027} ($n \ge 12$) and finite
+search ($n \le 11$); in \cite[Theorem~1.2]{Latour2026}, Latour formalizes odd-order perfect $B_3$
+sets ($n \in \{1,2\}$) in Lean~4.
+\end{itemize}
+
+We make no priority claim over prior works. For Theorem~\ref{thm:A} we give a self-contained,
+computer-search-free proof formalized in Lean~4 without invoking external Hamming-stability
+theorems or finite clique searches across $2 \le n \le 7$; for Theorem~\ref{thm:B} we formalize
+the lattice-subgroup obstruction ($L \le \Z^6$) via an elementary double-counting proof of
+Hall's $p = 2$ multiplier step~\cite{Hall1947} without Bruck--Ryser (arbitrary non-lattice
+translational tilings treated in \cite[Section~8.2]{SchubrAn2026} are outside our formalized scope).
+In addition, to our knowledge the sharp $\{-1,0,1\}$-difference maximizer classification
+(Theorem~\ref{thm:case3-sharp}) and the all-rank non-unit-ball stability bound across $2 \le n < 4000$
+together with the rank-$3$ non-section equality exception $\cW_3$ (Theorem~\ref{thm:hilton-milner})
+do not appear in the works cited above; all four results are proved from scratch and verified
+end-to-end in Lean~4.
+
+\subsection{Statement of main theorems}
+An \emph{ambient radius-$2$ $\ell_1$-section} of $A_n$ is a set of the form
+$A_n \cap \{z \in \Z^{n+1} : \norm{z - c} \le 2\}$ for an integer center $c \in \Z^{n+1}$ (not
+necessarily in $A_n$). When $\sum_{k=0}^n c_k = 0$ this section is the unit ball $B_1(c)$, whereas
+for $\sum_{k=0}^n c_k = \mp 2$ it gives the \emph{full one-sided simplex sections}
+\begin{align}
+  \Sigma_n^+(c) &:= \{c + e_i + e_j : 0 \le i \le j \le n\}
+  = \{z \in A_n : \norm{z - c} \le 2\} &&\Bigl(c \in \Z^{n+1},\; \sum_{k=0}^n c_k = -2\Bigr),\label{eq:pos-simplex}\\
+  \Sigma_n^-(c) &:= \{c - e_i - e_j : 0 \le i \le j \le n\}
+  = \{z \in A_n : \norm{z - c} \le 2\} &&\Bigl(c \in \Z^{n+1},\; \sum_{k=0}^n c_k = 2\Bigr),\label{eq:neg-simplex}
+\end{align}
+each of cardinality $\binom{n+2}{2} = (n+1)(n+2)/2$. Deleting the $n+1$ doubled-basis vertices
+yields the \emph{punctured simplex sections} (isometric to the Johnson layers $J(n+1,2)$ and
+$J(n+1,n-1)$):
+\begin{align}
+  \Sigma_n^{\circ,+}(c) &:= \{c + e_i + e_j : 0 \le i < j \le n\} &&\Bigl(c \in \Z^{n+1},\; \sum_{k=0}^n c_k = -2\Bigr),\label{eq:strict-pos}\\
+  \Sigma_n^{\circ,-}(c) &:= \{c - e_i - e_j : 0 \le i < j \le n\} &&\Bigl(c \in \Z^{n+1},\; \sum_{k=0}^n c_k = 2\Bigr),\label{eq:strict-neg}
+\end{align}
+each of cardinality $\binom{n+1}{2} = n(n+1)/2$.
+
+\begin{theorem}[Theorem A --- All-Dimension Diameter-Two Isodiametric Theorem and Uniqueness]\label{thm:A}
+Let $n \ge 1$ be an integer.
+\begin{enumerate}[label=\textnormal{(\alph*)},leftmargin=2.2em]
+\item Every diameter-$2$ anticode $\cF \subseteq A_n$ satisfies $|\cF| \le n^2 + n + 1$, with
+equality $|\cF| = n^2 + n + 1$ if and only if $\cF = B_1(c)$ for some $c \in A_n$ (in particular
+for all $n \ge 3$).
+\item Equivalently, every finite subset $\cF \subseteq \Z^n$ with $\diam_{\da}(\cF) \le 2$ satisfies
+$|\cF| \le A_n(2) = M_n(2) = n^2 + n + 1$, with equality if and only if $\cF = t + S_{n,2}$ for
+some $t \in \Z^n$.
+\item Let $\Omega_{n+1,K} = \{a \in \Z_{\ge 0}^{n+1} : \sum_{i=0}^n a_i = K\}$ with multiset
+intersection $|a \meet b| = \sum_{i=0}^n \min(a_i, b_i)$. For every integer $K \ge 0$, any finite
+$(K-2)$-intersecting family $\cF \subseteq \Omega_{n+1,K}$ (meaning $|a \meet b| \ge K - 2$ in $\Z$
+for all $a, b \in \cF$) satisfies $|\cF| \le n^2 + n + 1$, and this bound is attained whenever
+$K \ge n + 1$.
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[Sharp Case-3 Bound and Exact Maximizer Classification]\label{thm:case3-sharp}
+Let $n \ge 1$ be an integer and let $\cF \subseteq A_n$ be a diameter-$2$ anticode satisfying
+$|z_k - w_k| \le 1$ for all
+$z, w \in \cF$ and $0 \le k \le n$.
+\begin{enumerate}[label=\textnormal{(\alph*)},leftmargin=2.2em]
+\item If $n = 1$, then $|\cF| \le 2$.
+\item If $n \ge 2$, then $|\cF| \le \binom{n+1}{2} = \frac{n(n+1)}{2}$, and equality
+$|\cF| = \frac{n(n+1)}{2}$ holds if and only if either $\cF = \Sigma_n^{\circ,+}(c)$ for some
+$c \in \Z^{n+1}$ with $\sum_{k=0}^n c_k = -2$, or $\cF = \Sigma_n^{\circ,-}(c)$ for some
+$c \in \Z^{n+1}$ with $\sum_{k=0}^n c_k = 2$.
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[All-Rank Non-Unit-Ball Stability and Rank-Three Exception]\label{thm:hilton-milner}
+Let $n \ge 2$ and let $\cF \subseteq A_n$ be a diameter-$2$ anticode that is not contained in any
+unit ball $B_1(c)$ ($c \in A_n$). Then:
+\begin{enumerate}[label=\textnormal{(\alph*)},leftmargin=2.2em]
+\item $|\cF| \le \binom{n+2}{2} = \frac{(n+1)(n+2)}{2}$, attained for every $n \ge 2$ by
+$\Sigma_n^+(c)$ for any $c \in \Z^{n+1}$ with $\sum_{k=0}^n c_k = -2$ and by $\Sigma_n^-(c)$ for
+any $c \in \Z^{n+1}$ with $\sum_{k=0}^n c_k = 2$.
+\item If $n = 2$ or $n \ge 4$, then $|\cF| = \binom{n+2}{2}$ if and only if either
+$\cF = \Sigma_n^+(c)$ for some $c \in \Z^{n+1}$ with $\sum_{k=0}^n c_k = -2$, or
+$\cF = \Sigma_n^-(c)$ for some $c \in \Z^{n+1}$ with $\sum_{k=0}^n c_k = 2$.
+\item For every $n \ge 3$, with $w^* := e_0 + e_1 - e_2 - e_3 \in A_n$, the family
+\begin{equation}\label{eq:Wn}
+  \cW_n := \{w^*\} \cup \{u \in B_1(0) : \norm{u - w^*} \le 4\}
+\end{equation}
+is a diameter-$2$ anticode in $A_n$ of cardinality $|\cW_n| = 4n - 2$ contained in no ambient
+radius-$2$ $\ell_1$-section $A_n \cap \{z \in \Z^{n+1} : \norm{z - c} \le 2\}$ ($c \in \Z^{n+1}$),
+hence in no unit ball and no simplex section $\Sigma_n^\pm$. In rank $n = 3$, $\cW_3$ consists of
+$0$, $w^* = (1,1,-1,-1)$, and the eight roots $e_a - e_d \in B_1(0)$ with $a \in \{0,1\}$ or
+$d \in \{2,3\}$, so $|\cW_3| = 10 = \binom{5}{2}$ attains the non-unit-ball bound outside all
+simplex sections, showing that the characterization in~\textnormal{(b)} fails at $n = 3$.
+\end{enumerate}
+\end{theorem}
+
+For a finite tile $T \subseteq \Z^n$ and an additive subgroup (sublattice) $L \le \Z^n$, we say
+that $T$ \emph{lattice-tiles} $\Z^n$ by $L$, written $\Z^n = T \oplus L$, if every $z \in \Z^n$ has
+a unique representation $z = t + \ell$ with $t \in T$ and $\ell \in L$. Writing
+$\da(L) := \min\{\da(\ell, 0) : 0 \ne \ell \in L\}$, we call $L \le \Z^n$ a \emph{lattice
+diameter-perfect code} for diameter $D$ with target index $M$ if $\da(\ell, 0) \ge D + 1$ for all
+nonzero $\ell \in L$ and $\Z^n$ is covered by at most $M$ cosets of $L$ (finite covering index
+$[\Z^n : L] \le M$).
+
+\begin{theorem}[Theorem B --- Nonexistence of Diameter-Two Lattice Tilings in $A_6$ (Sublattice Scope)]\label{thm:B}
+In dimension $n = 6$, where $A_6(2) = M_6(2) = 43$ is prime:
+\begin{enumerate}[label=\textnormal{(\alph*)},leftmargin=2.2em]
+\item No additive subgroup $L \le \Z^6$ satisfies a lattice tiling $\Z^6 = S_{6,2} \oplus L$.
+\item No additive subgroup $L \le \Z^6$ has minimum distance $\da(L) \ge 3$ and finite covering
+index $[\Z^6 : L] \le 43$; equivalently, no lattice diameter-perfect code of minimum distance~$3$
+($D = 2$, target index $43$) exists in $(\Z^6, \da)$ or $(A_6, d)$.
+\item No maximum-cardinality ($43$-element) diameter-$2$ anticode $T \subseteq (\Z^6, \da)$
+lattice-tiles $\Z^6$ by any additive subgroup $L \le \Z^6$ (non-lattice translational tilings
+are outside the scope of this theorem).
+\end{enumerate}
+\end{theorem}
+
+\section{Preliminaries, Isometries, and Canonical Sections}\label{sec:prelim}
+
+\subsection{Asymmetric Manhattan isometry and multiset identity}
+For $u \in \Z$, writing $u^+ = \max(u,0)$ and $(-u)^+ = \max(-u,0)$ gives
+$u^+ - (-u)^+ = u$ and $u^+ + (-u)^+ = |u|$. Summing over coordinates of $z \in \Z^m$ yields
+$\posm(z) - \negm(z) = \sum_{i=1}^m z_i$ and $\posm(z) + \negm(z) = \norm{z}$. Hence
+every $z \in A_n$ satisfies $\posm(z) = \negm(z)$ and $\norm{z} = 2\posm(z)$.
+
+\begin{proposition}[Isometry and multiset metric; \texttt{Isometry.lean}]\label{prop:isometry}
+\begin{enumerate}[label=\textnormal{(\alph*)},leftmargin=2.2em]
+\item The map $\Phi : \Z^n \to A_n$, $\Phi(x) = (x_1, \dots, x_n, -\sum_{i=1}^n x_i)$, is a
+bijection with inverse $(z_0,\dots,z_n) \mapsto (z_0,\dots,z_{n-1})$, and satisfies
+$\norm{\Phi(x) - \Phi(y)} = 2\,\da(x,y)$, hence $d(\Phi(x), \Phi(y)) = \da(x,y)$, for all
+$x, y \in \Z^n$.
+\item For all $a, b \in \Omega_{m,K}$, $2|a \meet b| = 2K - \norm{a - b}$.
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+For (a), let $u = x - y \in \Z^n$. The final coordinate of $\Phi(x) - \Phi(y)$ equals
+$-\sum_{i=1}^n u_i = \negm(u) - \posm(u)$, so
+$\norm{\Phi(x) - \Phi(y)} = \posm(u) + \negm(u) + |\negm(u) - \posm(u)| = 2\max(\posm(u), \negm(u)) = 2\,\da(x,y)$.
+For (b), sum $2\min(a_i, b_i) = a_i + b_i - |a_i - b_i|$ over $1 \le i \le m$.
+\end{proof}
+
+\subsection{Classification of ambient radius-two sections and diameter-one stars}
+\begin{lemma}[Canonical ambient sections; Lean: \texttt{ambient\_section\_subset\_canonical}]\label{lem:sections}
+Let $\cF \subseteq A_n$ be a finite subset satisfying $\norm{z - c} \le 2$ for all $z \in \cF$,
+where $c \in \Z^{n+1}$. Then either $\cF \subseteq B_1(c')$ for some $c' \in A_n$, or
+$\sum_{k=0}^n c_k = -2$ and $\cF \subseteq \Sigma_n^+(c)$, or $\sum_{k=0}^n c_k = 2$ and
+$\cF \subseteq \Sigma_n^-(c)$. Moreover, for every $c' \in A_n$ and $c_+, c_- \in \Z^{n+1}$ with
+$\sum_{k=0}^n c_{+,k} = -2$ and $\sum_{k=0}^n c_{-,k} = 2$, $|B_1(c')| = n^2 + n + 1$,
+$|\Sigma_n^+(c_+)| = |\Sigma_n^-(c_-)| = \binom{n+2}{2}$, for $n \ge 2$ neither $\Sigma_n^+(c_+)$
+nor $\Sigma_n^-(c_-)$ is contained in $B_1(c')$, and at $n = 1$
+$\Sigma_1^+(c_+) = B_1(c_+ + (1,1))$ and $\Sigma_1^-(c_-) = B_1(c_- - (1,1))$.
+\end{lemma}
+\begin{proof}
+If $\cF = \varnothing$, $\cF \subseteq B_1(0)$. Otherwise pick $z_0 \in \cF$; since
+$\sum_k z_{0,k} = 0$ and $\norm{z_0 - c} \le 2$, $s := \sum_{k=0}^n c_k$ satisfies $|s| \le 2$.
+If $s = 0$, $c \in A_n$ and $\cF \subseteq B_1(c)$. If $s = -2$ (resp.~$s = 2$), every
+$u = z - c$ has $\sum_k u_k = 2$ (resp.~$-2$) and $\norm{u} \le 2$, forcing $u = e_i + e_j$
+(resp.~$-e_i - e_j$) with $i \le j$. If $s = \mp 1$, parity forces $\norm{z - c} = 1$ for all
+$z \in \cF$, so shifting $c' = c \pm e_0 \in A_n$ gives $\cF \subseteq B_1(c')$.
+
+For $n \ge 2$, if $\Sigma_n^+(c) \subseteq B_1(c')$ ($c' \in A_n$), then $u := c' - c$ has
+$\sum_{k=0}^n u_k = 2$, whereas $c + 2e_m \in B_1(c')$ forces $2 - u_m \le \posm(c + 2e_m - c') \le 1$
+($u_m \ge 1$) for all $n + 1 \ge 3$ coordinates, impossible. At $n = 1$, $z_0 + z_1 = 0$ and
+$c_0 + c_1 = -2$ imply $|z_0 - c_0| + |z_1 - c_1| \le 2 \iff |z_0 - (c_0+1)| + |z_1 - (c_1+1)| \le 2$.
+\end{proof}
+
+\begin{lemma}[Diameter-one root stars; \texttt{DiamOneExtremal.lean}]\label{lem:diam1-star}
+Let $n \ge 1$ and let $\cF \subseteq A_n$ be a finite subset satisfying $\norm{z - w} \le 2$ for all $z, w \in \cF$.
+If $0 \in \cF$, then either $\cF \subseteq \{0\} \cup \{e_{a_0} - e_d : d \ne a_0\}$ for some
+$a_0$ or $\cF \subseteq \{0\} \cup \{e_a - e_{d_0} : a \ne d_0\}$ for some $d_0$. Consequently,
+$|\cF| \le n + 1$. In rank $n = 2$, the two stars of size~$3$ around~$0$ coincide with
+$\Sigma_2^{\circ,+}(e_{a_0} - (1,1,1))$ and $\Sigma_2^{\circ,-}((1,1,1) - e_{d_0})$.
+\end{lemma}
+\begin{proof}
+Every nonzero $v \in \cF$ lies in $B_1(0) \setminus \{0\}$, so $v = e_a - e_d$ ($a \ne d$). Two
+roots $e_{a_1} - e_{d_1}$ and $e_{a_2} - e_{d_2}$ within $\ell_1$-distance~$2$ satisfy
+$\posm((e_{a_1} - e_{d_1}) - (e_{a_2} - e_{d_2})) \le 1$, forcing $a_1 = a_2$ or $d_1 = d_2$
+(otherwise evaluating positive parts at $a_1$ and $d_2$ gives mass~$2$). Fixing $e_{a_0} - e_{d_0} \in \cF$,
+if some $e_{a_0} - e_{d_1} \in \cF$ has $d_1 \ne d_0$, no $e_{a_1} - e_{d_0}$ with $a_1 \ne a_0$
+can belong to $\cF$; thus $\cF$ lies in one of the two $(n+1)$-element stars. At $n = 2$, direct
+inspection on $\{0,1,2\}$ identifies the two $3$-element stars with $\Sigma_2^{\circ,\pm}$.
+\end{proof}
+
+\section{Difference-Type Trichotomy and the Type-1 Non-Section Bound}\label{sec:type1}
+
+Every norm-$4$ difference $u = z - w \in A_n$ satisfies $\posm(u) = \negm(u) = 2$, partitioning
+diameter-$2$ anticodes $\cF \subseteq A_n$ into three regimes:
+\begin{itemize}[leftmargin=2em]
+\item \textbf{Type 1:} Some $z, w \in \cF$ and $i \ne j$ satisfy $z - w = 2(e_i - e_j)$.
+\item \textbf{Type 2:} $\cF - \cF$ contains no Type-1 vector, and some difference has
+$z - w = 2e_i - e_j - e_k$ for pairwise distinct $i, j, k$ ($n \ge 2$).
+\item \textbf{Type 3:} Every difference in $\cF - \cF$ lies in $\{-1,0,1\}^{n+1}$.
+\end{itemize}
+
+\begin{lemma}[Type-1 midpoint union; Lean: \texttt{type1\_mem\_union\_sections}]\label{lem:type1-union}
+For $i \ne j$ and $b = 2(e_i - e_j)$, every $z \in A_n$ with $\norm{z} \le 4$ and
+$\norm{z - b} \le 4$ belongs to $B_1(e_i - e_j) \cup \Sigma_n^+(-2e_j) \cup \Sigma_n^-(2e_i)$.
+\end{lemma}
+\begin{proof}
+Writing $R = \{0,\dots,n\} \setminus \{i,j\}$, $s_R = \sum_{k \in R} z_k$, and
+$n_R = \sum_{k \in R} |z_k|$, the constraints $z_i + z_j + s_R = 0$, $|s_R| \le n_R$,
+$|z_i| + |z_j| + n_R \le 4$, and $|z_i - 2| + |z_j + 2| + n_R \le 4$ force $z \in \Sigma_n^+(-2e_j)$
+when $(z_i,z_j) = (0,-2)$, $z \in \Sigma_n^-(2e_i)$ when $(z_i,z_j) = (2,0)$, and
+$|z_i - 1| + |z_j + 1| + n_R \le 2$ ($z \in B_1(e_i - e_j)$) in all remaining cases.
+\end{proof}
+
+\begin{theorem}[Type-1 non-section stability; Lean: \texttt{type1\_nonsection\_card\_le}]\label{thm:type1-bound}
+Let $\cF \subseteq A_n$ be a diameter-$2$ anticode containing $0$ and $b = 2(e_i - e_j)$ ($i \ne j$).
+If $\cF$ is contained in none of $U := B_1(e_i - e_j)$, $S_- := \Sigma_n^+(-2e_j)$, and
+$S_+ := \Sigma_n^-(2e_i)$, then $n \ge 3$ and $|\cF| \le 4n - 2$.
+\end{theorem}
+\begin{proof}
+Choose $w_0 \in \cF \setminus U$; by negation symmetry assume $w_0 \in S_- \setminus U$. Every
+$w \in S_- \setminus U$ has $(w_i, w_j) = (0, -2)$, $\sum_{k \in R} w_k = 2$, and
+$w = -2e_j + e_p + e_q$ ($p \le q \in R$). Any $z \in S_+ \setminus U$ has $(z_i, z_j) = (2,0)$
+and $\sum_{k \in R} z_k = -2$, giving $\norm{z - w_0} \ge 8 > 4$; hence
+$\cF \subseteq (U \cap S_-) \cup A \cup B$, where $A = \cF \cap (U \setminus S_-)$ and
+$B = \cF \cap (S_- \setminus U)$. Coordinate nonnegativity on $S_-$ restricts $U \cap S_-$ to
+$\{e_i - e_j\}$ plus root steps into $i$ or $j$, so $|U \cap S_-| \le 2n + 1$. Since
+$\cF \not\subseteq S_-$, $A$ is nonempty, and compatibility with $w_0$ forces every $v \in A$ to
+have the form $(e_i - e_j) + (e_a - e_d)$ with $a \ne d \in R$ (so $|R| = n - 1 \ge 2$, $n \ge 3$)
+and $a \in \{p, q\}$ for every $-2e_j + e_p + e_q \in B$. Letting $S_A \subseteq \{p_0, q_0\}$
+be the active first indices in $A$, $|S_A| = 1$ gives $|A| + |B| \le (n-2) + (n-1) = 2n - 3$,
+while $|S_A| = 2$ forces $B = \{w_0\}$ and $|A| + |B| \le 2(n-2) + 1 = 2n - 3$. Summing yields
+$|\cF| \le (2n + 1) + (2n - 3) = 4n - 2$.
+\end{proof}
+
+\begin{proposition}[Non-section witness; \texttt{Witness.lean}]\label{prop:witness}
+For every $n \ge 3$, $\cW_n$ in \eqref{eq:Wn} is a diameter-$2$ anticode of cardinality $4n - 2$
+contained in no ambient $\ell_1$-ball $\{z \in A_n : \norm{z - c} \le 2\}$ ($c \in \Z^{n+1}$).
+\end{proposition}
+\begin{proof}
+For $a \ne d$, $\norm{(e_a - e_d) - w^*} \le 4 \iff a \in \{0,1\} \lor d \in \{2,3\}$, excluding
+exactly $(n-1)^2 - (n-3) = n^2 - 3n + 4$ roots of $B_1(0)$ and leaving
+$|\cW_n| = 1 + (n^2 + n + 1) - (n^2 - 3n + 4) = 4n - 2$. Testing $\norm{\pm(e_0 - e_1) - c} \le 2$
+and $\norm{\pm(e_2 - e_3) - c} \le 2$ forces $c = 0$, contradicting $\norm{w^*} = 4$.
+\end{proof}
+
+\section{Case-3 Extremal Classification and the Master No-Type-1 Bound}\label{sec:notype1}
+
+\subsection{Proof of Theorem~\ref{thm:case3-sharp}: Johnson-pool decomposition and Branch-2.3 injection}
+\begin{proof}[Proof of Theorem~\ref{thm:case3-sharp}]
+If $\norm{z - w} \le 2$ for all $z, w \in \cF$, Lemma~\ref{lem:diam1-star} gives $|\cF| \le n + 1$: at
+$n = 1$ this proves $|\cF| \le 2$; for $n \ge 3$, $n + 1 < n(n+1)/2$; and at $n = 2$, $|\cF| \le 3$
+with equality iff $\cF$ is a translate of a $3$-element star, which Lemma~\ref{lem:diam1-star}
+identifies with $\Sigma_2^{\circ,+}(c)$ or $\Sigma_2^{\circ,-}(c)$.
+
+Suppose now that $\norm{w_0 - z_0} = 4$ for some $z_0, w_0 \in \cF$, and translate $z_0 \mapsto 0$
+so $0, b := w_0 - z_0 \in \cF' := \cF - z_0$. Since $b_k \in \{-1,0,1\}$, the supports
+$P = \{k : b_k = 1\}$ and $Q = \{k : b_k = -1\}$ satisfy $|P| = |Q| = 2$ (forcing $n \ge 3$).
+Partition $\{k : b_k = 0\}$ into $I := \{k : b_k = 0,\, \exists z \in \cF',\, z_k = -1\}$ ($q := |I|$)
+and $R := \{k : b_k = 0,\, \forall z \in \cF',\, z_k \ne -1\}$ ($p := |R|$), so $p + q + 4 = n + 1$.
+Every $z \in \cF'$ takes values in $\{0,1\}$ on $P \cup R$ and $\{-1,0\}$ on $Q \cup I$, so
+$\tau(z) := \{k \in P \cup R : z_k = 1\} \cup \{k \in Q \cup I : z_k = 0\}$ embeds $\cF'$
+injectively onto a family $\mathcal{G}$ of $(q+2)$-subsets of $\{0,\dots,n\}$ containing $I \cup P$
+and $I \cup Q$ with pairwise $|A \setminus B| \le 2$:
+\begin{itemize}[leftmargin=2em]
+\item \emph{Boundary $I = \varnothing$ ($q = 0$):} Every $y \in \cF'$ has $|\tau(y)| = 2$ and
+$y = -\mathbf{1}_Q + \mathbf{1}_{\tau(y)} \in \Sigma_n^{\circ,+}(-\mathbf{1}_Q)$, so
+$\cF \subseteq \Sigma_n^{\circ,+}(z_0 - \mathbf{1}_Q)$ of size $n(n+1)/2$.
+\item \emph{Boundary $R = \varnothing$ ($p = 0$):} Every $y \in \cF'$ has $|\tau(y)| = n - 1$, so
+$S_c := \{0,\dots,n\} \setminus \tau(y)$ has $|S_c| = 2$ and
+$y = \mathbf{1}_P - \mathbf{1}_{S_c} \in \Sigma_n^{\circ,-}(\mathbf{1}_P)$, placing
+$\cF \subseteq \Sigma_n^{\circ,-}(z_0 + \mathbf{1}_P)$ of size $n(n+1)/2$.
+\item \emph{Interior $p \ge 1$ and $q \ge 1$ (Lean: \texttt{johnson\_pool\_card\_lt\_strictSimplex}):}
+Picking $i_{\mathrm{wit}} \in I$ yields $z_{\mathrm{wit}} \in \cF'$ with $z_{\mathrm{wit},i_{\mathrm{wit}}} = -1$,
+hence $B^* := \tau(z_{\mathrm{wit}}) \in \mathcal{G}$ with $i_{\mathrm{wit}} \notin B^*$. Partition
+$\mathcal{G}$ into $\mathcal{G}_0$ ($|I \setminus A| = 0$), $\mathcal{G}_2$ ($|I \setminus A| = 2$),
+$\mathcal{G}_{1,0}$ ($|I \setminus A| = 1, A \cap R = \varnothing$), and $\mathcal{G}_{1,1}$
+($|I \setminus A| = 1, A \cap R \ne \varnothing$, parameterized by fibers $C(i,r) \subseteq P \times Q$).
+
+If $\mathcal{G}_2 \ne \varnothing$ ($q \ge 2$), picking $B_2 \in \mathcal{G}_2$ forces
+$A \setminus I \subseteq P \cup Q$ on $\mathcal{G}_0$ ($|\mathcal{G}_0| \le 6$) and restricts
+$\mathcal{G}_{1,1}$ to $i \in I \setminus B_2$ ($|\mathcal{G}_{1,1}| \le 2p + 3$), giving
+$2|\mathcal{G}| \le 12 + q(q-1) + 8q + 2(2p+3) < (p+q+3)(p+q+4)$.
+If $\mathcal{G}_2 = \varnothing$ and $\mathcal{G}_{1,1} = \varnothing$, then $B^* \in \mathcal{G}_{1,0}$
+excludes $R^{(2)}$ from $\mathcal{G}_0$, giving $2|\mathcal{G}| \le (8p+12) + 8q < (p+q+3)(p+q+4)$.
+If $\mathcal{G}_2 = \varnothing$, $\mathcal{G}_{1,1} \ne \varnothing$, and all $|C(i,r)| \le 1$,
+a witness $B_{1,1} \in \mathcal{G}_{1,1}$ gives $2|\mathcal{G}_0| \le 6p + 12$ and
+$|\mathcal{G}_{1,1}| \le pq$, so $2|\mathcal{G}| \le 6p + 12 + 8q + 2pq < (p+q+3)(p+q+4)$.
+
+Finally, in \emph{Branch 2.3} ($\mathcal{G}_2 = \varnothing$ and some $|C(i_0, r_0)| \ge 2$ with
+$u_1 \ne u_2 \in C(i_0, r_0)$; Lean: \texttt{Case3Extremal.lean}, \texttt{Case3EqualityBridge.lean}),
+the explicit map
+\[
+  \Phi_{i_0, r_0}(A) := \begin{cases}
+    A \setminus I, & I \subseteq A,\\
+    (I \cup P \cup Q) \setminus A, & I \not\subseteq A,\; i_0 \in A,\\
+    \{r_0\} \cup ((P \cup Q) \setminus A), & I \not\subseteq A,\; i_0 \notin A,
+  \end{cases}
+\]
+is injective on $\mathcal{G}_0 \cup \mathcal{G}_{1,0}$ (since $I \cup \{u, r_0\}$ and
+$(I \cup P \cup Q) \setminus \{i_0, u\}$ have set difference $\{i_0, u, r_0\}$ of size~$3$) and maps
+into a target pool of size at most $2p + q + 7$ (see \texttt{branch23\_mapsTo\_and\_injOn} and
+\texttt{branch23\_g0\_union\_g10\_card\_le}; equality forces surjectivity onto the target pool via
+\texttt{branch23\_combined\_eq\_components} and
+\texttt{branch23\_image\_eq\_target\_of\_card\_eq}).
+Meanwhile, the refined fiber bound (\texttt{grid\_11\_card\_le\_refined}) gives
+$|\mathcal{G}_{1,1}| \le \max(2(p+q-1),\, p+q+2)$, whence
+$2|\mathcal{G}| \le \max(8p + 6q + 10,\, 6p + 4q + 18) < (p+q+3)(p+q+4) = 2\binom{n+1}{2}$.
+\end{itemize}
+Thus interior configurations satisfy $|\cF| < n(n+1)/2$, and equality $|\cF| = n(n+1)/2$ holds if
+and only if $\cF = \Sigma_n^{\circ,+}(c)$ or $\cF = \Sigma_n^{\circ,-}(c)$.
+\end{proof}
+
+\subsection{No-Type-1 section bounds and Type-2 conflict-block cover}
+\begin{lemma}[Section-internal conflict pairing; \texttt{NoType1Section.lean}]\label{lem:sec-nt1}
+For $n \ge 1$, any finite $\cF \subseteq A_n$ with no Type-1 difference $2(e_i - e_j)$ ($i \ne j$)
+contained in $B_1(c)$ ($c \in A_n$), $\Sigma_n^+(c)$, or $\Sigma_n^-(c)$ satisfies
+$|\cF| \le 1 + \binom{n+1}{2} < \binom{n+2}{2}$.
+\end{lemma}
+\begin{proof}
+Pair opposite roots $\{c + e_i - e_j, c + e_j - e_i\}$ in $B_1(c)$, and group the $n+1$ vertices
+$\{c \pm 2e_i\}$ into a single Type-1 clique in $\Sigma_n^\pm(c)$.
+\end{proof}
+
+\begin{lemma}[Type-2 midpoint union; Lean: \texttt{type2\_mem\_union\_sections}]\label{lem:type2-union}
+For $n \ge 2$ and pairwise distinct $i, j, k$ with $b = 2e_i - e_j - e_k$, every $z \in A_n$ with
+$\norm{z} \le 4$ and $\norm{z - b} \le 4$ lies in
+$U_1 \cup U_2 \cup S_- \cup S_+$, where $U_1 = B_1(e_i - e_j)$, $U_2 = B_1(e_i - e_k)$,
+$S_- = \Sigma_n^+(-e_j - e_k)$, and $S_+ = \Sigma_n^-(2e_i)$.
+\end{lemma}
+\begin{proof}
+If $(z_i, z_j, z_k) = (0,-1,-1)$ (resp.~$(2,0,0)$), $\norm{z} \le 4$ gives $z \in S_-$ (resp.~$S_+$).
+Otherwise linear arithmetic gives $z \in U_1$ when $z_j \le z_k$ and $z \in U_2$ when $z_k < z_j$.
+\end{proof}
+
+\begin{theorem}[Master No-Type-1 Bound; Lean: \texttt{no\_type1\_anticode\_card\_lt\_simplex}]\label{thm:no-type1}
+For every $n \ge 1$, any diameter-$2$ anticode $\cF \subseteq A_n$ containing no Type-1 difference
+$2(e_i - e_j)$ ($i \ne j$) satisfies $|\cF| < \binom{n+2}{2}$.
+\end{theorem}
+\begin{proof}
+If all differences lie in $\{-1,0,1\}^{n+1}$, Theorem~\ref{thm:case3-sharp} (or
+\texttt{type3\_only\_card\_lt\_simplex}) gives $|\cF| < \binom{n+2}{2}$. Otherwise translating a
+pair with a coordinate difference $\ge 2$ gives $0, b = 2e_i - e_j - e_k \in \cF' := \cF - a_0$
+($n \ge 2$, $m := n - 2$). If $\cF'$ lies in one of $U_1, U_2, S_-, S_+$, Lemma~\ref{lem:sec-nt1}
+applies. If $\cF' \subseteq U_1 \cup U_2$ escaping both $U_1$ and $U_2$ (Subcase~2A;
+\texttt{case2\_sub\_u1\_union\_u2\_card\_lt}), witnesses $u_2 \in \cF' \setminus U_1$ and
+$u_1 \in \cF' \setminus U_2$ force $m \ge 1$, exclude $e_i - 2e_j + e_k$ and $e_i + e_j - 2e_k$,
+and restrict each side's Type-1 conflict blocks to at most $2m - 1$, giving
+$|\cF| = |\cF'| \le 4 + 2m + 2(2m-1) = 6m + 2 < \binom{m+4}{2}$. If
+$\cF' \not\subseteq U_1 \cup U_2$ (Subcase~2B; \texttt{Case2Bound.lean}), reflection
+$z \mapsto b - z$ places a witness $w_0 = -e_j - e_k + e_{r_0} + e_{s_0} \in \cF' \cap
+(S_- \setminus (U_1 \cup U_2))$ ($m \ge 2$), and a witness $v_0 \in \cF' \setminus S_-$ confines
+$\cF'$ to $6m + 1$ conflict blocks, again strictly below $\binom{m+4}{2}$.
+\end{proof}
+
+\section{Proofs of Theorem~\ref{thm:hilton-milner}, Theorem~\ref{thm:A}, and Theorem~\ref{thm:B}}\label{sec:mainproofs}
+
+\begin{proof}[Proof of Theorem~\ref{thm:hilton-milner} and Theorem~\ref{thm:A}]
+For Theorem~\ref{thm:hilton-milner}, let $n \ge 2$ and suppose $\cF \subseteq A_n$ lies in no unit
+ball. If $\cF$ is Type-1-free, Theorem~\ref{thm:no-type1} gives $|\cF| < \binom{n+2}{2}$. Otherwise
+translate a Type-1 pair to $0, 2(e_i - e_j) \in \cF'$. Since $\cF' \not\subseteq B_1(e_i - e_j)$,
+either $\cF' \subseteq \Sigma_n^+(-2e_j)$ or $\cF' \subseteq \Sigma_n^-(2e_i)$ (size $\le \binom{n+2}{2}$,
+with equality iff $\cF$ is that simplex section), or Theorem~\ref{thm:type1-bound} gives $n \ge 3$
+and $|\cF| \le 4n - 2$. Since $(n+1)(n+2) - 2(4n-2) = (n-2)(n-3)$, we have $4n - 2 \le \binom{n+2}{2}$
+for all $n \ge 3$ and $4n - 2 < \binom{n+2}{2}$ for $n \ge 4$, while $n = 2$ cannot escape.
+Conversely, Lemma~\ref{lem:sections} confirms that for $n \ge 2$ every $\Sigma_n^\pm(c)$
+($\sum_k c_k = \mp 2$) is a diameter-$2$ anticode of size $\binom{n+2}{2}$ lying in no unit ball,
+and Proposition~\ref{prop:witness} supplies $\cW_n$.
+
+For Theorem~\ref{thm:A}(a), when $n \ge 2$, $\binom{n+2}{2} < n^2 + n + 1$, so any anticode with
+$|\cF| > \binom{n+2}{2}$ lies in some $B_1(c)$ ($c \in A_n$), proving $|\cF| \le n^2 + n + 1$ with
+equality iff $\cF = B_1(c)$. At $n = 1$, Type-1-free anticodes have size $< 3$, while Type-1
+anticodes lie in $B_1(e_i - e_j)$ or $\Sigma_1^\pm$, which coincide with unit balls by
+Lemma~\ref{lem:sections}. Parts~(b) and~(c) follow immediately via Proposition~\ref{prop:isometry}
+(with attainment in $\Omega_{n+1,K}$ for $K \ge n + 1$ given by $(K-n,1,\dots,1) + B_1(0)$).
+\end{proof}
+
+\begin{theorem}[Hall's $p = 2$ multiplier obstruction~\cite{Hall1947}; \texttt{no\_\allowbreak{}planar\_\allowbreak{}diff\_\allowbreak{}set\_43\_7}]\label{thm:diff43}
+No $7$-element subset $B \subseteq \Z/43\Z$ covers $(\Z/43\Z) \setminus \{0\}$ by differences $b_1 - b_2$.
+\end{theorem}
+\begin{proof}
+If such $B$ existed, every $d \ne 0$ in $\Z/43\Z$ would have a unique representation $b_1 - b_2$
+($b_1, b_2 \in B$). Counting $T_g = \{(b_1, b_1', b_2) \in B^3 : b_1 + b_1' - b_2 = g\}$ shows
+$|T_g| \in \{7, 13\}$ is odd, whereas swapping $b_1 \leftrightarrow b_1'$ pairs off-diagonal triples;
+hence $m(g) := \#\{(b_1,b_2) \in B^2 : 2b_1 - b_2 = g\}$ is odd ($m(g) \ge 1$) for all $g$.
+Quadruple counting gives $\sum_g m(g) = 49$ and $\sum_g m(g)^2 = 7\cdot 7 + 42\cdot 1 = 91$, so
+$c(g) := m(g) - 1 \ge 0$ satisfies $\sum_g c(g) = 6$ and $\sum_g c(g)^2 = 36$, forcing
+$\sum_g c(g)(6 - c(g)) = 0$ and hence $m(t) = 7$ for some $t \in \Z/43\Z$. Then $B' := B - t$ has
+$|B'| = 7$ and is closed under $\times 2$, impossible because every nonzero $\times 2$-orbit in
+$\Z/43\Z$ has size $\ord_{43}(2) = 14 > 7$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:B}]
+If $S_{6,2} \oplus L = \Z^6$, then $|Q| = |\Z^6/L| = 43$; translation invariance of $\sum_{x \in Q} x$
+gives $43g = 0$ on $Q$, yielding an isomorphism $Q \cong \Z/43\Z$ under which the $7$-element
+unit simplex $\Delta_6 := \{0, \tilde{e}_1, \dots, \tilde{e}_6\} \subseteq S_{6,2} = \Delta_6 - \Delta_6$
+($\tilde{e}_i$ the standard basis of $\Z^6$) maps to a $(43,7,1)$ planar difference set, contradicting
+Theorem~\ref{thm:diff43}. For~(b), if $\da(L) \ge 3$ and $\Z^6$ is covered by $\le 43$ cosets of $L$,
+then $\da(x-y,0) = \da(x,y) \le 2$ on $S_{6,2}$ makes the quotient map injective (hence bijective)
+on $S_{6,2}$, inducing $\Z^6 = S_{6,2} \oplus L$. For~(c), Theorem~\ref{thm:A}(b) forces
+$T = t + S_{6,2}$, reducing $T \oplus L = \Z^6$ to~(a).
+\end{proof}
+
+\section{Audit of Verified Lean Declarations and Open Cases}\label{sec:discussion}
+
+\subsection{Unresolved cases and scope boundaries}
+We record the exact scope boundaries not formalized in this work:
+\begin{enumerate}[leftmargin=2em]
+\item \emph{Diameter $D = 3$:} The optional $D = 3$ extension ($A_n(3) = (n^3 + 2n^2 + 3n + 2)/2$;
+see \cite{SchubrD3_2026}) is not formalized here.
+\item \emph{Rank-$3$ non-section orbit enumeration and no-Type-1 $\tau_n(2)$ bound:} At $n = 3$,
+Theorem~\ref{thm:hilton-milner}(c) exhibits $\cW_3$ of size $10$ outside all ambient sections,
+leaving open a Lean classification of all $10$-element non-section orbits in $A_3$ and tightening
+the no-Type-1 bound from $< \binom{n+2}{2}$ to $\le 4n - 2$ for $n \ge 4$.
+\item \emph{Non-lattice translational tilings and small-$K$ orthant layers:} Theorem~\ref{thm:B}
+applies to lattice subgroups $L \le \Z^6$ (not arbitrary non-periodic translates), and
+Theorem~\ref{thm:A}(c) establishes attainment in $\Omega_{n+1,K}$ for $K \ge n + 1$ without
+classifying truncated orthant maximizers for $K < n + 1$.
+\end{enumerate}
+
+\subsection{Verified Lean~4 declarations and axiom audit}
+Under pinned \texttt{leanprover/lean4:v4.36.0} and Mathlib \texttt{v4.36.0} (commit \texttt{fc4f59e5\allowbreak{}77feb1a4\allowbreak{}956671bc\allowbreak{}04ac18aa\allowbreak{}af8cd842}), running
+\begin{itemize}[nosep,leftmargin=2em]
+  \item \texttt{lake build}
+  \item \texttt{lake env lean -DwarningAsError=true AnAnticodesAndTilings/Audit.lean}
+\end{itemize}
+compiles all $18$ library modules and confirms that all $28$ main declarations audited in
+\texttt{Audit.lean} (together with the $9$ supporting section and subcase lemmas in
+Table~\ref{tab:lean}, $37$ verified declarations in total) depend only on standard axioms
+(\texttt{propext}, \texttt{Classical.\allowbreak{}choice}, \texttt{Quot.sound}).
+
+\begin{table}[ht]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lll}
+\toprule
+Result & Lean~4 Module(s) & Verified Declaration(s) \\
+\midrule
+Prop.~\ref{prop:isometry} & \texttt{Isometry.lean} & \texttt{l1Dist\_toRootLattice}, \texttt{anDist\_toRootLattice}, \\
+ & & \texttt{two\_mul\_multisetInter\_eq} \\
+Lem.~\ref{lem:sections} & \texttt{Sections.lean}, & \texttt{ambient\_section\_subset\_canonical}, \\
+ & \texttt{Witness.lean} & \texttt{posSimplexSection\_not\_subset\_unitBall} \\
+Lem.~\ref{lem:diam1-star} & \texttt{DiamOneExtremal.lean} & \texttt{diam\_le\_one\_subset\_star}, \\
+ & & \texttt{diam\_le\_one\_card\_le\_succ} \\
+Lem.~\ref{lem:type1-union}, & \texttt{Type1Bound.lean}, & \texttt{type1\_mem\_union\_sections}, \\
+Thm.~\ref{thm:type1-bound}, & \texttt{Witness.lean} & \texttt{type1\_nonsection\_card\_le}, \\
+Prop.~\ref{prop:witness} & & \texttt{card\_nonSectionWitnessFinset}, \\
+ & & \texttt{not\_inAmbientSection\_nonSectionWitnessFinset} \\
+Branch~2.3 bridge & \texttt{Case3Extremal.lean}, & \texttt{branch23\_mapsTo\_and\_injOn}, \\
+ & \texttt{Case3EqualityBridge.lean} & \texttt{branch23\_g0\_union\_g10\_card\_le}, \\
+ & & \texttt{branch23\_combined\_eq\_components}, \\
+ & & \texttt{branch23\_image\_eq\_target\_of\_card\_eq} \\
+Thm.~\ref{thm:case3-sharp} & \texttt{Case3PoolStrict.lean}, & \texttt{johnson\_pool\_card\_lt\_strictSimplex}, \\
+ & \texttt{Case3Classification.lean} & \texttt{type3\_only\_dim1\_card\_le}, \\
+ & & \texttt{type3\_only\_card\_le\_strictSimplex}, \\
+ & & \texttt{type3\_only\_extremal\_iff} \\
+Lem.~\ref{lem:sec-nt1}--\ref{lem:type2-union}, & \texttt{NoType1Section.lean}, & \texttt{unitBall\_no\_type1\_card\_lt}, \\
+Thm.~\ref{thm:no-type1} & \texttt{Case3Bound.lean}, & \texttt{type2\_mem\_union\_sections}, \\
+ & & \texttt{type3\_only\_card\_lt\_simplex}, \\
+ & \texttt{Case2Decomp.lean}, & \texttt{case2\_sub\_u1\_union\_u2\_card\_lt}, \\
+ & \texttt{Case2Bound.lean} & \texttt{no\_type1\_anticode\_card\_lt\_simplex} \\
+Thm.~\ref{thm:hilton-milner} & \texttt{TheoremA.lean} & \texttt{an\_diam2\_non\_unitBall\_card\_le}, \\
+ & & \texttt{an\_diam2\_non\_unitBall\_eq\_iff}, \\
+ & & \texttt{an\_diam2\_dim3\_nonSection\_exception} \\
+Thm.~\ref{thm:A} & \texttt{TheoremA.lean} & \texttt{an\_diam2\_isodiametric}, \texttt{an\_diam2\_extremal\_iff}, \\
+ & & \texttt{asymm\_diam2\_isodiametric}, \texttt{asymm\_diam2\_extremal\_iff}, \\
+ & & \texttt{multiset\_defect2\_card\_le}, \texttt{multiset\_defect2\_attained} \\
+Thm.~\ref{thm:diff43}, & \texttt{PlanarDiffSet43.lean}, & \texttt{no\_planar\_diff\_set\_43\_7}, \texttt{no\_sn62\_lattice\_tiling}, \\
+Thm.~\ref{thm:B} & \texttt{TheoremB.lean}, & \texttt{no\_lattice\_diameter\_perfect\_code\_dim6}, \\
+ & \texttt{TheoremA.lean} & \texttt{no\_extremal\_diam2\_anticode\_lattice\_tiling\_dim6} \\
+\bottomrule
+\end{tabular}
+\caption{Verified Lean~4 modules and audited theorem declarations.}\label{tab:lean}
+\end{table}
+
+\begin{thebibliography}{99}\small
+
+\bibitem{AhlswedeCaiZhang1992}
+R.~Ahlswede, N.~Cai, and Z.~Zhang, Diametric theorems in sequence spaces,
+\emph{Combinatorica} \textbf{12} (1992), 1--17.
+
+\bibitem{AhlswedeKhachatrian1997}
+R.~Ahlswede and L.~H.~Khachatrian, The complete intersection theorem for systems of finite sets,
+\emph{European J.~Combin.} \textbf{18} (1997), 125--136.
+
+\bibitem{BollobasLeader1993}
+B.~Bollob\'as and I.~Leader, Maximal sets of given diameter in the grid and the torus,
+\emph{Discrete Math.} \textbf{122} (1993), 15--35.
+
+\bibitem{BruckRyser1949}
+R.~H.~Bruck and H.~J.~Ryser, The nonexistence of certain finite projective planes,
+\emph{Canad. J.~Math.} \textbf{1} (1949), 88--93.
+
+\bibitem{Frankl2017}
+P.~Frankl, A stability result for families with fixed diameter,
+\emph{Combin. Probab. Comput.} \textbf{26} (2017), 506--516.
+
+\bibitem{FurediGerbnerVizer2015}
+Z.~F\"uredi, D.~Gerbner, and M.~Vizer, A discrete isodiametric result: the Erd\H{o}s--Ko--Rado
+theorem for multisets, \emph{European J.~Combin.} \textbf{48} (2015), 224--233.
+
+\bibitem{Hall1947}
+M.~Hall, Jr., Cyclic projective planes, \emph{Duke Math.~J.} \textbf{14} (1947), 1079--1090.
+
+\bibitem{KleitmanFellows1989}
+D.~J.~Kleitman and M.~R.~Fellows, Radius and diameter in Manhattan lattices,
+\emph{Discrete Math.} \textbf{73} (1988/89), 119--125.
+
+\bibitem{Kovacevic2022}
+M.~Kova\v{c}evi\'c, Abelian difference sets as lattice coverings and lattice tilings,
+\emph{Bull. Aust. Math. Soc.} \textbf{106} (2022), 177--184.
+
+\bibitem{Kovacevic2026}
+M.~Kova\v{c}evi\'c, An isodiametric theorem and lattice diameter-perfect codes in $A_3$,
+arXiv:2607.21037v1 (July 23, 2026).
+
+\bibitem{KovacevicTan2018}
+M.~Kova\v{c}evi\'c and V.~Y.~F.~Tan, Codes in the space of multisets---coding for permutation
+channels with impairments, \emph{IEEE Trans. Inform. Theory} \textbf{64} (2018), 5156--5169.
+
+\bibitem{Latour2026}
+A.~Latour, Perfect $B_h$ sets of odd order: a classification for $h = 3$ and finiteness for every
+fixed odd $h \ge 3$, Zenodo preprint, December 2, 2026, \texttt{doi:10.5281/zenodo.24763610}.
+
+\bibitem{MeagherPurdy2016}
+K.~Meagher and A.~Purdy, Intersection theorems for multisets,
+\emph{European J.~Combin.} \textbf{52} (2016), 120--135.
+
+\bibitem{SchubrAn2026}
+S.~Schubr, Maximum anticodes and balanced-anticode tilings in the root lattices $A_n$,
+Luminary Research Archive, ed.~1, Nov.~26, 2026,
+\url{https://research.luminaryoddities.org/maximum-anticodes-balanced-anticode-tilings-root-lattices/v/1}
+(\texttt{doi:10.5281/zenodo.24575619}); ed.~2, Dec.~3, 2026,
+\url{https://research.luminaryoddities.org/maximum-anticodes-balanced-anticode-tilings-root-lattices/v/2}
+(\texttt{doi:10.5281/zenodo.24802725}).
+
+\bibitem{SchubrD3_2026}
+S.~Schubr, Intersecting multisets with small deficits and diameter-three anticodes in root
+lattices, Luminary Research Archive, ed.~1, Nov.~29, 2026,
+\url{https://research.luminaryoddities.org/intersecting-multisets-with-small-deficits-and-diameter-three-anticodes-in-root-lattices/v/1}
+(\texttt{doi:10.5281/zenodo.24663821}).
+
+\bibitem{SchubrSmall2026}
+S.~Schubr, The complete intersection problem for multisets on small ground sets,
+Luminary Research Archive, ed.~2, Dec.~3, 2026,
+\url{https://research.luminaryoddities.org/counterexamples-to-the-complete-intersection-conjecture-for-multisets/v/2}
+(\texttt{doi:10.5281/zenodo.24781509}).
+
+\bibitem{Singer1938}
+J.~Singer, A theorem in finite projective geometry and some applications to number theory,
+\emph{Trans. Amer. Math. Soc.} \textbf{43} (1938), 377--385.
+
+\bibitem{WuEtAl2027}
+Y.~Wu, Y.~Li, L.~Feng, J.~Liu, and G.~Yu, Stabilities of the Kleitman diameter theorem,
+\emph{European J.~Combin.} \textbf{140} (2027), 104477 (arXiv:2411.08325v3).
+
+\end{thebibliography}
+
+\end{document}
