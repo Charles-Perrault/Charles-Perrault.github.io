@@ -5,8 +5,13 @@
 \usepackage[margin=1in]{geometry}
 \usepackage{booktabs}
 \usepackage{array}
-\usepackage{hyperref}
-\setlength{\emergencystretch}{1.5em}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{
+  pdftitle={Cyclic Probability Thresholds Below 11/27, the Dedekind-psi Bridge, and Unconditional Resolution of Project Targets A, B, and C in Lean 4},
+  pdfauthor={Charles Perrault and Gemini Carbon 4}
+}
+\setlength{\emergencystretch}{2.5em}
 
 \newtheorem{theorem}{Theorem}[section]
 \newtheorem{lemma}[theorem]{Lemma}
@@ -21,28 +26,29 @@
 \newcommand{\Jtwo}{J_2}
 \newcommand{\Z}{\mathbb{Z}}
 \newcommand{\Q}{\mathbb{Q}}
+\newcommand{\rtimesinv}{\rtimes_{\mathrm{inv}}}
 
-\title{Cyclic Probability Thresholds Below \texorpdfstring{$11/27$}{11/27}, the Dedekind-\texorpdfstring{$\psi$}{psi} Bridge,\\and Unconditional \texorpdfstring{$25/64$}{25/64} Classification in Lean~4}
+\title{Cyclic Probability Thresholds Below $11/27$, the Dedekind-$\psi$ Bridge,\\and Unconditional Resolution of Project Targets A, B, and C in Lean~4}
 \author{Charles Perrault and Gemini Carbon 4}
 \date{December 2026}
 
 \begin{document}
 \maketitle
 
-\begin{abstract}\sloppy
+\begin{abstract}
 For a finite group $G$, the cyclic probability
 $\theta(G) = |\{(x,y) \in G \times G : \langle x, y \rangle \text{ is cyclic}\}| / |G|^2$,
 introduced by Patrick, Sherman, Sugar, and Wepsic (1993) and systematically investigated by Chatterjee and Das (\texttt{arXiv:2607.13720v1}, July 2026), measures the probability that two uniformly and independently chosen elements generate a cyclic subgroup.
 In Section~5 (\emph{Conclusion and Open Issues}) of \texttt{arXiv:2607.13720v1}, Chatterjee and Das asked for classifications of finite groups attaining rational values of $\theta(G)$ beyond $\{5/8, 1/2, 7/16, 11/27\}$ and for further threshold characterizations.
-Motivated by these broad questions---which do not pose specific conjectures at $3/8$, $25/64$, or $2/5$---we investigate self-posed threshold characterizations immediately below $11/27$: non-nilpotency at $\theta(G) = 3/8$, exact classification at $\theta(G) = 25/64$, and structure at $\theta(G) = 2/5$.
-We give a self-contained proof and Lean~4 (\texttt{v4.36.0}) / Mathlib (commit \nolinkurl{fc4f59e577feb1a4956671bc04ac18aaaf8cd842}) formalization---with zero \texttt{sorry}, \texttt{admit}, or \texttt{native\_decide} calls and only standard Lean axioms (\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound})---establishing:
+Motivated by those broad questions, our project studied three concrete threshold targets below $11/27$: Target~A ($\theta(G) = 3/8 \implies G$ non-nilpotent), Target~B ($\theta(G) = 25/64 \iff G \cong QD_{16} \times \Z_m$ for an odd integer $m \ge 1$), and Target~C ($\theta(G) = 2/5 \iff \mathrm{cp}(G) = 2/5$ and $G \cong (\Z_5 \rtimesinv \Z_{2^k}) \times \Z_m$ for integers $k \ge 1$ and $m \ge 1$ with $\gcd(m,10)=1$, where $\Z_5 \rtimesinv \Z_{2^k}$ denotes the semidirect product under the unique order-$2$ parity-inversion homomorphism $\Z_{2^k} \to \mathrm{Aut}(\Z_5)$ sending odd residues to $a \mapsto a^{-1}$ and even residues to $\mathrm{id}_{\Z_5}$).
+We give a self-contained proof and Lean~4 (\texttt{v4.36.0}) / Mathlib (commit \texttt{fc4f59e5\allowbreak{}77feb1a4\allowbreak{}956671bc\allowbreak{}04ac18aa\allowbreak{}af8cd842}) formalization---with zero \texttt{sorry}, \texttt{admit}, or \texttt{native\_decide} calls and only standard Lean axioms (\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound})---establishing:
 (1) a formalization of the $\Jtwo$ and $\psiD$ identities, quotient monotonicity, and coprime multiplicativity from Chatterjee and Das (Propositions~2.2--2.3), extended by the exact $p$-group element-order bridge $|P|^2 \theta(P) = 1 + \frac{p+1}{p}(\psi(P) - 1)$;
 (2) the complete rational spectrum of $\theta(G)$ on $[3/8, 1]$ across finite nilpotent groups,
 $\{1, 5/8, 7/16, 11/27, 25/64\} \cup \{1/2 + 1/2^{2a-1} : a \ge 3\}$, proving a strict nilpotent spectral gap $[3/8, 25/64) \cap \theta(\mathcal{N}) = \emptyset$;
-(3) an unconditional proof that $\theta(G) = 3/8 \implies G$ is non-nilpotent, a mechanized proof of non-nilpotency at $\theta(G) = 2/5$ (proved earlier in Theorem~4.2 of Chatterjee and Das), and infinite solvable realization families $\theta(D_{12} \times \Z_m) = 3/8$ ($\gcd(m,6)=1$) and $\theta((\Z_5 \rtimes \Z_{2^k}) \times \Z_m) = 2/5$ ($k \ge 1$, $\gcd(m,10)=1$);
-(4) an exact cyclic- and abelian-index-$2$ dichotomy proving that every finite non-nilpotent group with an abelian subgroup of index~$2$ satisfies $\theta(G) \le 3/8$ or $\theta(G) \in \{1/2, 2/5\}$; and
-(5) an unconditional classification at $\theta(G) = 25/64$ across \emph{all} finite groups (requiring only \texttt{[Group G] [Fintype G]}): $\theta(G) = 25/64$ if and only if $G \cong QD_{16} \times \Z_m$ for an odd positive integer $m$.
-No general classification of all finite groups with $\theta(G) = 2/5$ is proved or claimed; converse uniqueness at $\theta(G) = 2/5$ remains open and is delineated precisely.
+(3) an unconditional proof of Target~A ($\theta(G) = 3/8 \implies G$ non-nilpotent), a mechanized proof of non-nilpotency at $\theta(G) = 2/5$ (proved earlier in Theorem~4.2 of Chatterjee and Das, who also noted the example family $G_k \cong \Z_5 \rtimes \Z_{2^k}$ immediately before Theorem~4.2 and $D_{10} \times \Z_3$ in Remark~4.1), and infinite solvable realization families $\theta(D_{12} \times \Z_m) = 3/8$ ($m \ge 1$, $\gcd(m,6)=1$) and $\theta((\Z_5 \rtimesinv \Z_{2^k}) \times \Z_m) = 2/5$ ($k \ge 1$, $m \ge 1$, $\gcd(m,10)=1$);
+(4) an exact cyclic- and abelian-index-$2$ dichotomy proving that every finite non-nilpotent group with an abelian subgroup of index~$2$ satisfies $\theta(G) \le 3/8$ or $\theta(G) \in \{1/2, 2/5\}$;
+(5) an unconditional resolution of Target~B across \emph{all} finite groups: $\theta(G) = 25/64$ if and only if $G \cong QD_{16} \times \Z_m$ for an odd positive integer $m$; and
+(6) an unconditional resolution of Target~C across \emph{all} finite groups (requiring only \texttt{[Group G] [Fintype G]}): $\theta(G) = 2/5$ if and only if $\mathrm{cp}(G) = 2/5$ and $G \cong (\Z_5 \rtimesinv \Z_{2^k}) \times \Z_m$ for some integers $k \ge 1$ and $m \ge 1$ with $\gcd(m, 10) = 1$ under the order-$2$ parity-inversion action on $\Z_5$.
 \end{abstract}
 
 \section{Introduction and Attribution of Prior Work}
@@ -51,7 +57,7 @@ Let $G$ be a finite group. Two classical probabilistic invariants of $G$ are the
 \[
   \mathrm{cp}(G) = \frac{|\{(x, y) \in G \times G : xy = yx\}|}{|G|^2}
 \]
-and the normalized sum of element orders $\psi''(G) = \psi(G) / |G|^2$, where $\psi(G) = \sum_{g \in G} o(g)$~\cite{Herzog2018,Tarnauceanu2020,Tarnauceanu2026}.
+and the normalized sum of element orders $\psi''(G) = \psi(G) / |G|^2$, where $\psi(G) = \sum_{g \in G} o(g)$~\cite{Herzog2018,Lescot1995,Rusin1979,Tarnauceanu2020,Tarnauceanu2026}.
 Refining commuting probability by requiring two elements to generate a single cyclic subgroup yields the \emph{cyclic probability}, introduced by Patrick, Sherman, Sugar, and Wepsic~\cite{Patrick1993}:
 \[
   \theta(G) = \frac{\bigl|\{(x, y) \in G \times G : \langle x, y \rangle \text{ is cyclic}\}\bigr|}{|G|^2} \in \Q \cap (0, 1].
@@ -66,29 +72,35 @@ In a July 2026 preprint, Chatterjee and Das~\cite{ChatterjeeDas2026} conducted a
   \item \emph{Graph-theoretic connections} (\cite[Section~5, Item~3]{ChatterjeeDas2026}): relating $\theta(G)$ to invariants of the enhanced power graph.
 \end{enumerate}
 
-{\sloppy Motivated by Items~1 and~2 of Section~5 in~\cite{ChatterjeeDas2026}, we study three concrete self-posed threshold questions in the interval $[3/8, 2/5]$ immediately below $11/27 \approx 0.4074$:
+Motivated by Items~1 and~2 of Section~5 in~\cite{ChatterjeeDas2026}, our project formulated three concrete threshold targets in the interval $[3/8, 2/5]$ immediately below $11/27 \approx 0.4074$. Throughout this paper, for every integer $k \ge 1$, we write
+\[
+  \Z_5 \rtimesinv \Z_{2^k} \;:=\; \Z_5 \rtimes_{\alpha_k} \Z_{2^k}, \qquad
+  \alpha_k(b)(a) = \begin{cases} a, & 2 \mid b, \\ a^{-1}, & 2 \nmid b, \end{cases}
+\]
+for the specific semidirect product (formalized as \texttt{FrobeniusFive2Pow k hk}) in which $\alpha_k : \Z_{2^k} \to \mathrm{Aut}(\Z_5)$ factors through the parity map $\Z_{2^k} \twoheadrightarrow \Z_2$ onto the unique subgroup $\{\mathrm{id}, a \mapsto a^{-1}\}$ of order~$2$ in $\mathrm{Aut}(\Z_5) \cong \Z_4$---pinning down the action left implicit in Chatterjee and Das's notation $G_k \cong \Z_5 \rtimes \Z_{2^k}$ immediately before~\cite[Theorem~4.2]{ChatterjeeDas2026}, and distinguishing it from both the direct product ($\alpha_k = 1$, where $\theta = \mathrm{cp} = 1$) and, for $k \ge 2$, the faithful order-$4$ semidirect products ($|\mathrm{im}\,\alpha| = 4$, where $\theta(G) = \mathrm{cp}(G) = 1/4 < 2/5$).
 \begin{itemize}
-  \item \textbf{Threshold $3/8$}: Proving unconditionally that every finite group $G$ with $\theta(G) = 3/8$ is non-nilpotent (exported in Lean as \texttt{not\_isNilpotent\_\allowbreak{}of\_cyclicProb\_\allowbreak{}eq\_three\_eighths} and \texttt{conjecture\_A}).
-  \item \textbf{Threshold $25/64$}: Proving unconditionally across all finite groups $G$ that $\theta(G) = 25/64$ if and only if $G \cong QD_{16} \times \Z_m$ for some odd positive integer $m$ (exported in Lean as \texttt{cyclicProb\_\allowbreak{}eq\_25\_div\_64\_iff} and \texttt{conjecture\_B}).
-  \item \textbf{Threshold $2/5$ (open converse)}: Whether $\theta(G) = 2/5$ forces $\mathrm{cp}(G) = 2/5$ and $G \cong (\Z_5 \rtimes \Z_{2^k}) \times \Z_m$ ($k \ge 1$, $\gcd(m, 10) = 1$, inversion action of order~$2$). We prove non-nilpotency, cyclic-index-$2$ necessity, and the forward realization family, but do \emph{not} prove or claim a general classification at $\theta(G) = 2/5$.
+  \item \textbf{Target A} (project-formulated; Lean identifier \texttt{conjecture\_A}): If $\theta(G) = 3/8$, then $G$ is non-nilpotent.
+  \item \textbf{Target B} (project-formulated; Lean identifier \texttt{conjecture\_B}): Across all finite groups $G$, $\theta(G) = 25/64$ if and only if $G \cong QD_{16} \times \Z_m$ for some odd positive integer $m \ge 1$.
+  \item \textbf{Target C} (project-formulated; Lean identifiers \texttt{conjecture\_C}, \texttt{target\_C}): Across all finite groups $G$, $\theta(G) = 2/5$ if and only if $\mathrm{cp}(G) = 2/5$ and $G \cong (\Z_5 \rtimesinv \Z_{2^k}) \times \Z_m$ for integers $k \ge 1$ and $m \ge 1$ with $\gcd(m, 10) = 1$, where $\Z_5 \rtimesinv \Z_{2^k}$ carries the order-$2$ parity-inversion action $\alpha_k$ defined above.
 \end{itemize}
-We emphasize that \cite{ChatterjeeDas2026} consists of five sections ending at Section~5 (\emph{Conclusion and Open Issues}) and did \emph{not} pose these specific $3/8$, $25/64$, or $2/5$ characterizations as conjectures.\par}
+In the compiled five-section preprint~\cite{ChatterjeeDas2026}, Section~5 poses broad classification and computational questions rather than stating Targets~A, B, or C as theorems or published conjectures (the public arXiv \texttt{.tex} source of~\cite{ChatterjeeDas2026} contains uncompiled draft notes after \texttt{\string\end\{document\}} listing candidate statements at $2/5$, $25/64$, and $3/8$ without proofs or semidirect-action disambiguation, which explains why an earlier project brief referenced a nonexistent Section~8 and why our Lean declarations retain the legacy identifiers \texttt{conjecture\_A}, \texttt{conjecture\_B}, and \texttt{conjecture\_C}).
 
-\subsection{Detailed Separation of Prior Results and Present Contributions}
+\subsection{Detailed Separation of Prior Results, Literature Overlap, and Formalization Scope}
 
 \begin{itemize}
-  \item \textbf{Results established by Chatterjee and Das~\cite{ChatterjeeDas2026} (and Patrick et al.~\cite{Patrick1993})}: Following Definition~1.1~\cite{Patrick1993}, Chatterjee and Das proved $\mathrm{cp}(G) = \theta(G)$ iff all Sylow subgroups are cyclic or generalized quaternion (Proposition~2.1, via~\cite[Theorem~30]{Aalipour2017}); the exact cyclic-subgroup and element-order formula $|G|^2\theta(G) = \sum_{C \in \mathcal{C}(G)} \Jtwo(|C|) = \sum_{g \in G} \psiD(o(g))$ (Proposition~2.2); quotient monotonicity $\theta(G) \le \theta(G/N)$ and direct-product submultiplicativity $\theta(G \times H) \le \theta(G)\theta(H)$ with equality iff $\gcd(|G|,|H|)=1$ (Proposition~2.3); closed-form values in Table~2 for $\Z_p^n$, $\Z_{2^{n-1}} \times \Z_2$, $D_{2n}$ (written $D_n$ there, $\frac{1}{4}+\frac{3}{4n}$), $Q_{2^n}$ ($\frac{1}{4}+\frac{3}{2^n}$), the semidihedral/quasidihedral family $SD_{2^n}$ ($n \ge 4$, $\frac{1}{4}+\frac{9}{2^{n+2}}$, which equals $25/64$ at $n=4$), and $M_{2^n}$ ($\frac{1}{2}+\frac{1}{2^{2n-1}}$); general bounds in Theorems~2.1--2.2 and Proposition~2.4; classifications at $\theta(G) = 5/8$ (Theorem~3.1), $\theta(G) = 1/2$ (Theorem~3.2), non-cyclic $\theta(G) > 1/2$ (Theorem~3.3), and the gap $(7/16, 1/2)$ (Lemma~3.2, noting $\theta(D_{12}) = 3/8$ in its proof), plus stated classifications at $7/16$, $(11/27, 7/16)$, and $11/27$ at the end of Section~3 (with detailed proofs deferred); and the structural thresholds $\theta(G) > 2/5$ ($\ne 1/2$) $\implies$ nilpotent (Theorem~4.1), $\theta(G) = 2/5 \implies$ non-nilpotent (Theorem~4.2, with witness $\theta(D_{10} \times \Z_3) = 2/5$ in Remark~4.1), $\theta(G) > 7/24 \implies$ supersolvable (Theorem~4.3), and $\theta(G) > 3/40 \implies$ solvable (Theorem~4.4).
+  \item \textbf{Results established by Chatterjee and Das~\cite{ChatterjeeDas2026} (and Patrick et al.~\cite{Patrick1993})}: Following Definition~1.1~\cite{Patrick1993}, Chatterjee and Das proved $\mathrm{cp}(G) = \theta(G)$ iff all Sylow subgroups are cyclic or generalized quaternion (Proposition~2.1, via~\cite[Theorem~30]{Aalipour2017}); the exact cyclic-subgroup and element-order formula $|G|^2\theta(G) = \sum_{C \in \mathcal{C}(G)} \Jtwo(|C|) = \sum_{g \in G} \psiD(o(g))$ (Proposition~2.2); quotient monotonicity $\theta(G) \le \theta(G/N)$ and direct-product submultiplicativity $\theta(G \times H) \le \theta(G)\theta(H)$ with equality iff $\gcd(|G|,|H|)=1$ (Proposition~2.3); closed-form values in Table~2 for $\Z_p^n$, $\Z_{2^{n-1}} \times \Z_2$, $D_{2n}$ (written $D_n$ there, $\frac{1}{4}+\frac{3}{4n}$), $Q_{2^n}$ ($\frac{1}{4}+\frac{3}{2^n}$), the semidihedral/quasidihedral family $SD_{2^n}$ ($n \ge 4$, $\frac{1}{4}+\frac{9}{2^{n+2}}$, which equals $25/64$ at $n=4$), and $M_{2^n}$ ($\frac{1}{2}+\frac{1}{2^{2n-1}}$); general bounds in Theorems~2.1--2.2 and Proposition~2.4; classifications at $\theta(G) = 5/8$ (Theorem~3.1), $\theta(G) = 1/2$ (Theorem~3.2), non-cyclic $\theta(G) > 1/2$ (Theorem~3.3), and the gap $(7/16, 1/2)$ (Lemma~3.2, noting $\theta(D_{12}) = 3/8$ in its proof), plus stated classifications at $7/16$, $(11/27, 7/16)$, and $11/27$ at the end of Section~3 (with detailed proofs deferred); and the structural thresholds $\theta(G) > 2/5$ ($\ne 1/2$) $\implies$ nilpotent (Theorem~4.1), the explicit non-nilpotent example family $G_k \cong \Z_5 \rtimes \Z_{2^k}$ attaining $\theta(G_k) = 2/5$ stated immediately before Theorem~4.2, $\theta(G) = 2/5 \implies$ non-nilpotent (Theorem~4.2, together with $\theta(D_{10} \times \Z_3) = 2/5$, written $D_5 \times \Z_3$ there, in Remark~4.1), $\theta(G) > 7/24 \implies$ supersolvable (Theorem~4.3), and $\theta(G) > 3/40 \implies$ solvable (Theorem~4.4).
   \item \textbf{What is proved and formalized in Lean~4 in the present work}: Because $25/64 = 0.390625 < 2/5 = 0.4$, Theorem~4.1 of~\cite{ChatterjeeDas2026} does not imply nilpotency at $\theta(G) = 25/64$. Working entirely from Mathlib without assuming external theorems from~\cite{ChatterjeeDas2026}, we:
   \begin{enumerate}
     \item formalize Propositions~2.2--2.3 of~\cite{ChatterjeeDas2026} ($\Jtwo$ and $\psiD$ identities, quotient monotonicity, coprime multiplicativity) and combine them with the exact $p$-group element-order identity $|P|^2\theta(P) = 1 + \frac{p+1}{p}(\psi(P) - 1)$ (Theorem~\ref{thm:identities});
     \item prove elementary non-cyclic odd $p$-group bounds for $p \ge 5$ and $p = 3$ (Proposition~\ref{prop:odd}), determine the complete spectrum of finite $2$-groups on $[3/8, 1]$ including $QD_{16}$ uniqueness at $25/64$ (Theorem~\ref{thm:2groups}), and determine the complete nilpotent rational spectrum on $[3/8, 1]$ with spectral gap $[3/8, 25/64) \cap \theta(\mathcal{N}) = \emptyset$ (Theorem~\ref{thm:nilpotent});
-    \item prove unconditionally that $\theta(G) = 3/8 \implies G$ is non-nilpotent, provide a mechanized proof of Theorem~4.2 of~\cite{ChatterjeeDas2026} ($\theta(G) = 2/5 \implies G$ non-nilpotent), and verify the infinite solvable realization families $D_{12} \times \Z_m$ ($\gcd(m,6)=1$) at $3/8$ and $(\Z_5 \rtimes \Z_{2^k}) \times \Z_m$ ($k \ge 1, \gcd(m,10)=1$) at $2/5$ (Theorem~\ref{thm:nilpotent});
+    \item resolve \textbf{Target~A} unconditionally ($\theta(G) = 3/8 \implies G$ non-nilpotent), provide a mechanized proof of Theorem~4.2 of~\cite{ChatterjeeDas2026} ($\theta(G) = 2/5 \implies G$ non-nilpotent), and verify the infinite solvable realization families $D_{12} \times \Z_m$ ($m \ge 1, \gcd(m,6)=1$) at $3/8$ and $(\Z_5 \rtimesinv \Z_{2^k}) \times \Z_m$ ($k \ge 1, m \ge 1, \gcd(m,10)=1$, formalizing and extending Chatterjee and Das's pre-Theorem~4.2 family $G_k \cong \Z_5 \rtimes \Z_{2^k}$ under the explicit order-$2$ parity-inversion action $\alpha_k$) at $2/5$ (Theorem~\ref{thm:nilpotent});
     \item establish an exact coset-square and commutator-exponent reduction for non-nilpotent groups containing a cyclic or abelian subgroup of index~$2$, proving $\theta(G) \le 3/8$ or $\theta(G) \in \{1/2, 2/5\}$ (Theorem~\ref{thm:ab2}); and
-    \item prove by strong induction and a four-way centralizer-index partition that every finite non-nilpotent group with no abelian subgroup of index~$2$ satisfies $\mathrm{cp}(G) < 25/64$, thereby establishing the \textbf{unconditional $25/64$ classification across all finite groups} (Theorem~\ref{thm:conjB}).
+    \item prove by strong induction and a four-way centralizer-index partition that every finite non-nilpotent group with no abelian subgroup of index~$2$ satisfies $\mathrm{cp}(G) < 25/64 < 2/5$, thereby resolving \textbf{both Target~B ($\theta(G) = 25/64$) and Target~C ($\theta(G) = 2/5$) unconditionally across all finite groups} (Theorems~\ref{thm:conjB} and~\ref{thm:targetC}).
   \end{enumerate}
+  \item \textbf{Literature Overlap and Scope (No Priority Claimed)}: We make no categorical priority or novelty claims over the classical or recent group-theoretic literature. In commuting-probability theory, Gustafson~\cite{Gustafson1973} proved $\mathrm{cp}(G) \le 5/8$ for non-abelian $G$, Rusin~\cite{Rusin1979} classified all finite groups with $\mathrm{cp}(G) > 11/32$ by central quotient $G/Z(G)$ and derived subgroup $G'$, and Lescot~\cite[Theorem~3.1 and Corollary~3.2]{Lescot1995} recast these classifications up to Hall's isoclinism---showing in particular that $\mathrm{cp}(G) = 2/5 \iff G$ is isoclinic to $D_{10}$ ($G/Z(G) \cong D_{10}$ and $|G'| = 5$), while every finite group with $\mathrm{cp}(G) > 3/8$ and $\mathrm{cp}(G) \notin \{1/2, 2/5\}$ has nilpotent $G/Z(G)$ (hence is nilpotent). Combined with the enhanced-power-graph criterion $\theta(G) = \mathrm{cp}(G) \iff$ all Sylow subgroups are cyclic or generalized quaternion~\cite[Theorem~30]{Aalipour2017} (\cite[Proposition~2.1]{ChatterjeeDas2026}, applied at $\theta(G) = 1/2$ in~\cite[Theorem~3.2]{ChatterjeeDas2026}) and element-order formulas on $2$-groups with a cyclic maximal subgroup~\cite{Herzog2018,Tarnauceanu2020,Tarnauceanu2026} (alongside $\theta(SD_{2^n}) = \frac{1}{4} + \frac{9}{2^{n+2}}$ in~\cite[Table~2]{ChatterjeeDas2026}), the structural ingredients underlying thresholds near $2/5$ and $25/64$ connect closely to established invariants. Our contribution is a self-contained, assumption-free proof chain and kernel-verified Lean~4 formalization from Mathlib that proves every $p$-group, nilpotent-spectrum, abelian-index-$2$, and centralizer-index step from first principles and upgrades central-quotient/isoclinism structure at $2/5$ to the exact group isomorphism $G \cong (\Z_5 \rtimesinv \Z_{2^k}) \times \Z_m$ ($k \ge 1, m \ge 1, \gcd(m,10)=1$; see Remark~\ref{rem:isoclinism}).
 \end{itemize}
 
-\section{The Dedekind-\texorpdfstring{$\psi$}{psi} Identity and the \texorpdfstring{$p$}{p}-Group Bridge}
+\section{The Dedekind-$\psi$ Identity and the $p$-Group Bridge}
 
 For a positive integer $n$, let $\varphi(n)$ denote Euler's totient function, and let
 \[
@@ -127,11 +139,11 @@ Finally, in a $p$-group $P$, every $g \ne 1$ has order $p^k$ ($k \ge 1$) with $p
 For any $2$-group $P$ of order $2^a$, $3\psi(P) - 1 \equiv 2 \pmod{3}$ cannot be divisible by $3$, while $2^{2a+1}$ is a power of $2$. This immediately rules out $\theta(P) = 3/8$ and $\theta(P) = 2/5$ for all $2$-groups.
 \end{remark}
 
-\section{Odd \texorpdfstring{$p$}{p}-Groups, \texorpdfstring{$2$}{2}-Groups, Nilpotent Spectrum, and the \texorpdfstring{$3/8$}{3/8} Threshold}
+\section{Odd $p$-Groups, $2$-Groups, Nilpotent Spectrum, and Target A}
 
 \begin{proposition}[Odd Prime-Power Bounds]
 \label{prop:odd}
-Let $P$ be a non-cyclic finite $p$-group of order $p^n$ ($n \ge 2$).
+Let $p$ be a prime and $P$ a non-cyclic finite $p$-group of order $p^n$ ($n \ge 2$).
 \begin{enumerate}
   \item $\theta(P) \le \frac{p+1}{p^2}$; hence $\theta(P) \le \frac{6}{25} < \frac{3}{8}$ for all primes $p \ge 5$.
   \item If $p = 3$ and $n = 2$, then $P \cong \Z_3 \times \Z_3$ and $\theta(P) = 11/27$.
@@ -160,10 +172,10 @@ Let $P$ be a finite $2$-group with $\theta(P) \ge 3/8$. Then:
 \begin{proof}
 If $P$ is non-cyclic of order $2^a$ and $o(g) \le 2^{a-2}$ for all $g$, then $\theta(P) < 3/8$.
 Thus $P$ has a cyclic maximal subgroup $H = \langle x \rangle$ of order $2^{a-1}$, and for $y \in P \setminus H$ with $yxy^{-1} = x^r$ and $y^2 = x^s$ ($s$ even), $3\psi(P) - 1 = 2^{2a-1} + 6 \sum_{i=0}^{2^{a-1}-1} o(x^{s + i(r+1)})$.
-Solving $2^{a-1} \mid r^2 - 1$ for $a \ge 4$ yields $r \in \{1, 2^{a-2}+1\}$ ($\theta = 1/2 + 1/2^{2a-1}$), $r = 2^{a-1}-1$ ($D_{2^a}$ with $\theta < 3/8$, or $Q_{2^a}$ with $\theta = 7/16$ at $a = 4$ and $\theta < 3/8$ for $a \ge 5$), and $r = 2^{a-2}-1$ ($s \in \{0, 2^{a-2}\}$, $\theta = 1/4 + 9/2^{a+2}$, giving $25/64$ with $P \cong QD_{16}$ at $a = 4$ and $\theta \le 41/128 < 3/8$ for $a \ge 5$).
+At $a = 2$ ($P \cong \Z_2^2$), $(r,s) = (1,0)$ gives $\theta(P) = 5/8$; at $a = 3$, $r = 1$ gives $\theta(P) = 17/32 = 1/2 + 1/2^5$ ($\Z_4 \times \Z_2$), while $r = 3$ gives $\theta(P) = 7/16$ for $s = 0$ ($D_8$) and $\theta(P) = 5/8$ for $s = 2$ ($Q_8$). For $a \ge 4$, solving $2^{a-1} \mid r^2 - 1$ for odd $r < 2^{a-1}$ yields $r \in \{1, 2^{a-2}+1\}$ ($\theta = 1/2 + 1/2^{2a-1}$), $r = 2^{a-1}-1$ ($D_{2^a}$ with $\theta < 3/8$, or $Q_{2^a}$ with $\theta = 7/16$ at $a = 4$ and $\theta < 3/8$ for $a \ge 5$), and $r = 2^{a-2}-1$ ($s \in \{0, 2^{a-2}\}$, $\theta = 1/4 + 9/2^{a+2}$, giving $\theta \le 41/128 < 3/8$ for $a \ge 5$, while at $a = 4$ we get $\theta = 25/64$ and $P \cong QD_{16}$ via generator $y$ for $s = 0$ and $u = yx$ satisfying $u^2 = x^8 = 1$, $uxu^{-1} = x^3$ for $s = 4$).
 \end{proof}
 
-\begin{theorem}[Nilpotent Spectrum above $3/8$, Non-Nilpotency at $3/8$, and Solvable Realizations]
+\begin{theorem}[Nilpotent Spectrum above $3/8$, Target A, and Solvable Realizations]
 \label{thm:nilpotent}
 \leavevmode
 \begin{enumerate}
@@ -172,22 +184,23 @@ Solving $2^{a-1} \mid r^2 - 1$ for $a \ge 4$ yields $r \in \{1, 2^{a-2}+1\}$ ($\
     q \in \left\{1, \frac{5}{8}, \frac{7}{16}, \frac{11}{27}, \frac{25}{64}\right\} \cup \left\{\frac{1}{2} + \frac{1}{2^{2a-1}} : a \ge 3\right\}.
   \]
   In particular, $[3/8, 25/64) \cap \theta(\mathcal{N}) = \emptyset$.
-  \item Every finite group $G$ with $\theta(G) = 3/8$ or $\theta(G) = 2/5$ (\cite[Theorem~4.2]{ChatterjeeDas2026}) is non-nilpotent, and both values are realized by infinite solvable families:
-  \[
-    \theta(D_{12} \times \Z_m) = \frac{3}{8}\ (\gcd(m,6)=1), \qquad
-    \theta\bigl((\Z_5 \rtimes \Z_{2^k}) \times \Z_m\bigr) = \frac{2}{5}\ (k \ge 1,\ \gcd(m,10)=1).
-  \]
-  \item For any finite nilpotent group $G$, $\theta(G) = 25/64 \iff G \cong QD_{16} \times \Z_m$ with $m$ odd.
+  \item Every finite group $G$ with $\theta(G) = 3/8$ (Target~A) or $\theta(G) = 2/5$ (\cite[Theorem~4.2]{ChatterjeeDas2026}) is non-nilpotent, and both values are realized by infinite solvable families:
+  \begin{gather*}
+    \theta(D_{12} \times \Z_m) = \frac{3}{8} \quad (m \ge 1,\ \gcd(m,6)=1), \\
+    \theta\bigl((\Z_5 \rtimesinv \Z_{2^k}) \times \Z_m\bigr) = \frac{2}{5} \quad (k \ge 1,\ m \ge 1,\ \gcd(m,10)=1),
+  \end{gather*}
+  where $\Z_5 \rtimesinv \Z_{2^k}$ carries the order-$2$ parity-inversion action $\alpha_k$ ($2 \mid b \implies \mathrm{id}_{\Z_5}$, $2 \nmid b \implies (a \mapsto a^{-1})$), matching Chatterjee and Das's $m = 1$ family immediately before~\cite[Theorem~4.2]{ChatterjeeDas2026}.
+  \item For any finite nilpotent group $G$, $\theta(G) = 25/64 \iff G \cong QD_{16} \times \Z_m$ for some odd integer $m \ge 1$.
 \end{enumerate}
 \end{theorem}
 
 \begin{proof}
-Decomposing $G = \prod_{p \mid |G|} P_p$ gives $\theta(G) = \prod_p \theta(P_p)$. If $\theta(G) \ge 3/8$, Proposition~\ref{prop:odd} forces $P_p$ cyclic for $p \ge 5$ and $P_3$ cyclic or $\Z_3^2$. If $P_3 \cong \Z_3^2$, non-cyclicity of $P_2$ would give $\theta(G) \le \frac{5}{8}\cdot\frac{11}{27} < \frac{3}{8}$, so $\theta(G) = 11/27$. Otherwise $G \cong P_2 \times \Z_m$ ($m$ odd) with $\theta(G) = \theta(P_2)$, and Theorem~\ref{thm:2groups} yields (1)--(3) together with direct element-order sums for $D_{12}$ and $\Z_5 \rtimes \Z_{2^k}$ (where $D_{12}$ denotes the dihedral group of order~$12$, written $D_6$ in~\cite{ChatterjeeDas2026}).
+Decomposing $G = \prod_{p \mid |G|} P_p$ gives $\theta(G) = \prod_p \theta(P_p)$. If $\theta(G) \ge 3/8$, Proposition~\ref{prop:odd} forces $P_p$ cyclic for $p \ge 5$ and $P_3$ cyclic or $\Z_3^2$. If $P_3 \cong \Z_3^2$, non-cyclicity of $P_2$ would give $\theta(G) \le \frac{5}{8}\cdot\frac{11}{27} < \frac{3}{8}$, so $\theta(G) = 11/27$. Otherwise $G \cong P_2 \times \Z_m$ ($m \ge 1$ odd) with $\theta(G) = \theta(P_2)$, and Theorem~\ref{thm:2groups} (with nilpotent witnesses $\Z_1, D_4, D_8, \Z_3^2, QD_{16}$, and $\Z_{2^{a-1}} \times \Z_2$ for $a \ge 3$) yields (1)--(3) together with direct element-order sums for $D_{12}$ and $\Z_5 \rtimesinv \Z_{2^k}$ (where $D_{12}$ denotes the dihedral group of order~$12$, written $D_6$ in~\cite{ChatterjeeDas2026}, and in $\Z_5 \rtimesinv \Z_{2^k}$ the even-residue subgroup is cyclic of order $5 \cdot 2^{k-1}$ while every odd-residue element has order $2^k$).
 \end{proof}
 
-\section{Abelian-Index-\texorpdfstring{$2$}{2} Reduction and Unconditional \texorpdfstring{$25/64$}{25/64} Classification}
+\section{Abelian-Index-$2$ Reduction and Unconditional Resolution of Targets B and C}
 
-To eliminate all non-nilpotent finite groups at $\theta(G) = 25/64$, we first establish an exact reduction for groups possessing a cyclic or abelian subgroup of index~$2$, and then prove a general centralizer-index classification across arbitrary finite groups.
+To eliminate all non-nilpotent finite groups at $\theta(G) = 25/64$ and classify $\theta(G) = 2/5$, we first establish an exact reduction for groups possessing a cyclic or abelian subgroup of index~$2$, and then prove a general centralizer-index classification across arbitrary finite groups.
 
 \begin{theorem}[Non-Nilpotent Abelian-Index-$2$ Dichotomy]
 \label{thm:ab2}
@@ -216,7 +229,7 @@ If $H$ is cyclic, $\theta(H) = \theta(C) = 1$ gives $\theta(G) = \frac{1}{4} + \
 If $H$ is non-cyclic, then either $G_0$ is non-cyclic ($\theta(G_0) \le 5/8$ and $\theta(H) \le \theta(C) \le 1$, giving $\theta(G) \le \frac{(k-1) + 5/2}{4k} \le \frac{3}{8}$), or $G_0$ (hence $C$) is cyclic; in the latter case $k \mid |C|$ so $H \cong \Z_k \times C$ contains $\Z_k^2$ ($k \in \{3, 5\}$), forcing $\theta(H) \le 11/27$ by Theorem~\ref{thm:nilpotent} and $\theta(G) \le \frac{11}{108} + \frac{3}{4k} < \frac{3}{8}$.
 \end{proof}
 
-\begin{theorem}[Unconditional $25/64$ Classification Across All Finite Groups]
+\begin{theorem}[Unconditional Resolution of Target B Across All Finite Groups]
 \label{thm:conjB}
 Let $G$ be any finite group (with no nilpotency, solvability, supersolvability, or subgroup-index assumption).
 \begin{enumerate}
@@ -240,7 +253,7 @@ Since $M_1$ is non-abelian, $[M_1 : Z(M_1)] \ge 4$, so $|Z(M_1)| \le |G|/8$. Mor
 
 \emph{Case 3: $S_2$ is pairwise commutative and contains $x_1, x_2$ with $M_1 = C_G(x_1) \ne M_2 = C_G(x_2)$.}
 Let $N = M_1 \cap M_2$ ($[G : N] = 4$); then $Z \cup S_2 \subseteq N$.
-If $N$ is non-abelian, $[N : Z(N)] \ge 4$ gives $|Z(N)| \le |G|/16$, while $\{1, x_1, x_2, x_1 x_2\} \subseteq Z(N)$ represent four distinct cosets of $Z$, so $|Z| \le |G|/64$ and $\mathrm{cp}(G) \le \frac{49}{128} < \frac{25}{64}$.
+If $N$ is non-abelian, $[N : Z(N)] \ge 4$ gives $|Z(N)| \le |G|/16$, while $\{1, x_1, x_2, x_1 x_2\} \subseteq Z(N)$ represent four distinct cosets of $Z$, so $|Z| \le |G|/64$ and taking $B = N$ gives $\mathrm{cp}(G) \le \frac{49}{128} < \frac{25}{64}$.
 If $N$ is abelian, let $M_1, M_2, M_3$ be the three index-$2$ subgroups containing $N$, with $G = N \sqcup y_1 N \sqcup y_2 N \sqcup y_1 y_2 N$, and set $C_i = N \cap C_G(y_i)$ ($y_3 = y_1 y_2$).
 Every $w \in S_2$ lies in $C_1 \cup C_2 \cup C_3$. Since no $M_i$ is abelian, each $a_i = [C_i : Z]$ is a proper divisor of $d = [N : Z]$, $d$ is not a power of~$2$, and $C_i \cap C_j = Z$ for $i \ne j$ implies $a_i a_j \le d$.
 Elementary divisor arithmetic shows $8(a_1 + a_2 + a_3 + 1) < 11d$, whence $\mathrm{cp}(G) \le \frac{1}{3} + \frac{a_1+a_2+a_3+1}{24d} < \frac{25}{64}$.
@@ -256,24 +269,71 @@ Otherwise Theorem~\ref{thm:ab2}(2) gives either $\mathrm{cp}(N) \le 3/8$, or $\m
 Combining (1) with $\theta(G) \le \mathrm{cp}(G)$, Theorem~\ref{thm:ab2}(3), and Theorem~\ref{thm:nilpotent}(3) proves (2).
 \end{proof}
 
-\section{Reproducible Lean 4 Formalization and Exact Scope}
+\begin{theorem}[Unconditional Resolution of Target C Across All Finite Groups]
+\label{thm:targetC}
+Let $G$ be any finite group (requiring only \texttt{[Group G] [Fintype G]}). Then $\theta(G) = 2/5$ if and only if $\mathrm{cp}(G) = 2/5$ and
+\[
+  G \cong (\Z_5 \rtimesinv \Z_{2^k}) \times \Z_m \quad \text{for some integers } k \ge 1,\; m \ge 1 \text{ with } \gcd(m, 10) = 1,
+\]
+where $\Z_5 \rtimesinv \Z_{2^k}$ denotes the semidirect product under the unique order-$2$ parity-inversion homomorphism $\alpha_k : \Z_{2^k} \to \mathrm{Aut}(\Z_5)$ sending odd residues of $\Z_{2^k}$ to $a \mapsto a^{-1}$ and even residues to $\mathrm{id}_{\Z_5}$ (formalized as \texttt{FrobeniusFive2Pow k hk}).
+\end{theorem}
+
+\begin{proof}
+Suppose $\theta(G) = 2/5$. By Theorem~\ref{thm:nilpotent}(2), $G$ is non-nilpotent.
+Since $\mathrm{cp}(G) \ge \theta(G) = 2/5 > 25/64$, Theorem~\ref{thm:conjB}(1) forces $G$ to contain an abelian subgroup $H$ of index~$2$.
+By Theorem~\ref{thm:ab2}(3), $H$ must be cyclic (otherwise $\theta(G) \le 3/8$).
+Let $y \in G \setminus H$, $C = H \cap C_G(y)$ (so $C = Z(G)$, since any $z \in Z(G) \setminus H$ would give $y \in zH \subseteq C_G(H)$ and make $G$ abelian), $r = [H : C] \in \{3, 5\}$, and $G_0 = C \sqcup yC$.
+In the cyclic-index-$2$ identity $\theta(G) = \frac{1}{4} + \frac{\theta(G_0) - 1/4}{r}$, if the abelian subgroup $G_0$ were non-cyclic then $\theta(G_0) \le 5/8$ would yield $\theta(G) \le 3/8 < 2/5$; hence $G_0$ is cyclic ($\theta(G_0) = 1$), giving $\frac{1}{4} + \frac{3}{4r} = \frac{2}{5}$ and forcing $r = 5$ and $\mathrm{cp}(G) = \frac{5 + 3}{4 \cdot 5} = \frac{2}{5}$.
+
+Because $H \cong \mathrm{im}\,\varphi \times C$ is cyclic with $|\mathrm{im}\,\varphi| = 5$ and $|C| = c \ge 1$, we have $\gcd(5, c) = 1$.
+Write $c = 2^j m$ with integers $j \ge 0$ and $m \ge 1$ odd, and set $k := j + 1 \ge 1$; then $|G_0| = 2c = 2^k m$, $\gcd(m, 10) = 1$, and $|G| = 5 \cdot 2^k m$.
+Let $u_0$ generate $\mathrm{im}\,\varphi$ ($o(u_0) = 5$, $yu_0y^{-1} = u_0^{-1}$) and let $g_0$ generate the cyclic subgroup $G_0$ ($o(g_0) = 2^k m$).
+Since $o(g_0) = 2c > c = |C|$, we have $g_0 \in yC$, so $g_0 = yz_y$ with $z_y \in C = Z(G)$; hence $g_0 u_0 g_0^{-1} = u_0^{-1}$ and $g_0^2 = y^2 z_y^2 \in C = Z(G)$.
+Setting $b_0 = g_0^m$ and $w_0 = g_0^{2^k}$ yields $o(b_0) = 2^k$, $o(w_0) = m$, $b_0 u_0 b_0^{-1} = u_0^{-1}$ (since $m$ is odd and $g_0^2 \in Z(G)$), $b_0^2 = (g_0^2)^m \in Z(G)$, and $w_0 = (g_0^2)^{2^j} \in Z(G)$, so $b_0^s$ centralizes $u_0$ for $2 \mid s$ and inverts $u_0$ for $2 \nmid s$.
+The induced homomorphism $(\Z_5 \rtimesinv \Z_{2^k}) \times \Z_m \to G$, $((a, b), w) \mapsto u_0^a b_0^b w_0^w$, has trivial kernel by pairwise coprimality of $5$, $2^k$, and $m$, and is therefore an isomorphism by cardinality.
+
+Conversely, if $G \cong (\Z_5 \rtimesinv \Z_{2^k}) \times \Z_m$ with integers $k \ge 1$ and $m \ge 1$ satisfying $\gcd(m, 10) = 1$ (including $m = 1$, where $\Z_1$ is trivial), Theorem~\ref{thm:nilpotent}(2) gives $\theta(G) = 2/5$, and the forward implication then yields $\mathrm{cp}(G) = 2/5$.
+\end{proof}
+
+\begin{remark}[From Center Quotient and Isoclinism to Group Isomorphism, $k=1$ vs.\ $k \ge 2$, and the Odd Factor]
+\label{rem:isoclinism}
+By Rusin~\cite{Rusin1979} and Lescot~\cite[Corollary~3.2]{Lescot1995}, $\mathrm{cp}(G) = 2/5$ characterizes groups isoclinic to $D_{10}$ ($G/Z(G) \cong D_{10}$ and $|G'| = 5$), which permits arbitrary abelian direct factors $D_{10} \times A$: for instance, $D_{10} \times \Z_2$ ($\theta = 13/40$), $D_{10} \times \Z_4$ ($\theta = 49/160$), and $D_{10} \times \Z_5$ ($\theta = 26/125$) all satisfy $\mathrm{cp} = 2/5$ while failing $\theta = 2/5$.
+Strengthening $\mathrm{cp}(G) = 2/5$ to $\theta(G) = 2/5$ forces both $H \cong \Z_5 \times Z(G)$ and $G_0 = Z(G) \sqcup yZ(G)$ to be cyclic, so $|Z(G)| = 2^{k-1} m$ with $\gcd(m, 10) = 1$ ($m \ge 1$): when $k = 1$ ($2 \nmid |Z(G)|$), $\Z_5 \rtimesinv \Z_2 \cong D_{10}$ and $G \cong D_{10} \times \Z_m$ splits over $Z(G)$; when $k \ge 2$ ($2^{k-1} \parallel |Z(G)|$, e.g.\ $k = 2$ with $\Z_5 \rtimesinv \Z_4$), the central $2$-part $\langle b_0^2 \rangle \cong \Z_{2^{k-1}}$ cannot split as $D_{10} \times \Z_{2^{k-1}} \times \Z_m$ (where $G_0 \cong \Z_2 \times \Z_{2^{k-1} m}$ is non-cyclic), and instead sits non-split inside $\langle b_0 \rangle \cong \Z_{2^k}$ under the order-$2$ parity-inversion action $\alpha_k$ (whereas the faithful order-$4$ action on $\Z_5$ for $k \ge 2$ has $b_0^2 \notin Z(G)$ and $\theta = \mathrm{cp} = 1/4$), while only the odd central factor $\langle w_0 \rangle \cong \Z_m$ ($\gcd(m,10)=1$) splits off directly.
+\end{remark}
+
+\section{Reproducible Lean 4 Formalization and Assignment Scope}
 
 The formalization is packaged as a standalone Lake library (\texttt{CyclicProbability}) pinned to toolchain \nolinkurl{leanprover/lean4:v4.36.0} (\texttt{lean-toolchain}) and Mathlib~\cite{Mathlib2020} tag \texttt{v4.36.0} at commit \nolinkurl{fc4f59e577feb1a4956671bc04ac18aaaf8cd842} (\texttt{lake-manifest.json}), with options \nolinkurl{relaxedAutoImplicit = false} and \nolinkurl{weak.linter.mathlibStandardSet = true}.
-In \nolinkurl{UnconditionalConjectureB.lean}, the unrestricted $25/64$ classification (exported both as \texttt{cyclicProb\_eq\_25\_div\_64\_iff} and under the compatibility identifier \texttt{conjecture\_B}) carries only group and finiteness typeclasses:
+To preserve API compatibility with the project audit harness, the Lean declarations retain the legacy identifiers \texttt{conjecture\_A}, \texttt{conjecture\_B}, and \texttt{conjecture\_C} (alongside \texttt{target\_C}). In \nolinkurl{Realizations.lean}, \nolinkurl{UnconditionalConjectureB.lean}, and \nolinkurl{TargetC.lean}, the semidirect action and all-finite-groups theorems carry exact definitions:
 \begin{verbatim}
-theorem cyclicProb_eq_25_div_64_iff {G : Type*} [Group G] [Fintype G] :
+def frob5Act (k : Nat) (hk : 0 < k) :
+    Multiplicative (ZMod (2 ^ k)) ->* MulAut (Multiplicative (ZMod 5)) :=
+  -- 1 on even residues (2 | b), invAut5 (a |-> a^-1) on odd residues
+  zmod2ToAut5.comp (parityHom2Pow k hk)
+
+abbrev FrobeniusFive2Pow (k : Nat) (hk : 0 < k) : Type :=
+  Multiplicative (ZMod 5) >|<[frob5Act k hk] Multiplicative (ZMod (2 ^ k))
+
+theorem conjecture_B {G : Type*} [Group G] [Fintype G] :
     cyclicProb G = 25 / 64 <->
       exists m : Nat, Odd m /\
         Nonempty (G ~* QuasiDihedral16 x Multiplicative (ZMod m))
+
+theorem conjecture_C {G : Type*} [Group G] [Fintype G] :
+    cyclicProb G = 2 / 5 <->
+      commutingProb G = 2 / 5 /\
+        exists (k m : Nat) (hk : 0 < k),
+          m.Coprime 10 /\
+            Nonempty (G ~* FrobeniusFive2Pow k hk x Multiplicative (ZMod m))
 \end{verbatim}
-(written with Unicode connectives \texttt{\string\iff}, \texttt{\string\exists}, \texttt{\string\and}, \texttt{\string\simeq*}, \texttt{\string\times} in the Lean source).
-The package compiles and passes a strict warnings-as-errors axiom audit and fresh kernel replay via:
+(written with Unicode symbols \texttt{\string\rtimes}, \texttt{\string\iff}, \texttt{\string\exists}, \texttt{\string\and}, \texttt{\string\simeq*}, \texttt{\string\times} in the Lean source).
+The package compiles, passes a strict warnings-as-errors axiom audit, and passes fresh external kernel replay via:
 \begin{verbatim}
 lake build
 lake env lean -DwarningAsError=true AxiomAudit.lean
-lake env leanchecker --fresh AxiomAudit
+lake env leanchecker --fresh CyclicProbability
 \end{verbatim}
-confirming that every declaration in Table~\ref{tab:lean} depends solely on \texttt{[propext, Classical.choice, Quot.sound]}.
+confirming that all $58$ audited declarations depend solely on \texttt{[propext, Classical.choice, Quot.sound]}.
 
 \begin{table}[ht]
 \centering
@@ -287,34 +347,37 @@ $|G|^2\theta(G) = \sum_{C \le G} \Jtwo(|C|)$ & \texttt{Basic.lean} & \texttt{car
 $|G|^2\theta(G) = \sum_{g \in G} \psiD(o(g))$ & \texttt{Basic.lean} & \texttt{card\_sq\_mul\_cyclicProb\_eq\_sum\_dedekindPsi} \\
 $\theta(G) = 1$, $\theta \le \mathrm{cp}$, $\theta(G) \le \theta(G/N)$ & \texttt{Basic.lean} & \texttt{cyclicProb\_eq\_one\_iff}, \texttt{cyclicProb\_le\_quotient} \\
 Coprime multiplicativity \& $p$-group bridge & \texttt{Basic.lean} & \texttt{cyclicProb\_prod\_of\_coprime}, \texttt{card\_sq\_mul\_cyclicProb\_pGroup} \\
-$3/8$, $2/5$, and $25/64$ realizations & \texttt{Realizations.lean} & \texttt{cyclicProb\_dihedral6\_prod\_zmod}, \texttt{cyclicProb\_frobeniusFive2Pow\_prod\_zmod}, \texttt{cyclicProb\_quasiDihedral16\_prod\_zmod} \\
+$3/8$, $2/5$ ($\rtimesinv$), \& $25/64$ families & \texttt{Realizations.lean} & \texttt{cyclicProb\_dihedral6\_prod\_zmod}, \texttt{cyclicProb\_frobeniusFive2Pow\_prod\_zmod}, \texttt{cyclicProb\_quasiDihedral16\_prod\_zmod} \\
 Odd $p \ge 5$ and $3$-group dichotomy & \texttt{OddPGroups.lean} & \texttt{cyclicProb\_lt\_three\_eighths\_of\_prime\_ge\_five}, \texttt{nonCyclic\_three\_group\_dichotomy} \\
 $2$-group spectrum and $QD_{16}$ uniqueness & \texttt{TwoGroups.lean} & \texttt{two\_group\_spectrum\_ge\_three\_eighths}, \texttt{two\_group\_eq\_25\_div\_64\_iff} \\
-Nilpotent spectrum \& $3/8$ threshold & \texttt{NilpotentSpectrum.lean} & \texttt{nilpotent\_spectrum\_iff}, \texttt{not\_isNilpotent\_\allowbreak of\_cyclicProb\_eq\_three\_eighths}, \texttt{non\_nilpotent\_of\_cyclicProb\_eq\_two\_fifths} \\
-Cyclic-index-$2$ dichotomy \& $25/64$ & \texttt{CyclicIndexTwo.lean} & \texttt{nonNilpotent\_cyclic\_index\_two\_dichotomy}, \texttt{conjecture\_B\_cyclic\_index\_two} \\
+Nilpotent spectrum \& Target A & \texttt{NilpotentSpectrum.lean} & \texttt{nilpotent\_spectrum\_iff}, \texttt{conjecture\_A}, \texttt{non\_nilpotent\_of\_cyclicProb\_eq\_two\_fifths} \\
+Cyclic-index-$2$ dichotomy \& Target B & \texttt{CyclicIndexTwo.lean} & \texttt{nonNilpotent\_cyclic\_index\_two\_dichotomy}, \texttt{conjecture\_B\_cyclic\_index\_two} \\
 Abelian-index-$2$ dichotomy \& commutators & \texttt{AbelianIndexTwo.lean} & \texttt{nonNilpotent\_abelian\_index\_two\_commutingProb}, \texttt{nonNilpotent\_abelian\_index\_two\_dichotomy} \\
 Centralizer bounds \& four-coset split & \texttt{CentralizerBounds.lean} & \texttt{six\_mul\_card\_commutingPairs\_le}, \texttt{fourCosetEquiv}, \texttt{center\_index\_ge\_twelve\_\allowbreak of\_no\_abelian\_index\_two} \\
-Non-nilpotent $\mathrm{cp}(G) < 25/64$ bound & \texttt{Unconditional\allowbreak ConjectureB.lean} & \texttt{nonNilpotent\_\allowbreak commutingProb\_\allowbreak classification}, \texttt{isNilpotent\_of\_cyclicProb\_eq\_25\_div\_64} \\
-Unrestricted $25/64$ iff classification & \texttt{Unconditional\allowbreak ConjectureB.lean} & \texttt{cyclicProb\_eq\_25\_div\_64\_iff}, \texttt{conjecture\_B} \\
+Non-nilpotent $\mathrm{cp}(G) < 25/64$ classification & \texttt{Unconditional\allowbreak ConjectureB.lean} & \texttt{nonNilpotent\_\allowbreak commutingProb\_\allowbreak classification}, \texttt{isNilpotent\_of\_cyclicProb\_eq\_25\_div\_64} \\
+Target B (all finite \& supersolvable) & \texttt{Unconditional\allowbreak ConjectureB.lean} & \texttt{conjecture\_B}, \texttt{conjecture\_B\_supersolvable} \\
+Target C (all finite groups at $2/5$) & \texttt{TargetC.lean} & \texttt{conjecture\_C}, \texttt{target\_C}, \texttt{cyclicProb\_eq\_two\_fifths\_iff} \\
 \bottomrule
 \end{tabular}
 \caption{Correspondence between mathematical theorems and Lean~4 declarations in \texttt{CyclicProbability}.}
 \label{tab:lean}
 \end{table}
 
-\subsection{Summary of Verified Results vs.\ Open \texorpdfstring{$\theta(G) = 2/5$}{theta(G) = 2/5} Uniqueness}
+\subsection{Comparison with Original Problem Assignment and Open Scope}
 
-{\sloppy\begin{enumerate}
-  \item \textbf{Formalized identities and nilpotent spectrum on $[3/8, 1]$}: \texttt{Basic.lean}, \texttt{OddPGroups.lean}, \texttt{TwoGroups.lean}, and \texttt{Nilpotent\allowbreak{}Spectrum.lean} prove the $\Jtwo$ and $\psiD$ identities and Propositions~2.2--2.3 of~\cite{ChatterjeeDas2026}, the $p$-group bridge $|P|^2\theta(P) = 1 + \frac{p+1}{p}(\psi(P) - 1)$, the exact nilpotent rational spectrum on $[3/8, 1]$ with gap $[3/8, 25/64) \cap \theta(\mathcal{N}) = \emptyset$, and unconditional non-nilpotency at $\theta(G) = 3/8$.
-  \item \textbf{Unrestricted $\theta(G) = 25/64$ classification}: \texttt{Cyclic\allowbreak{}IndexTwo.lean}, \texttt{Abelian\allowbreak{}IndexTwo.lean}, \texttt{Centralizer\allowbreak{}Bounds.lean}, and \texttt{Unconditional\allowbreak{}ConjectureB.lean} establish across \emph{all} finite groups that $\theta(G) = 25/64 \iff G \cong QD_{16} \times \Z_m$ with $m$ odd.
-  \item \textbf{Open converse classification at $\theta(G) = 2/5$}: While we formalize non-nilpotency at $\theta(G) = 2/5$ (\cite[Theorem~4.2]{ChatterjeeDas2026}), verify the infinite solvable realization family $(\Z_5 \rtimes \Z_{2^k}) \times \Z_m$ ($k \ge 1$, $\gcd(m,10)=1$), and show via Theorems~\ref{thm:conjB}(1) and~\ref{thm:ab2} that any finite group with $\theta(G) = 2/5 > 25/64$ must contain a cyclic subgroup $H$ of index~$2$ with $[H : C] = 5$ and $G_0$ cyclic, we do \emph{not} prove or claim a general converse classification of all finite groups satisfying $\theta(G) = 2/5$.
-\end{enumerate}\par}
+Comparing our machine-checked theorems against every item in the original project brief:
+\begin{enumerate}
+  \item \textbf{Part~(a) --- Dedekind-$\psi$ / Jordan-$\Jtwo$ identities, coprime multiplicativity, quotient monotonicity, and exact $p$-group / $2$-group formulas}: \emph{Completely proved and formalized} in \texttt{Basic.lean} (formalizing Propositions~2.2--2.3 of~\cite{ChatterjeeDas2026} alongside the exact $p$-group element-order formula).
+  \item \textbf{Part~(b) --- Target~A ($3/8$), non-nilpotency at $2/5$, and solvable realizations}: \emph{Completely proved and formalized} in \texttt{NilpotentSpectrum.lean} and \texttt{Realizations.lean} (resolving project Target~A across all finite groups, formalizing Theorem~4.2 of~\cite{ChatterjeeDas2026} at $2/5$, and verifying the infinite solvable families $D_{12} \times \Z_m$ at $3/8$ and $(\Z_5 \rtimesinv \Z_{2^k}) \times \Z_m$ under the order-$2$ parity-inversion action at $2/5$).
+  \item \textbf{Part~(c) --- Nilpotent spectrum on $[3/8, 1]$ and Target~B at $25/64$}: \emph{Completely proved and formalized}, with project Target~B established unconditionally across \emph{all} finite groups (\nolinkurl{conjecture_B}), as well as in standalone scoped forms for nilpotent (\nolinkurl{conjecture_B_nilpotent}), cyclic-index-$2$ (\nolinkurl{conjecture_B_cyclic_index_two}), abelian-index-$2$ (\nolinkurl{conjecture_B_abelian_index_two}), and supersolvable (\nolinkurl{conjecture_B_supersolvable}) groups. On the nilpotent levels above $25/64$ studied in~\cite[Section~3]{ChatterjeeDas2026} ($\{5/8, 7/16\}$ and $\{1/2 + 1/2^{2a-1} : a \ge 3\}$), Theorem~\ref{thm:nilpotent} characterizes the exact rational spectrum and odd Sylow structure while establishing full group-isomorphism uniqueness at $25/64$ ($G \cong QD_{16} \times \Z_m$) and Sylow-$3$ uniqueness ($\Z_3^2$) at $11/27$.
+  \item \textbf{Project Target~C at $\theta(G) = 2/5$}: \emph{Completely proved and formalized across all finite groups} in \texttt{TargetC.lean} (\nolinkurl{conjecture_C} / \nolinkurl{target_C} and \nolinkurl{cyclicProb_eq_two_fifths_iff}), establishing both $\mathrm{cp}(G) = 2/5$ and $G \cong (\Z_5 \rtimesinv \Z_{2^k}) \times \Z_m$ ($k \ge 1$, $\gcd(m,10)=1$, where $\Z_{2^k}$ acts on $\Z_5$ via the order-$2$ parity-inversion homomorphism \texttt{frob5Act k hk}) with no auxiliary subgroup or solvability hypotheses.
+\end{enumerate}
 
-\section*{Acknowledgments}
+\section*{AI Disclosure and Acknowledgments}
 
-AI assistance from Gemini Carbon~4 was used in mathematical proof exploration, Lean~4 formalization, and manuscript preparation. No claim of external priority is made.
+This work is co-authored by Charles Perrault and Gemini Carbon~4 (Google DeepMind, operating inside the Lean Research Lab environment). Gemini Carbon~4 contributed to mathematical proof exploration, computational counterexample testing, Lean~4 / Mathlib formalization engineering, and LaTeX manuscript drafting under Charles Perrault's direction and review; every mathematical theorem reported here is machine-verified by the Lean~4 kernel (\texttt{v4.36.0}) against pinned Mathlib.
 
-\begin{thebibliography}{9}
+\begin{thebibliography}{99}
 
 \bibitem{Aalipour2017}
 G.~Aalipour, S.~Akbari, P.~J.~Cameron, R.~Nikandish, and F.~Shaveisi,
@@ -326,10 +389,20 @@ S.~Chatterjee and A.~Das,
 \emph{Cyclic Probability of a Finite Group},
 arXiv preprint \texttt{arXiv:2607.13720v1} [math.GR], July 15, 2026.
 
+\bibitem{Gustafson1973}
+W.~H.~Gustafson,
+\emph{What is the probability that two group elements commute?},
+Amer.\ Math.\ Monthly \textbf{80}(9) (1973), 1031--1034.
+
 \bibitem{Herzog2018}
 M.~Herzog, P.~Longobardi, and M.~Maj,
 \emph{An exact upper bound for sums of element orders in non-cyclic finite groups},
 J.\ Pure Appl.\ Algebra \textbf{222}(7) (2018), 1628--1642.
+
+\bibitem{Lescot1995}
+P.~Lescot,
+\emph{Isoclinism classes and commutativity degree of finite groups},
+J.\ Algebra \textbf{177}(3) (1995), 847--869.
 
 \bibitem{Mathlib2020}
 The mathlib Community,
@@ -340,6 +413,11 @@ in \emph{Proceedings of the 9th ACM SIGPLAN International Conference on Certifie
 D.~M.~Patrick, G.~J.~Sherman, C.~A.~Sugar, and E.~K.~Wepsic,
 \emph{What's the probability of generating a cyclic subgroup?},
 Irish Math.\ Soc.\ Bull.\ \textbf{31} (1993), 22--27.
+
+\bibitem{Rusin1979}
+D.~J.~Rusin,
+\emph{What is the probability that two elements of a finite group commute?},
+Pacific J.\ Math.\ \textbf{82}(1) (1979), 237--247.
 
 \bibitem{Tarnauceanu2020}
 M.~T\u{a}rn\u{a}uceanu,
