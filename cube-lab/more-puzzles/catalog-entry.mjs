@@ -1,4 +1,4 @@
-import { catalogSections } from '../puzzle-catalog.mjs?v=void-mastermorphix-port-1';
+import { catalogSections } from '../puzzle-catalog.mjs?v=sloppy-cube-port-1';
 
 const directory = document.querySelector('[data-puzzle-directory]');
 if (directory) {
