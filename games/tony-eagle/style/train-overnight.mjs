@@ -23,7 +23,7 @@ const CHAMPIONS_PATH = path.join(__dirname, 'champions.json');
 export const V2_HIDDEN = 32;
 export const V2_WEIGHTS = (INPUTS + 1) * V2_HIDDEN + (V2_HIDDEN + 1) * OUTPUTS;
 export const ELITE_COUNT = 3;
-export const ACTIVE_VERSION = 6;
+export const ACTIVE_VERSION = 7;
 
 export function preserveTopElites(ranked, count = ELITE_COUNT) {
   return ranked.slice(0, Math.min(count, ranked.length)).map(item => item.weights.slice());
@@ -100,8 +100,8 @@ function freshWeights(rng, variant = 0) {
   const spinSign = (variant % 4 < 2 ? 1 : -1) * 0.88;
 
   // Bias-compensated softsign baselines so airborne non-flip a[0] === 0, pure flip a[1] === 0, and flat grounded a[2] < 0
-  // Nodes 12 & 13 contribute 2 * (-1.75) * (-7.5/8.5) = +52.5/17 when o[19] === 0; subtract 52.5/17 so clear-path offset is exact 0.
-  w[bias(0)] = 1.35 + 0.90 * flipSign - (52.5 / 17);
+  // Nodes 12 & 13 contribute +52.5/17 when o[19]===0; Node 14 contributes (-2.10)*(-4/5) = +1.68 when o[16]===0.
+  w[bias(0)] = 1.35 + 0.90 * flipSign - (52.5 / 17) - 1.68;
   w[bias(1)] = (rng() - .5) * .02 + 0.89 * spinSign;
   w[bias(2)] = 0.55 + (rng() - .5) * .04;
   w[bias(3)] = 0; w[bias(4)] = 0; w[bias(5)] = 0;
@@ -170,6 +170,12 @@ function freshWeights(rng, variant = 0) {
     w[bR + 19] = -6.0; w[bR + INPUTS] = -7.5;
     w[outW(0, 13)] = -1.75;
   }
+  // Node 14: Straight-line precision speed-trim on Ramp 411 (>14.1 m/s -> Bridge 397) & close walls (exact +1.68 when o[16]===0)
+  {
+    const b = hOff(14);
+    w[b + 16] = 8.0; w[b + INPUTS] = -4.0;
+    w[outW(0, 14)] = -2.10;
+  }
   return w;
 }
 
@@ -190,7 +196,7 @@ export function evaluateRollout(map, weights, start, seed, ticks, physics, mirro
   const runTicks = ticks ?? roundLimitTicks(s);
   const tickScale = isUnity ? 2.5 : 1.0; // 100Hz vs 40Hz
 
-  let steerSum = 0, groundTicks = 0, leftTicks = 0, rightTicks = 0;
+  let steerSum = 0, groundTicks = 0, leftTicks = 0, rightTicks = 0, backwardsTicks = 0;
   let speedSum = 0, highSpeedTicks = 0, lowSpeedTicks = 0, unbrakedSpeedDropSum = 0;
   let straightRun = 0, stiffStraightTicks = 0;
   let weaveDir = 0, weaveTicks = 0, gentleWeaves = 0, twitchTicks = 0;
@@ -242,6 +248,7 @@ export function evaluateRollout(map, weights, start, seed, ticks, physics, mirro
       steerSum += st;
       if (st > .15) leftTicks++;
       else if (st < -.15) rightTicks++;
+      if (isUnity && s.acceleration < -0.015) backwardsTicks++;
       groundTicks++;
     }
   }
@@ -251,6 +258,7 @@ export function evaluateRollout(map, weights, start, seed, ticks, physics, mirro
   const meanSpeed = speedSum / Math.max(1, groundTicks);
   const highSpeedPct = 100 * highSpeedTicks / Math.max(1, groundTicks);
   const lowSpeedPct = 100 * lowSpeedTicks / Math.max(1, groundTicks);
+  const backwardsPct = 100 * backwardsTicks / Math.max(1, groundTicks);
   const netCircles = Math.abs(netYaw) / (2 * Math.PI);
   const normStiffStraightTicks = Math.round(stiffStraightTicks / tickScale);
   const normTwitchTicks = Math.round(twitchTicks / tickScale);
@@ -276,6 +284,7 @@ export function evaluateRollout(map, weights, start, seed, ticks, physics, mirro
     meanSpeed,
     highSpeedPct,
     lowSpeedPct,
+    backwardsPct,
     unbrakedSpeedDropSum,
     stiffStraightTicks: normStiffStraightTicks,
     gentleWeaves,
@@ -333,7 +342,8 @@ export function episodeFitness(ep, gen) {
 
   const steerBiasExcess = Math.max(0, Math.abs(ep.meanSteer) - .20);
   const circleExcess = Math.max(0, (ep.netCircles || 0) - 1.55);
-  const biasPenalty = steerBiasExcess * steerBiasExcess * 2200 + circleExcess * circleExcess * 2800 + farBoundaryPenalty;
+  const backwardsPenalty = Math.max(0, (ep.backwardsPct || 0) - 4.0) * 85;
+  const biasPenalty = steerBiasExcess * steerBiasExcess * 2200 + circleExcess * circleExcess * 2800 + farBoundaryPenalty + backwardsPenalty;
   const bailWeight = gen < 6 ? 220 : gen < 14 ? 460 : 820;
   const bailMult = gen < 8 ? 1 : Math.pow(.55, c.bails);
   const cappedScore = Math.min(ep.score, 7600);
@@ -473,17 +483,17 @@ if (!isMainThread) {
       const holdFit = holdouts.reduce((acc, h) => acc + episodeFitness(h, 25), 0) / holdouts.length;
       const flipCount = (home.events || []).filter(e => /NECK SNAPPER|BALLS OF STEEL|FLIPPER|TORNADO|DOLPHIN/.test(e.tag)).length;
       const nonLooping = home.netCircles < 1.85;
-      const fastClean = home.meanSpeed >= 15.0 && home.lowSpeedPct <= 12.0;
+      const fastClean = home.meanSpeed >= 15.0 && home.lowSpeedPct <= 12.0 && (home.backwardsPct || 0) <= 6.0;
       const showcaseCleanBonus =
-        (home.counts.bails === 0 ? 4500 : -4500 * home.counts.bails) +
+        (home.counts.bails === 0 ? 4500 : -18000 * home.counts.bails) +
         (homeMirror.counts.bails === 0 ? 550 : -550 * homeMirror.counts.bails) +
         (nonLooping ? 1200 : -4200) +
         (fastClean ? 900 : -3500) +
-        ((home.counts.highPlatforms || 0) >= 1 ? 1450 : 0) +
-        Math.min(3, flipCount) * 1550 +
-        Math.min(3, home.counts.ramps || 0) * 420 +
-        (home.counts.carves >= 2 && home.returnedToPark && fastClean && nonLooping && flipCount >= 1 ? 3200 : -2800) -
-        (home.counts.wallBumps || 0) * 520 -
+        ((home.counts.highPlatforms || 0) >= 1 ? 2200 : 0) +
+        Math.min(4, flipCount) * 1550 +
+        Math.min(4, home.counts.ramps || 0) * 650 +
+        (home.counts.carves >= 3 && home.returnedToPark && fastClean && nonLooping && flipCount >= 2 && (home.counts.ramps || 0) >= 1 ? 3600 : -2800) -
+        (home.counts.wallBumps || 0) * 580 -
         (home.counts.overtricks || 0) * 260;
       const selectionFitness = episodeFitness(home, 25) * .54 + episodeFitness(homeMirror, 25) * .20 + holdFit * .26 + showcaseCleanBonus;
       return { ...cand, home, homeMirror, holdFit, flipCount, selectionFitness };
@@ -529,6 +539,7 @@ if (!isMainThread) {
         obstacles: best.home.obstacles,
         leftPct: +best.home.leftPct.toFixed(1),
         rightPct: +best.home.rightPct.toFixed(1),
+        backwardsPct: +(best.home.backwardsPct || 0).toFixed(1),
         netCircles: +best.home.netCircles.toFixed(2),
         distance: Math.round(best.home.counts.distance)
       },
@@ -581,7 +592,7 @@ export function harvestChampions(checkpointRoot, classicList) {
     if (!fs.existsSync(fp)) return null;
     try {
       const rec = JSON.parse(fs.readFileSync(fp, 'utf8'));
-      return Array.isArray(rec?.weights) && rec.weights.length === V2_WEIGHTS && (rec?.version === ACTIVE_VERSION || rec?.version === 5) ? rec : null;
+      return Array.isArray(rec?.weights) && rec.weights.length === V2_WEIGHTS && (rec?.version === ACTIVE_VERSION || rec?.version === 6 || rec?.version === 5) ? rec : null;
     } catch {
       return null;
     }
@@ -654,7 +665,7 @@ export function harvestChampions(checkpointRoot, classicList) {
     return true;
   };
 
-  const isShowcaseClean = r => r.coveBails === 0 && (!r.metrics || ((r.metrics.meanSpeed ?? 15) >= 14.5 && (r.metrics.carves ?? 2) >= 2 && r.metrics.returnedToPark !== false && (r.metrics.netCircles ?? 1.0) < 1.95 && (r.metrics.flips ?? 1) >= 1));
+  const isShowcaseClean = r => r.coveBails === 0 && (!r.metrics || ((r.metrics.meanSpeed ?? 15) >= 14.5 && (r.metrics.carves ?? 2) >= 2 && r.metrics.returnedToPark !== false && (r.metrics.netCircles ?? 1.0) < 1.95 && (r.metrics.flips ?? 1) >= 1 && (r.metrics.ramps ?? 1) >= 1 && (r.metrics.highPlatforms ?? 1) >= 1 && (r.metrics.backwardsPct ?? 0) <= 8.0));
   const sortedLatest = [...latestRecords].sort((a, b) =>
     (b.generation - a.generation) ||
     ((isShowcaseClean(b) ? 1 : 0) - (isShowcaseClean(a) ? 1 : 0)) ||
@@ -680,8 +691,8 @@ export function harvestChampions(checkpointRoot, classicList) {
   for (const g of sortedMilestones) {
     if (tracks.length === 1 && tracks[0] === 'unity') {
       const candsAtG = milestoneRecords
-        .filter(r => r.generation === g && r.physics === 'unity')
-        .sort((a, b) => b.fitness - a.fitness);
+        .filter(r => r.generation === g && r.physics === 'unity' && (g < topMaxGen || atTopGen[0].coveBails > 0 || r.coveBails === 0))
+        .sort((a, b) => ((a.coveBails === 0 ? 0 : 1) - (b.coveBails === 0 ? 0 : 1)) || (b.fitness - a.fitness));
       let addedAtG = 0;
       for (const cand of candsAtG) {
         if (addRec(cand) && ++addedAtG >= 2) break;
@@ -733,7 +744,7 @@ if (isMainThread && process.argv[1] && path.resolve(process.argv[1]) === __filen
 
   const specs = [];
   for (let i = 0; i < islandsPerTrack * 2; i++) {
-    specs.push({ islandId: i, runId: 901 + i, physics: 'unity', styleVariant: i });
+    specs.push({ islandId: i, runId: 1001 + i, physics: 'unity', styleVariant: i });
   }
 
   console.log(JSON.stringify({

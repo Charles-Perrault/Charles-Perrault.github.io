@@ -70,9 +70,8 @@ score. Different tricks and spots earn more, and a flowing downhill carve
 after a ledge drop earns a line bonus. Bails cost points. The same trick or
 spot loses value quickly, and stationary hops do not score.
 
-The 822-weight MLP observes speed, heading, local terrain, and spot novelty.
-It chooses ground inputs and air tricks; a fixed controller executes the
-chosen trick with landing checks. Train with Node:
-`node style/train.mjs ./checkpoints 1 50 2026-12-10T15:00:00Z 100`.
-Specify a future UTC deadline. The trainer saves each generation's best
-network; the site's dropdown exposes selected snapshots.
+The 1,094-weight (`32`-hidden) `[Unity 1:1]` MLP observes speed, 3D orientation,
+parabolic hangtime, local park/hill geometry, and spot novelty to drive real
+`PlayerMove` controls directly at 100 Hz (`node games/tony-eagle/style/train-overnight.mjs train ./checkpoints 30 36 3`).
+The preserved 822-weight Classic Archive (`node style/train.mjs ./checkpoints 1 50 2026-12-10T15:00:00Z 100`)
+remains available in the skater dropdown.

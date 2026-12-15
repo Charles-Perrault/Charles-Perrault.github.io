@@ -401,5 +401,8 @@ test('default top champion completes a full 55s showcase with zero bails, green 
   assert.equal(roll.returnedToPark, true, 'Expected default champion to return to skatepark');
   assert.ok(roll.meanSpeed >= 14.5, `Expected high meanSpeed >= 14.5, got ${roll.meanSpeed}`);
   assert.ok(roll.netCircles < 2.0, `Expected non-looping trajectory, got ${roll.netCircles}`);
+  assert.ok((roll.backwardsPct ?? 0) < 8.0, `Expected forward-facing camera (<8% backwards), got ${roll.backwardsPct}%`);
+  assert.ok((roll.counts.ramps || 0) >= 1, `Expected >= 1 ramp launch in default showcase, got ${roll.counts.ramps}`);
+  assert.ok((roll.counts.highPlatforms || 0) >= 1, `Expected >= 1 central high-platform (397/349) mount in default showcase, got ${roll.counts.highPlatforms}`);
   assert.ok((roll.events || []).some(e => /NECK SNAPPER|BALLS OF STEEL/.test(e.tag)), 'Expected default showcase champion to land constant-rate NECK SNAPPER / BALLS OF STEEL flips');
 });

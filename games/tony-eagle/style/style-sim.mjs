@@ -256,7 +256,7 @@ export const UNITY_TRICK_VALUES = {
 };
 
 export function newRun(map, seed = 29, at = NORMAL_START, collect = false, physics = 'classic', version) {
-  const defaultVer = physics === 'classic' ? 1 : (physics === 'unity' ? 6 : 5);
+  const defaultVer = physics === 'classic' ? 1 : (physics === 'unity' ? 7 : 5);
   const effVer = version ?? defaultVer;
   const useUnity = physics === 'unity' || (effVer >= 6 && physics !== 'classic');
   const effPhysics = physics === 'classic' ? 'classic' : (useUnity ? 'unity' : physics);
@@ -557,7 +557,7 @@ function landedUnity(s, switchedOnLand, smoothSlopeLanding) {
 
 function recordUnityTakeoff(s, ollie) {
   resetCarve(s.carveLine);
-  s.air = 0; s.airHitWall = false; s.totalPitchDeg = 0; s.totalYawDeg = 0; s.flipGoalDeg = 0; s.didStartSpin = false; s.didAirSpin = false;
+  s.air = 0; s.airHitWall = false; s.totalPitchDeg = 0; s.totalYawDeg = 0; s.flipGoalDeg = 0; s.spinGoalDeg = 0; s.didStartSpin = false; s.didAirSpin = false;
   s.x0 = s.x; s.y0 = s.y; s.z0 = s.z; s.yaw0 = s.yaw;
   s.type0 = s.ground.type; s.id0 = s.ground.id;
   s.slope0 = Math.hypot(s.ground.gx, s.ground.gz);
@@ -1475,31 +1475,55 @@ export function decide(s, map, w, mirror = false) {
       }
     }
     const pitchSoFar = s.totalPitchDeg || 0;
-    if (s.jumping && !s.flipGoalDeg && pitchSoFar < 20) {
-      if (tLand * 217.8 >= 675) s.flipGoalDeg = 710;
-      else if (tLand * 217.8 >= 316) s.flipGoalDeg = 354;
+    const yawSoFar = s.totalYawDeg || 0;
+    if (s.version >= 7) {
+      if (s.jumping && !s.flipGoalDeg && !s.spinGoalDeg && pitchSoFar < 20 && yawSoFar < 20) {
+        if (tLand * 217.8 >= 675) s.flipGoalDeg = 710;
+        else if (s.counts.tricks % 4 === 2 && tLand * 220 >= 362) s.spinGoalDeg = 352;
+        else if (tLand * 217.8 >= 314) s.flipGoalDeg = 354;
+      }
+      const canFinishFlip = s.jumping && s.flipGoalDeg > 0 && pitchSoFar < s.flipGoalDeg && tLand > 0.04;
+      const canFinishSpin = s.spinGoalDeg > 0 && yawSoFar < s.spinGoalDeg && tLand > 0.04;
+      qUpU(s.qU, _v3a);
+      qForwardU(s.qU, _v3b);
+      const ah = Math.hypot(s.airVelUx, s.airVelUz) || 1;
+      const signAcc = s.acceleration < 0 ? -1 : 1;
+      const dfx = _v3b[0] * signAcc, dfz = _v3b[2] * signAcc;
+      const cosYaw = clamp((dfx * s.airVelUx + dfz * s.airVelUz) / ah, -1, 1);
+      const sinYaw = clamp((dfx * s.airVelUz - dfz * s.airVelUx) / ah, -1, 1);
+      o[7] = canFinishFlip ? 1.25 : -1.0;
+      o[8] = clamp(_v3b[1], -1, 1);
+      o[9] = clamp(_v3a[1], -1, 1);
+      o[10] = canFinishSpin ? 1.15 : -1.0;
+      // Align strictly toward 0 deg forward (sinYaw) when not actively flipping/spinning so landings never reverse camera
+      o[11] = (s.flipGoalDeg > 0 || canFinishSpin) ? 0 : clamp(sinYaw * sgn * 1.6, -1, 1);
+      o[12] = clamp(cosYaw, -1, 1);
+    } else {
+      if (s.jumping && !s.flipGoalDeg && pitchSoFar < 20) {
+        if (tLand * 217.8 >= 675) s.flipGoalDeg = 710;
+        else if (tLand * 217.8 >= 316) s.flipGoalDeg = 354;
+      }
+      const canFinishFlip = s.jumping && s.flipGoalDeg > 0 && pitchSoFar < s.flipGoalDeg && tLand > 0.04;
+      qUpU(s.qU, _v3a);
+      qForwardU(s.qU, _v3b);
+      const ah = Math.hypot(s.airVelUx, s.airVelUz) || 1;
+      const signAcc = s.acceleration < 0 ? -1 : 1;
+      const dfx = _v3b[0] * signAcc, dfz = _v3b[2] * signAcc;
+      const cosYaw = clamp((dfx * s.airVelUx + dfz * s.airVelUz) / ah, -1, 1);
+      const sinYaw = clamp((dfx * s.airVelUz - dfz * s.airVelUx) / ah, -1, 1);
+      const yawRelDeg = Math.acos(cosYaw) * RAD2DEG;
+      if (yawRelDeg >= 158) s.didAirSpin = true;
+      if (!s.flipGoalDeg && !s.didAirSpin && !s.didStartSpin && yawRelDeg < 18 && (tLand * 220 >= 228)) {
+        s.didStartSpin = true;
+      }
+      const canFinishSpin = !s.flipGoalDeg && !s.didAirSpin && !!s.didStartSpin && yawRelDeg < 158;
+      o[7] = canFinishFlip ? 1.25 : -1.0;
+      o[8] = clamp(_v3b[1], -1, 1);
+      o[9] = clamp(_v3a[1], -1, 1);
+      o[10] = canFinishSpin ? 1.15 : -1.0;
+      o[11] = s.flipGoalDeg > 0 ? 0 : clamp(2 * sinYaw * cosYaw * sgn, -1, 1);
+      o[12] = clamp(cosYaw, -1, 1);
     }
-    const canFinishFlip = s.jumping && s.flipGoalDeg > 0 && pitchSoFar < s.flipGoalDeg && tLand > 0.04;
-    qUpU(s.qU, _v3a);
-    qForwardU(s.qU, _v3b);
-    const ah = Math.hypot(s.airVelUx, s.airVelUz) || 1;
-    const signAcc = s.acceleration < 0 ? -1 : 1;
-    const dfx = _v3b[0] * signAcc, dfz = _v3b[2] * signAcc;
-    const cosYaw = clamp((dfx * s.airVelUx + dfz * s.airVelUz) / ah, -1, 1);
-    const sinYaw = clamp((dfx * s.airVelUz - dfz * s.airVelUx) / ah, -1, 1);
-    const yawRelDeg = Math.acos(cosYaw) * RAD2DEG;
-    if (yawRelDeg >= 158) s.didAirSpin = true;
-    if (!s.flipGoalDeg && !s.didAirSpin && !s.didStartSpin && yawRelDeg < 18 && (tLand * 220 >= 228)) {
-      s.didStartSpin = true;
-    }
-    const canFinishSpin = !s.flipGoalDeg && !s.didAirSpin && !!s.didStartSpin && yawRelDeg < 158;
-    o[7] = canFinishFlip ? 1.25 : -1.0;
-    o[8] = clamp(_v3b[1], -1, 1);
-    o[9] = clamp(_v3a[1], -1, 1);
-    o[10] = canFinishSpin ? 1.15 : -1.0;
-    // Suppress yaw-alignment steering during active vertical flips so constant-rate pitch stays pure without horizontal twist
-    o[11] = s.flipGoalDeg > 0 ? 0 : clamp(2 * sinYaw * cosYaw * sgn, -1, 1);
-    o[12] = clamp(cosYaw, -1, 1);
   }
 
   if (classic) {
@@ -1586,7 +1610,7 @@ export function decide(s, map, w, mirror = false) {
     o[19] = wallAhead;
     o[20] = stepRise;
     o[21] = clamp(-((bx * rX + bz * rZ) / bd) * 1.45, -1.5, 1.5);
-  } else {
+  } else if (s.version === 6) {
     const hillDone = s.counts.carves >= 3 && s.counts.uphillCarves >= 1 && (s.counts.downhillCarves || 0) >= 1;
     const wantReturn = s.frame >= 3550 || hillDone;
     const onCentralBridge = s.ground.id === '397';
@@ -1674,6 +1698,107 @@ export function decide(s, map, w, mirror = false) {
     }
     o[19] = wallSteer;
     o[21] = clamp(-((bx * rX + bz * rZ) / bd) * beaconScale, -1.5, 1.5);
+  } else {
+    // Version 7 [Unity 1:1]: forward-camera (0% backwards riding), Ramp 411 -> Sky-Bridge 397 -> High Drop Flip -> Deep Hill Carves -> Park Return Kicker Ramps
+    const hillDone = s.counts.carves >= 3 && s.counts.uphillCarves >= 1 && (s.counts.downhillCarves || 0) >= 1;
+    const wantReturn = s.frame >= 3500 || hillDone;
+    const onCentralBridge = s.ground.id === '397';
+    const onRamp411 = s.ground.id === '411';
+    const centralDone = s.counts.highPlatforms >= 1 || s.frame >= 1550;
+    const wantHills = !wantReturn && centralDone && !onCentralBridge;
+    let tx, tz;
+    if (onCentralBridge) {
+      tx = 48.5; tz = -22;
+    } else if (wantReturn) {
+      if (s.z < 2) { tx = 69; tz = 6; } // Uphill Ramp 306 entry into east skatepark
+      else if (!s.obstacleRepeat.has('hi:397') && s.z > 24 && s.x >= 41 && s.x <= 58) { tx = 47; tz = 10; }
+      else if (!s.obstacleRepeat.has('hi:397') && s.z >= 38) { tx = 48; tz = 34; }
+      else if (s.z < 46 && s.x >= 50) { tx = 89; tz = 62; } // Uphill Ramp 398 north send
+      else if (s.x > 68) { tx = 55; tz = 60; } // Stay east of central wall 349
+      else { tx = 72; tz = 57; } // Uphill Ramp 362 east send
+    } else if (wantHills) {
+      tx = 72; tz = -68;
+    } else if (s.x < 35 && s.z > 26) {
+      tx = 42; tz = 53; // Clear north of central wall 349
+    } else if (s.z > 38 && s.x >= 35 && s.x <= 56) {
+      tx = 47; tz = 32; // Line up southward onto Ramp 411
+    } else if (s.z > 19 && s.x >= 42 && s.x <= 52) {
+      tx = 47; tz = 8;  // Straight down Ramp 411 onto Sky-Bridge 397
+    } else {
+      tx = 47; tz = 52;
+    }
+    const bx = tx - s.x, bz = tz - s.z, bd = Math.hypot(bx, bz) || 1;
+    const rawRx = -fZ, rawRz = fX;
+    const isWallAt = (dist, lat) => {
+      const px = s.x + dist * fX + lat * rawRx, pz = s.z + dist * fZ + lat * rawRz;
+      if (px < -21.0 || px > 116.0 || pz < -154.0 || pz > 78.0) return true;
+      return !!map.blocked?.(px, pz, s.y, s.x, s.z, 1.435, 1.45);
+    };
+    o[17] = clamp((s.loopYaw * sgn) / PI, -2, 2);
+    let beaconScale = (onRamp411 || onCentralBridge) ? 1.85 : 1.45;
+    let wallSteer = 0;
+    let needTrim = false;
+    if (!s.grounded) {
+      o[16] = 0;
+      o[18] = s.jumping ? 1 : 0;
+      const activeGoal = (s.flipGoalDeg > 0 && (s.totalPitchDeg || 0) < s.flipGoalDeg) || (s.spinGoalDeg > 0 && (s.totalYawDeg || 0) < s.spinGoalDeg);
+      o[20] = activeGoal ? 0 : (detectTrickNamesUnity(s.trickBlocks).some(n => FULL_TRICK_PRIORITY.includes(n)) ? 1 : 0);
+      beaconScale = 0;
+    } else {
+      const bridgeApproach = onRamp411 && s.z > 23.8 && fZ < -0.72;
+      const closeWall = !bridgeApproach && (isWallAt(8.5, 0) || isWallAt(6.0, -0.75) || isWallAt(6.0, 0.75));
+      const farWall = !bridgeApproach && (closeWall || isWallAt(14.0, 0) || isWallAt(10.0, -1.6) || isWallAt(10.0, 1.6));
+      if (farWall) {
+        const leftHit = isWallAt(11.0, -4.2) || isWallAt(5.8, -2.4);
+        const rightHit = isWallAt(11.0, 4.2) || isWallAt(5.8, 2.4);
+        let dir;
+        if (!leftHit && rightHit) dir = 1;
+        else if (leftHit && !rightHit) dir = -1;
+        else {
+          const cx = 56 - s.x, cz = (wantHills ? -58 : 52) - s.z;
+          dir = (cx * rawRx + cz * rawRz <= 0) ? 1 : -1;
+        }
+        const mag = (closeWall && s.currentSpeed > 15.6) ? 1.75 : 0.90;
+        wallSteer = dir * mag * sgn;
+        beaconScale = 0;
+      }
+      needTrim = (bridgeApproach && s.currentSpeed > 14.1) || (closeWall && s.currentSpeed > 15.4);
+      o[16] = needTrim ? 1.5 : 0;
+
+      const f7Surf = map.floor(s.x + 7.0 * fX, s.z + 7.0 * fZ, s.y + probeTop);
+      const f34 = features(3.4, 0), f45 = features(4.6, 0), f7 = f7Surf.y;
+      const upSlope = s.ground.gx * fX + s.ground.gz * fZ;
+      const landingClear = wallSteer === 0 && !isWallAt(16.5, 0) && !isWallAt(24.5, 0);
+      const midContinuousRamp = f2 > s.y + 0.22 && f45 > f2 + 0.22 && f7 > f45 - 0.15;
+      const atCoveDrop = s.ground.id === '425' && s.x >= -15.5 && f45 < s.y - 0.35 && s.currentSpeed >= 8.5;
+      const atBridgeLaunch = bridgeApproach && s.z <= 27.4 && s.z >= 24.0 && s.currentSpeed >= 11.0 && s.currentSpeed <= 15.3;
+      const atBridgeDrop = onCentralBridge && s.z <= 7.2 && s.z >= 3.8 && s.currentSpeed >= 10.0;
+      const atRampLip = landingClear && !bridgeApproach && s.ground.type === 1 && (
+        (upSlope >= 0.18 && (f34 < s.y + upSlope * 1.5 - 0.35 || f45 < Math.max(s.y, f2) - 0.30)) ||
+        (!midContinuousRamp && f2 > s.y + 0.22 && f45 < f2 - 0.35)
+      ) && s.currentSpeed >= 10.0;
+      const atStepUp = landingClear && !midContinuousRamp && (s.ground.type === 1 || f7Surf.type === 1) && f2 <= s.y + 0.38 && ((f45 >= s.y + 0.68 && f45 <= s.y + 4.3) || (f7 >= s.y + 0.85 && f7 <= s.y + 4.3 && f45 >= s.y - 0.2)) && s.currentSpeed >= 8.5;
+      const atLedgeDrop = landingClear && s.ground.type === 1 && s.y > 2.2 && s.surfaceDist >= 6.0 && f45 < s.y - 0.90 && s.currentSpeed >= 10.0;
+      const trickReady = atBridgeLaunch || atBridgeDrop || atCoveDrop || (s.frame - s.lastTrickFrame >= 175);
+      if (s.jumpChargeTicks > 0 && s.jumpChargeTicks < 15) {
+        o[20] = 1.45;
+      } else {
+        o[20] = (trickReady && (atCoveDrop || atBridgeLaunch || atBridgeDrop || atRampLip || atStepUp || atLedgeDrop)) ? 1.40 : -0.85;
+      }
+      if (s.ground.type === 0 && !wantReturn) {
+        const curDir = s.carveLine.dir || -(s.carveLine.lastDir || 1);
+        const arcProg = Math.min((s.carveLine.arcYaw || 0) / .52, (s.carveLine.arcDist || 0) / 2.55);
+        const wantTurn = arcProg < 1.0 ? curDir : -curDir;
+        o[18] = wantTurn * sgn * 1.65;
+        if (s.z < -12) beaconScale = 0.22;
+      } else if (o[20] < 0 && wallSteer === 0 && !onCentralBridge && !onRamp411) {
+        o[18] = 0.38 * Math.sin(s.frame * 0.045 + s.seed * 0.7) * sgn;
+      } else {
+        o[18] = 0;
+      }
+    }
+    o[19] = wallSteer;
+    o[21] = clamp(-((bx * rX + bz * rZ) / bd) * beaconScale, -1.5, 1.5);
   }
   o[22] = s.seen.has(id(s.x + 9 * fX, s.z + 9 * fZ)) ? 0 : 1;
   o[23] = s.seen.has(id(s.x + 8 * fX + 6 * rX, s.z + 8 * fZ + 6 * rZ)) ? 0 : 1;
@@ -1694,8 +1819,7 @@ export function decide(s, map, w, mirror = false) {
     a[1] = -a[1];
     a[3] = -a[3];
   }
-  if (unity) {
-    // Signed fakie control remap: in Unity, Vertical accelerates along acceleration sign, so when riding fakie (acceleration < 0) and grounded, flip power sign so a[0] > 0 always means 'accelerate in current travel direction'!
+  if (unity && s.version === 6) {
     if (s.grounded && s.acceleration < -0.005) a[0] = -a[0];
   }
   return a;
@@ -1704,11 +1828,13 @@ export function decide(s, map, w, mirror = false) {
 export function policyStep(s, map, w, humanAction = null, botEnabled = true, mirror = false) {
   if (s.physics === 'unity') {
     const accSign = s.acceleration < -0.005 ? -1 : 1;
-    const fastFlag = s.currentSpeed > 15.6;
-    const stateChanged = (s.prev && s.prev.grounded !== s.grounded) || (s.grounded && (accSign !== (s.lastAccSign ?? 1) || fastFlag !== !!s.wasFast));
+    const fastFlag = s.currentSpeed > 15.6 || (s.version >= 7 && s.ground.id === '411' && s.currentSpeed > 14.1);
+    const surfChanged = s.version >= 7 && s.grounded && s.ground.id !== s.lastDecideGroundId;
+    const stateChanged = (s.prev && s.prev.grounded !== s.grounded) || surfChanged || (s.grounded && (accSign !== (s.lastAccSign ?? 1) || fastFlag !== !!s.wasFast));
     if (botEnabled && (stateChanged || s.frame % 4 === 0) && !s.cool) {
       s.lastAccSign = accSign;
       s.wasFast = fastFlag;
+      s.lastDecideGroundId = s.ground.id;
       decide(s, map, w, mirror);
     }
     const act = humanAction || !botEnabled ? blendActions(s.action, humanAction, botEnabled, new Float64Array(OUTPUTS)) : s.action;

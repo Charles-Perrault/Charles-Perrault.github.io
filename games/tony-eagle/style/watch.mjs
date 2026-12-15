@@ -1,15 +1,15 @@
 import * as T from './vendor/three.module.js';
-import {compileMap} from './map.mjs?v=og-11';
+import {compileMap} from './map.mjs?v=og-12';
 import {
   newRun, policyStep, stepDuration, roundLimitTicks, WEIGHTS, OUTPUTS,
   GAME_START, PLAZA_START,
   isClassicChampion, orderChampions, defaultChampionIndex, formatChampionLabel
-} from './style-sim.mjs?v=og-11';
+} from './style-sim.mjs?v=og-12';
 
 const $=id=>document.getElementById(id);
 const read=async(url,noCache=false)=>{const res=await fetch(url,noCache?{cache:'no-cache'}:undefined);if(!res.ok)throw Error('Could not load '+url);return res.json();};
-// Exact Player.transform.position height above ground in Unity (CharacterController center.y=-0.25, height=1.5, skin=0.06, wheel flush=1.12).
-const PLAYER_ORIGIN_Y=1.12, wrapAngle=a=>Math.atan2(Math.sin(a),Math.cos(a));
+// Exact Player.transform.position height above ground in Unity so wheel cylinders (minY=-1.1419) sit flush on y=0.
+const PLAYER_ORIGIN_Y=1.142, wrapAngle=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const params=new URLSearchParams(location.search);
 let customCarryStart=(()=>{
   const x=Number(params.get('x')),y=Number(params.get('y')),z=Number(params.get('z'));
@@ -18,7 +18,7 @@ let customCarryStart=(()=>{
     :null;
 })();
 
-let player,camPivot,torso,pushLeg,pushLegPos,pushLegQuat,backLeg,backLegPos,backLegQuat;
+let player,camPivot,torso,torsoQuat,pushLeg,pushLegPos,pushLegQuat,backLeg,backLegPos,backLegQuat;
 let worldNodes=new Map(),collisions=[],visuals=[],run,map,champions;
 let paused=false,botEnabled=params.get('mode')!=='solo',hold=0,old=0,shownEvents=0,frames=0,pushPhase=0;
 const heldKeys=new Set(),humanVec=new Float64Array(OUTPUTS);
@@ -82,18 +82,18 @@ function geometry(m){
 }
 
 async function load(){
- const sceneData=await read('./assets/scene.json?v=og-11');
+ const sceneData=await read('./assets/scene.json?v=og-12');
  map=compileMap(sceneData);
  const gs=new Map(Object.entries(sceneData.meshes).map(([id,g])=>[id,geometry(g)]));
  const mats=new Map(),textures=new Map(),loader=new T.TextureLoader();
  const [,greenTerrainTex]=await Promise.all([
   Promise.all(Object.entries(sceneData.textures).map(async([id,t])=>{
-   const tx=await loader.loadAsync('./assets/'+t.url+'?v=og-11');
+   const tx=await loader.loadAsync('./assets/'+t.url+'?v=og-12');
    tx.colorSpace=T.NoColorSpace;tx.wrapS=tx.wrapT=T.RepeatWrapping;
    tx.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
    textures.set(id,tx);
   })),
-  loader.loadAsync('./assets/GridBox_Collider-59.png?v=og-11').catch(()=>null)
+  loader.loadAsync('./assets/GridBox_Collider-59.png?v=og-12').catch(()=>null)
  ]);
  if(greenTerrainTex){
   greenTerrainTex.colorSpace=T.NoColorSpace;
@@ -147,7 +147,7 @@ async function load(){
  }
  player=worldNodes.get('340');
  player.visible=true;
- torso=worldNodes.get('380');
+ torso=worldNodes.get('380'); torsoQuat=torso?.quaternion.clone();
  pushLeg=worldNodes.get('311'); pushLegPos=pushLeg.position.clone(); pushLegQuat=pushLeg.quaternion.clone();
  backLeg=worldNodes.get('414'); backLegPos=backLeg.position.clone(); backLegQuat=backLeg.quaternion.clone();
 
@@ -327,6 +327,13 @@ function draw(dt){
   const ty0=p0.torsoY??0.9, ty1=run.torsoY??0.9;
   const ty=run.hasQuat?(ty0+(ty1-ty0)*alpha):(0.9*(1-Math.min(5,(p0.charge??0)+((run.charge??0)-(p0.charge??0))*alpha)*.035));
   torso.scale.set(0.6,ty,0.7);
+  if(torsoQuat){
+   torso.quaternion.copy(torsoQuat);
+   if(run.grounded&&!run.cool){
+    const st=(p0.steer??0)+((run.steer??0)-(p0.steer??0))*alpha;
+    torso.rotateZ(Math.max(-0.14,Math.min(0.14,-st*0.11)));
+   }
+  }
  }
  // Subtle Unity Animator (node 311) pushing kick when grounded and accelerating.
  if(pushLeg){
@@ -399,7 +406,7 @@ $('restart').onclick=$('spawn').onchange=()=>{randomSpot=null;restart(false);set
 $('pause').onclick=()=>setPaused(!paused);
 
 try{
- [champions]=await Promise.all([read('./champions.json?v=og-11',true),load()]);
+ [champions]=await Promise.all([read('./champions.json?v=og-12',true),load()]);
  champions=orderChampions(champions.filter(c=>Array.isArray(c.weights)&&[WEIGHTS,1094,1126,1638].includes(c.weights.length)&&c.weights.every(x=>Number.isFinite(x))));
  if(!champions.length)throw Error('No trained skaters were saved.');
  const defaultIdx=defaultChampionIndex(champions);
