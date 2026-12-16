@@ -30,6 +30,7 @@ import { voidMastermorphixPort } from './void-mastermorphix-port.mjs';
 import { sloppyCubePort } from './sloppy-cube-port.mjs';
 import { scaliumPort } from './scalium-port.mjs';
 import { octoloid1Port } from './octoloid-1-port.mjs';
+import { octoloidVariants } from './octoloid-variants.mjs';
 import { GUNNER_PORTS } from './gunner-ports.mjs?v=hexa-ports-1';
 import { createDynamicSimulator } from './dynamic-simulator.mjs?v=tetragram-port-1';
 import { buildProjectedTiles, createCameraBasis, handleCanvasDragTurn, pickTileAt } from './viewport-controller.mjs?v=hexa-ports-1';
@@ -48,7 +49,8 @@ const historyEl = get('history');
 const defaultColors = ['#e94549', '#f08e39', '#4882d8', '#42ad68', '#e9d24c', '#f5f1e7', '#9058ce', '#ed85b7'];
 const colorAt = (sim, idx) => sim.palette?.[idx] ?? defaultColors[idx] ?? `hsl(${(idx * 137.508) % 360}, 58%, 55%)`;
 
-const allEntries = [...GUNNER_PORTS, trajberPort, comboctahedronPort, hexagramOctahedronPort, kCubePort, lighthouseCubePort, meltyDPort, mystruncatedCubePort, stickeredTripodPort, triamondPort, pyraminxWithHexagonsPort, spikyDinoPort, quadstarPort, tetragramPort, octicPort, rotocrystalPort, pebbleZockPort, pentanglePort, ufoFtoPort, tetrasectPort, voidPentagonalPrismPort, triaxePort, qboidPort, tetragonPort, mysticPuzzle5Port, voidCuboctahedronPort, voidMastermorphixPort, sloppyCubePort, scaliumPort, octoloid1Port, ...bandagePorts()];
+const octoloidFamily = [octoloid1Port, ...octoloidVariants];
+const allEntries = [...GUNNER_PORTS, trajberPort, comboctahedronPort, hexagramOctahedronPort, kCubePort, lighthouseCubePort, meltyDPort, mystruncatedCubePort, stickeredTripodPort, triamondPort, pyraminxWithHexagonsPort, spikyDinoPort, quadstarPort, tetragramPort, octicPort, rotocrystalPort, pebbleZockPort, pentanglePort, ufoFtoPort, tetrasectPort, voidPentagonalPrismPort, triaxePort, qboidPort, tetragonPort, mysticPuzzle5Port, voidCuboctahedronPort, voidMastermorphixPort, sloppyCubePort, scaliumPort, ...octoloidFamily, ...bandagePorts()];
 let sim = createDynamicSimulator(GUNNER_PORTS[0].spec);
 let yaw = 0.68, pitch = 0.48, zoom = 1.0;
 let projectedTiles = [];
@@ -254,7 +256,14 @@ async function selectPuzzle(entryId) {
   draw();
 }
 
-puzzleSelect.onchange = () => selectPuzzle(puzzleSelect.value);
+puzzleSelect.onchange = () => {
+  const url = new URL(location.href);
+  if (octoloidFamily.some(e => e.id === puzzleSelect.value || e.id === url.searchParams.get('puzzle'))) {
+    url.searchParams.set('puzzle', puzzleSelect.value);
+    history.replaceState(null, '', url);
+  }
+  selectPuzzle(puzzleSelect.value);
+};
 moveSelect.onchange = syncAngles;
 get('turn').onclick = () => {
   const m = sim.moves[Number(moveSelect.value)];
@@ -346,7 +355,14 @@ new ResizeObserver(draw).observe(canvas);
 
 async function init() {
 
-  puzzleSelect.replaceChildren(...allEntries.map(e => new Option(`[${e.family}] ${e.name}`, e.id)));
+  const familyOptions = document.createElement('optgroup');
+  familyOptions.label = 'Octoloid';
+  familyOptions.append(...octoloidFamily.map(e => new Option(e.name, e.id)));
+  puzzleSelect.replaceChildren(...allEntries.flatMap(e => {
+    if (e === octoloid1Port) return [familyOptions];
+    if (octoloidVariants.includes(e)) return [];
+    return [new Option(`[${e.family}] ${e.name}`, e.id)];
+  }));
   const requested = new URLSearchParams(location.search).get('puzzle');
   await selectPuzzle(allEntries.some(e => e.id === requested) ? requested : allEntries[0].id);
 }

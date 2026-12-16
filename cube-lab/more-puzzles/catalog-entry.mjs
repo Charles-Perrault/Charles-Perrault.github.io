@@ -1,4 +1,4 @@
-import { catalogSections } from '../puzzle-catalog.mjs?v=octoloid-1-port-1';
+import { catalogSections } from '../puzzle-catalog.mjs?v=octoloid-family-1';
 
 const directory = document.querySelector('[data-puzzle-directory]');
 if (directory) {
