@@ -175,6 +175,7 @@ export const catalogSections = [
       entry("K-Cube", "dynamic-ports/?puzzle=k-cube", "A K-shaped puzzle with horizontal quarter-turns and side half-turns. Simulator only.", "letter k twisty puzzle"),
       entry("Lighthouse Cube", "dynamic-ports/?puzzle=lighthouse-cube", "A shape-shifting puzzle with four 120-degree turn axes. Simulator only.", "lighthouse shape shifting twisty puzzle"),
       entry("Melty D", "dynamic-ports/?puzzle=melty-d", "Oskar van Deventer’s shape-shifting puzzle with six skewed turn axes. Simulator only.", "melty shape shifting twisty puzzle"),
+      entry("Scalium", "dynamic-ports/?puzzle=scalium", "Timur Evbatyrov's four-axis puzzle with 60-degree turns and a shape-shifting shell. Simulator only.", "scalium timur evbatyrov 1753 shape shifting"),
       entry("Sloppy Cube", "dynamic-ports/?puzzle=sloppy-cube", "A cubic Melty D variant by Oskar van Deventer, with skew cuts and irregular turn stops. Simulator only.", "sloppy cube oskar van deventer 7884 shape shifting"),
       entry("Mystruncated Cube", "dynamic-ports/?puzzle=mystruncated-cube", "A diagonally truncated, bandaged cube with shape-shifting quarter turns. Simulator only.", "dragan tutic bandaged truncated cube"),
       entry("Stickered Tripod", "dynamic-ports/?puzzle=stickered-tripod", "A clipped tetrahedral puzzle with four diagonal turn axes. Simulator only.", "platypus supreme corner turning tripod"),
