@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Charles Perrault - Basic view</title>
+<link rel="icon" href="assets/icons/win95/browser-16.png">
+<style>
+  html { background: #008080; }
+  body {
+    max-width: 32em;
+    margin: 4px auto;
+    padding: 3px;
+    border: 2px outset #eee;
+    background: #c0c0c0;
+    color: #111;
+    font: 15px/1.3 Arial, sans-serif;
+    overflow-wrap: break-word;
+  }
+  h1, h2, p { margin: 0; }
+  h1 { padding: 3px 5px; background: navy; color: white; font-size: 17px; }
+  img { margin-right: 5px; vertical-align: -2px; }
+  header p { padding: 3px; font-size: 14px; text-align: center; }
+  main { border: 2px inset #eee; background: white; }
+  main p, ul { margin: 6px 7px; }
+  ul { padding-left: 1em; }
+  h2 { padding: 3px 7px; background: #ddd; color: navy; font-size: 15px; }
+  a, summary { display: block; padding: 5px 7px; border-top: 1px solid #ddd; color: #0000a0; }
+  summary { display: list-item; cursor: pointer; }
+  a:focus, summary:focus { background: navy; color: white; outline: 1px dotted white; outline-offset: -3px; }
+  footer a { border: 2px outset #eee; margin-top: 3px; text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1><img src="assets/icons/win95/browser-16.png" width="16" height="16" alt="">Charles Perrault</h1>
+  <p>&uarr; &darr; Move &nbsp; &middot; &nbsp; OK / Enter to open</p>
+</header>
+<main>
+  <p>I study <b>First-Year Engineering</b> at <b>Purdue University</b>, with plans to major in <b>Artificial Intelligence</b>, graduating in 2030.</p>
+  <a href="mailto:cperraul@purdue.edu">cperraul@purdue.edu</a>
+  <a href="tel:+16232388116">Call Charles</a>
+  <a href="Charles_Perrault_Resume_v1.2.4.pdf">Resume (PDF)</a>
+  <a href="https://github.com/charles-perrault">GitHub</a>
+  <a href="https://www.linkedin.com/in/charles-perrault-b4a933327">LinkedIn</a>
+
+  <h2>About Me</h2>
+  <details>
+    <summary>Education</summary>
+    <p><b>Purdue University</b><br>Class of 2030<br>First-Year Engineering — Artificial Intelligence intended &middot; West Lafayette, IN</p>
+    <p><b>Bioscience High School</b><br>Graduated 2026<br>Phoenix, AZ</p>
+  </details>
+  <details>
+    <summary>Experience</summary>
+    <p><b>AI Research Assistant, YDSL</b><br>2025<br>Phoenix, AZ &middot; in collaboration with Stanford University faculty<br>Conducted applied AI research and contributed to workflows spanning data preparation, experimentation, and analysis.</p>
+    <p><b>Launch Operations &amp; Payload Retrieval</b><br>2026<br>High-Altitude Weather Balloon Program &middot; Arizona<br>Ran pre-launch checks and coordinated release; led post-flight tracking and recovery of the payload.</p>
+    <p><b>Intern, College Depot</b><br>2025<br>Phoenix, AZ</p>
+  </details>
+  <details>
+    <summary>Robotics &amp; Leadership</summary>
+    <p><b>Social Media Coordinator, Team Epsilon 11100</b><br>2025 – 2026<br>FIRST Robotics Competition &middot; Phoenix, AZ<br>Team won Rookie All-Star (Utah) and was named Best Rookie Team (Arizona).</p>
+    <p><b>Robotics Team Member, Team 2375</b><br>2023 – 2025<br>Programmed and wired the robot &middot; Competed at 2024 FRC Worlds, Houston</p>
+    <p><b>Social Media Coordinator, Venture Crew 2041</b><br>2025 – 2026<br>2 years of community service and event organizing</p>
+  </details>
+  <details>
+    <summary>Awards &amp; Achievements</summary>
+    <ul>
+      <li>1st Place, Makers of Change — 2024–2025 season (competing again in 2025–2026)</li>
+      <li>Rookie All-Star Award (Utah) &amp; Best Rookie Team (Arizona) — FIRST Robotics, Team Epsilon 11100</li>
+      <li>National Merit Semifinalist</li>
+      <li>1570 SAT / 36 ACT</li>
+      <li>Arizona CTE Certificate of Technical Skill Attainment</li>
+    </ul>
+  </details>
+  <details>
+    <summary>Skills &amp; Certifications</summary>
+    <p>Java, Python, LaTeX, Autodesk Fusion 360, Engineering Design, Wilderness First Aid</p>
+  </details>
+
+  <h2>Projects &amp; apps</h2>
+  <p>These open the full versions. Some need a computer.</p>
+  <a href="fairy-chess/">Fairy Chess Engine</a>
+  <a href="mathematical-proofs/">Mathematical Proofs</a>
+  <a href="/cube-lab/">Cube Playground</a>
+  <a href="./?app=bench-press-study">My Bench Press Study</a>
+  <a href="games/tony-eagle/index.html">Tony Eagle (WebGL)</a>
+  <a href="./?app=napster">My Playlist</a>
+  <a href="./?app=squat-protocol">Squat Protocol</a>
+  <a href="./?app=magnet-implant">BADASS MAGNET IMPLANT!</a>
+  <a href="./?app=photos">Photos</a>
+
+  <nav aria-label="Purdue Hackers webring">
+    <h2>Purdue Hackers webring</h2>
+    <a href="https://ring.purduehackers.com/previous" referrerpolicy="origin">&larr; Previous site</a>
+    <a href="https://ring.purduehackers.com/" referrerpolicy="origin">Purdue Hackers webring</a>
+    <a href="https://ring.purduehackers.com/next" referrerpolicy="origin">Next site &rarr;</a>
+  </nav>
+</main>
+<footer><a href="./?view=full">Full site</a></footer>
+<script>
+  // Keep native Enter, Tab, and Back behavior. Page through long sections before moving focus.
+  var items = document.querySelectorAll('a, summary');
+  document.addEventListener('keydown', function (event) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    var step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+    if (!step) return;
+    var index = Array.prototype.indexOf.call(items, document.activeElement);
+    var next = items[index === -1 ? 0 : index + step];
+    if (!next) return;
+    event.preventDefault();
+    var rect = next.getBoundingClientRect();
+    var section = step > 0 && index >= 0 ? items[index].parentNode : next.parentNode;
+    if (section.open && (step > 0 ? rect.top > innerHeight : rect.bottom < 0)) {
+      window.scrollBy(0, step * Math.max(40, innerHeight - 40));
+    } else {
+      next.focus();
+      next.scrollIntoView({block: 'nearest'});
+    }
+  });
+</script>
+</body>
+</html>

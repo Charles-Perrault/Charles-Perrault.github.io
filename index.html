@@ -4,6 +4,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Charles Perrault</title>
+<script>
+  // Route before desktop resources. Keep shared app links and the full-site escape working.
+  if (/\b(?:T435D|KaiOS)\b/i.test(navigator.userAgent)) {
+    var viewParams = new URLSearchParams(location.search);
+    if (viewParams.get('view') !== 'full' && !viewParams.has('app') && !viewParams.has('notepad')) {
+      location.replace('flip.html');
+    }
+  }
+</script>
 <style>
   * { box-sizing: border-box; }
 
@@ -241,6 +250,18 @@
     border-bottom: 1px solid #808080;
   }
   .addressbar .lbl { font-weight: bold; }
+  .basic-view { color: #000080; white-space: nowrap; }
+  @media (max-width: 300px) {
+    .basic-view {
+      position: fixed;
+      top: 4px;
+      right: 4px;
+      padding: 5px 8px;
+      background: white;
+      border: 2px outset #c0c0c0;
+      font-size: 15px;
+    }
+  }
   .addressbar .field {
     flex: 1;
     background: #fff;
@@ -477,6 +498,7 @@
   <div class="addressbar">
     <span class="lbl">Address</span>
     <span class="field">C:\Users\Charles\about-me.htm</span>
+    <a class="basic-view" href="flip.html">Basic view</a>
   </div>
 
   <div class="content">
