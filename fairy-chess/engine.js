@@ -46,6 +46,7 @@
       { dx: -1, dy: 1, type: "leap", mode: "capture" },
       { dx: 1, dy: 1, type: "leap", mode: "capture" }
     ] },
+    megaKnight: { name: "Mega Knight", mark: "MK", value: 650, rules: vectors(jumps(2, 6)) },
     camel: { name: "Camel", mark: "C", value: 260, rules: vectors(jumps(1, 3)) },
     marshal: { name: "Chancellor", mark: "CH", value: 850, rules: [...knight, ...rook] },
     archbishop: { name: "Archbishop", mark: "AB", value: 700, rules: [...knight, ...bishop] },
@@ -545,8 +546,11 @@
     const rows = Math.min(height, previousHeight);
     for (let rank = 0; rank < rows; rank++) {
       for (let col = 0; col < width; col++) {
-        result.board[(height - 1 - rank) * size + col] =
-          position.board[(previousHeight - 1 - rank) * position.size + col];
+        const piece = position.board[(previousHeight - 1 - rank) * position.size + col];
+        const at = (height - 1 - rank) * size + col;
+        if (piece?.type === "megaKnight") {
+          if (piece.anchor === undefined) placeMegaKnight(result, at, piece.side, piece.hp);
+        } else if (piece) result.board[at] = piece;
       }
     }
     return result;
@@ -685,9 +689,60 @@
   }
 
   // Public API visitor (preserved verbatim for external callers).
+  function megaFootprint(position, anchor) {
+    const { size, board } = position;
+    if (anchor < 0 || anchor % size === size - 1 || anchor + size + 1 >= board.length) return [];
+    return [anchor, anchor + 1, anchor + size, anchor + size + 1];
+  }
+
+  function placeMegaKnight(position, anchor, side, hp = 2) {
+    const squares = megaFootprint(position, anchor);
+    if (!squares.length || squares.some(i => position.board[i])) return false;
+    position.board[anchor] = { type: "megaKnight", side, hp };
+    for (const i of squares.slice(1)) position.board[i] = { type: "megaKnight", side, anchor };
+    return true;
+  }
+
+  function removeAt(position, square) {
+    if (position.board[square]?.type === "megaKnight") {
+      for (const i of megaFootprint(position, position.board[square].anchor ?? square)) position.board[i] = null;
+    } else position.board[square] = null;
+  }
+
+  function hasMega(position) {
+    return position.board.some(piece => piece?.type === "megaKnight");
+  }
+
+  function visitMega(position, from, attack, callback) {
+    const { board, size, pieces } = position;
+    const piece = board[from];
+    if (piece.anchor !== undefined) return false;
+    const col = from % size, row = Math.floor(from / size);
+    for (const { dx, dy } of pieces.megaKnight.rules) {
+      const x = col + dx, y = row + dy;
+      if (x < 0 || x >= size - 1 || y < 0) continue;
+      const to = y * size + x;
+      const cells = megaFootprint(position, to);
+      if (!cells.length) continue;
+      if (attack) {
+        for (const i of cells) {
+          if (cells.some(j => j !== i && board[j]?.side === piece.side)) continue;
+          if (callback(i)) return true;
+        }
+      } else {
+        if (cells.some(i => board[i] && (board[i].side === piece.side ||
+            (!position.captureRoyals && pieces[board[i].type].royal)))) continue;
+        const captures = cells.filter(i => board[i]);
+        if (callback(to, { megaLanding: true, ...(captures.length && { captures }) })) return true;
+      }
+    }
+    return false;
+  }
+
   function visit(position, from, attack, callback) {
     const { board, size, pieces, height = size } = position;
     const { type, side } = board[from];
+    if (type === "megaKnight") return visitMega(position, from, attack, callback);
     const col = from % size;
     const row = (from - col) / size;
     const forward = side === "white" ? -1 : 1;
@@ -752,6 +807,11 @@
     const col = from % size;
     const row = (from - col) / size;
     const forward = side === "white" ? -1 : 1;
+    if (type === "megaKnight") {
+      const moves = [];
+      visitMega(position, from, false, (to, move) => { moves.push({ to, kind: move.captures ? "capture" : "move" }); });
+      return moves;
+    }
     const rankOf = { "hop-preview": 1, "capture-only": 2, move: 3, special: 4, capture: 5 };
     const byTarget = new Map();
     const record = (key, entry) => {
@@ -886,7 +946,7 @@
 
   function positionKey(position) {
     const { board, castles, enPassant, turn } = position;
-    const arrangement = board.map(piece => piece ? piece.side[0] + piece.type : "").join(",");
+    const arrangement = board.map(piece => piece ? piece.side[0] + piece.type + (piece.type === "megaKnight" ? ":" + (piece.anchor ?? "hp" + piece.hp) : "") : "").join(",");
     const rights = castles.map(right => right.king + ":" + right.rook).join(",");
     const capture = enPassant && board.some((piece, from) =>
       piece?.side === turn && piece.type === "pawn" && enPassantCapture(position, from) &&
@@ -924,7 +984,11 @@
     for (let i = 0; i < count; i++) {
       const from = attackers ? attackers[i] : i;
       const piece = board[from];
-      if (!piece || piece.side !== by) continue;
+      if (!piece || piece.side !== by || piece.anchor !== undefined) continue;
+      if (piece.type === "megaKnight") {
+        if (visitMega(position, from, true, to => to === square)) return true;
+        continue;
+      }
       const fromX = from % size;
       const fromY = (from - fromX) / size;
       const dx = targetX - fromX;
@@ -1002,6 +1066,36 @@
     const piece = board[move.from];
     const captureAt = move.captureAt ?? move.to;
     const captured = move.castle || move.pass ? null : board[captureAt];
+    if (piece.type === "megaKnight" || captured?.type === "megaKnight") {
+      const changed = new Map();
+      const write = (at, value) => {
+        if (!changed.has(at)) changed.set(at, board[at]);
+        board[at] = value;
+      };
+      const capturedSquares = move.captures ?? (captured ? [captureAt] : []);
+      const victims = [...new Set(capturedSquares.map(i => board[i].anchor ?? i))];
+      for (const at of piece.type === "megaKnight" ? megaFootprint(position, move.from) : [move.from]) write(at, null);
+      let sacrifice = false;
+      for (const at of victims) {
+        const victim = board[at];
+        if (victim.type === "megaKnight" && victim.hp === 2) {
+          write(at, { ...victim, hp: 1 });
+          sacrifice = true;
+        } else {
+          for (const i of victim.type === "megaKnight" ? megaFootprint(position, at) : [at]) write(i, null);
+        }
+      }
+      if (!sacrifice) {
+        if (piece.type === "megaKnight") {
+          write(move.to, piece);
+          for (const i of megaFootprint(position, move.to).slice(1)) write(i, { type: piece.type, side: piece.side, anchor: move.to });
+        } else write(move.to, move.promote ? { ...piece, type: move.promotion || "queen" } : piece);
+      }
+      position.castles = castles.filter(right => !changed.has(right.king) && !changed.has(right.rook));
+      position.enPassant = null;
+      position.turn = opposite(position.turn);
+      return { piece, captured, castles, enPassant, changed, sacrifice };
+    }
     board[move.from] = null;
     if (move.castle) {
       const rook = board[move.castle.from];
@@ -1023,6 +1117,13 @@
 
   function unmake(position, move, undo) {
     const { board } = position;
+    if (undo.changed) {
+      for (const [i, before] of undo.changed) board[i] = before;
+      position.castles = undo.castles;
+      position.enPassant = undo.enPassant;
+      position.turn = opposite(position.turn);
+      return;
+    }
     board[move.to] = null;
     if (move.castle) {
       const rook = board[move.castle.to];
@@ -1109,7 +1210,7 @@
       }
       attackersLen = attackers.length;
     }
-    const canFastPinSkip = !position.captureRoyals && onlyFrom === null && !enemyHasRose && !enemyHasUnusualHop &&
+    const canFastPinSkip = !hasMega(position) && !position.captureRoyals && onlyFrom === null && !enemyHasRose && !enemyHasUnusualHop &&
       !attacked(position, king, enemy, attackers, attackersLen);
 
     const useSharedStamp = !stampBusy;
@@ -1132,7 +1233,7 @@
     try {
       const collect = from => {
         const piece = board[from];
-        if (!piece || piece.side !== turn) return;
+        if (!piece || piece.side !== turn || piece.anchor !== undefined) return;
         stop();
         let stamp;
         if (useSharedStamp) {
@@ -1167,7 +1268,9 @@
           if (grand) promotions = distance > 0 ? [...grandAllowed, null] : grandAllowed;
           for (let pIdx = 0; pIdx < promotions.length; pIdx++) {
             const promotion = promotions[pIdx];
-            if (tactical && !promotion && (special.castle || special.pass || !board[special.captureAt ?? to])) continue;
+            const target = board[special.captureAt ?? to];
+            if (pieces[piece.type].royal && target?.type === "megaKnight" && board[target.anchor ?? to].hp === 2) continue;
+            if (tactical && !promotion && (special.castle || special.pass || (!target && !special.captures))) continue;
             const move = { from, to, promote: Boolean(promotion), ...special };
             if (grand && promotion) move.promotion = promotion;
             let safe = true;
@@ -1322,7 +1425,8 @@
       const row = rowOf[square];
       const progress = white ? extent - row : row;
       const center = centerNorm[square];
-      const value = definition.value;
+      if (piece.anchor !== undefined) continue;
+      const value = piece.type === "megaKnight" && piece.hp === 1 ? Math.round(definition.value / 2) : definition.value;
       material += sign * value;
       if (piece.type === "king") {
         if (white) whiteKing = square;
@@ -1543,7 +1647,7 @@
   }
 
   function evaluate(position, neural = true, ranged) {
-    const model = neural ? weightsFor(position) : null;
+    const model = neural && !hasMega(position) ? weightsFor(position) : null;
     if (model && !Array.isArray(model) && model.kind === "odd_relu") {
       const packed = getPackedModel(model);
       if (packed.inDim > 30 || packed.topoWeights) {
@@ -3335,6 +3439,67 @@
     };
   }
 
+  // The packed single-square engine cannot represent a footprint or a sacrificed attacker.
+  // Use the same legal-move rules for both sides whenever a Mega Knight is on the board.
+  function searchMega(position, root, { deadline, maxDepth, maxNodes, onIteration, collectIterations }) {
+    const timeout = Symbol("mega search deadline");
+    const sign = side => side === "white" ? 1 : -1;
+    const rootSign = sign(position.turn);
+    const scorePosition = () => evaluate(position, false);
+    let nodes = 0;
+    const stop = () => {
+      if (performance.now() >= deadline || nodes >= maxNodes) throw timeout;
+    };
+    const score = (depth, alpha, beta, ply) => {
+      stop();
+      nodes++;
+      const winner = goalWinner(position);
+      if (winner) return sign(winner) * sign(position.turn) * (MATE - ply);
+      if (!depth) {
+        if (inCheck(position) && !legalMoves(position, null, stop, true).length) return -MATE + ply;
+        return sign(position.turn) * scorePosition();
+      }
+      const moves = legalMoves(position, null, stop);
+      if (!moves.length) return inCheck(position) ? -MATE + ply : 0;
+      let best = -Infinity;
+      for (const move of moves) {
+        const undo = make(position, move);
+        let child;
+        try { child = -score(depth - 1, -beta, -alpha, ply + 1); }
+        finally { unmake(position, move, undo); }
+        best = Math.max(best, child);
+        if (best >= beta) break;
+        alpha = Math.max(best, alpha);
+      }
+      return best;
+    };
+    let result = { move: root[0], score: scorePosition(), depth: 0, winner: null };
+    const iterations = [result];
+    try {
+      for (let depth = 1; depth <= maxDepth; depth++) {
+        let best = -Infinity, picked = result.move;
+        for (const move of [picked, ...root.filter(m => m !== picked)]) {
+          stop();
+          const undo = make(position, move);
+          let child;
+          try { child = -score(depth - 1, -Infinity, -best, 1); }
+          finally { unmake(position, move, undo); }
+          if (child > best) { best = child; picked = move; }
+        }
+        const matePlies = Math.abs(best) >= MATE - 512 ? MATE - Math.abs(best) : null;
+        result = { move: picked, score: best * rootSign, depth,
+          winner: matePlies === null ? null : best > 0 ? position.turn : opposite(position.turn),
+          ...(matePlies !== null && { matePlies }) };
+        iterations.push(result);
+        onIteration?.(result);
+        if (matePlies !== null) break;
+      }
+    } catch (error) {
+      if (error !== timeout) throw error;
+    }
+    return { ...result, ...(collectIterations && { iterations }), diagnostics: { nodes } };
+  }
+
   function search(position, options = {}) {
     const tierDefaults = tierSpec ? {
       maxDepth: tierSpec.maxDepth,
@@ -3354,6 +3519,9 @@
       legalMoves(position);
     if (!root.length) return { move: null, depth: 0, score: 0,
       winner: goalWinner(position) || (inCheck(position) ? opposite(position.turn) : null) };
+
+    if (hasMega(position)) return searchMega(position, root, { deadline, maxDepth, maxNodes, onIteration,
+      collectIterations: options.rootPart || options.collectIterations });
 
     const expired = Symbol("search deadline");
     let nodes = 0;
@@ -4266,7 +4434,7 @@
   }
 
   Object.assign(exports, {
-    MIN_SIZE, MAX_SIZE, empty, starter, resize, definePiece, estimatePieceValue, demoMoves, opposite,
+    MIN_SIZE, MAX_SIZE, empty, starter, resize, definePiece, estimatePieceValue, demoMoves, opposite, placeMegaKnight, removeAt, megaFootprint,
     inCheck, kingSquare, goalWinner, setupError, legalMoves, make, unmake, evaluate, search, features, positionKey,
     createSearchCache, selectRootResult,
     tierSpec: tierSpec || null,

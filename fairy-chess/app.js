@@ -66,6 +66,30 @@ function icon(position, type, side) {
   return img;
 }
 
+function renderOccupant(cell, position, piece, at) {
+  if (piece.type !== "megaKnight") {
+    cell.append(icon(position, piece.type, piece.side));
+    return;
+  }
+  const anchor = piece.anchor ?? at;
+  const hp = position.board[anchor].hp;
+  const offset = at - anchor;
+  cell.classList.add("mega-cell", "mega-" + piece.side,
+    offset >= position.size ? "mega-bottom" : "mega-top",
+    offset % position.size ? "mega-right" : "mega-left");
+  cell.setAttribute("aria-label", cell.dataset.square + ", " + piece.side +
+    " Mega Knight, " + hp + " of 2 health");
+  if (piece.anchor === undefined) {
+    const art = icon(position, "knight", piece.side);
+    art.classList.add("mega-art");
+    cell.append(art);
+    const health = document.createElement("span");
+    health.className = "mega-health";
+    health.textContent = hp + "/2";
+    cell.append(health);
+  }
+}
+
 function squareName(index, position) {
   const { size, height } = position;
   return String.fromCharCode(97 + index % size) + (height - Math.floor(index / size));
@@ -94,6 +118,7 @@ function formatPointsNumber(pts) {
 }
 
 function formatPiecePoints(piece) {
+  if (piece.name === "Mega Knight") return "~" + formatPointsNumber(piece.value / 100);
   if (piece.royal) {
     return piece.value ? "Royal · " + formatPointsNumber(piece.value / 100) : "Royal (~3.6 pts)";
   }
@@ -115,7 +140,7 @@ function describeMove(position, move) {
   const captureAt = move.captureAt ?? move.to;
   const captured = position.board[captureAt];
   const to = squareName(move.to, position);
-  return mark + " " + from + (captured ? " × " : " → ") + to +
+  return mark + " " + from + (captured || move.captures ? " × " : " → ") + to +
     (move.captureAt !== undefined ? " e.p." : "") +
     (move.promote ? " = " + position.pieces[move.promotion || "queen"].mark : "");
 }
@@ -208,7 +233,8 @@ function showBoard() {
       const emptyPos = chess.empty(size, activePiece.side, pieces, height);
       emptyPos.pawnHome = position.pawnHome;
       emptyPos.captureRoyals = true;
-      emptyPos.board[activeSq] = activePiece;
+      if (activePiece.type === "megaKnight") chess.placeMegaKnight(emptyPos, activeSq, activePiece.side, activePiece.hp);
+      else emptyPos.board[activeSq] = activePiece;
       const rawDemo = chess.demoMoves(emptyPos, activeSq);
       if (rawDemo.roseArcs?.length) patternArcs = rawDemo.roseArcs;
       for (const dm of rawDemo) {
@@ -248,7 +274,7 @@ function showBoard() {
     if (piece) {
       cell.dataset.piece = piece.type;
       cell.dataset.side = piece.side;
-      cell.append(icon(position, piece.type, piece.side));
+      renderOccupant(cell, position, piece, index);
     }
     cell.classList.toggle("active-square", index === selected);
     cell.classList.toggle("inspect-square", index === inspected);
@@ -257,7 +283,7 @@ function showBoard() {
     cell.classList.toggle("in-check", check === index);
     cell.classList.toggle("engine-from", activeHint?.from === index);
     cell.classList.toggle("engine-to", hintDest === index);
-    cell.classList.toggle(piece ? "capture-square" : "target-square", destinations.has(index));
+    cell.classList.toggle(piece || destinations.get(index)?.captures ? "capture-square" : "target-square", destinations.has(index));
     if (!destinations.has(index) && inspectDestinations.has(index)) {
       cell.classList.add(piece ? "inspect-capture" : "inspect-target");
     }
@@ -450,7 +476,8 @@ function renderPalette() {
   $("placement-hint").textContent = paletteType === "erase" ?
     "Eraser selected. Choose a square to clear it." :
     "Select a square to place " + paletteSide + " " + draft.pieces[paletteType].name +
-      " (" + formatPiecePoints(draft.pieces[paletteType]) + "). Click it again to remove it.";
+      " (" + formatPiecePoints(draft.pieces[paletteType]) + "). " +
+      (paletteType === "megaKnight" ? "Choose the top-left square of an empty 2×2 area." : "Click it again to remove it.");
   $("setup-message").textContent = chess.setupError(draft) ||
     "Ready to play. Resizing keeps a1 fixed and crops pieces outside the new board.";
 }
@@ -656,11 +683,11 @@ function play(move, result = null) {
   const from = squareName(move.from, game);
   const to = squareName(move.to, game);
   const moveName = move.castle ? (move.castle.step > 0 ? "O-O" : "O-O-O") : move.pass ? mark + " " + from + " ⟳" :
-    mark + " " + from + (undo.captured ? " × " : " → ") + to +
+    mark + " " + from + (undo.captured || move.captures ? " × " : " → ") + to +
     (move.captureAt !== undefined ? " e.p." : "") +
     (move.promote ? " = " + game.pieces[move.promotion || "queen"].mark : "");
   const notation = (side === "white" ? "White " : "Black ") + moveName +
-    (chess.inCheck(game) ? "+" : "");
+    (undo.sacrifice ? " (first hit)" : "") + (chess.inCheck(game) ? "+" : "");
   history.push({ move, undo, notation });
   clearSelection();
   render();
@@ -706,8 +733,20 @@ board.addEventListener("click", event => {
   const index = Number(square.dataset.index);
   if (draft) {
     const piece = draft.board[index];
-    draft.board[index] = paletteType === "erase" || (piece?.type === paletteType && piece.side === paletteSide) ?
-      null : { type: paletteType, side: paletteSide };
+    const same = piece?.type === paletteType && piece.side === paletteSide;
+    if (paletteType === "megaKnight" && !same) {
+      if (!chess.placeMegaKnight(draft, index, paletteSide)) {
+        $("setup-message").textContent = "The Mega Knight needs an empty 2×2 area. Click its top-left square.";
+        return;
+      }
+    } else {
+      if (piece?.type === "megaKnight" && paletteType !== "erase" && !same) {
+        $("setup-message").textContent = "Remove the whole Mega Knight before placing a piece here.";
+        return;
+      }
+      chess.removeAt(draft, index);
+      if (paletteType !== "erase" && !same) draft.board[index] = { type: paletteType, side: paletteSide };
+    }
     draft.castles = draft.castles.filter(right => right.king !== index && right.rook !== index);
     draft.enPassant = null;
     render();
@@ -723,21 +762,22 @@ board.addEventListener("click", event => {
     }
   }
   const clicked = game.board[index];
+  const origin = clicked?.anchor ?? index;
   if (!clicked) {
     clearSelection();
   } else if (canHumanPlay && clicked.side === game.turn) {
-    if (index === selected) clearSelection();
+    if (origin === selected) clearSelection();
     else {
       clearSelection();
-      selected = index;
-      targets = chess.legalMoves(game, index);
+      selected = origin;
+      targets = chess.legalMoves(game, origin);
     }
-  } else if (index === inspected) {
+  } else if (origin === inspected) {
     clearSelection();
   } else {
     clearSelection();
-    inspected = index;
-    inspectTargets = possibleMovesAt(game, index);
+    inspected = origin;
+    inspectTargets = possibleMovesAt(game, origin);
   }
   showBoard();
   renderInspector();
@@ -859,7 +899,8 @@ $("play-position").addEventListener("click", () => {
 $("resize-form").addEventListener("submit", event => {
   event.preventDefault();
   const next = chess.resize(draft, $("size").valueAsNumber, $("height").valueAsNumber);
-  const lost = draft.board.filter(Boolean).length - next.board.filter(Boolean).length;
+  const count = p => p.board.filter(piece => piece && piece.anchor === undefined).length;
+  const lost = count(draft) - count(next);
   draft = next;
   render();
   if (lost) $("setup-message").textContent = "Resize removed " + lost + (lost === 1 ? " piece. " : " pieces. ") + (chess.setupError(draft) || "Ready to play.");
@@ -1027,6 +1068,7 @@ const legendDescriptions = {
   ferz: "Moves one square diagonally.",
   wazir: "Moves one square horizontally or vertically.",
   grasshopper: "Moves along a queen line and lands one square beyond the first piece.",
+  megaKnight: "Occupies four squares. Leaps 2 by 6 and captures across its entire landing area. The first attacker is sacrificed; the second removes it.",
   camel: "Leaps three squares along one axis and one along the other.",
   zebra: "Leaps three squares along one axis and two along the other.",
   wizard: "Moves one square diagonally or leaps two squares horizontally or vertically.",
@@ -1044,7 +1086,7 @@ const legendDescriptions = {
 const legendOrder = [
   "pawn", "alfil", "dabbaba", "ferz", "wazir", "grasshopper", "camel", "zebra",
   "wizard", "knight", "champion", "bishop", "commoner", "rook", "nightrider",
-  "buffalo", "archbishop", "rose", "marshal", "queen", "amazon", "maharaja", "twin", "king"
+  "buffalo", "megaKnight", "archbishop", "rose", "marshal", "queen", "amazon", "maharaja", "twin", "king"
 ];
 
 function describeCustomRules(piece, position) {
@@ -1132,7 +1174,8 @@ function buildDemoPosition() {
   const { size, side, type, square, blockers } = demoState;
   const pos = chess.empty(size, side, pieces, size);
   pos.captureRoyals = true;
-  pos.board[square] = { type, side };
+  if (type === "megaKnight") chess.placeMegaKnight(pos, square, side);
+  else pos.board[square] = { type, side };
   if (blockers) {
     const enemy = chess.opposite(side);
     const forward = side === "white" ? -1 : 1;
@@ -1215,13 +1258,13 @@ function renderDemo() {
         cell.title = "Hop line (needs a piece to hop over)";
       }
     }
-    if (occ) cell.append(icon(pos, occ.type, occ.side));
+    if (occ) renderOccupant(cell, pos, occ, index);
     const actionDesc = index === demoState.square ? `${piece.name} on ${sqLabel}` :
       entry?.kind === "move" ? `${sqLabel}, legal move` :
       entry?.kind === "capture" ? `${sqLabel}, capture sample blocker` :
       entry?.kind === "capture-only" ? `${sqLabel}, capture-only target` :
       entry?.kind === "hop-preview" ? `${sqLabel}, hop line` : `${sqLabel}, place ${piece.name} here`;
-    cell.setAttribute("aria-label", actionDesc);
+    if (occ?.type !== "megaKnight") cell.setAttribute("aria-label", actionDesc);
     if (col === 0) cell.append(coordinate("rank", size - row));
     if (row === size - 1) cell.append(coordinate("file", sqLabel[0]));
     fragment.append(cell);
@@ -1314,7 +1357,7 @@ $("demo-board-size").addEventListener("change", event => {
 });
 $("demo-side").addEventListener("change", event => {
   demoState.side = event.target.value === "black" ? "black" : "white";
-  if (demoState.type === "pawn" || demoState.blockers) {
+  if (demoState.type === "pawn" || demoState.type === "megaKnight" || demoState.blockers) {
     if (demoState.type === "pawn") {
       demoState.square = defaultDemoSquare("pawn", demoState.side, demoState.size);
     }
@@ -1343,9 +1386,23 @@ demoBoard.addEventListener("click", event => {
   const idx = Number(sqBtn.dataset.index);
   if (idx === demoState.square) return;
   const pos = demoState.board || buildDemoPosition();
-  pos.board[demoState.square] = null;
-  demoState.square = idx;
-  pos.board[idx] = { type: demoState.type, side: demoState.side };
+  if (demoState.type === "megaKnight") {
+    if (!chess.megaFootprint(pos, idx).length || pos.board[idx]?.anchor !== undefined) return;
+    const move = chess.demoMoves(pos, demoState.square).find(m => m.to === idx);
+    if (move) {
+      const captures = chess.megaFootprint(pos, idx).filter(i => pos.board[i]);
+      chess.make(pos, { from: demoState.square, to: idx, captures });
+      pos.turn = demoState.side;
+      demoState.square = idx;
+    } else {
+      demoState.square = idx;
+      buildDemoPosition();
+    }
+  } else {
+    pos.board[demoState.square] = null;
+    demoState.square = idx;
+    pos.board[idx] = { type: demoState.type, side: demoState.side };
+  }
   renderDemo();
 });
 demoBoard.addEventListener("keydown", event => {

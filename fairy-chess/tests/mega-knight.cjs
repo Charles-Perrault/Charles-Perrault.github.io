@@ -1,0 +1,63 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const chess = require("../engine.js");
+const at = (x,y) => x + 12*y;
+function game(turn="white") {
+  const p = chess.empty(12,turn);
+  p.board[at(0,11)] = {type:"king",side:"white"};
+  p.board[at(11,0)] = {type:"king",side:"black"};
+  return p;
+}
+test("Mega Knight fills four squares, jumps 2 by 6, captures all four occupants, and undoes", () => {
+  const p = game();
+  const from = at(2,2), to = at(4,8);
+  assert.equal(chess.placeMegaKnight(p,from,"white"),true);
+  for(const i of [to,to+1,to+12,to+13]) p.board[i] = {type:"pawn",side:"black"};
+  const before = JSON.stringify(p);
+  const moves = chess.legalMoves(p,from);
+  assert.ok(!moves.some(m => m.to===at(4,6)));
+  const move = moves.find(m => m.to===to);
+  assert.ok(move);
+  const undo = chess.make(p,move);
+  for(const i of [to,to+1,to+12,to+13]) assert.equal(p.board[i].type,"megaKnight");
+  for(const i of [from,from+1,from+12,from+13]) assert.equal(p.board[i],null);
+  chess.unmake(p,move,undo);
+  assert.equal(JSON.stringify(p),before);
+});
+test("two hits across different footprint squares, and first attacker is sacrificed", () => {
+  const p = game("black"), anchor = at(4,4), first=at(9,5), second=at(4,8);
+  assert.equal(chess.placeMegaKnight(p,anchor,"white"),true);
+  p.board[first]={type:"rook",side:"black"};
+  p.board[second]={type:"rook",side:"black"};
+  const key = chess.positionKey(p);
+  const hit = chess.legalMoves(p,first).find(m=>m.to===anchor+13);
+  assert.ok(hit);
+  const undo = chess.make(p,hit);
+  assert.equal(p.board[first],null);
+  assert.equal(p.board[anchor].hp,1);
+  assert.equal(p.board[anchor+13].type,"megaKnight");
+  p.turn="black";
+  assert.notEqual(chess.positionKey(p),key);
+  const hit2 = chess.legalMoves(p,second).find(m=>m.to===anchor+12);
+  assert.ok(hit2);
+  const undo2=chess.make(p,hit2);
+  assert.equal(p.board[anchor],null);
+  assert.equal(p.board[anchor+12].type,"rook");
+  chess.unmake(p,hit2,undo2);
+  p.turn="white";
+  chess.unmake(p,hit,undo);
+  assert.equal(chess.positionKey(p),key);
+});
+test("bounds, friendly blockers, nonanchor checks and search", () => {
+  const p = game();
+  assert.equal(chess.placeMegaKnight(p,at(11,4),"white"),false);
+  const from = at(2,2), to = at(4,8);
+  p.board[to+13] = {type:"rook",side:"white"};
+  assert.equal(chess.placeMegaKnight(p,from,"white"),true);
+  assert.equal(chess.legalMoves(p,from+13).length,0);
+  assert.ok(!chess.legalMoves(p,from).some(m=>m.to===to));
+  p.board[to+13] = p.board[at(11,0)]; p.board[at(11,0)]=null;
+  assert.ok(chess.inCheck(p,"black"));
+  const result=chess.search(p,{milliseconds:50,maxDepth:2});
+  assert.ok(chess.legalMoves(p).some(m=>m.from===result.move.from&&m.to===result.move.to));
+});

@@ -394,3 +394,12 @@ dialog::backdrop { background: #11140fbb; }
 @media (prefers-reduced-motion: reduce) {
   .eval-fill { transition: none; }
 }
+
+.square.mega-cell { --mega-border: #fff6c6; box-shadow: inset var(--mega-h) 0 var(--mega-border), inset 0 var(--mega-v) var(--mega-border); }
+.square.mega-black { --mega-border: #2d3327; }
+.mega-left { --mega-h: 2px; }
+.mega-right { --mega-h: -2px; }
+.mega-top { --mega-v: 2px; }
+.mega-bottom { --mega-v: -2px; }
+.square .piece.mega-art { position: absolute; top: 0; left: 0; width: 200%; height: 200%; padding: 11%; z-index: 2; }
+.mega-health { position: absolute; bottom: 3%; left: 5%; z-index: 3; border-radius: 4px; background: #242924; color: #fff; padding: 0 3px; font-weight: 700; font-size: clamp(8px, 2cqw, 13px); pointer-events: none; }
