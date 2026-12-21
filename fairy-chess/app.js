@@ -20,7 +20,26 @@ let activeEngine = engineForModel(model);
 const $ = id => document.getElementById(id);
 const board = $("board");
 const history = [];
-let start = chess.starter();
+const ratingTarget = 1000;
+const ratingWarmup = 12;
+const ratingStorageKey = "fairy-chess-paired-games-v1";
+const customStorageKey = "fairy-chess-custom-pieces-v1";
+function loadSaved(key) {
+  try { return JSON.parse(localStorage.getItem(key)) || {}; }
+  catch { return {}; }
+}
+function save(key, data) {
+  try { localStorage.setItem(key, JSON.stringify(data)); } catch {}
+}
+const ratingData = loadSaved(ratingStorageKey);
+const initial = chess.starter();
+for (const [type, raw] of Object.entries(loadSaved(customStorageKey))) {
+  if (!/^custom-\d+$/.test(type) || !raw) continue;
+  try {
+    initial.pieces[type] = { ...chess.definePiece(raw.name, raw.mark, raw.value / 100, raw.rules), autoValue: raw.autoValue === true };
+  } catch {}
+}
+let start = chess.revalue(initial);
 let game = structuredClone(start);
 let positions = new Map([[chess.positionKey(game), 1]]);
 let draft = null;
@@ -44,7 +63,117 @@ let paletteSide = "white";
 let paletteType = "pawn";
 let editingType = null;
 let customValueEdited = false;
-let nextType = 1;
+let nextType = 1 + Math.max(0,...Object.keys(start.pieces).filter(k=>k.startsWith("custom-")).map(k=>Number(k.slice(7))));
+let ratingFocus = "megaKnight";
+let ratingsPaused = false, ratingBusy = false, ratingUnavailable = false, ratingWorker, ratingTimer;
+function ratingKey(piece, position) {
+  return JSON.stringify([position.size,position.height,["Mega Knight","Rose"].includes(piece.name) ? piece.name : "",
+    [...new Set(piece.rules.map(rule=>[rule.dx,rule.dy,rule.type,rule.mode].join(":")))].sort()]);
+}
+function ratingStats(piece, position = draft || game) {
+  return ratingData[ratingKey(piece,position)];
+}
+function livePoints(piece, position = draft || game) {
+  if (!piece.estimated) return piece.value;
+  const data = ratingStats(piece,position);
+  return (data?.games >= 4 ? data.value : null) ?? piece.value;
+}
+function currentRatingChoices(position) {
+  return Object.entries(position.pieces).filter(([type,piece]) =>
+    piece.estimated && !piece.royal && (!type.startsWith("custom-") || piece.autoValue));
+}
+function renderRatings() {
+  const position = draft || game;
+  const selector = $("rating-focus");
+  const eligible = currentRatingChoices(position);
+  if (!eligible.length) return;
+  if (!eligible.some(([type])=>type === ratingFocus)) ratingFocus = eligible[0][0];
+  const list = eligible.map(([type,piece])=>[type,piece.name]);
+  const signature = JSON.stringify(list);
+  if (selector.dataset.options !== signature) {
+    selector.replaceChildren(...list.map(([type,name])=>new Option(name,type)));
+    selector.dataset.options = signature;
+  }
+  selector.value = ratingFocus;
+  const piece = position.pieces[ratingFocus], data = ratingStats(piece,position);
+  const games = data?.games || 0;
+  $("rating-summary").textContent = piece.name + " · ~" + formatPointsNumber(livePoints(piece,position) / 100) +
+    " · " + games + "/" + ratingTarget + " games";
+  $("rating-detail").textContent = ratingUnavailable ? "Background games are unavailable in this browser." :
+    games < 4 ? "Starting value from sampled moves. The rating changes once paired games come in." :
+    (data.finished || 0) + " games ended. " + (data.capped || 0) +
+    " reached the move limit; those count less and are scored by position.";
+  $("rating-pause").textContent = ratingsPaused ? "Resume games" : "Pause games";
+  const names = { pawn:"Pawn", knight:"Knight", bishop:"Bishop", rook:"Rook", queen:"Queen" };
+  $("rating-matchups").textContent = Object.entries(data?.buckets || {}).map(([key,row]) =>
+    names[key] + " " + Math.round(100 * row.weightedScore / row.weight) + "% (" + (row.games || 0) + ")"
+  ).join(" · ");
+}
+function queueRating(delay = 120) {
+  clearTimeout(ratingTimer);
+  if (ratingsPaused || ratingUnavailable || document.hidden || ratingBusy) return;
+  ratingTimer = setTimeout(rateNextPair,delay);
+}
+function rateNextPair() {
+  if (ratingsPaused || document.hidden || ratingBusy) return;
+  const pos = draft || game;
+  const eligible = currentRatingChoices(pos).filter(([,piece]) => (ratingStats(piece,pos)?.tries || 0) < 640);
+  const count = ([_type,piece])=>ratingStats(piece,pos)?.games || 0;
+  const waiting = eligible.filter(entry=>count(entry)<ratingWarmup).sort((a,b)=>count(a)-count(b));
+  const focus = eligible.find(([type])=>type === ratingFocus);
+  // Give every piece an initial sample, while a newly picked piece gets the next four games.
+  const picked = focus && (count(focus)<4 || (!waiting.length && count(focus)<ratingTarget)) ? focus : waiting[0];
+  if (!picked) return;
+  const [type,piece] = picked, key = ratingKey(piece,pos);
+  const work = ratingData[key] ||= { games:0, finished:0, capped:0, tries:0, buckets:{}, value:piece.value, prior:piece.value };
+  const referenceMap = { pawn:100, knight:320, bishop:340, rook:510, queen:950 };
+  const ladder = Object.keys(referenceMap);
+  const nearest = ladder.slice().sort((a,b)=>Math.abs(referenceMap[a]-work.value)-Math.abs(referenceMap[b]-work.value));
+  const ref = work.tries < 5 || work.tries % 11 === 0 ? ladder[work.tries % ladder.length] :
+    nearest[work.tries % 4 === 0 ? 2 : work.tries % 4 === 1 ? 1 : 0];
+  if (work.tries > 640) return;
+  try {
+    ratingWorker ||= new Worker("piece-rating-worker.js?v=sim-points-2");
+    ratingBusy = true;
+    ratingWorker.onerror = () => {
+      ratingUnavailable = true; ratingBusy = false; renderRatings();
+    };
+    ratingWorker.onmessage = ({data}) => {
+      ratingBusy = false;
+      const result = data.result;
+      if (!result) { ratingUnavailable = true; renderRatings(); return; }
+      if (result.games) {
+        const bucket = work.buckets[ref] ||= { reference:referenceMap[ref], weightedScore:0, weight:0, games:0 };
+        bucket.weightedScore += result.weightedScore;
+        bucket.weight += result.weight;
+        bucket.games = (bucket.games || 0) + result.games;
+        work.games += result.games; work.finished += result.finished; work.capped += result.capped;
+        work.value = chess.ratingFromResults(work.prior ?? piece.value,Object.values(work.buckets));
+        if (work.games % 8 === 0) save(ratingStorageKey,ratingData);
+      }
+      renderRatings();
+      if (result.games && performance.now() - lastRatingPaint > 900) {
+        lastRatingPaint = performance.now();
+        if (draft && !$("piece-dialog").open) renderPalette();
+        renderLegend();
+        renderInspector();
+      }
+      queueRating(180);
+    };
+    const seed = Math.imul(++work.tries,0x9e3779b1);
+    ratingWorker.postMessage({ type,piece,reference:ref,seed,size:pos.size,height:pos.height });
+  } catch {
+    ratingBusy = false; ratingUnavailable = true; renderRatings();
+  }
+}
+let lastRatingPaint = -Infinity;
+function applySavedRatings(position) {
+  for (const [type,piece] of currentRatingChoices(position)) {
+    const value = livePoints(piece,position);
+    if (value !== piece.value) position.pieces[type] = { ...piece,value };
+  }
+  return position;
+}
 
 const layoutHints = {
   fairy960: "Set width and height from 4 to 24, then roll a mirrored back rank with one king per side. Dabbaba, Alfil, Grasshopper and Maharajas are excluded.",
@@ -118,7 +247,7 @@ function formatPointsNumber(pts) {
 }
 
 function formatPiecePoints(piece) {
-  if (piece.name === "Mega Knight") return "~" + formatPointsNumber(piece.value / 100);
+  if (piece.estimated) return "~" + formatPointsNumber(livePoints(piece) / 100);
   if (piece.royal) {
     return piece.value ? "Royal · " + formatPointsNumber(piece.value / 100) : "Royal (~3.6 pts)";
   }
@@ -127,7 +256,7 @@ function formatPiecePoints(piece) {
 
 function shortPiecePoints(piece) {
   if (piece.royal) return piece.value ? String(Number((piece.value / 100).toFixed(1))) : "★";
-  return String(Number((piece.value / 100).toFixed(1)));
+  return (piece.estimated ? "~" : "") + String(Number((livePoints(piece) / 100).toFixed(1)));
 }
 
 function describeMove(position, move) {
@@ -394,6 +523,8 @@ function render() {
   showBoard();
   renderInspector();
   renderLegend();
+  renderRatings();
+  queueRating();
   $("play-panel").hidden = Boolean(draft);
   $("setup-panel").hidden = !draft;
   $("play-tab").setAttribute("aria-pressed", String(!draft));
@@ -695,7 +826,7 @@ function play(move, result = null) {
 }
 
 function newGame(position) {
-  start = structuredClone(position);
+  start = applySavedRatings(chess.revalue(structuredClone(position)));
   game = structuredClone(start);
   positions = new Map([[chess.positionKey(game), 1]]);
   history.length = 0;
@@ -898,7 +1029,7 @@ $("play-position").addEventListener("click", () => {
 });
 $("resize-form").addEventListener("submit", event => {
   event.preventDefault();
-  const next = chess.resize(draft, $("size").valueAsNumber, $("height").valueAsNumber);
+  const next = chess.revalue(chess.resize(draft, $("size").valueAsNumber, $("height").valueAsNumber));
   const count = p => p.board.filter(piece => piece && piece.anchor === undefined).length;
   const lost = count(draft) - count(next);
   draft = next;
@@ -925,6 +1056,7 @@ $("load-starter").addEventListener("click", () => {
   if (layout === "fairy960" && !$("resize-form").reportValidity()) return;
   draft = chess.starter(layout, $("size").valueAsNumber, $("height").valueAsNumber);
   draft.pieces = pieces;
+  chess.revalue(draft);
   $("size").value = draft.size;
   $("height").value = draft.height;
   $("first-turn").value = draft.turn;
@@ -959,7 +1091,9 @@ function currentRuleEstimate() {
   if (!valid.length) return null;
   const w = draft?.size || game.size;
   const h = draft?.height || game.height;
-  return Number((chess.estimatePieceValue(valid, w, h) / 100).toFixed(1));
+  const data = ratingStats({ name: "Custom", rules: valid });
+  const points = data?.games >= 4 ? data.value : chess.estimatePieceValue(valid, w, h);
+  return Number((points / 100).toFixed(1));
 }
 
 function refreshPieceEstimate() {
@@ -968,7 +1102,7 @@ function refreshPieceEstimate() {
   const h = draft?.height || game.height;
   $("piece-estimate").textContent = est === null ?
     "Add a valid non-zero rule to estimate point value." :
-    `Estimated on ${w}×${h}: ${formatPointsNumber(est)}`;
+    `Simulated on ${w}×${h}: ${formatPointsNumber(est)}`;
   $("use-estimate").disabled = est === null;
   $("demo-draft-piece").disabled = est === null;
   if (!customValueEdited && est !== null) $("piece-value").value = String(est);
@@ -1000,7 +1134,7 @@ function addRule({ dx = 0, dy = 1, type = "leap", mode = "both" } = {}) {
 function openPiece(type) {
   editingType = type;
   const piece = draft.pieces[type];
-  customValueEdited = Boolean(piece);
+  customValueEdited = Boolean(piece && !piece.autoValue);
   $("piece-title").textContent = piece ? "Edit custom piece" : "Custom piece";
   $("piece-name").value = piece?.name || "";
   $("piece-mark").value = piece?.mark || "";
@@ -1048,7 +1182,10 @@ $("piece-form").addEventListener("submit", event => {
   try {
     const definition = chess.definePiece($("piece-name").value, $("piece-mark").value, $("piece-value").valueAsNumber, rules);
     paletteType = editingType || "custom-" + nextType++;
-    draft.pieces[paletteType] = definition;
+    draft.pieces[paletteType] = { ...definition, autoValue: !customValueEdited };
+    chess.revalue(draft);
+    save(customStorageKey,Object.fromEntries(Object.entries(draft.pieces).filter(([type])=>type.startsWith("custom-"))));
+    if (!customValueEdited) ratingFocus = paletteType;
     $("piece-dialog").close();
     render();
   } catch (error) {
@@ -1068,7 +1205,7 @@ const legendDescriptions = {
   ferz: "Moves one square diagonally.",
   wazir: "Moves one square horizontally or vertically.",
   grasshopper: "Moves along a queen line and lands one square beyond the first piece.",
-  megaKnight: "Occupies four squares. Leaps 2 by 6 and captures across its entire landing area. The first attacker is sacrificed; the second removes it.",
+  megaKnight: "Occupies four squares. Leaps 2 by 4 and captures across its entire landing area. The first attacker is sacrificed; the second removes it.",
   camel: "Leaps three squares along one axis and one along the other.",
   zebra: "Leaps three squares along one axis and two along the other.",
   wizard: "Moves one square diagonally or leaps two squares horizontally or vertically.",
@@ -1419,6 +1556,19 @@ demoBoard.addEventListener("keydown", event => {
     demoBoard.querySelector(`.square[data-index="${next}"]`)?.focus();
   }
 });
+$("rating-focus").addEventListener("change", event => {
+  ratingFocus = event.target.value;
+  renderRatings(); queueRating(0);
+});
+$("rating-pause").addEventListener("click", () => {
+  ratingsPaused = !ratingsPaused;
+  if (ratingsPaused) save(ratingStorageKey,ratingData);
+  renderRatings(); queueRating(0);
+});
+window.addEventListener("pagehide",()=>save(ratingStorageKey,ratingData));
+document.addEventListener("visibilitychange",()=>queueRating(0));
+applySavedRatings(start);
+applySavedRatings(game);
 document.querySelector(".brand-icon").append(icon(start, "knight", "white"));
 render();
 scheduleComputer();

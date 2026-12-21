@@ -6,15 +6,15 @@
   <meta name="color-scheme" content="dark">
   <title>Fairy Chess Engine</title>
   <link rel="icon" type="image/png" href="icon.png">
-  <link rel="stylesheet" href="style.css?v=mega-1">
+  <link rel="stylesheet" href="style.css?v=sim-points-2">
   <script defer src="piece-art.js"></script>
   <script defer src="neural-weights.js"></script>
   <script defer src="neural-rect-weights.js"></script>
   <script defer src="neural-rect-base-weights.js"></script>
   <script defer src="neural-trained-weights.js?v=1"></script>
   <script defer src="neural-tier-models.js?v=1"></script>
-  <script defer src="engine.js?v=mega-1"></script>
-  <script defer src="app.js?v=mega-1"></script>
+  <script defer src="engine.js?v=sim-points-2"></script>
+  <script defer src="app.js?v=sim-points-2"></script>
   <style>.masthead .main-site-link{color:inherit;white-space:nowrap;font-size:.8rem}.masthead .main-site-link:focus-visible{outline:2px solid currentColor;outline-offset:3px}@media(max-width:450px){.masthead{flex-wrap:wrap;gap:8px}.masthead .main-site-link{margin-left:auto}}</style>
 </head>
 <body>
@@ -124,7 +124,14 @@
         </section>
         <details class="guide">
           <summary>Fairy pieces &amp; rules</summary>
-          <div id="fairy-legend"></div>
+          <p class="hint">Approximate values (~) start from sampled moves and update from paired games on this board size. Standard pieces anchor the scale.</p><div id="fairy-legend"></div>
+          <details class="piece-ratings">
+            <summary>Live ratings · <span id="rating-summary"></span></summary>
+            <label>Focus piece <select id="rating-focus"></select></label>
+            <button type="button" id="rating-pause" class="subtle-button">Pause games</button>
+            <p class="hint" id="rating-detail"></p><p class="hint" id="rating-matchups" aria-label="Weighted score percentage and game count by opponent"></p>
+            <p class="hint">Same position, swapped sides. One background worker; progress is saved on this browser. New games use the latest estimate.</p>
+          </details>
           <p>To castle, select the king and choose the highlighted square. In Chess960 and Fairy Random, choose the highlighted rook. Pawns can advance two squares from their starting rank, then one at a time. En passant is available immediately after a double step.</p>
           <p>In Grand Chess, pawns may promote to a previously lost piece on the eighth or ninth rank and must promote on the final rank.</p>
           <p>Maharaja &amp; Sepoys pits a lone royal piece against Black's army. Maharaja Duel gives White a pawn and reduces Black's army on a 6×6 board. In both, Black's pawns stay pawns on the last rank. In Twin Maharajas, White wins by taking both Maharajas and Black wins by taking the White king.</p>
@@ -206,7 +213,7 @@
           <button type="button" id="demo-draft-piece" class="subtle-button">Demo board</button>
         </div>
       </div>
-      <p class="hint">Value is measured in pawns and guides the computer. Positive offsets go right on the board or forward toward the opponent.</p>
+      <p class="hint">A starting estimate updates as you edit. Save the piece to run paired games. Type a value to override it, or use the estimate to switch back. Positive offsets go right or forward.</p>
       <div class="rule-labels" aria-hidden="true"><span>Movement</span><span>Right</span><span>Forward</span><span>Use for</span><span></span></div>
       <div id="rules"></div>
       <button type="button" id="add-rule">+ Add rule</button>

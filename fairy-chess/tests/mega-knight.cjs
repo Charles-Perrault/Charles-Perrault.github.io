@@ -8,14 +8,14 @@ function game(turn="white") {
   p.board[at(11,0)] = {type:"king",side:"black"};
   return p;
 }
-test("Mega Knight fills four squares, jumps 2 by 6, captures all four occupants, and undoes", () => {
+test("Mega Knight fills four squares, jumps 2 by 4, captures all four occupants, and undoes", () => {
   const p = game();
-  const from = at(2,2), to = at(4,8);
+  const from = at(2,2), to = at(4,6);
   assert.equal(chess.placeMegaKnight(p,from,"white"),true);
   for(const i of [to,to+1,to+12,to+13]) p.board[i] = {type:"pawn",side:"black"};
   const before = JSON.stringify(p);
   const moves = chess.legalMoves(p,from);
-  assert.ok(!moves.some(m => m.to===at(4,6)));
+  assert.ok(!moves.some(m => m.to===at(4,8)));
   const move = moves.find(m => m.to===to);
   assert.ok(move);
   const undo = chess.make(p,move);
@@ -51,7 +51,7 @@ test("two hits across different footprint squares, and first attacker is sacrifi
 test("bounds, friendly blockers, nonanchor checks and search", () => {
   const p = game();
   assert.equal(chess.placeMegaKnight(p,at(11,4),"white"),false);
-  const from = at(2,2), to = at(4,8);
+  const from = at(2,2), to = at(4,6);
   p.board[to+13] = {type:"rook",side:"white"};
   assert.equal(chess.placeMegaKnight(p,from,"white"),true);
   assert.equal(chess.legalMoves(p,from+13).length,0);

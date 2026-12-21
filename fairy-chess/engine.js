@@ -46,7 +46,7 @@
       { dx: -1, dy: 1, type: "leap", mode: "capture" },
       { dx: 1, dy: 1, type: "leap", mode: "capture" }
     ] },
-    megaKnight: { name: "Mega Knight", mark: "MK", value: 650, rules: vectors(jumps(2, 6)) },
+    megaKnight: { name: "Mega Knight", mark: "MK", value: 650, rules: vectors(jumps(2, 4)) },
     camel: { name: "Camel", mark: "C", value: 260, rules: vectors(jumps(1, 3)) },
     marshal: { name: "Chancellor", mark: "CH", value: 850, rules: [...knight, ...rook] },
     archbishop: { name: "Archbishop", mark: "AB", value: 700, rules: [...knight, ...bishop] },
@@ -574,121 +574,120 @@
     return { name: name.trim(), mark: mark.trim().toUpperCase(), value: Math.round(value * 100), rules };
   }
 
-  function estimatePieceValue(rules, size = 12, height = size) {
-    if (!Array.isArray(rules) || !rules.length) return 300;
-    const w = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.trunc(size) || 12));
-    const h = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.trunc(height) || w));
-    const area = w * h;
-    const density = Math.min(0.24, Math.max(0.10, (2.5 * w) / area));
-    const emptyProb = 1 - density;
-
-    const cx0 = Math.floor(w / 2);
-    const cy0 = Math.floor(h / 2);
-    const seen = new Uint8Array(area);
-    const queue = [cy0 * w + cx0];
-    seen[queue[0]] = 1;
-    let reach = 1;
-    for (let qi = 0; qi < queue.length; qi++) {
-      const cur = queue[qi];
-      const cx = cur % w;
-      const cy = (cur - cx) / w;
-      for (const r of rules) {
-        if (!r || r.mode === "capture" || (!r.dx && !r.dy)) continue;
-        const last = r.type === "leap" ? 1 : Math.max(w, h);
-        for (let d = r.type === "hop" ? 2 : 1; d <= last; d++) {
-          const nx = cx + d * r.dx;
-          const ny = cy - d * r.dy;
-          if (nx < 0 || nx >= w || ny < 0 || ny >= h) break;
-          const nsq = ny * w + nx;
-          if (!seen[nsq]) {
-            seen[nsq] = 1;
-            reach++;
-            queue.push(nsq);
-          }
-        }
-      }
-    }
-    const coverage = reach / area;
-
-    let leapQuiet = 0, leapCap = 0, slideQuiet = 0, slideCap = 0, hopQuiet = 0, hopCap = 0;
-    let jumpOverCap = 0;
-    let slideDirs = 0;
-    for (const r of rules) {
-      if (r && r.type === "slide" && r.mode !== "quiet" && (r.dx || r.dy)) slideDirs++;
-    }
-    const lq = new Float64Array(area), lc = new Float64Array(area), lj = new Float64Array(area);
-    const sqArr = new Float64Array(area), scArr = new Float64Array(area);
-    const hq = new Float64Array(area), hc = new Float64Array(area);
-
-    for (let sq = 0; sq < area; sq++) {
-      const cx = sq % w;
-      const cy = (sq - cx) / w;
-      lq.fill(0); lc.fill(0); lj.fill(0); sqArr.fill(0); scArr.fill(0); hq.fill(0); hc.fill(0);
-      for (const r of rules) {
-        if (!r || (!r.dx && !r.dy)) continue;
-        if (r.type === "leap") {
-          const nx = cx + r.dx;
-          const ny = cy - r.dy;
-          if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
-          const to = ny * w + nx;
-          if (r.mode !== "capture") lq[to] = emptyProb;
-          if (r.mode !== "quiet") {
-            lc[to] = 1;
-            if (Math.max(Math.abs(r.dx), Math.abs(r.dy)) >= 2) lj[to] = 1;
-          }
-        } else if (r.type === "slide") {
-          let surv = 1;
-          for (let x = cx + r.dx, y = cy - r.dy; x >= 0 && x < w && y >= 0 && y < h; x += r.dx, y -= r.dy) {
-            const to = y * w + x;
-            if (r.mode !== "capture" && surv * emptyProb > sqArr[to]) sqArr[to] = surv * emptyProb;
-            if (r.mode !== "quiet" && surv > scArr[to]) scArr[to] = surv;
-            surv *= emptyProb;
-          }
-        } else if (r.type === "hop") {
-          let hurdleProb = 0;
-          let allEmpty = 1;
-          let step = 0;
-          for (let x = cx + r.dx, y = cy - r.dy; x >= 0 && x < w && y >= 0 && y < h; x += r.dx, y -= r.dy) {
-            step++;
-            const to = y * w + x;
-            if (step >= 2) {
-              if (r.mode !== "capture" && hurdleProb * emptyProb > hq[to]) hq[to] = hurdleProb * emptyProb;
-              if (r.mode !== "quiet" && hurdleProb > hc[to]) hc[to] = hurdleProb;
-            }
-            hurdleProb = allEmpty * density;
-            allEmpty *= emptyProb;
-          }
-        }
-      }
-      for (let i = 0; i < area; i++) {
-        leapQuiet += lq[i];
-        leapCap += lc[i];
-        slideQuiet += sqArr[i] * (1 - 0.5 * lq[i]);
-        slideCap += scArr[i] * (1 - 0.5 * lc[i]);
-        if (lj[i] && scArr[i] > 0) jumpOverCap += 1 - scArr[i];
-        hopQuiet += hq[i];
-        hopCap += hc[i];
-      }
-    }
-    leapQuiet /= area; leapCap /= area;
-    slideQuiet /= area; slideCap /= area;
-    hopQuiet /= area; hopCap /= area;
-    jumpOverCap /= area;
-
-    const effLeapCap = leapCap <= 7 ? leapCap : 7 + Math.pow(leapCap - 7, 0.72);
-    const effLeapQuiet = leapQuiet <= 5.5 ? leapQuiet : 5.5 + Math.pow(leapQuiet - 5.5, 0.72);
-    const covFactor = 0.78 + 0.22 * Math.sqrt(coverage);
-    const leapPts = 0.14 * effLeapQuiet + 0.40 * effLeapCap;
-    const slidePts = 0.12 * slideQuiet + 0.33 * slideCap;
-    const hopPts = 0.20 * hopQuiet + 0.55 * hopCap;
-    const compound = slideCap > 0.5 ? Math.min(1.5, effLeapCap / 5.5) : 0;
-    const queenSynergy = slideDirs >= 6 ? 0.85 : 0;
-    const jumpShieldBonus = jumpOverCap * 2.6;
-    const pts = (leapPts + slidePts + hopPts) * covFactor + 0.85 * compound + queenSynergy + jumpShieldBonus;
-    return Math.max(50, Math.min(9900, Math.round(pts * 10) * 10));
+  const ratingCache = new Map();
+  const ratingSamples = 160;
+  const standardScale = ["pawn", "knight", "bishop", "rook", "queen"];
+  function ruleSignature(rules) {
+    return [...new Set(rules.map(r => [r.dx,r.dy,r.type,r.mode].join(":")))].sort().join(";");
   }
 
-  // Public API visitor (preserved verbatim for external callers).
+  // Compare actual move-generator output on the same seeded mix of open and crowded setups.
+  function sampledStrength(type, piece, size, height) {
+    let random = 213491;
+    const roll = () => {
+      random ^= random << 13; random ^= random >>> 17; random ^= random << 5;
+      return (random >>> 0) / 4294967296;
+    };
+    const position = empty(size, "white", { ...standard, [type]: piece }, height);
+    const { board } = position;
+    const blockers = [
+      { side: "white", type: "pawn" }, { side: "black", type: "pawn" },
+      { side: "black", type: "knight" }, { side: "black", type: "bishop" },
+      { side: "black", type: "rook" }
+    ];
+    let activity = 0, dry = 0, normX = 0, normY = 0, total = 0;
+    for (let n = 0; n < ratingSamples; n++) {
+      const large = type === "megaKnight";
+      const row = (type === "pawn" ? 1 : 0) + Math.floor(roll() * (height - Number(large || type === "pawn")));
+      const col = Math.floor(roll() * (size - Number(large)));
+      const from = row * size + col;
+      const density = [0.04, 0.12, 0.23, 0.35][n % 4];
+      for (let i = 0; i < board.length; i++) {
+        const occupied = roll() < density;
+        const which = roll();
+        board[i] = !occupied ? null : which < 0.5 ? blockers[0] :
+          blockers[1 + Math.min(3, Math.floor((which - 0.5) * 8))];
+      }
+      if (large) {
+        for (const i of megaFootprint(position, from)) board[i] = null;
+        placeMegaKnight(position, from, "white");
+      } else board[from] = { side: "white", type };
+      const seen = new Set();
+      let round = 0, maxCapture = 0;
+      visit(position, from, false, (to, special) => {
+        if (to === from || seen.has(to)) return;
+        seen.add(to);
+        const dx = to % size - col, dy = Math.floor(to / size) - row;
+        const distance = Math.hypot(dx, dy);
+        normX += dx / distance; normY += dy / distance; total++;
+        const land = large ? megaFootprint(position, to) : [to];
+        const victims = special?.captures?.length ?? Number(Boolean(board[to]));
+        maxCapture = Math.max(maxCapture, victims);
+        round += (1 + 0.62 * victims) * (large ? 1.18 : 1) *
+          (land.some(i => attacked(position, i, "black")) ? (large ? 0.95 : 0.77) : 1);
+      });
+      activity += round + maxCapture * 0.32;
+      if (!seen.size) dry++;
+    }
+    const direction = total ? Math.hypot(normX, normY) / total : 0;
+    return activity / ratingSamples * (1 - 0.34 * direction) * (1 - 0.37 * dry / ratingSamples);
+  }
+
+  function ratingProfile(size, height) {
+    const key = size + "x" + height;
+    let profile = ratingCache.get(key);
+    if (profile) return profile;
+    if (ratingCache.size >= 10) ratingCache.delete(ratingCache.keys().next().value);
+    let prior = 0;
+    const scale = [{ strength: 0, value: 0 }];
+    for (const type of standardScale) {
+      const piece = standard[type];
+      const measured = sampledStrength(type, piece, size, height);
+      // Keep orthodox point anchors even on formats where their mobility overlaps.
+      prior = Math.max(measured, prior * 1.12 + 0.06);
+      scale.push({ strength: prior, value: piece.value });
+    }
+    profile = { scale, ratings: new Map() };
+    ratingCache.set(key, profile);
+    return profile;
+  }
+
+  function estimateDefinition(type, piece, size, height) {
+    const special = type === "megaKnight" || type === "rose";
+    const signature = ruleSignature(piece.rules);
+    if (!special) {
+      const anchor = standardScale.find(k => ruleSignature(standard[k].rules) === signature);
+      if (anchor) return standard[anchor].value;
+    }
+    const { scale, ratings } = ratingProfile(size, height);
+    const key = special ? type + ":" + signature : signature;
+    if (ratings.has(key)) return ratings.get(key);
+    const strength = sampledStrength(special ? type : "ratingProbe", piece, size, height);
+    const upper = scale.findIndex((point, i) => i > 0 && point.strength >= strength);
+    const j = upper === -1 ? scale.length - 1 : upper;
+    const a = scale[j - 1], b = scale[j];
+    const value = a.value + (strength - a.strength) * (b.value - a.value) / (b.strength - a.strength);
+    const rating = Math.min(10000, Math.max(50, Math.round(value / 10) * 10));
+    if (ratings.size >= 160) ratings.delete(ratings.keys().next().value);
+    ratings.set(key, rating);
+    return rating;
+  }
+
+  function estimatePieceValue(rules, size = 12, height = size) {
+    if (!Array.isArray(rules) || !rules.length) return 300;
+    if (!validDimension(size) || !validDimension(height)) throw new RangeError("Board width and height must be 4–24.");
+    return estimateDefinition("ratingProbe", { rules }, size, height);
+  }
+
+  function revalue(position) {
+    const { size, height = size } = position;
+    position.pieces = Object.fromEntries(Object.entries(position.pieces).map(([type, p]) => {
+      if (p.royal || standardScale.includes(type) || (!Object.hasOwn(standard, type) && !p.autoValue)) return [type,p];
+      return [type, { ...p, value: estimateDefinition(type, p, size, height), estimated: true }];
+    }));
+    return position;
+  }
+
   function megaFootprint(position, anchor) {
     const { size, board } = position;
     if (anchor < 0 || anchor % size === size - 1 || anchor + size + 1 >= board.length) return [];
@@ -3500,6 +3499,107 @@
     return { ...result, ...(collectIterations && { iterations }), diagnostics: { nodes } };
   }
 
+  function ratingFromResults(prior, results) {
+    const weight = results.reduce((sum,row) => sum + row.weight, 0);
+    if (!weight) return prior;
+    // Find the pawn value whose predicted scores best fit the observed scores against known benchmarks.
+    // A weak prior avoids a runaway estimate from a handful of lopsided games.
+    const expected = (v, reference) => 1 / (1 + Math.exp((reference - v) / 190));
+    let low = 50, high = 2000;
+    for (let i = 0; i < 16; i++) {
+      const mid = (low + high) / 2;
+      let residual = 2 * (expected(mid,prior) - 0.5);
+      for (const row of results) residual += row.weight * expected(mid,row.reference) - row.weightedScore;
+      if (residual > 0) high = mid;
+      else low = mid;
+    }
+    return Math.round((low + high) / 20) * 10;
+  }
+
+  function ratingPair({ type, piece, reference, size, height = size, seed = 1, plies = 64, nodes = 125 }) {
+    const known = standard[reference];
+    if (!known || known.royal) throw new Error("Invalid rating benchmark");
+    let rand = seed | 0 || 1;
+    function pick(n) {
+      rand ^= rand << 13; rand ^= rand >>> 17; rand ^= rand << 5;
+      return Math.floor((rand >>> 0) / 4294967296 * n);
+    }
+    // Hide the current rating from both pilots. A candidate and its comparator are worth the
+    // same to their pilot; the fitted rating only sees the games' outcomes.
+    const candidate = type === "megaKnight" || type === "rose" ? type : "ratingCandidate";
+    const benchmark = reference === "pawn" ? "pawn" : "ratingBenchmark";
+    const catalog = { ...standard, [candidate]: { ...piece, value: 320 },
+      [benchmark]: { ...known, value: 320 } };
+    // Pawn is also used in the symmetric supporting army. Its game score otherwise stays fixed.
+    const fields = [];
+    for (let j=0; j<18; j++) {
+      const kingX = pick(size), pieceX = pick(size - 1);
+      const back = 1 + pick(Math.max(1, Math.min(3, Math.floor(height / 2) - 1)));
+      const helper = ["rook", "bishop", "knight"][pick(3)];
+      fields.push({ kingX, pieceX, back, helper, shift: 1 + pick(size - 1), pawn: pick(size) });
+    }
+    function positionFor(side, f) {
+      const pos = empty(size, "white", catalog, height);
+      const { board } = pos;
+      const put = (who, file, rank, kind) => {
+        const at = (who === "white" ? height - 1 - rank : rank) * size + file;
+        if (board[at]) return false;
+        if (kind === "megaKnight") {
+          const top = who === "white" ? at - size : at;
+          return placeMegaKnight(pos, top, who);
+        }
+        board[at] = { type: kind, side: who };
+        return true;
+      };
+      for (const who of ["white","black"]) {
+        if (!put(who, f.kingX, 0, "king") ||
+            !put(who, f.pieceX, f.back, who === side ? candidate : benchmark)) return null;
+      }
+      return pos;
+    }
+    let games = null;
+    for (const f of fields) {
+      const white = positionFor("white",f), black = positionFor("black",f);
+      if (!white || !black) continue;
+      const pair = [white,black];
+      const maybe = (file,rank,kind) => {
+        const top = rank * size + file, bottom = (height - 1 - rank) * size + file;
+        if (pair.some(p => p.board[top] || p.board[bottom])) return;
+        for (const p of pair) {
+          p.board[top] = { type: kind, side:"black" };
+          p.board[bottom] = { type: kind, side:"white" };
+        }
+      };
+      maybe((f.kingX + f.shift) % size,0,f.helper);
+      for (let n=0;n<Math.min(3, size-2);n++) maybe((f.pawn + 2*n) % size,1,"pawn");
+      if (pair.some(p => inCheck(p,"white") || inCheck(p,"black"))) continue;
+      games = pair;
+      break;
+    }
+    if (!games) return { games:0, weight:0, weightedScore:0, finished:0, capped:0 };
+    function run(pos, side) {
+      const seen = new Map();
+      for (let ply=0;ply<=plies;ply++) {
+        const legal = legalMoves(pos);
+        if (!legal.length) return { score:inCheck(pos) ? Number(pos.turn !== side) : 0.5, weight:1, finished:1 };
+        if (ply===plies) break;
+        const key = positionKey(pos);
+        const visits = 1 + (seen.get(key) || 0);
+        if (visits === 3) return { score:0.5, weight:1, finished:1 };
+        seen.set(key,visits);
+        const result = searchMega(pos, legal, { deadline:Infinity, maxDepth:2, maxNodes:nodes });
+        make(pos,result.move);
+      }
+      const delta = evaluate(pos,false) * (side === "white" ? 1 : -1);
+      return { score:0.5 + 0.45 * Math.tanh(delta / 340), weight:0.4, finished:0 };
+    }
+    const results = [run(games[0],"white"), run(games[1],"black")];
+    const finished = results[0].finished + results[1].finished;
+    return { games:2, finished, capped:2-finished,
+      weight:results[0].weight + results[1].weight,
+      weightedScore:results.reduce((sum,row)=>sum + row.score * row.weight,0) };
+  }
+
   function search(position, options = {}) {
     const tierDefaults = tierSpec ? {
       maxDepth: tierSpec.maxDepth,
@@ -4434,7 +4534,7 @@
   }
 
   Object.assign(exports, {
-    MIN_SIZE, MAX_SIZE, empty, starter, resize, definePiece, estimatePieceValue, demoMoves, opposite, placeMegaKnight, removeAt, megaFootprint,
+    MIN_SIZE, MAX_SIZE, empty, starter, resize, definePiece, estimatePieceValue, revalue, ratingFromResults, ratingPair, demoMoves, opposite, placeMegaKnight, removeAt, megaFootprint,
     inCheck, kingSquare, goalWinner, setupError, legalMoves, make, unmake, evaluate, search, features, positionKey,
     createSearchCache, selectRootResult,
     tierSpec: tierSpec || null,
