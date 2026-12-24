@@ -11,6 +11,7 @@ button { font: inherit; color: inherit; }
 .desktop-icon:active { background: #000080; }
 .pixel-icon { width: 34px; height: 34px; flex: none; image-rendering: pixelated; filter: drop-shadow(1px 1px 0 #0005); }
 .napster-icon { object-fit: contain; image-rendering: auto; filter: none; }
+.quant-larp-icon { object-fit: contain; image-rendering: auto; }
 .game-icon { object-fit: contain; image-rendering: auto; }
 .desktop-icon .game-icon { width: 64px; height: 36px; }
 .desktop-caption { position: absolute; right: 24px; bottom: 20px; color: #fff; font-size: 11px; text-shadow: 1px 1px #24415f; letter-spacing: 1px; pointer-events: none; }

@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Floating-Roof Oil Tank Shadow Geometry — Educational Prototype</title>
+<style>
+  :root {
+    --bg: #0f172a; --panel: #1e293b; --panel-alt: #263449; --border: #334155;
+    --text: #f8fafc; --muted: #cbd5e1; --subtle: #94a3b8;
+    --accent: #38bdf8; --amber: #fbbf24; --green: #34d399; --red: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px 20px;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.45;
+  }
+  header {
+    border-bottom: 1px solid var(--border); padding-bottom: 12px; margin-bottom: 14px;
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+  }
+  h1 { margin: 0; font-size: 1.26rem; }
+  .tag-syn {
+    background: rgba(56,189,248,0.2); border: 1.5px solid var(--accent); color: #7dd3fc;
+    font-size: 0.74rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap;
+  }
+  .tag-emp {
+    background: rgba(52,211,153,0.2); border: 1.5px solid var(--green); color: #6ee7b7;
+    font-size: 0.74rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap;
+  }
+  .disclaimer {
+    width: 100%; font-size: 0.82rem; color: var(--muted);
+    background: rgba(15,23,42,0.85); border-left: 4px solid var(--amber);
+    padding: 8px 12px; border-radius: 0 6px 6px 0;
+  }
+  .grid-main { display: grid; grid-template-columns: 340px 1fr; gap: 14px; align-items: start; }
+  @media (max-width: 1020px) { .grid-main { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+  .card-hdr { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  .card h2 { margin: 0; font-size: 0.96rem; color: var(--accent); }
+  .ctrl { margin-bottom: 10px; }
+  .ctrl label { display: flex; justify-content: space-between; font-size: 0.82rem; margin-bottom: 3px; color: var(--text); }
+  .ctrl label span.val { font-family: ui-monospace, Consolas, monospace; color: var(--amber); font-weight: 700; }
+  input[type=range] { width: 100%; min-height: 26px; accent-color: var(--accent); cursor: pointer; touch-action: manipulation; }
+  select, button {
+    background: var(--panel-alt); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 7px 10px; font-size: 0.81rem; min-height: 34px;
+    cursor: pointer; touch-action: manipulation;
+  }
+  button:hover, select:hover { border-color: var(--accent); }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .preset-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px; margin-top: 8px; }
+  .viz-row { display: grid; grid-template-columns: 1.12fr 1fr; gap: 12px; margin-bottom: 12px; }
+  @media (max-width: 860px) { .viz-row { grid-template-columns: 1fr; } }
+  @media (max-width: 640px) {
+    body { padding: 10px 12px; }
+    h1 { font-size: 1.08rem; }
+    .preset-row { grid-template-columns: 1fr 1fr; }
+  }
+  canvas { width: 100%; height: auto; background: #0b1120; border: 1px solid var(--border); border-radius: 8px; display: block; }
+  .legend-inline {
+    display: flex; flex-wrap: wrap; gap: 12px; font-size: 0.78rem; color: var(--muted); margin-top: 6px;
+  }
+  .swatch { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .metric { background: var(--panel-alt); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+  .metric .k { font-size: 0.74rem; color: var(--subtle); text-transform: uppercase; letter-spacing: 0.03em; }
+  .metric .v { font-size: 1.06rem; font-weight: 700; font-family: ui-monospace, Consolas, monospace; margin-top: 3px; }
+  .metric .sub { font-size: 0.76rem; color: var(--muted); margin-top: 3px; }
+  .ci-bar-wrap {
+    height: 16px; background: #0b1120; border: 1px solid var(--border);
+    border-radius: 5px; overflow: hidden; position: relative; margin-top: 6px;
+  }
+  .ci-band95 { position: absolute; top: 0; bottom: 0; background: rgba(56,189,248,0.34); border-left: 1.5px solid #38bdf8; border-right: 1.5px solid #38bdf8; }
+  .ci-band68 { position: absolute; top: 3px; bottom: 3px; background: rgba(52,211,153,0.55); border-radius: 2px; }
+  .ci-pt { position: absolute; top: 0; bottom: 0; width: 3px; background: var(--amber); }
+  .ci-ticks { display: flex; justify-content: space-between; font-size: 0.69rem; color: var(--subtle); font-family: ui-monospace, Consolas, monospace; margin-top: 2px; }
+  .alert-sat { display: none; background: rgba(248,113,113,0.18); border: 1.5px solid var(--red); color: #fecaca; padding: 8px 12px; border-radius: 7px; font-size: 0.82rem; margin-bottom: 12px; }
+  .assumptions {
+    background: #131c2e; border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 12px; font-size: 0.79rem; color: var(--muted); margin-top: 12px;
+  }
+  .assumptions h3 { margin: 0 0 6px 0; font-size: 0.85rem; color: var(--amber); }
+  .assumptions ul { margin: 0; padding-left: 17px; }
+  .assumptions li { margin-bottom: 4px; }
+</style>
+<style id="ql-nav-style">
+  .ql-winbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:5px 12px;background:#c0c0c0;color:#000;border-bottom:2px solid #404040;box-shadow:inset 0 1px 0 #fff;font:12px/1.35 Tahoma,"MS Sans Serif",Segoe UI,sans-serif;z-index:200;position:relative}
+  .ql-winbar-links{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+  .ql-winbtn{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;background:#c0c0c0;color:#000!important;text-decoration:none!important;font-weight:700;border:2px solid;border-color:#fff #404040 #404040 #fff}
+  .ql-winbtn:active{border-color:#404040 #fff #fff #404040}
+  .ql-winbtn:focus-visible{outline:1px dotted #000;outline-offset:-3px}
+  .ql-winnote{font-size:11px;color:#111}
+  @media(max-width:680px){
+    html,body{max-width:100%;overflow-x:hidden}
+    .grid-two,.grid-half,.grid-main,.viz-row,.grid-2,.main-grid,.charts-row{grid-template-columns:minmax(0,1fr)!important}
+    .card,.kpi,.metric,.panel{min-width:0;max-width:100%}
+    .ql-winbar{padding:5px 8px}
+    .ql-winnote{font-size:10.5px}
+  }
+</style>
+</head>
+<body>
+<nav class="ql-winbar" aria-label="Quant Larp folder navigation">
+  <div class="ql-winbar-links">
+    <a class="ql-winbtn" href="../"><img src="../jane-street-icon.svg" width="14" height="14" alt=""> &larr; Quant Larp</a>
+    <a class="ql-winbtn" href="../../">Desktop</a>
+  </div>
+  <div class="ql-winnote"><b>Independent student demo / not affiliated with Jane Street</b> &middot; Educational research only, not investment advice</div>
+</nav>
+<header>
+  <div>
+    <h1>Floating-Roof Storage Tank Shadow Geometry &amp; EIA Inventory Prototype</h1>
+    <div style="font-size:0.82rem;color:var(--subtle);">Provenance-Separated Synthetic 3D Optical Geometry vs. Empirical Public U.S. EIA Series</div>
+  </div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+    <span class="tag-syn" id="hdrBadgeSyn">PANELS 1–3: SYNTHETIC SIMULATION</span>
+    <span class="tag-emp" id="hdrBadgeEmp">PANEL 4: EMPIRICAL PUBLIC EIA</span>
+  </div>
+  <div class="disclaimer">
+    <strong>Educational Prototype — No Trading or Live Sensitive Imagery:</strong> Panels 1–3 render <strong>explicitly synthetic</strong> floating-roof geometry and calibrated split-conformal uncertainty bands. Panel 4 displays <strong>strictly empirical public U.S. EIA</strong> historical series (<code>WCESTUS1</code>, Cushing <code>W_EPC0_SAX_YCUOK_MBBL</code>, WTI <code>RWTC</code>). No simulated figures are presented as actual stock counts.
+  </div>
+</header>
+
+<div class="grid-main">
+  <div class="card">
+    <div class="card-hdr"><h2>1. Synthetic Scene Controls</h2><span class="tag-syn">SYNTHETIC</span></div>
+    <div class="ctrl">
+      <label for="slFill"><span>Usable Fill Level (f)</span><span class="val" id="lblFill">48.0%</span></label>
+      <input type="range" id="slFill" aria-label="Usable Fill Level" min="0" max="100" step="0.5" value="48" />
+    </div>
+    <div class="ctrl">
+      <label for="slElev"><span>Solar Elevation (&alpha;)</span><span class="val" id="lblElev">38.0&deg;</span></label>
+      <input type="range" id="slElev" aria-label="Solar Elevation" min="8" max="82" step="0.5" value="38" />
+    </div>
+    <div class="ctrl">
+      <label for="slAzim"><span>Solar Azimuth (&phi;<sub>&odot;</sub>, CW from N)</span><span class="val" id="lblAzim">152&deg;</span></label>
+      <input type="range" id="slAzim" aria-label="Solar Azimuth" min="60" max="300" step="1" value="152" />
+    </div>
+    <div class="ctrl">
+      <label for="slZen"><span>Off-Axis View Zenith (&theta;<sub>v</sub>)</span><span class="val" id="lblZen">0.0&deg;</span></label>
+      <input type="range" id="slZen" aria-label="Off-Axis View Zenith" min="0" max="24" step="0.5" value="0" />
+    </div>
+    <div class="ctrl">
+      <label for="slDiam"><span>Tank Diameter (D)</span><span class="val" id="lblDiam">85 m</span></label>
+      <input type="range" id="slDiam" aria-label="Tank Diameter" min="45" max="110" step="1" value="85" />
+    </div>
+    <div class="ctrl">
+      <label for="slWall"><span>Shell Rim Height (H<sub>wall</sub>)</span><span class="val" id="lblWall">18.0 m</span></label>
+      <input type="range" id="slWall" aria-label="Shell Rim Height" min="12" max="24" step="0.5" value="18" />
+    </div>
+    <div class="ctrl">
+      <label for="selOcc"><span>Occlusion Stress Mode</span></label>
+      <select id="selOcc" style="width:100%;">
+        <option value="none" selected>None (Clear Circular Deck)</option>
+        <option value="cloud">Bright Cloud Patch (~32% Occluded)</option>
+        <option value="shadow">Dark Cloud Shadow Band</option>
+        <option value="bridge">Center Pipe Bridge / Gauge Ladder</option>
+      </select>
+    </div>
+    <div class="ctrl">
+      <label for="selGsd"><span>Satellite Sensor GSD</span><span class="val" id="lblGsd">0.75 m</span></label>
+      <select id="selGsd" style="width:100%;">
+        <option value="0.50">0.50 m/px (Sub-Meter Commercial)</option>
+        <option value="0.75" selected>0.75 m/px (SkySat / Pleiades Class)</option>
+        <option value="3.00">3.00 m/px (PlanetScope Medium-Res)</option>
+        <option value="10.0">10.0 m/px (Open Sentinel-2 MSI)</option>
+      </select>
+    </div>
+    <div class="ctrl" style="display:flex;align-items:center;gap:8px;font-size:0.82rem;">
+      <input type="checkbox" id="chkPix" style="width:18px;height:18px;" />
+      <label for="chkPix" style="margin:0;cursor:pointer;">Pixelate overhead view at sensor GSD</label>
+    </div>
+
+    <div style="font-size:0.78rem;color:var(--subtle);font-weight:600;margin-top:6px;">Scenario Presets</div>
+    <div class="preset-row">
+      <button type="button" data-p="opt">Optimal Pass</button>
+      <button type="button" data-p="lowsun">Low-Sun 12&deg;</button>
+      <button type="button" data-p="offaxis">Off-Axis 20&deg; + Cloud</button>
+      <button type="button" data-p="sat">Full Saturation</button>
+      <button type="button" data-p="s2">Sentinel-2 10m</button>
+    </div>
+
+    <div class="assumptions" id="assumptionsBox">
+      <h3>Scientific Assumptions &amp; Error Model</h3>
+      <ul>
+        <li><strong>Tank Architecture:</strong> Open-top cylindrical EFRT (low-leg heel <code>h_min=1.8m</code>, safe top margin <code>1.2m</code>, <code>6.2898 bbl/m&sup3;</code>). Excludes fixed-cone or geodesic dome tanks.</li>
+        <li><strong>3D Ray &amp; Penumbra Physics:</strong> Freeboard <code>&Delta;z = H_wall &minus; h</code>; apparent shift <code>w_app = &Delta;z(cot &alpha; + tan &theta;_v c_&parallel;)</code>; includes <code>0.53&deg;</code> solar disk penumbra blur, <code>&sigma;_&alpha;=0.25&deg;</code> ephemeris error, and <code>&sigma;_H=0.15m</code> wall spec tolerance.</li>
+        <li><strong>Calibrated Uncertainty Bands:</strong> 19-chord MAD outlier rejection + split-conformal <strong>68%</strong> &amp; <strong>95%</strong> CIs calibrated on <code>N=150</code> disjoint synthetic scenes.</li>
+        <li><strong>EIA Release Lag:</strong> Friday physical stocks are published 5 days later on Wednesday 10:30 AM ET; Cushing % uses a <code>77.63 Mbbl</code> working-shell benchmark.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div>
+    <div id="satBanner" class="alert-sat" role="status">
+      <strong>Shadow Saturation Regime (w<sub>int</sub> &ge; 2R):</strong> Low solar elevation causes the sunward rim shadow to cover 100% of the visible deck. Only an upper bound on fill is identifiable.
+    </div>
+
+    <div class="viz-row">
+      <div class="card">
+        <div class="card-hdr"><h2>2. Cross-Section Ray &amp; Uncertainty Band</h2><span class="tag-syn">SYNTHETIC</span></div>
+        <canvas id="cvSide" width="540" height="310"></canvas>
+        <div class="legend-inline">
+          <span><i class="swatch" style="background:#38bdf8;"></i>Interior shadow <code>w_int</code></span>
+          <span><i class="swatch" style="background:rgba(52,211,153,0.65);"></i>68% CI band</span>
+          <span><i class="swatch" style="background:rgba(56,189,248,0.38);border:1px solid #38bdf8;"></i>95% CI band</span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-hdr"><h2>3. Off-Axis / Occluded Overhead View</h2><span class="tag-syn">SYNTHETIC</span></div>
+        <canvas id="cvTop" width="460" height="310"></canvas>
+        <div class="legend-inline">
+          <span><i class="swatch" style="background:#1e293b;border:1px solid #94a3b8;"></i>Shaded lune</span>
+          <span><i class="swatch" style="background:#e2e8f0;"></i>Sunlit floating deck</span>
+          <span><i class="swatch" style="background:#fbbf24;"></i>Solar rays / View ray</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="metrics-grid">
+      <div class="metric">
+        <div class="k">Calibrated Fill Estimate</div>
+        <div class="v" id="mFill">--</div>
+        <div class="ci-bar-wrap" title="Nested 68% (green) and 95% (cyan) calibrated uncertainty bands">
+          <div class="ci-band95" id="ciBand95"></div>
+          <div class="ci-band68" id="ciBand68"></div>
+          <div class="ci-pt" id="ciPt"></div>
+        </div>
+        <div class="ci-ticks"><span>0%</span><span>50%</span><span>100%</span></div>
+        <div class="sub" id="mCi68">68% CI: --</div>
+        <div class="sub" id="mCi95">95% CI: --</div>
+      </div>
+      <div class="metric">
+        <div class="k">Roof Height h&#770; &plusmn; 1&sigma;</div>
+        <div class="v" id="mHeight">--</div>
+        <div class="sub" id="mFree">Freeboard: --</div>
+      </div>
+      <div class="metric">
+        <div class="k">Working Crude Volume</div>
+        <div class="v" id="mVol">--</div>
+        <div class="sub" id="mCap">Capacity: --</div>
+      </div>
+      <div class="metric">
+        <div class="k">Shadow &amp; Multi-Chord Fit</div>
+        <div class="v" id="mChord">--</div>
+        <div class="sub" id="mLune">Lune: --</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr">
+        <h2 style="color:var(--green);">4. Historical Public U.S. EIA Cushing Stocks &amp; WTI Spot (2018–2026)</h2>
+        <span class="tag-emp">EMPIRICAL PUBLIC EIA ONLY</span>
+      </div>
+      <div id="eiaReadout" style="font-size:0.81rem;font-family:ui-monospace,Consolas,monospace;color:var(--amber);margin-bottom:6px;"></div>
+      <label for="slWeek" style="font-size:0.78rem;color:var(--subtle);display:block;margin-bottom:2px;">Scrub or click historical EIA week (sets tank fill &amp; Cushing 10:30 LT solar angles):</label>
+      <input type="range" id="slWeek" aria-label="Historical EIA Week" min="0" max="0" value="0" style="margin-bottom:8px;" />
+      <canvas id="cvEia" width="900" height="195" style="cursor:crosshair;"></canvas>
+      <div class="legend-inline">
+        <span><i class="swatch" style="background:#38bdf8;"></i>Empirical EIA Cushing Crude Stocks (Mbbl)</span>
+        <span><i class="swatch" style="background:#fbbf24;"></i>Empirical EIA WTI Cushing Spot ($/bbl)</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="./eia_demo_data.js"></script>
+<script>
+(function() {
+  const BBL = 6.28981077, SOL_RAD = 0.266 * Math.PI / 180;
+  const fb = [
+    {d:"2020-04-24",rw:"2020-04-29",wti:3.32,cush:63.4,us:527.6,util:81.7,el:57.9,az:125.2},
+    {d:"2022-06-10",rw:"2022-06-15",wti:120.43,cush:22.6,us:418.7,util:29.1,el:63.0,az:114.2},
+    {d:"2025-03-21",rw:"2025-03-26",wti:68.10,cush:25.4,us:433.6,util:32.7,el:45.8,az:139.4}
+  ];
+  const eia = (window.EIA_WEEKLY_DATA && window.EIA_WEEKLY_DATA.length) ? window.EIA_WEEKLY_DATA : fb;
+  const $ = id => document.getElementById(id);
+  const slWeek = $("slWeek"); slWeek.max = String(eia.length - 1); slWeek.value = String(eia.length - 1);
+
+  function drawPill(ctx, x, y, text, borderCol, textCol) {
+    ctx.save();
+    ctx.font = "bold 11.5px ui-monospace, Consolas, monospace";
+    const w = ctx.measureText(text).width + 14;
+    ctx.fillStyle = "rgba(15, 23, 42, 0.90)";
+    ctx.fillRect(x, y, w, 22);
+    ctx.strokeStyle = borderCol; ctx.lineWidth = 1.5;
+    ctx.strokeRect(x, y, w, 22);
+    ctx.fillStyle = textCol;
+    ctx.fillText(text, x + 7, y + 15);
+    ctx.restore();
+  }
+
+  function state() {
+    const fill = +$("slFill").value / 100, el = +$("slElev").value, az = +$("slAzim").value;
+    const zen = +$("slZen").value, D = +$("slDiam").value, H = +$("slWall").value;
+    const occ = $("selOcc").value, gsd = +$("selGsd").value, R = 0.5 * D;
+    const hMin = Math.min(1.8, 0.2 * H), hMax = Math.max(hMin + 2, H - 1.2), stroke = hMax - hMin;
+    const h = hMin + fill * stroke, fbM = Math.max(0, H - h);
+    const elR = el * Math.PI / 180, zenR = zen * Math.PI / 180;
+    const rawShift = fbM / Math.tan(elR), wInt = Math.min(D, rawShift), wExt = H / Math.tan(elR);
+    const u = Math.min(1, wInt / D);
+    const lune = u >= 1 ? 1 : 1 - (2 / Math.PI) * (Math.acos(u) - u * Math.sqrt(Math.max(0, 1 - u * u)));
+    const isSat = rawShift >= D;
+    const penM = 2 * fbM * SOL_RAD / Math.max(1e-4, Math.sin(elR) ** 2);
+    const occFactor = occ === "none" ? 1.0 : (occ === "bridge" ? 1.15 : 1.45);
+    const validChords = occ === "none" ? 17 : (occ === "bridge" ? 15 : 11);
+    const effSlope = Math.tan(elR) * (1 + 0.25 * Math.tan(zenR));
+    const baseSigH = Math.sqrt(0.15**2 + Math.pow(effSlope * Math.hypot(0.55 * gsd, 0.3 * penM) / Math.sqrt(0.65 * validChords) * occFactor, 2) + Math.pow((wInt / Math.cos(elR)**2) * (0.25 * Math.PI / 180), 2));
+    // Split-conformal multipliers aligned with calibration tiers
+    const q68 = gsd <= 1 ? 0.95 : (gsd <= 4 ? 1.20 : 1.83);
+    const q95 = gsd <= 1 ? 2.02 : (gsd <= 4 ? 2.85 : 3.23);
+    const sigFill = baseSigH / stroke;
+    const area = Math.PI * R * R, cap = area * stroke * BBL / 1000, vol = area * (h - hMin) * BBL / 1000, sigVol = area * baseSigH * BBL / 1000;
+    return { fill, el, az, zen, D, R, H, hMin, hMax, stroke, h, fbM, rawShift, wInt, wExt, lune, isSat, occ, gsd, baseSigH, sigFill, q68, q95, validChords, cap, vol, sigVol };
+  }
+
+  function drawSide(s) {
+    const c = $("cvSide"), ctx = c.getContext("2d"), W = c.width, Hc = c.height;
+    ctx.clearRect(0, 0, W, Hc);
+    const gy = Hc - 38, sc = Math.min((W - 72) / Math.max(s.D * 1.62, s.D + Math.min(s.wExt, s.D) + 16), (gy - 48) / (s.H * 1.32));
+    const lx = 50, rx = lx + s.D * sc, wy = gy - s.H * sc, ry = gy - s.h * sc;
+
+    ctx.fillStyle = "#1e293b"; ctx.fillRect(0, gy, W, Hc - gy);
+    ctx.fillStyle = "rgba(2,6,23,0.82)"; ctx.fillRect(rx, gy - 4, Math.min(W - rx - 4, s.wExt * sc), 8);
+    ctx.fillStyle = "rgba(217,119,6,0.38)"; ctx.fillRect(lx, ry, s.D * sc, gy - ry);
+
+    // Draw 95% and 68% roof-height uncertainty bands directly on cross-section
+    const h95Lo = s.isSat ? s.hMin : Math.max(s.hMin, s.h - s.q95 * s.baseSigH);
+    const h95Hi = Math.min(s.H, s.h + s.q95 * s.baseSigH);
+    const h68Lo = s.isSat ? s.hMin : Math.max(s.hMin, s.h - s.q68 * s.baseSigH);
+    const h68Hi = Math.min(s.H, s.h + s.q68 * s.baseSigH);
+    const y95Top = gy - h95Hi * sc, y95Bot = gy - h95Lo * sc;
+    const y68Top = gy - h68Hi * sc, y68Bot = gy - h68Lo * sc;
+    ctx.fillStyle = "rgba(56, 189, 248, 0.24)";
+    ctx.fillRect(lx + 2, y95Top, s.D * sc - 4, Math.max(2, y95Bot - y95Top));
+    ctx.fillStyle = "rgba(52, 211, 153, 0.36)";
+    ctx.fillRect(lx + 2, y68Top, s.D * sc - 4, Math.max(2, y68Bot - y68Top));
+
+    const ipx = s.wInt * sc;
+    ctx.fillStyle = "rgba(15,23,42,0.70)"; ctx.beginPath(); ctx.moveTo(lx, wy); ctx.lineTo(lx + ipx, ry); ctx.lineTo(lx, ry); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 4.5; ctx.beginPath(); ctx.moveTo(lx, ry); ctx.lineTo(lx + ipx, ry); ctx.stroke();
+    ctx.strokeStyle = "#f8fafc"; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(lx + ipx, ry); ctx.lineTo(rx, ry); ctx.stroke();
+    ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(lx, wy); ctx.lineTo(lx, gy); ctx.moveTo(rx, wy); ctx.lineTo(rx, gy); ctx.stroke();
+
+    const er = s.el * Math.PI / 180;
+    ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 1.6; ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.moveTo(lx - 40 * Math.cos(er), wy - 40 * Math.sin(er)); ctx.lineTo(lx + ipx, ry); ctx.stroke();
+    if (s.zen > 0.5) {
+      const zr = s.zen * Math.PI / 180, mx = 0.5 * (lx + rx);
+      ctx.strokeStyle = "#34d399"; ctx.beginPath(); ctx.moveTo(mx + 56 * Math.sin(zr), wy - 56 * Math.cos(zr)); ctx.lineTo(mx, ry); ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    drawPill(ctx, 8, 8, `SYNTHETIC | α=${s.el.toFixed(1)}° | θv=${s.zen.toFixed(1)}°`, "#38bdf8", "#7dd3fc");
+    ctx.fillStyle = "#e2e8f0"; ctx.font = "12px ui-monospace, Consolas, monospace";
+    ctx.fillText(`w_int=${s.wInt.toFixed(1)}m` + (s.isSat ? " (SAT)" : ""), lx + 6, Math.max(38, ry - 8));
+    ctx.fillStyle = "#cbd5e1"; ctx.fillText(`w_ext=${s.wExt.toFixed(1)}m`, Math.min(W - 108, rx + 4), gy + 18);
+  }
+
+  function drawTop(s) {
+    const c = $("cvTop"), ctx = c.getContext("2d"), W = c.width, Hc = c.height;
+    const azR = s.az * Math.PI / 180, ux = -Math.sin(azR), uy = -Math.cos(azR);
+    const vAz = 210 * Math.PI / 180, vx = Math.sin(vAz), vy = Math.cos(vAz), tanV = Math.tan(s.zen * Math.PI / 180);
+    const patchM = Math.max(s.D * 2.3, 195);
+    const nPx = $("chkPix").checked ? Math.max(18, Math.min(200, Math.round(patchM / s.gsd))) : 210;
+    const effGsd = patchM / nPx;
+    const off = document.createElement("canvas"); off.width = nPx; off.height = nPx;
+    const octx = off.getContext("2d"), img = octx.createImageData(nPx, nPx), ctr = (nPx - 1) / 2;
+    for (let r = 0; r < nPx; r++) {
+      for (let col = 0; col < nPx; col++) {
+        const qx = (col - ctr) * effGsd, qy = (ctr - r) * effGsd, qr = Math.hypot(qx, qy);
+        let v = 0.45;
+        if (qr > s.R) {
+          const gx = qx - s.H * tanV * vx, gy = qy - s.H * tanV * vy;
+          const pa = gx * ux + gy * uy, pp = Math.abs(-gx * uy + gy * ux);
+          if (Math.hypot(pa - Math.max(0, Math.min(s.wExt, pa)), pp) < s.R) v = 0.16;
+        } else {
+          const px = qx - s.fbM * tanV * vx, py = qy - s.fbM * tanV * vy, pr = Math.hypot(px, py);
+          if (pr <= s.R) {
+            v = Math.hypot(px - s.rawShift * ux, py - s.rawShift * uy) < s.R ? 0.80 : 0.20;
+          } else {
+            v = (qx * ux + qy * uy) > 0 ? 0.65 : 0.18;
+          }
+          if (s.occ === "cloud" && Math.hypot(qx - 0.42 * s.R, qy - 0.35 * s.R) < 0.68 * s.R) v = 0.95;
+          if (s.occ === "shadow" && Math.abs(0.7 * qx - 0.7 * qy + 0.15 * s.R) < 0.28 * s.R) v *= 0.38;
+          if (s.occ === "bridge" && Math.abs(0.5 * qx + 0.86 * qy) < 1.6) v = 0.72;
+        }
+        if (Math.abs(qr - s.R) <= Math.max(0.6, 0.6 * effGsd)) v = 0.90;
+        const u8 = Math.round(Math.min(1, Math.max(0, v)) * 255), idx = 4 * (r * nPx + col);
+        img.data[idx] = u8; img.data[idx+1] = u8; img.data[idx+2] = Math.min(255, u8 + 8); img.data[idx+3] = 255;
+      }
+    }
+    octx.putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = !$("chkPix").checked;
+    ctx.fillStyle = "#0b1120"; ctx.fillRect(0, 0, W, Hc);
+    const side = Math.min(W, Hc);
+    ctx.drawImage(off, (W - side) / 2, (Hc - side) / 2, side, side);
+    drawPill(ctx, 8, 8, `SYNTHETIC | GSD=${s.gsd.toFixed(2)}m | Occ=${s.occ}`, "#38bdf8", "#7dd3fc");
+  }
+
+  function drawEia() {
+    const c = $("cvEia"), ctx = c.getContext("2d"), W = c.width, Hc = c.height;
+    ctx.clearRect(0, 0, W, Hc);
+    const pL = 54, pR = 52, pT = 32, pB = 24, pw = W - pL - pR, ph = Hc - pT - pB;
+    let minC = 999, maxC = 0, maxP = 0;
+    eia.forEach(r => { minC = Math.min(minC, r.cush); maxC = Math.max(maxC, r.cush); maxP = Math.max(maxP, r.wti); });
+    minC = Math.floor(minC * 0.9); maxC = Math.ceil(maxC * 1.05); maxP = Math.ceil(maxP * 1.05);
+    const xAt = i => pL + (i / Math.max(1, eia.length - 1)) * pw;
+    const yC = v => pT + ph - ((v - minC) / (maxC - minC)) * ph;
+    const yP = v => pT + ph - (v / maxP) * ph;
+    ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1;
+    for (let g = 0; g <= 2; g++) { const y = pT + (g / 2) * ph; ctx.beginPath(); ctx.moveTo(pL, y); ctx.lineTo(W - pR, y); ctx.stroke(); }
+    ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2.1; ctx.beginPath();
+    eia.forEach((r, i) => { const x = xAt(i), y = yC(r.cush); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke();
+    ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 1.7; ctx.beginPath();
+    eia.forEach((r, i) => { const x = xAt(i), y = yP(r.wti); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke();
+    const idx = +slWeek.value || 0, cx = xAt(idx);
+    ctx.strokeStyle = "#f8fafc"; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(cx, pT); ctx.lineTo(cx, pT + ph); ctx.stroke(); ctx.setLineDash([]);
+    drawPill(ctx, pL, 5, "EMPIRICAL PUBLIC U.S. EIA SERIES (2018–2026)", "#34d399", "#6ee7b7");
+    ctx.font = "bold 12px ui-monospace, Consolas, monospace";
+    ctx.fillStyle = "#38bdf8"; ctx.fillText(`${maxC}M`, 4, pT + 10); ctx.fillText(`${minC}M`, 4, pT + ph);
+    ctx.fillStyle = "#fbbf24"; ctx.fillText(`$${maxP}`, W - pR + 5, pT + 10); ctx.fillText("$0", W - pR + 5, pT + ph);
+    ctx.fillStyle = "#cbd5e1";
+    ctx.fillText(eia[0].d.slice(0, 7), pL, Hc - 6);
+    ctx.fillText(eia[eia.length - 1].d.slice(0, 7), W - pR - 58, Hc - 6);
+  }
+
+  function render() {
+    const s = state();
+    $("lblFill").textContent = (s.fill * 100).toFixed(1) + "%";
+    $("lblElev").textContent = s.el.toFixed(1) + "°";
+    $("lblAzim").textContent = s.az.toFixed(0) + "°";
+    $("lblZen").textContent = s.zen.toFixed(1) + "°";
+    $("lblDiam").textContent = s.D + " m";
+    $("lblWall").textContent = s.H.toFixed(1) + " m";
+    $("lblGsd").textContent = s.gsd.toFixed(2) + " m";
+    $("satBanner").style.display = s.isSat ? "block" : "none";
+
+    const lo68 = s.isSat ? 0 : Math.max(0, (s.fill - s.q68 * s.sigFill) * 100);
+    const hi68 = Math.min(100, (s.fill + s.q68 * s.sigFill) * 100);
+    const lo95 = s.isSat ? 0 : Math.max(0, (s.fill - s.q95 * s.sigFill) * 100);
+    const hi95 = Math.min(100, (s.fill + s.q95 * s.sigFill) * 100);
+
+    $("mFill").textContent = s.isSat ? `≤ ${(s.fill*100).toFixed(1)}% (SAT)` : `${(s.fill*100).toFixed(1)}% ± ${(s.q68*s.sigFill*100).toFixed(1)}%`;
+    $("mCi68").textContent = `68% Band: [${lo68.toFixed(1)}%, ${hi68.toFixed(1)}%]`;
+    $("mCi95").textContent = `95% Band: [${lo95.toFixed(1)}%, ${hi95.toFixed(1)}%]`;
+    $("ciBand95").style.left = lo95 + "%"; $("ciBand95").style.width = Math.max(1.5, hi95 - lo95) + "%";
+    $("ciBand68").style.left = lo68 + "%"; $("ciBand68").style.width = Math.max(1.5, hi68 - lo68) + "%";
+    $("ciPt").style.left = Math.min(98.5, s.fill * 100) + "%";
+
+    $("mHeight").textContent = `${s.h.toFixed(2)} ± ${(s.q68*s.baseSigH).toFixed(2)} m`;
+    $("mFree").textContent = `Freeboard Δz: ${s.fbM.toFixed(2)} m`;
+    $("mVol").textContent = `${s.vol.toFixed(1)} ± ${(s.q68*s.sigVol).toFixed(1)} kbbl`;
+    $("mCap").textContent = `Working cap: ${s.cap.toFixed(1)} kbbl`;
+    $("mChord").textContent = `w_int=${s.wInt.toFixed(1)}m (${s.validChords}/19 chords)`;
+    $("mLune").textContent = `Lune: ${(s.lune*100).toFixed(1)}% | Ext: ${s.wExt.toFixed(1)}m`;
+    drawSide(s); drawTop(s); drawEia();
+  }
+
+  function setWeek(i) {
+    const r = eia[Math.max(0, Math.min(eia.length - 1, i))];
+    $("slFill").value = r.util; $("slElev").value = Math.max(8, Math.min(82, r.el)); $("slAzim").value = Math.round(r.az);
+    $("eiaReadout").textContent = `[EMPIRICAL EIA] Fri ${r.d} (Released Wed ${r.rw}) | Cushing: ${r.cush.toFixed(2)} Mbbl (${r.util.toFixed(1)}%) | WTI: $${r.wti.toFixed(2)}/bbl`;
+    render();
+  }
+
+  ["slFill","slElev","slAzim","slZen","slDiam","slWall","selOcc","selGsd","chkPix"].forEach(id => { $(id).addEventListener("input", render); $(id).addEventListener("change", render); });
+  slWeek.addEventListener("input", () => setWeek(+slWeek.value));
+  $("cvEia").addEventListener("click", e => { const b = e.target.getBoundingClientRect(); const f = Math.max(0, Math.min(1, ((e.clientX - b.left) * (900 / b.width) - 54) / 794)); slWeek.value = String(Math.round(f * (eia.length - 1))); setWeek(+slWeek.value); });
+  document.querySelectorAll("button[data-p]").forEach(b => b.addEventListener("click", () => {
+    const p = b.dataset.p;
+    if (p === "opt") { $("slFill").value = 48; $("slElev").value = 38; $("slZen").value = 0; $("selOcc").value = "none"; $("selGsd").value = "0.75"; $("chkPix").checked = false; }
+    if (p === "lowsun") { $("slFill").value = 36; $("slElev").value = 12; $("slZen").value = 0; $("selOcc").value = "none"; $("selGsd").value = "0.75"; }
+    if (p === "offaxis") { $("slFill").value = 52; $("slElev").value = 34; $("slZen").value = 20; $("selOcc").value = "cloud"; $("selGsd").value = "0.75"; }
+    if (p === "sat") { $("slFill").value = 8; $("slElev").value = 9; $("slZen").value = 0; $("selOcc").value = "none"; }
+    if (p === "s2") { $("slFill").value = 45; $("slElev").value = 36; $("slZen").value = 8; $("selOcc").value = "none"; $("selGsd").value = "10.0"; $("chkPix").checked = true; }
+    render();
+  }));
+  setWeek(eia.length - 1);
+})();
+</script>
+</body>
+</html>

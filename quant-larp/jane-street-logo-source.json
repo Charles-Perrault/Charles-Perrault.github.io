@@ -1,0 +1,19 @@
+{
+  "retrieved_from": "https://www.janestreet.com/",
+  "retrieved_at_utc": "2026-12-24",
+  "usage": "Small editorial/parody reference on independent student portfolio folder \"Quant Larp\". Independent student demo / not affiliated with, endorsed by, or sponsored by Jane Street Group, LLC.",
+  "assets": [
+    {
+      "file": "jane-street-icon.svg",
+      "source_url": "https://www.janestreet.com/assets/logo-icon-b8a206838d61e9232dd7d2ae67f12b4f35a494ac9ad0a7e4b1456b482849c977.svg",
+      "bytes": 2388,
+      "sha256": "b8a206838d61e9232dd7d2ae67f12b4f35a494ac9ad0a7e4b1456b482849c977"
+    },
+    {
+      "file": "jane-street-logo-horizontal.svg",
+      "source_url": "https://www.janestreet.com/assets/logo_horizontal-16929188a56384c8e77bea91967c4553146ed7293f60a8f4f2ab6a06187881ce.svg",
+      "bytes": 6735,
+      "sha256": "16929188a56384c8e77bea91967c4553146ed7293f60a8f4f2ab6a06187881ce"
+    }
+  ]
+}

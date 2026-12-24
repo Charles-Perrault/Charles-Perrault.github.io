@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monte Carlo Stock Futures — 100,000-Path Research Lab</title>
+  <link rel="stylesheet" href="./styles.css" />
+<style id="ql-nav-style">
+  .ql-winbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:5px 12px;background:#c0c0c0;color:#000;border-bottom:2px solid #404040;box-shadow:inset 0 1px 0 #fff;font:12px/1.35 Tahoma,"MS Sans Serif",Segoe UI,sans-serif;z-index:200;position:relative}
+  .ql-winbar-links{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+  .ql-winbtn{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;background:#c0c0c0;color:#000!important;text-decoration:none!important;font-weight:700;border:2px solid;border-color:#fff #404040 #404040 #fff}
+  .ql-winbtn:active{border-color:#404040 #fff #fff #404040}
+  .ql-winbtn:focus-visible{outline:1px dotted #000;outline-offset:-3px}
+  .ql-winnote{font-size:11px;color:#111}
+  @media(max-width:680px){
+    html,body{max-width:100%;overflow-x:hidden}
+    .grid-two,.grid-half,.grid-main,.viz-row,.grid-2,.main-grid,.charts-row{grid-template-columns:minmax(0,1fr)!important}
+    .card,.kpi,.metric,.panel{min-width:0;max-width:100%}
+    .ql-winbar{padding:5px 8px}
+    .ql-winnote{font-size:10.5px}
+  }
+</style>
+</head>
+<body>
+<nav class="ql-winbar" aria-label="Quant Larp folder navigation">
+  <div class="ql-winbar-links">
+    <a class="ql-winbtn" href="../"><img src="../jane-street-icon.svg" width="14" height="14" alt=""> &larr; Quant Larp</a>
+    <a class="ql-winbtn" href="../../">Desktop</a>
+  </div>
+  <div class="ql-winnote"><b>Independent student demo / not affiliated with Jane Street</b> &middot; Educational research only, not investment advice</div>
+</nav>
+  <a class="skip-link" href="#mainContent">Skip to simulation results</a>
+  <header>
+    <div>
+      <h1>Monte Carlo Stock Futures Explorer</h1>
+      <div class="subtitle">Memory-bounded 100,000-path stochastic simulation · Seeded GBM, Fat-Tailed Student-t &amp; Merton Jump-Diffusion</div>
+    </div>
+    <div class="disclaimer-pill">Educational Research Tool · Not Investment Advice</div>
+  </header>
+
+  <div class="layout">
+    <aside class="controls-stack">
+      <div class="card">
+        <h2>1. Asset &amp; Regime Parameters</h2>
+        <div class="field-grid">
+          <div class="field full">
+            <label for="presetSelect">Historical / Stylized Regime Preset</label>
+            <select id="presetSelect"></select>
+            <div id="presetDesc" class="muted-note"></div>
+          </div>
+          <div class="field">
+            <label for="startPrice">Start Price S0 ($)</label>
+            <input id="startPrice" type="number" step="1" min="0.01" max="10000000" value="100" />
+          </div>
+          <div class="field">
+            <label for="horizonYears">Horizon T (Years)</label>
+            <input id="horizonYears" type="number" step="0.25" min="0.02" max="30" value="1.0" />
+          </div>
+          <div class="field">
+            <label for="driftPct">Annual Drift mu (%)</label>
+            <input id="driftPct" type="number" step="0.5" min="-95" max="200" value="10.5" />
+          </div>
+          <div class="field">
+            <label for="volPct">Annual Volatility sigma (%)</label>
+            <input id="volPct" type="number" step="0.5" min="0" max="300" value="16.5" />
+          </div>
+          <div class="field">
+            <label for="stepsInput">Time Steps</label>
+            <input id="stepsInput" type="number" step="1" min="4" max="1260" value="252" />
+          </div>
+          <div class="field">
+            <label for="seedInput">PRNG Seed</label>
+            <input id="seedInput" type="number" step="1" value="42" />
+          </div>
+        </div>
+
+        <details style="margin-top: 10px;">
+          <summary>Calibrate from Historical CSV / Closes</summary>
+          <div style="margin-top: 8px; display: flex; flex-direction: column; gap: 8px;">
+            <label for="csvFileInput">Upload Historical CSV / Text File</label><input id="csvFileInput" type="file" accept=".csv,.txt,.tsv" style="font-size:0.77rem;" />
+            <label for="csvTextInput">Closing Prices (CSV or List)</label><textarea id="csvTextInput" rows="3" placeholder="Paste CSV (Date,Close) or comma/newline-separated closing prices..."></textarea>
+            <div class="btn-row">
+              <button type="button" id="loadSampleCsvBtn">Load Sample 126d Series</button>
+              <button type="button" id="applyCalibrationBtn">Estimate mu &amp; sigma</button>
+            </div>
+            <div id="calibrationStatus" class="muted-note"></div>
+          </div>
+        </details>
+      </div>
+
+      <div class="card">
+        <h2>2. Stochastic Process &amp; Tails</h2>
+        <div class="field-grid">
+          <div class="field full">
+            <label for="modelSelect">Return Dynamics Model</label>
+            <select id="modelSelect">
+              <option value="gbm">Geometric Brownian Motion (Log-Normal)</option>
+              <option value="student_t">Fat-Tailed Student-t Log-Returns</option>
+              <option value="merton">Merton Jump-Diffusion (Crash/Rally Jumps)</option>
+            </select>
+          </div>
+          <div class="field full" id="studentFields" style="display:none;">
+            <label for="studentDof">Student-t Degrees of Freedom (nu &gt; 2.25)</label>
+            <input id="studentDof" type="number" step="0.5" min="2.5" max="100" value="5.0" />
+            <div class="muted-note">Lower nu = heavier tails (nu=5 gives step excess kurtosis = 6).</div>
+          </div>
+          <div id="mertonFields" class="field full" style="display:none;">
+            <div class="field-grid">
+              <div class="field">
+                <label for="jumpIntensity">Jumps / Yr (lambda)</label>
+                <input id="jumpIntensity" type="number" step="0.25" min="0" max="50" value="1.5" />
+              </div>
+              <div class="field">
+                <label for="jumpMeanPct">Mean Log-Jump (%)</label>
+                <input id="jumpMeanPct" type="number" step="1" min="-80" max="80" value="-6.0" />
+              </div>
+              <div class="field full">
+                <label for="jumpStdPct">Jump Volatility (%)</label>
+                <input id="jumpStdPct" type="number" step="1" min="0" max="100" value="10.0" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>3. On-Demand Batch Execution</h2>
+        <div class="field-grid">
+          <div class="field">
+            <label for="numPathsInput">Simulated Paths</label>
+            <input id="numPathsInput" type="number" step="5000" min="100" max="500000" value="100000" />
+          </div>
+          <div class="field">
+            <label for="batchSizeInput">Batch Size</label>
+            <input id="batchSizeInput" type="number" step="1024" min="64" max="50000" value="4096" />
+          </div>
+          <div class="field full">
+            <label for="subsampleRange">Rendered Subsampled Paths: <span id="subsampleLabel">80</span> / 200 cached</label>
+            <input id="subsampleRange" type="range" min="0" max="200" step="10" value="80" />
+          </div>
+          <div class="field full">
+            <label class="inline-check">
+              <input id="logScaleCheck" type="checkbox" />
+              Logarithmic price axis on fan chart
+            </label>
+          </div>
+        </div>
+        <div class="btn-row" style="margin-top: 12px;">
+          <button type="button" class="primary" id="run100kBtn">Simulate Paths</button>
+          <button type="button" id="quick5kBtn" title="Fast 5,000-path check">Quick 5k</button>
+          <button type="button" id="randomSeedBtn" title="New seed">Seed</button>
+          <button type="button" class="danger" id="cancelBtn" disabled>Cancel</button>
+        </div>
+        <div class="progress-wrap" style="margin-top: 10px;">
+          <div class="progress-bar" id="progressBar" role="progressbar" aria-label="Simulation batch progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="progress-fill" id="progressFill"></div></div>
+          <div id="statusText" role="status" aria-live="polite">Idle (on-demand): click "Simulate Paths" to run 100,000 trajectories.</div>
+        </div>
+      </div>
+    </aside>
+
+    <main id="mainContent" class="main-stack">
+      <section class="kpi-grid">
+        <div class="kpi"><div class="k-label">Probability of Loss P(S_T &lt; S_0)</div><div class="k-val loss-text" id="kpiProbLoss">—</div><div class="k-sub" id="kpiProbLossSub">Horizon endpoint below start price</div></div>
+        <div class="kpi"><div class="k-label">Median Terminal Price (P50)</div><div class="k-val" id="kpiMedian">—</div><div class="k-sub" id="kpiMedianSub">50th percentile outcome</div></div>
+        <div class="kpi"><div class="k-label">Mean Terminal Price E[S_T]</div><div class="k-val" id="kpiMean">—</div><div class="k-sub" id="kpiMeanSub">Sample mean ± standard error</div></div>
+        <div class="kpi"><div class="k-label">95% Tail Risk (VaR / CVaR)</div><div class="k-val loss-text" id="kpiTail">—</div><div class="k-sub" id="kpiTailSub">P05 return &amp; worst-5% average</div></div>
+        <div class="kpi"><div class="k-label">90% Central Band (P05–P95)</div><div class="k-val" id="kpiBand">—</div><div class="k-sub" id="kpiBandSub">Log excess kurtosis: —</div></div>
+        <div class="kpi"><div class="k-label">Memory &amp; Batch Telemetry</div><div class="k-val gain-text" id="kpiMem">—</div><div class="k-sub" id="kpiMemSub">Typed-array summary buffer</div></div>
+      </section>
+
+      <section class="card">
+        <div class="canvas-header">
+          <h3>Trajectory Fan Bands &amp; On-Demand Subsampled Paths</h3>
+          <div class="legend">
+            <span><i class="swatch" style="background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.4)"></i>P05–P95</span>
+            <span><i class="swatch" style="background:rgba(56,189,248,0.34);border:1px solid rgba(56,189,248,0.65)"></i>P25–P75</span>
+            <span><i class="swatch" style="background:#f8fafc"></i>Median (P50)</span>
+            <span><i class="swatch" style="background:#a78bfa"></i>Mean E[S_t]</span>
+            <span><i class="swatch" style="background:#fb7185"></i>Start S_0</span>
+          </div>
+        </div>
+        <canvas id="fanCanvas" role="img" tabindex="0" aria-label="Trajectory percentile fan chart and subsampled stock paths. Use Left and Right arrow keys after simulating to inspect time-step quantiles."></canvas>
+        <div class="hover-readout" id="fanHoverReadout">Hover over chart after running a simulation to inspect exact time-step quantiles.</div>
+      </section>
+
+      <section class="card">
+        <div class="canvas-header">
+          <h3>Terminal Price Distribution S_T &amp; Loss Region (S_T &lt; S_0)</h3>
+          <div class="legend">
+            <span><i class="swatch" style="background:rgba(251,113,133,0.65)"></i>Loss Outcomes (&lt; S_0)</span>
+            <span><i class="swatch" style="background:rgba(45,212,191,0.60)"></i>Gain Outcomes (&ge; S_0)</span>
+            <span><i class="swatch" style="background:#fbbf24"></i>P05 / P50 / P95 Markers</span>
+          </div>
+        </div>
+        <canvas id="distCanvas" role="img" aria-label="Terminal stock price histogram showing loss and gain regions."></canvas>
+      </section>
+
+      <section class="card">
+        <div class="canvas-header">
+          <h3>Model Sensitivity &amp; Tail-Metric 95% Confidence Intervals (Shared Seed &amp; Base Config)</h3>
+          <div class="legend">
+            <span><i class="swatch" style="background:#38bdf8"></i>95% MC Sampling CI (1/sqrt(N))</span>
+            <span><i class="swatch" style="background:rgba(251,191,36,0.22);border:1px solid rgba(251,191,36,0.65)"></i>Model-Assumption Spread</span>
+          </div>
+        </div>
+
+        <div class="uncertainty-banner">
+          <div>
+            <div class="u-tag u-sampling">Sampling Uncertainty (Horizontal 95% CI Bars)</div>
+            <div>Finite-sample Monte Carlo error under fixed parameters and common random seed. Shrinks as path count <em>N</em> grows; uses Wilson binomial (loss prob), order-statistic (VaR), and Rockafellar-Uryasev influence-function (CVaR) estimators.</div>
+          </div>
+          <div>
+            <div class="u-tag u-structural">Structural Assumption Sensitivity (Shaded Cross-Model Band)</div>
+            <div>Divergence across Gaussian diffusion (GBM), power-law shocks (Student-t), and Poisson crash/rally jumps (Merton) on identical inputs. Reflects model risk and <strong>does not shrink</strong> with larger <em>N</em>.</div>
+          </div>
+        </div>
+
+        <div class="sens-controls">
+          <div class="field">
+            <label for="sensMetricSelect">Plotted Tail Metric &amp; 95% CI</label>
+            <select id="sensMetricSelect">
+              <option value="cvar99ReturnPct">99% Expected Shortfall (CVaR 99% Return %)</option>
+              <option value="cvar95ReturnPct">95% Expected Shortfall (CVaR 95% Return %)</option>
+              <option value="var95ReturnPct">95% Value-at-Risk (P05 Return %)</option>
+              <option value="var99ReturnPct">99% Value-at-Risk (P01 Return %)</option>
+              <option value="probLossPct">Probability of Loss P(S_T &lt; S_0) (%)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="sensVarModeSelect">Jump Variance Basis (Merton vs. GBM/t)</label>
+            <select id="sensVarModeSelect">
+              <option value="matched">Matched Total Log-Variance (Isolate Tail Shape)</option>
+              <option value="additive">Additive Jump Overlay (Configured sigma + Jumps)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="sensPathsSelect">Paths per Model (Sequential + Cached)</label>
+            <select id="sensPathsSelect">
+              <option value="10000">10,000 Paths (Fast Deterministic CI)</option>
+              <option value="25000">25,000 Paths (Balanced CI)</option>
+              <option value="main">Match Main Input (Reuses Cached 100k Run)</option>
+            </select>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="primary" id="compareModelsBtn">Compare Models</button>
+          </div>
+        </div>
+
+        <canvas id="sensitivityCanvas" role="img" aria-label="Shared-seed model sensitivity forest plot with 95 percent tail confidence intervals."></canvas>
+        <div class="hover-readout" id="sensitivitySummaryNote">Click "Compare Models" to evaluate GBM, Student-t, and Merton Jump-Diffusion sequentially on the same seed with 95% tail confidence intervals.</div>
+
+        <div style="overflow-x:auto; margin-top: 10px;">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Model &amp; Explicit Structural Assumptions</th>
+                <th scope="col">P(S_T &lt; S_0)<br/><span class="muted-note">[95% Wilson CI]</span></th>
+                <th scope="col">95% VaR (P05)<br/><span class="muted-note">[95% Order-Stat CI]</span></th>
+                <th scope="col">95% CVaR (ES)<br/><span class="muted-note">[95% IF CI]</span></th>
+                <th scope="col">99% CVaR (ES)<br/><span class="muted-note">[95% IF CI]</span></th>
+                <th scope="col">99% CVaR Shift<br/><span class="muted-note">vs. GBM</span></th>
+              </tr>
+            </thead>
+            <tbody id="sensitivityTableBody">
+              <tr><td colspan="6" style="text-align:center;color:var(--muted);">No comparison run yet — executes on demand using shared PRNG seed and cached results.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="two-col">
+        <div class="card">
+          <h3>Empirical vs. Analytical Moment Check</h3>
+          <table>
+            <thead><tr><th>Metric</th><th>Monte Carlo</th><th>Analytical</th><th>Diff</th></tr></thead>
+            <tbody id="validationTableBody"><tr><td colspan="4" style="text-align:center;color:var(--muted);">Run simulation to compare moments against closed-form benchmarks.</td></tr></tbody>
+          </table>
+        </div>
+        <div class="card">
+          <h3>Model Limitations &amp; Risk Caveats</h3>
+          <ul class="caveat-list" id="caveatList"><li>Click <strong>Simulate Paths</strong> to evaluate probability of loss and model-specific assumptions.</li></ul>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="./src/monte_carlo.js"></script>
+  <script src="./src/ui.js"></script>
+</body>
+</html>

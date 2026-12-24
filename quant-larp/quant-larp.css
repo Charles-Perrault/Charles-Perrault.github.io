@@ -1,0 +1,56 @@
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;min-height:100%;background:#008080;color:#000;font:13px/1.45 Tahoma,"MS Sans Serif","Segoe UI",Arial,sans-serif}
+body{padding:24px 12px 36px}
+.window{max-width:980px;margin:0 auto;background:#c0c0c0;border:2px solid;border-color:#dfdfdf #000 #000 #dfdfdf;box-shadow:1px 1px 0 #000,3px 3px 8px rgba(0,0,0,.42);padding:3px}
+.titlebar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 4px 4px 7px;background:linear-gradient(90deg,#000080,#1084d0 70%,#1084d0);color:#fff;font-weight:700;font-size:13px}
+.titlebar-left{display:flex;align-items:center;gap:6px;min-width:0}
+.titlebar-left img{width:16px;height:16px;flex:none;border-radius:2px}
+.winbtns{display:flex;gap:2px;flex:none}
+.winbtn-box{display:inline-flex;align-items:center;justify-content:center;width:17px;height:15px;background:#c0c0c0;border:1px solid;border-color:#fff #000 #000 #fff;color:#000;text-decoration:none;font:700 11px/1 Tahoma,sans-serif}
+.winbtn-box:active{border-color:#000 #fff #fff #000}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:5px 6px;border-bottom:1px solid #808080}
+.btn{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;background:#c0c0c0;border:2px solid;border-color:#fff #404040 #404040 #fff;color:#000;text-decoration:none;font-weight:700;font-size:12px;min-height:28px}
+.btn:hover{background:#dcdcdc}
+.btn:active{border-color:#404040 #fff #fff #404040}
+.btn:focus-visible,a:focus-visible{outline:2px solid #000080;outline-offset:1px}
+.addressbar{display:flex;align-items:center;gap:6px;padding:4px 6px;border-top:1px solid #fff;border-bottom:1px solid #808080;font-size:12px}
+.address-label{font-weight:700;color:#222}
+.address-field{flex:1;min-width:0;background:#fff;border:2px inset #dfdfdf;padding:2px 6px;font-family:Tahoma,Consolas,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pane{background:#fff;border:2px inset #dfdfdf;padding:16px 18px;margin-top:3px}
+.parody-banner{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px 16px;background:#ffffe1;border:2px solid;border-color:#808080 #fff #fff #808080;padding:11px 13px;margin-bottom:14px}
+.parody-copy{flex:1 1 440px;min-width:0}
+.parody-headline{margin:0 0 5px;font-size:14px;font-weight:700;color:#800000}
+.parody-copy p{margin:0 0 5px;font-size:12px;color:#1b1b1b}
+.parody-copy p:last-child{margin-bottom:0;color:#3b3b3b;font-size:11.5px}
+.js-ref-box{flex:0 0 auto;background:#fff;border:1px solid #999;padding:6px 10px;text-align:center}
+.js-ref-box img{display:block;height:26px;width:auto;margin:0 auto 3px}
+.js-ref-cap{font-size:10px;color:#444;display:block}
+.intro{margin:0 0 14px}
+.intro h2{margin:0 0 4px;font-size:16px;color:#000080}
+.intro p{margin:0;color:#2b2b2b;font-size:12.5px}
+.demo-list{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:10px}
+.demo-item{background:#f7f7f7;border:2px solid;border-color:#fff #808080 #808080 #fff;padding:12px 14px}
+.demo-top{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:8px 12px;margin-bottom:6px}
+.demo-title-wrap{min-width:0;flex:1 1 320px}
+.demo-num{font:700 11px Consolas,monospace;color:#000080;text-transform:uppercase;letter-spacing:.03em}
+.demo-title{display:block;font-size:15px;font-weight:700;color:#000080;text-decoration:none;margin-top:1px}
+.demo-title:hover{text-decoration:underline}
+.badges{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
+.pill{display:inline-block;padding:1px 6px;font-size:11px;font-weight:700;border:1px solid}
+.pill-real{background:#e6f4ea;border-color:#1e7e34;color:#135222}
+.pill-syn{background:#fff4d6;border-color:#b7791f;color:#744210}
+.pill-null{background:#fbe9eb;border-color:#a61e2b;color:#7a101b}
+.demo-desc{margin:4px 0 6px;color:#1f1f1f;font-size:12.5px}
+.demo-finding{margin:0;padding:6px 9px;background:#fff;border-left:3px solid #000080;font-size:12px;color:#262626}
+.statusbar{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px;font-size:11px;color:#111}
+.status-cell{padding:3px 7px;border:1px solid;border-color:#808080 #fff #fff #808080;background:#c0c0c0}
+.status-cell.grow{flex:1 1 220px}
+@media(max-width:640px){
+  body{padding:6px 4px 18px}
+  .pane{padding:11px 10px}
+  .parody-banner{flex-direction:column}
+  .js-ref-box{align-self:flex-start}
+  .demo-top{flex-direction:column;align-items:stretch}
+  .demo-top .btn{justify-content:center;min-height:38px}
+  .btn{min-height:36px}
+}

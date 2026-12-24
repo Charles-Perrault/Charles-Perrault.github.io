@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quant Larp — Charles Perrault</title>
+  <link rel="icon" type="image/svg+xml" href="jane-street-icon.svg">
+  <link rel="stylesheet" href="quant-larp.css">
+</head>
+<body>
+  <main class="window" aria-labelledby="folder-title">
+    <div class="titlebar">
+      <div class="titlebar-left" id="folder-title">
+        <img src="jane-street-icon.svg" width="16" height="16" alt="">
+        <span>Quant Larp</span>
+      </div>
+      <div class="winbtns">
+        <span class="winbtn-box" aria-hidden="true">_</span>
+        <span class="winbtn-box" aria-hidden="true">&#9633;</span>
+        <a class="winbtn-box" href="../" aria-label="Close Quant Larp and return to Desktop">&times;</a>
+      </div>
+    </div>
+
+    <nav class="toolbar" aria-label="Folder navigation">
+      <a class="btn" href="../">&larr; Back to Desktop</a>
+      <a class="btn" href="../?view=full">Home Window</a>
+    </nav>
+
+    <div class="addressbar">
+      <span class="address-label">Address</span>
+      <span class="address-field">C:\Users\Charles\Quant Larp\</span>
+    </div>
+
+    <section class="pane">
+      <aside class="parody-banner" role="note" aria-label="Non-affiliation and educational research notice">
+        <div class="parody-copy">
+          <p class="parody-headline">Independent student demo / not affiliated with Jane Street</p>
+          <p><strong>No Endorsement or Investment Advice:</strong> &ldquo;Quant Larp&rdquo; is an independent student portfolio folder by Charles Perrault and is <strong>not affiliated with, sponsored by, or endorsed by Jane Street Group, LLC</strong> or any of its affiliates. All five applications are strictly educational quantitative modeling prototypes &mdash; nothing here is investment, trading, or portfolio advice, and no return or performance guarantees are made.</p>
+          <p><strong>Logo Attribution &amp; Provenance Hygiene:</strong> The Jane Street mark and wordmark are used solely as a small editorial/parody reference from publicly available official brand assets on <code>janestreet.com</code> (see <a href="jane-street-logo-source.json"><code>jane-street-logo-source.json</code></a>). Every demo below explicitly labels real public archives vs. synthetic simulations and reports unvarnished null or negative empirical findings.</p>
+        </div>
+        <div class="js-ref-box">
+          <img src="jane-street-logo-horizontal.svg" width="112" height="30" alt="Jane Street official logo (editorial/parody reference)">
+          <span class="js-ref-cap">Source: janestreet.com (editorial ref.)</span>
+        </div>
+      </aside>
+
+      <div class="intro">
+        <h2>Five Interactive Quantitative Research Prototypes</h2>
+        <p>Self-contained client-side HTML5 Canvas/SVG browser labs built from cached public datasets and deterministic synthetic benchmarks. Click any project to launch its interactive visualization.</p>
+      </div>
+
+      <ul class="demo-list">
+        <li class="demo-item">
+          <div class="demo-top">
+            <div class="demo-title-wrap">
+              <span class="demo-num">Project 01 &middot; Thermal Remote Sensing &amp; Point-in-Time Backtesting</span>
+              <a class="demo-title" href="01-factory-heat-satellite/">Factory Heat by Satellite (Century Aluminum Smelters)</a>
+            </div>
+            <a class="btn" href="01-factory-heat-satellite/">Open Demo &rarr;</a>
+          </div>
+          <div class="badges">
+            <span class="pill pill-real">REAL PUBLIC ARCHIVE: USGS Landsat 8/9 TIR + SEC EDGAR + ERA5 + COMEX ALI=F</span>
+            <span class="pill pill-syn">TOGGLEABLE SYNTHETIC FIXTURE</span>
+            <span class="pill pill-null">NULL REVENUE ALPHA FINDING</span>
+          </div>
+          <p class="demo-desc">Tracks 2020&ndash;2026 Landsat Collection 2 surface temperature cutouts (<code>ST_B10</code> + <code>QA_PIXEL</code> cloud/water screening) over Hawesville &amp; Sebree, KY aluminum smelters alongside strict pre-earnings walk-forward revenue baselines.</p>
+          <p class="demo-finding"><strong>Empirical &amp; Null Finding:</strong> Concentric spatial-ring + seasonal/ERA5 controls physically isolate the June 2022 Hawesville curtailment (<code>Cohen&rsquo;s d = +1.23</code>), <strong>but pre-earnings thermal anomalies add zero out-of-sample revenue forecasting skill</strong>: Thermal-Only (<code>$97.98M</code> RMSE) underperforms random-walk persistence (<code>$89.25M</code>, <code>p = 0.435</code>), and adding thermal features to COMEX aluminum prices yields <code>&Delta;RMSE = +$0.22M</code> (<code>HLN-DM p = 0.978</code>, <code>N = 19</code> quarters).</p>
+        </li>
+
+        <li class="demo-item">
+          <div class="demo-top">
+            <div class="demo-title-wrap">
+              <span class="demo-num">Project 02 &middot; Physical Geometry Inversion &amp; Release-Lag Timing</span>
+              <a class="demo-title" href="02-oil-tank-shadows/">Floating-Roof Oil Tank Shadows &amp; U.S. EIA Cushing Inventory</a>
+            </div>
+            <a class="btn" href="02-oil-tank-shadows/">Open Demo &rarr;</a>
+          </div>
+          <div class="badges">
+            <span class="pill pill-syn">PANELS 1&ndash;3: SYNTHETIC 3D RAY-TRACED TANK GEOMETRY</span>
+            <span class="pill pill-real">PANEL 4: EMPIRICAL PUBLIC U.S. EIA WEEKLY/DAILY (2018&ndash;2026)</span>
+            <span class="pill pill-null">NEAR-ZERO SHORT-WINDOW RETURN R&sup2;</span>
+          </div>
+          <p class="demo-desc">Interactive 3D off-nadir solar shadow ray tracer with 19-chord MAD outlier rejection and split-conformal 68%/95% uncertainty bands, strictly separated from 467 weeks of public U.S. EIA Cushing storage and WTI spot releases (zero live or sensitive facility imagery).</p>
+          <p class="demo-finding"><strong>Empirical &amp; Null Finding:</strong> Calibrated 19-chord inversion achieves <code>2.42%</code> unseen synthetic fill RMSE at <code>0.75 m</code> commercial GSD (<code>98.6%</code> 95%-CI coverage), <strong>degrading sharply to <code>32.87%</code> RMSE on open <code>10 m</code> Sentinel-2</strong> and saturating under grazing sun (<code>w_int &ge; 2R</code>). Cushing storage explains WTI price levels (<code>R&sup2; = 0.45</code>), <strong>whereas walk-forward Tue&rarr;Thu release-window WTI return predictability is near zero (<code>R&sup2;_OOS &approx; -0.0002</code> to <code>-0.026</code>)</strong>.</p>
+        </li>
+
+        <li class="demo-item">
+          <div class="demo-top">
+            <div class="demo-title-wrap">
+              <span class="demo-num">Project 03 &middot; Stochastic Processes &amp; Model-Risk Uncertainty</span>
+              <a class="demo-title" href="03-monte-carlo-stock-paths/">Monte Carlo Stock Paths (100,000 Seeded Futures)</a>
+            </div>
+            <a class="btn" href="03-monte-carlo-stock-paths/">Open Demo &rarr;</a>
+          </div>
+          <div class="badges">
+            <span class="pill pill-syn">PARAMETRIC STOCHASTIC SIMULATION &amp; STYLIZED REGIMES</span>
+            <span class="pill pill-null">MODEL SPECIFICATION RISK &gt; MC SAMPLING ERROR</span>
+          </div>
+          <p class="demo-desc">On-demand memory-bounded simulation of 100,000 trajectories (<code>2.84 MB</code> typed-array summary buffer vs. <code>193 MB</code> naive matrix) across Geometric Brownian Motion, fat-tailed Student-<em>t</em>, and Merton Jump-Diffusion, with local CSV calibration and shared-seed 95% tail CIs.</p>
+          <p class="demo-finding"><strong>Verification &amp; Caveat Finding:</strong> Matches closed-form GBM &amp; Merton moments to <code>&lt;0.07%</code> at <code>N = 100,000</code>, while shared-seed forest plots show that <strong>structural tail-assumption spread (<code>GBM</code> vs. <code>Merton</code> <code>99% CVaR</code> shift) dominates <code>1/&radic;N</code> Monte Carlo sampling bars and never shrinks with more paths</strong>, and 252-step i.i.d. Student-<em>t</em> kurtosis decays via the Central Limit Theorem.</p>
+        </li>
+
+        <li class="demo-item">
+          <div class="demo-top">
+            <div class="demo-title-wrap">
+              <span class="demo-num">Project 04 &middot; Hierarchical Clustering &amp; Out-of-Sample Allocation</span>
+              <a class="demo-title" href="04-stock-correlation-clusters/">Stock Correlation Clusters &amp; Risk Spreading</a>
+            </div>
+            <a class="btn" href="04-stock-correlation-clusters/">Open Demo &rarr;</a>
+          </div>
+          <div class="badges">
+            <span class="pill pill-real">REAL PUBLIC DATA: 18 US EQUITIES ADJUSTED CLOSES (2020&ndash;2026)</span>
+            <span class="pill pill-syn">SEPARATE LABELED SYN_* MULTI-REGIME BENCHMARK</span>
+            <span class="pill pill-null">NO UNIVERSAL WINNING PORTFOLIO</span>
+          </div>
+          <p class="demo-desc">Quasi-diagonalized Mantegna correlation distance heatmaps, Ward/average/complete/single linkage dendrograms, transaction-cost sensitivity (<code>0&ndash;100 bps</code>), and 20-day circular block-bootstrap CIs comparing <code>1/N</code>, Cluster-Equal, HRP, and Inverse Volatility.</p>
+          <p class="demo-finding"><strong>Empirical &amp; Null Finding:</strong> <strong>No strategy dominates universally</strong> &mdash; HRP lowers realized walk-forward volatility (<code>12.12%</code> vs. <code>13.93%</code> for <code>1/N</code>), <strong>but naive Equal Weight (<code>1/N</code>) posted higher compound return (<code>22.99%</code> vs. <code>15.16%</code>) with 2x&ndash;3x lower turnover</strong>, block-bootstrap 95% Return/Vol CIs overlap across all four rules, cluster membership shifts out-of-sample (<code>ARI = 0.461</code>), and surviving S&amp;P leaders carry explicit <strong>survivorship bias</strong>.</p>
+        </li>
+
+        <li class="demo-item">
+          <div class="demo-top">
+            <div class="demo-title-wrap">
+              <span class="demo-num">Project 05 &middot; Derivatives Microstructure &amp; Implied Volatility Surfaces</span>
+              <a class="demo-title" href="05-bitcoin-options-crash-replay/">Bitcoin Options Crash Replay (10 Oct 2025 Liquidation Cascade)</a>
+            </div>
+            <a class="btn" href="05-bitcoin-options-crash-replay/">Open Demo &rarr;</a>
+          </div>
+          <div class="badges">
+            <span class="pill pill-real">REAL PUBLIC ARCHIVE: 32,423 DERIBIT BTC OPTION TRADES + PERP + DVOL</span>
+            <span class="pill pill-syn">TOGGLEABLE SYNTHETIC HAWKES/JUMP BENCHMARK</span>
+            <span class="pill pill-null">SPARSE WING EXTRAPOLATION &amp; SPREAD CAVEATS</span>
+          </div>
+          <p class="demo-desc">Interactive 3D implied-volatility surface viewer replaying 22 strictly causal (<code>timestamp &le; cutoff</code>) snapshots across the October 10, 2025 BTC crash (<code>$122.6k &rarr; $101.8k</code>) with monotone convex-hull call projection, smile/skew slices, and staleness/volume filters.</p>
+          <p class="demo-finding"><strong>Empirical &amp; Caveat Finding:</strong> Captures <code>21:00 UTC</code> front-end term inversion (15m before the perpetual wick) and lagged post-trough <code>102.4%</code> 1D ATM IV peak (<code>97.0%</code> LOO <code>&plusmn;2&sigma;</code> coverage), <strong>while flagging that <code>11.2%</code> of grid cells on average (up to <code>23.5%</code>) rely on sparse wing extrapolation (<code>&lt;25%</code> local support)</strong> from trade-stamped marks without historical L2 order books or executable bid-ask spreads.</p>
+        </li>
+      </ul>
+    </section>
+
+    <footer class="statusbar" aria-label="Folder status">
+      <div class="status-cell">5 object(s) &middot; Offline-capable browser demos</div>
+      <div class="status-cell grow">Independent student demo / not affiliated with Jane Street &middot; Educational research only</div>
+    </footer>
+  </main>
+</body>
+</html>
