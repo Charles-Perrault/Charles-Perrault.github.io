@@ -1,7 +1,9 @@
-// Standalone browser-only 20-item SAFRAN lower-range reasoning check (safran20-v1).
+// Standalone browser-only 20-item SAFRAN Estimated IQ check (safran20-iq-v1).
 // Runs 100% locally in the browser: no network uploads, no telemetry, no accounts.
 // Note: Because scoring runs client-side in static files, item keys are inspectable
 // in source; this is an informal self-check, not a secure or proctored assessment.
+
+export const ASSESSMENT_VERSION = 'safran20-iq-v1';
 
 const letters5 = ['A', 'B', 'C', 'D', 'E'];
 const letters6 = ['A', 'B', 'C', 'D', 'E', 'F'];
@@ -48,7 +50,7 @@ export const sectionDefs = [
     ]
   },
   {
-    title: 'Arithmetic reasoning',
+    title: 'Arithmetic problems',
     items: [
       ['NR01', 'number', 'An online seller buys T-shirts for $17 each and sells them for $26 each. Today he made $243 in profit. How many T-shirts did he sell?', 27, -1.7875, 0, {}],
       ['NR02', 'number', 'One euro is worth 1.20 Swiss francs. Three chocolate bars cost 6 Swiss francs. How many euros does this equal?', 5, -1.1276, 0, {}],
@@ -152,14 +154,15 @@ export function scoreAssessment(answers) {
   const thetaLow = quantileFromWeights(weights, 0.025);
   const thetaHigh = quantileFromWeights(weights, 0.975);
 
-  const ref = Math.round(50 + 10 * theta);
-  const refLow = Math.min(ref, Math.round(50 + 10 * thetaLow));
-  const refHigh = Math.max(ref, Math.round(50 + 10 * thetaHigh));
+  // Map unrounded latent theta and posterior bounds independently onto 100 + 15*theta
+  const iq = Math.round(100 + 15 * theta);
+  const iqLow = Math.round(100 + 15 * thetaLow);
+  const iqHigh = Math.round(100 + 15 * thetaHigh);
 
   return {
-    iq: ref,
-    iqLow: refLow,
-    iqHigh: refHigh,
+    iq,
+    iqLow,
+    iqHigh,
     theta: Number(theta.toFixed(2)),
     thetaLow: Number(thetaLow.toFixed(2)),
     thetaHigh: Number(thetaHigh.toFixed(2)),
@@ -167,7 +170,7 @@ export function scoreAssessment(answers) {
     info: Number(testInformation(theta).toFixed(2)),
     rawCorrect,
     totalItems: items.length,
-    assessmentVersion: 'safran20-v1',
+    assessmentVersion: ASSESSMENT_VERSION,
     isPopulationIq: false
   };
 }
@@ -206,14 +209,14 @@ function mountApp(root) {
 
   const disclosureHtml = `
     <details>
-      <summary>How this score works &amp; its limits</summary>
-      <p><strong>Study-reference score, not population IQ.</strong> Scores use a <strong>50 ± 10</strong> scale (mean 50, SD 10) calibrated to SAFRAN’s untimed adult study sample (<em>Sample 1a/1b</em>, <em>N</em> = 108 German-speaking adults aged 17–57 across school tracks)—not a general-population IQ scale (100 ± 15).</p>
+      <summary>Method, data source &amp; limits</summary>
+      <p><strong>How Estimated IQ is computed.</strong> Responses to these 20 untimed items are scored with a fixed-guessing 1PL item response model (<code>a = 1.2314</code>, <code>b = −2.42</code> to <code>−0.10</code>, Bayesian EAP under a <code>N(0, 1.5²)</code> prior) calibrated on SAFRAN’s untimed adult study sample (<em>Sample 1a/1b</em>, <em>N</em> = 108 German-speaking adults aged 17–57 across school tracks). Latent ability <code>θ</code> and its 2.5th/97.5th posterior quantiles are mapped directly onto conventional IQ-style units via <code>100 + 15 × θ</code> and rounded independently.</p>
       <ul>
-        <li><strong>Wide measurement error:</strong> Twenty untimed items carry a large margin of error (shown as the 95% credible range), especially near 0/20 or 20/20 or when correct answers occur only on multiple-choice items with 1/5 or 1/6 chance guessing.</li>
-        <li><strong>Lack of population calibration:</strong> A wide interval reflects item-level measurement uncertainty on this study scale; it does not supply general-population IQ norms or adjust for sample, language, short-form, or unproctored testing differences.</li>
-        <li><strong>Informal browser-only check:</strong> All scoring runs locally on your device with no server uploads, accounts, or analytics. Because static client code is inspectable, this is not a secure or proctored exam.</li>
+        <li><strong>Large measurement error:</strong> Twenty untimed questions carry wide statistical uncertainty (shown by the 95% range), especially near 0/20 or 20/20 or when correct answers come only on 5- or 6-choice visual items with chance guessing.</li>
+        <li><strong>Not clinically or population-normed:</strong> Expressing study-sample <code>SD</code> units on a <code>100 ± 15</code> scale and displaying a wide interval does not establish general-population IQ norms or adjust for sample composition, translation, short-form selection, or unproctored testing.</li>
+        <li><strong>Browser-only self-check:</strong> Everything runs locally on your phone or browser with no server uploads, accounts, or analytics. Because static client code is inspectable, this is not a secure or proctored exam.</li>
       </ul>
-      <p>Source attribution: Adapted from SAFRAN (<a href="https://doi.org/10.1016/j.intell.2025.101947" target="_blank" rel="noopener noreferrer">Mussel, Schäpers, Schulte, Hewig, &amp; Krumm, 2025</a>, <em>Intelligence</em>; open test materials <a href="https://osf.io/rdfky/" target="_blank" rel="noopener noreferrer">osf.io/rdfky</a> and validation data <a href="https://osf.io/n9sfg/" target="_blank" rel="noopener noreferrer">osf.io/n9sfg</a>, publicly available free of charge for research and applied use).</p>
+      <p>Source: Adapted from SAFRAN (<a href="https://doi.org/10.1016/j.intell.2025.101947" target="_blank" rel="noopener noreferrer">Mussel, Schäpers, Schulte, Hewig, &amp; Krumm, 2025</a>, <em>Intelligence</em>; open test materials <a href="https://osf.io/rdfky/" target="_blank" rel="noopener noreferrer">osf.io/rdfky</a> and validation data <a href="https://osf.io/n9sfg/" target="_blank" rel="noopener noreferrer">osf.io/n9sfg</a>, publicly available free of charge).</p>
     </details>`;
 
   function render() {
@@ -221,9 +224,9 @@ function mountApp(root) {
       root.innerHTML = `
         <section class="card stack">
           <div class="eyebrow">Untimed · 20 questions</div>
-          <h1>Reasoning Check</h1>
+          <h1>Estimated IQ</h1>
           <p>Four short sections (5 visual analogies, 5 visual matrices, 5 number series, and 5 arithmetic problems). Take your time and work without calculators or outside help.</p>
-          <p class="muted">Your answers stay in this browser tab and are never uploaded anywhere. Because a 20-item test has a large margin of error and uses a 50 ± 10 study reference scale rather than population IQ, your score is shown with a wide range.</p>
+          <p class="muted">Study-based estimate on the IQ scale (100 ± 15); large margin of error; not a clinically or population-normed IQ. Answers stay in this browser tab and are never uploaded.</p>
           <div class="actions">
             <button type="button" class="btn" id="start-btn">Start 20 questions →</button>
           </div>
@@ -263,7 +266,7 @@ function mountApp(root) {
             <p class="error" id="q-err" hidden role="alert"></p>
             <div class="actions">
               <button type="button" class="btn secondary" id="back-btn">← Back</button>
-              <button type="submit" class="btn">${isLast ? 'See score' : 'Next →'}</button>
+              <button type="submit" class="btn">${isLast ? 'See Estimated IQ' : 'Next →'}</button>
             </div>
           </form>
         </section>`;
@@ -316,17 +319,17 @@ function mountApp(root) {
     }
 
     const r = lastResult;
-    const summaryText = `SAFRAN-20 reasoning check: ${r.iq} (possible range ${r.iqLow}–${r.iqHigh}; ${fmtSd(r.theta)}, range ${fmtSd(r.thetaLow)} to ${fmtSd(r.thetaHigh)} on 50 ± 10 study reference scale, not population IQ).`;
+    const summaryText = `Estimated IQ: ${r.iq} (95% range ${r.iqLow}–${r.iqHigh}; ${fmtSd(r.theta)} vs. study sample). Study-based estimate on the IQ scale (100 ± 15); large margin of error; not a clinically or population-normed IQ.`;
     root.innerHTML = `
       <section class="card stack">
         <div class="eyebrow">Result · Stays on your device</div>
-        <h2>Your reasoning score</h2>
+        <h2>Estimated IQ</h2>
         <div class="score-box">
           <div class="score-num">${escapeHtml(r.iq)}</div>
-          <div class="score-range">Possible range ${escapeHtml(r.iqLow)}–${escapeHtml(r.iqHigh)}</div>
-          <p class="muted" style="margin-top:6px">${escapeHtml(fmtSd(r.theta))} (${escapeHtml(fmtSd(r.thetaLow))} to ${escapeHtml(fmtSd(r.thetaHigh))}) vs. SAFRAN study sample (50 ± 10)</p>
+          <div class="score-range">95% range ${escapeHtml(r.iqLow)}–${escapeHtml(r.iqHigh)}</div>
+          <p class="muted" style="margin-top:6px">${escapeHtml(fmtSd(r.theta))} (${escapeHtml(fmtSd(r.thetaLow))} to ${escapeHtml(fmtSd(r.thetaHigh))}) vs. study sample</p>
         </div>
-        <p class="muted">Short self-administered tests have a wide margin of error, and this 50 ± 10 study reference score is not normed as clinical or general-population IQ. Nothing was sent to any server.</p>
+        <p class="muted">Study-based estimate on the IQ scale (100 ± 15); large margin of error; not a clinically or population-normed IQ. Nothing was sent to any server.</p>
         <div class="actions">
           <button type="button" class="btn secondary" id="copy-btn">Copy summary</button>
           <button type="button" class="btn secondary" id="reset-btn">Start over</button>
