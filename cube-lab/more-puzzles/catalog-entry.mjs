@@ -1,4 +1,4 @@
-import { catalogSections } from '../puzzle-catalog.mjs?v=octoloid-family-1';
+import { catalogSections, stripSearchEntries } from '../puzzle-catalog.mjs?v=octoloid-family-1';
 
 const directory = document.querySelector('[data-puzzle-directory]');
 if (directory) {
@@ -8,6 +8,7 @@ if (directory) {
     ...section,
     puzzles: section.puzzles.map(puzzle => ({ ...puzzle, href: new URL(puzzle.href, mount).href })),
   })), {
+    searchOnly: stripSearchEntries.map(puzzle => ({ ...puzzle, href: new URL(puzzle.href, mount).href })),
     query: new URL(location.href).searchParams.get('q') ?? '',
     onQueryChange(query) {
       const url = new URL(location.href);

@@ -1,8 +1,12 @@
+import { rc58Catalog } from './rc58-novel-policy.mjs';
+import { includeAuditedRoute, auditAliases } from './rc54-catalog-policy.mjs';
 import { bandageCatalog } from './dynamic-ports/src/bandage-ports.mjs?v=2';
+import { rcCatalogBySection } from './dynamic-ports/src/rc-catalog-data.mjs';
 // Catalog routes are relative to the Cube Lab mount (not to this page).
 const entry = (name, href, description, ...aliases) => ({ name, href, description, aliases });
+const rcEntries = sectionId => (rcCatalogBySection[sectionId] || []).map(([id, name, desc, aliases, shard, zipPath, wave]) => ({ ...entry(name, 'dynamic-ports/?puzzle=' + id, desc, ...aliases), hasSolver: false, simulatorOnly: true, releaseCandidate: wave, shard, zipPath }));
 
-export const catalogSections = [
+const originalCatalogSections = [
   {
     id: 'cube-variants',
     title: 'Cube variants',
@@ -18,6 +22,7 @@ export const catalogSections = [
       entry('Axis Cube', 'shape-mods/?puzzle=axis', 'Skewed cuts turn a plain-looking cube into irregular pieces.', 'axis 3x3', 'axel cube'),
       entry('Alpha Cube', 'static-variants/?puzzle=alpha-cube', 'A cube with 60-degree diagonal slices and perpendicular half-turns. Simulator only.', 'alpha twisty cube'),
       entry('Void Cube', 'void-cube/', 'An open 3×3 with no face centers.', 'void 3x3', 'hollow cube'),
+          ...rcEntries('cube-variants'),
     ],
   },
   {
@@ -94,6 +99,7 @@ export const catalogSections = [
       entry('Twinomino', 'twinomino/', 'Offset half-turns transfer pieces around the notch of an L-shaped body.', 'twin domino'),
       entry('Triple Fused Domino', 'triple-fused-domino/', 'A shared turning hub transfers pieces between three Domino arms.', 'three fused dominoes'),
       entry('Triple Fused Domino Master', 'triple-fused-domino-master/', 'Six additional middle cuts move centers between the three coupled arms.', 'master triple fused domino'),
+          ...rcEntries('blocked-and-shifting'),
     ],
   },
   {
@@ -132,6 +138,7 @@ export const catalogSections = [
       entry('4-Leaf Clover Cube', 'clover-cube/', 'Petal-shaped edge pieces and its own set of jumbling moves.', '4 leaf clover', 'four leaf clover', 'clover cube', 'edge turning'),
       entry('Trifurcation Cube', 'trifurcation-cube/', 'A pillowed clover puzzle with 24 offset turns and changing locks.', 'trifurcation clover', 'pillowed clover'),
       entry('Trifurcation Plus', 'trifurcation-plus/', 'Additional curved cuts split formerly fused pieces and unlock new turns.', 'trifurcation cube plus'),
+          ...rcEntries('corner-edge-turning'),
     ],
   },
   {
@@ -222,6 +229,8 @@ export const catalogSections = [
       entry('Hexaminx', 'hexaminx/', 'A cube-shaped Megaminx with twelve oblique turns and a hollow Void mode.', 'hexa minx void'),
       entry('Hexaminx Master', 'hexaminx-master/', 'Twelve oblique axes each have an independent inner slice and outer cap.', 'master hexaminx'),
       entry('Pentultimate Master Fused', 'pentultimate-master-fused/', 'Three adjacent deep face turns work around one rigid fused body.', 'master fused pentultimate'),
+          ...rcEntries('other-shapes'),
+          ...rc58Catalog,
     ],
   },
   {
@@ -240,6 +249,7 @@ export const catalogSections = [
       entry('Volleyball', 'volleyball/', 'Slide thirty tiles around three intersecting circular tracks.', 'volley ball puzzle'),
       entry('Crazy 3×3 (Center-Locking)', 'crazy-3x3-center-locking/', 'The six locked circles hold their orientation while the surrounding layers turn.', 'crazy 3x3x3', 'center-locking circles'),
       entry('Crazy 2×2 (000)', 'crazy-2x2/', 'Circle sectors can move independently of the outer pocket-cube corners.', 'crazy 2x2x2', 'circle cube 2x2', 'crazy 000', 'crazy 2x2 000'),
+          ...rcEntries('gears-circles'),
     ],
   },
   {
@@ -249,13 +259,30 @@ export const catalogSections = [
     puzzles: [
       entry('7D–10D Hypercubes', 'more-puzzles/high-cube.html?dimensions=7', 'Open the higher-dimensional viewer and switch dimensions in the simulator.', '7d', '8d', '9d', '10d', 'hypercube', 'higher dimensions'),
       entry('Horse Minx', 'horse/?puzzle=minx', 'A sliced horse model with Minx-style axes. Simulator only; no solver.', 'horse', 'novelty'),
+          ...rcEntries('extras'),
     ],
+  },
+];
+
+export const catalogSections = originalCatalogSections.map(section => ({ ...section, puzzles: section.puzzles.filter(({ href }) => includeAuditedRoute(href)).map(puzzle => ({ ...puzzle, aliases: [...new Set([...puzzle.aliases, ...auditAliases(puzzle.href)])] })) }));
+
+export const stripSearchEntries = [
+  {
+    ...entry(
+      'Wandering Tuttminx',
+      'more-puzzles/?puzzle=wandering-tuttminx',
+      'A geared truncated-icosahedron Tuttminx with 72° pentagonal and 120° hexagonal turns plus center gears. Also in the top puzzle strip.',
+      'geared tuttminx',
+      'wandering tuttminx',
+      'geared truncated icosahedron',
+    ),
+    sectionId: 'gears-circles',
   },
 ];
 
 // Routing for individual puzzles remains unchanged. This set only identifies
 // their parent tab, so all existing links, sizes and subvariants still work.
-export const catalogPuzzlePaths = new Set(catalogSections.flatMap(({ puzzles }) =>
+export const catalogPuzzlePaths = new Set(originalCatalogSections.flatMap(({ puzzles }) =>
   puzzles.map(({ href }) => href.split('?')[0])));
 
 const variants = new Set(['skewb', 'redi', 'dodecacopter', 'tuttminx', 'wandering-tuttminx', 'hypercube']);

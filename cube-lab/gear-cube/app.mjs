@@ -150,20 +150,12 @@ $('scramble').onclick = () => shuffle(false);
 instant.onclick = () => shuffle(true);
 $('reset').onclick=()=>{cancelSolve();solutionMoves=null;solutionList.clear();tape.reset();cube.reset();if(identities)identities=trackHalfTurns(cube.size);update();};
 $('size').onchange=()=>{
-  tape.clear();
   const size=Number($('size').value);
-  if(!Number.isSafeInteger(size)||size<2){$('size').value=cube.size;return;}
+  if(!Number.isSafeInteger(size)||size<2||size>3){$('size').value=cube.size;return;}
+  tape.clear();
   try {
-    if(size>3){
-      renderer ??= new CubeRenderer($('large-puzzle'));
-      renderer.halfTurns = true;
-      if(size>renderer.maxSize) throw new RangeError(`This device supports up to ${renderer.maxSize} layers.`);
-      const next=new Cube(size);
-      renderer.canTurn=()=>!solveRunning&&!tape.playing;
-      renderer.onTurn=move=>playTurn({move:{...move,turns:2}});
-      cube=next;identities=trackHalfTurns(size);
-    } else {cube=new GearCube(size);identities=null;}
-    $('puzzle').hidden=size>3;$('large-puzzle').hidden=size<=3;
+    cube=new GearCube(size);identities=null;
+    $('puzzle').hidden=false;$('large-puzzle').hidden=true;
     reverseDirection.checked = false;
     solutionMoves=null;solutionList.clear();tape.reset();update();
   } catch(error) { $('size').value=cube.size; $('state').textContent=error.message; }

@@ -4,20 +4,30 @@ export function normalizePuzzleSearch(value) {
     .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
+function buildSearchIndex(puzzle, section) {
+  const terms = [puzzle.name, ...(puzzle.aliases || []), puzzle.description, section?.title].map(normalizePuzzleSearch);
+  const compactTerms = terms.map(term => term.replaceAll(' ', ''));
+  return { terms, compactTerms };
+}
+
+function matchIndexed(words, compactQuery, { terms, compactTerms }) {
+  if (!words.length) return true;
+  return words.every(word => terms.some((term, idx) => term.includes(word) || compactTerms[idx].includes(word)))
+    || compactTerms.some(term => term.includes(compactQuery));
+}
+
 export function makePuzzleMatcher(query) {
   const normalized = normalizePuzzleSearch(query);
   const words = normalized.split(' ').filter(Boolean);
+  const compactQuery = normalized.replaceAll(' ', '');
   return (puzzle, section) => {
     if (!words.length) return true;
-    const terms = [puzzle.name, ...(puzzle.aliases || []), puzzle.description, section?.title].map(normalizePuzzleSearch);
-    const compact = term => term.replaceAll(' ', '');
-    return words.every(word => terms.some(term => term.includes(word) || compact(term).includes(word)))
-      || terms.some(term => compact(term).includes(compact(normalized)));
+    return matchIndexed(words, compactQuery, buildSearchIndex(puzzle, section));
   };
 }
 
 let instances = 0;
-export function mountPuzzleCatalog(container, sections, { query = "", onQueryChange = () => {} } = {}) {
+export function mountPuzzleCatalog(container, sections, { query = "", onQueryChange = () => {}, searchOnly = [] } = {}) {
   const document = container.ownerDocument;
   const id = 'puzzle-catalog-' + (++instances);
   const node = (tag, className, text) => {
@@ -83,7 +93,7 @@ export function mountPuzzleCatalog(container, sections, { query = "", onQueryCha
     if (section.description) block.append(node('p', 'catalog-section-description', section.description));
     header.append(block, tally);
     const list = node('ul', 'catalog-grid');
-    const entries = section.puzzles.map(puzzle => {
+    const buildEntry = puzzle => {
       const item = node('li', 'catalog-item');
       const link = makeLink('', puzzle.href, 'catalog-link');
       const info = node('span', 'catalog-info');
@@ -97,9 +107,16 @@ export function mountPuzzleCatalog(container, sections, { query = "", onQueryCha
       arrow.setAttribute('aria-hidden', 'true');
       link.append(info, arrow);
       item.append(link);
-      list.append(item);
-      return { puzzle, item };
+      return { puzzle, item, index: null };
+    };
+    const entries = section.puzzles.map(puzzle => {
+      const rowEntry = buildEntry(puzzle);
+      list.append(rowEntry.item);
+      return rowEntry;
     });
+    const searchOnlyEntries = searchOnly
+      .filter(puzzle => puzzle.sectionId === section.id || (!puzzle.sectionId && i === 0))
+      .map(puzzle => buildEntry(puzzle));
     const jump = makeLink(section.title, '#' + part.id, 'catalog-jump');
     jump.addEventListener('click', event => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -110,7 +127,7 @@ export function mountPuzzleCatalog(container, sections, { query = "", onQueryCha
     jumps.append(jump);
     part.append(header, list);
     view.append(part);
-    return { section, part, entries, jump, tally };
+    return { section, part, list, entries, searchOnlyEntries, jump, tally };
   });
 
   const empty = node('div', 'catalog-empty');
@@ -122,13 +139,35 @@ export function mountPuzzleCatalog(container, sections, { query = "", onQueryCha
   container.replaceChildren(view);
 
   function filter() {
-    const matcher = makePuzzleMatcher(input.value);
+    const normalized = normalizePuzzleSearch(input.value);
+    const words = normalized.split(' ').filter(Boolean);
+    const compactQuery = normalized.replaceAll(' ', '');
+    const hasQuery = words.length > 0;
     let total = 0, categories = 0;
-    for (const { section, part, entries, jump, tally } of rows) {
+    for (const { section, part, list, entries, searchOnlyEntries, jump, tally } of rows) {
       let count = 0;
-      for (const { puzzle, item } of entries) {
-        item.hidden = !matcher(puzzle, section);
-        if (!item.hidden) count++;
+      for (const entry of entries) {
+        let hide = false;
+        if (hasQuery) {
+          if (!entry.index) entry.index = buildSearchIndex(entry.puzzle, section);
+          hide = !matchIndexed(words, compactQuery, entry.index);
+        }
+        if (entry.item.hidden !== hide) entry.item.hidden = hide;
+        if (!hide) count++;
+      }
+      for (const entry of searchOnlyEntries) {
+        let matched = false;
+        if (hasQuery) {
+          if (!entry.index) entry.index = buildSearchIndex(entry.puzzle, section);
+          matched = matchIndexed(words, compactQuery, entry.index);
+        }
+        if (matched) {
+          if (entry.item.parentNode !== list) list.prepend(entry.item);
+          if (entry.item.hidden) entry.item.hidden = false;
+          count++;
+        } else if (entry.item.parentNode === list) {
+          entry.item.remove();
+        }
       }
       part.hidden = jump.hidden = !count;
       tally.textContent = String(count);

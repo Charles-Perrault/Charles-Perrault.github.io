@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { normalizePuzzleLinks, puzzleRoute } from './puzzle-switcher.mjs';
 import { catalogSections, catalogPuzzlePaths } from './puzzle-catalog.mjs';
+import { includeAuditedRoute } from './rc54-catalog-policy.mjs';
 
 const root = new URL('https://example.test/personal/cube-lab/');
 const resolve = path => new URL(path, root);
@@ -123,7 +124,7 @@ test('catalog links retain modes, families, and historical exclusions', () => {
     return puzzles;
   });
   assert.equal(tiles.length, new Set(tiles.map(tile => tile.href)).size);
-  assert.ok(tiles.some(tile => tile.href === 'floppy-cube/?mode=super'));
+  assert.equal(tiles.some(tile => tile.href === 'floppy-cube/?mode=super'), includeAuditedRoute('floppy-cube/?mode=super'));
   assert.ok(tiles.some(tile => tile.href === 'more-puzzles/high-cube.html?dimensions=7'));
   assert.equal(tiles.filter(tile=>tile.href.startsWith('shape-mods/')).length, 3);
   assert.ok(!catalogPuzzlePaths.has('cuboid/'));

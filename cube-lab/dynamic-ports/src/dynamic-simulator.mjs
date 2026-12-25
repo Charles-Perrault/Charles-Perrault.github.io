@@ -4,6 +4,7 @@ import {
   rotationMat4, sub3, transformDirMat4, transformPointMat4, unit3, wrapPi,
 } from './math3d.mjs';
 import { parseBoundedPuzzleSpec } from './bounded-spec.mjs';
+import { calcSolvedStateFromSimulator, compareSolvedStates, evaluateSavedDeclarationOnSimulator } from './xml-saved-state.mjs';
 
 function isAngleValid(availableAngles, angle) {
   if (!availableAngles.length) return false;
@@ -165,7 +166,6 @@ export function createDynamicSimulator(rawSpec) {
       if (layerNo < n - 1 && isPlaneBlocked(axisNo, layerNo)) addLayer(layerNo + 1);
       if (layerNo > 0 && isPlaneBlocked(axisNo, layerNo - 1)) addLayer(layerNo - 1);
       for (let p = 0; p < parts.length; p++) {
-        if (!parts[p].visible) continue;
         const [pFrom, pTo] = partPositionInFrame(axisNo, p);
         if (layerNo >= pFrom && layerNo <= pTo) {
           for (let j = pFrom; j <= pTo; j++) addLayer(j);
@@ -538,15 +538,25 @@ export function createDynamicSimulator(rawSpec) {
     ? stickers.map(tile => savedStickerKey(tile, IDENTITY_MAT4, home[tile.id])).sort()
     : null;
 
+  let homeSavedState = null;
+
   function isSolved() {
+    if (rawSpec.savedStateDeclaration) {
+      return Boolean(evaluateSavedDeclarationOnSimulator(api, rawSpec.savedStateDeclaration).solved);
+    }
     if (savedStickerLayout) {
+      if (!homeSavedState) homeSavedState = calcSolvedStateFromSimulator(api);
+      if (homeSavedState.valid) {
+        const cur = calcSolvedStateFromSimulator(api);
+        return Boolean(cur.valid && compareSolvedStates(cur, homeSavedState));
+      }
       const current = stickers.map(tile =>
         savedStickerKey(tile, worldPoseForPart(tile.part), state[tile.id]),
       ).sort();
       return current.every((key, i) => key === savedStickerLayout[i]);
     }
 
-    if (rawSpec.solvedRule === 'same-or-opposite-direction-per-color') {
+    if (rawSpec.solvedRule === 'same-or-opposite-direction-per-color' || rawSpec.solvedRule === 'same-direction-per-color') {
       const byColor = new Map();
       for (const tile of stickers) {
         const pose = worldPoseForPart(tile.part);
@@ -554,7 +564,7 @@ export function createDynamicSimulator(rawSpec) {
         const color = state[tile.id];
         const first = byColor.get(color);
         if (!first) byColor.set(color, normal);
-        else if (Math.abs(dot3(first, normal)) < 1 - 1e-6) return false;
+        else if ((rawSpec.solvedRule === 'same-direction-per-color' ? dot3(first, normal) : Math.abs(dot3(first, normal))) < 1 - 1e-6) return false;
       }
       return byColor.size > 0;
     }
@@ -573,7 +583,7 @@ export function createDynamicSimulator(rawSpec) {
     return stickers.length > 0 && (!homePlanes || (byPlane.size === homePlanes.size && [...homePlanes].every(k => byPlane.has(k))));
   }
 
-  return {
+  const api = {
     spec,
     axes,
     parts,
@@ -605,4 +615,5 @@ export function createDynamicSimulator(rawSpec) {
     calcMovingLayers,
     isTurnWithAxes,
   };
+  return api;
 }
