@@ -148,6 +148,7 @@
     {src: 'assets/photos/gallery/IMG_8737.jpeg', alt: 'Pink sunset behind silhouetted trees', year: 2025},
     {src: 'assets/photos/gallery/IMG_9618.jpeg', alt: 'Person standing in a rocky stream', year: 2025},
     {src: 'assets/photos/gallery/IMG_9734.jpeg', alt: 'Person standing on a bench outdoors', year: 2026},
+    {src: 'assets/photos/gallery/wolves-collage.png', alt: 'Person in a collage surrounded by wolves', year: 2026},
     {src: 'assets/photos/gallery/P1070303_Original.jpeg', alt: 'Person standing outside in falling snow at night', year: 2025},
     {src: 'assets/photos/gallery/PXL_20250612_192359493_Original.jpeg', alt: 'Person looking at a waterfall in a green forest', year: 2025}
   ].sort((a, b) => (b.year ?? -Infinity) - (a.year ?? -Infinity));
