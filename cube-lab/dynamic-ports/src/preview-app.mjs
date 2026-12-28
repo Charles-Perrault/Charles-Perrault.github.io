@@ -1,8 +1,13 @@
 import { RC58_NEW_PORTS } from './rc58-new-ports.mjs';
+import { RC67_OVERLAY_PORTS } from './rc67-overlay-ports.mjs?v=9132';
+import { RC68_STAGE21_STAGE3_OVERLAY_PORTS } from './rc68-stage21-stage3-overlay-ports.mjs?v=9138';
+import { RC69_V8_VERIFIED_OVERLAY_PORTS } from './rc69-v8-verified-overlay-ports.mjs?v=9199';
+import { RC70_V8_B0C_OVERLAY_PORTS } from './rc70-v8-b0c-overlay-ports.mjs?v=9200';
 import { rc58Admitted } from '../../rc58-novel-policy.mjs';
 import { includeAuditedRoute } from '../../rc54-catalog-policy.mjs';
 import { canSolveBandage } from './bandaged-solver-scope.mjs?v=2';
-import { polygonNormal, polygonCentroid } from './math3d.mjs';
+import { getV3SolverScopeMode } from './v3-state-solver-scope.mjs?v=rc72-unified-v4';
+import { polygonNormal, polygonCentroid, wrapPi } from './math3d.mjs';
 import { bandagePorts } from './bandage-ports.mjs?v=2';
 import { trajberPort } from './trajber-port.mjs';
 import { comboctahedronPort } from './comboctahedron-port.mjs';
@@ -128,8 +133,9 @@ const familyOf = entry => {
   return (f && String(f) !== 'undefined') ? String(f) : 'Twisty Puzzle';
 };
 const octoloidFamily = [octoloid1Port, ...octoloidVariants];
-const allEntries = [...GUNNER_PORTS, trajberPort, comboctahedronPort, hexagramOctahedronPort, kCubePort, lighthouseCubePort, meltyDPort, mystruncatedCubePort, stickeredTripodPort, triamondPort, pyraminxWithHexagonsPort, spikyDinoPort, quadstarPort, tetragramPort, octicPort, rotocrystalPort, pebbleZockPort, pentanglePort, ufoFtoPort, tetrasectPort, voidPentagonalPrismPort, triaxePort, qboidPort, tetragonPort, mysticPuzzle5Port, voidCuboctahedronPort, voidMastermorphixPort, sloppyCubePort, scaliumPort, ...octoloidFamily, ...bandagePorts(), ...RC_STUB_ENTRIES, ...RC58_NEW_PORTS];
-let sim = createDynamicSimulator(GUNNER_PORTS[0].spec);
+const allEntries = [...GUNNER_PORTS, trajberPort, comboctahedronPort, hexagramOctahedronPort, kCubePort, lighthouseCubePort, meltyDPort, mystruncatedCubePort, stickeredTripodPort, triamondPort, pyraminxWithHexagonsPort, spikyDinoPort, quadstarPort, tetragramPort, octicPort, rotocrystalPort, pebbleZockPort, pentanglePort, ufoFtoPort, tetrasectPort, voidPentagonalPrismPort, triaxePort, qboidPort, tetragonPort, mysticPuzzle5Port, voidCuboctahedronPort, voidMastermorphixPort, sloppyCubePort, scaliumPort, ...octoloidFamily, ...bandagePorts(), ...RC_STUB_ENTRIES, ...RC58_NEW_PORTS].filter(e => !RC67_OVERLAY_PORTS.some(r => r.id === e.id) && !RC68_STAGE21_STAGE3_OVERLAY_PORTS.some(r => r.id === e.id) && !RC69_V8_VERIFIED_OVERLAY_PORTS.some(r => r.id === e.id) && !RC70_V8_B0C_OVERLAY_PORTS.some(r => r.id === e.id)).concat(RC67_OVERLAY_PORTS, RC68_STAGE21_STAGE3_OVERLAY_PORTS, RC69_V8_VERIFIED_OVERLAY_PORTS, RC70_V8_B0C_OVERLAY_PORTS);
+let currentRawSpec = GUNNER_PORTS[0].spec;
+let sim = createDynamicSimulator(currentRawSpec);
 let yaw = 0.68, pitch = 0.48, zoom = 1.0;
 let projectedTiles = [];
 let camera = null;
@@ -138,23 +144,36 @@ let playback = null;
 let undoStack = [];
 const solveButton = get('solve');
 const solveStatus = get('solve-status');
-const solveIds = new Set(allEntries.filter(canSolveBandage).map(e => e.id));
+const legacySolveIds = new Set(allEntries.filter(canSolveBandage).map(e => e.id));
+const solverScopeModeOf = id => legacySolveIds.has(id) ? 'legacy-bandaged3' : getV3SolverScopeMode(id);
+const solveIds = new Set(allEntries.filter(e => Boolean(solverScopeModeOf(e.id))).map(e => e.id));
 let solving = false;
 
-function requestSolution(id, snapshot) {
+function resolveLegalReplayMove(s, move) {
+  const wantW = wrapPi(move.angle);
+  const bm = s.moves.find(m => m.axisNo === move.axisNo && m.layer === move.layer);
+  if (bm) {
+    const opt = s.options(bm).find(c => Math.abs(wrapPi(c.angle - wantW)) < 1e-4);
+    if (opt) return opt;
+  }
+  return s.legalMoves().find(m => m.axisNo === move.axisNo && m.layer === move.layer && Math.abs(wrapPi(m.angle - wantW)) < 1e-4) ?? null;
+}
+
+function requestSolution(id, snapshot, rawSpec) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./bandaged-solve-worker.mjs?v=2', import.meta.url), { type: 'module' });
+    const worker = new Worker(new URL('./bandaged-solve-worker.mjs?v=rc72-unified-v4', import.meta.url), { type: 'module' });
     const finish = callback => value => {
       clearTimeout(timer);
       worker.terminate();
       callback(value);
     };
     const fail = finish(reject);
-    const timer = setTimeout(() => fail(new Error('Search budget exhausted')), 20000);
-    worker.onmessage = finish(event => resolve(event.data.moves));
+    const timer = setTimeout(() => fail(new Error('Search budget exhausted')), 30000);
+    worker.onmessage = finish(event => resolve(event.data));
     worker.onerror = fail;
     worker.onmessageerror = fail;
-    worker.postMessage({ id, snapshot });
+    const payload = rawSpec !== undefined ? { id, snapshot, rawSpec } : { id, snapshot };
+    worker.postMessage(payload);
   });
 }
 
@@ -172,17 +191,45 @@ solveButton.onclick = async () => {
       framePose: Array.from(sim.getFramePose()),
       partPoses: sim.getPartPoses().map(p => Array.from(p)),
     };
-    const moves = await requestSolution(puzzleSelect.value, snapshot);
-    if (!moves?.length) {
-      solveStatus.textContent = 'No verified solution found.';
+    const isLegacy = legacySolveIds.has(puzzleSelect.value);
+    const solData = await requestSolution(puzzleSelect.value, snapshot, isLegacy ? undefined : currentRawSpec);
+    if (!solData || solData.ok === false || solData.error) {
+      const errMsg = solData?.error || 'Worker contract failure';
+      solveStatus.textContent = 'Solver worker error: ' + errMsg;
+      console.error('[solver-worker]', errMsg);
       return;
     }
-    for (const [i, move] of moves.entries()) {
-      const legal = sim.legalMoves().find(m => m.axisNo === move.axisNo &&
-        m.layer === move.layer && Math.abs(m.angle - move.angle) < 1e-5);
-      if (!legal) throw new Error('Replay diverged');
-      solveStatus.textContent = 'Playing move ' + (i+1) + ' of ' + moves.length;
-      if (!await new Promise(resolve => animateTurn(legal, true, resolve))) throw new Error('Replay blocked');
+    const moves = solData.moves;
+    if (!moves?.length) {
+      solveStatus.textContent = solverScopeModeOf(puzzleSelect.value) === 'v3-bounded-regular-subgroup'
+        ? 'Outside bounded regular-subgroup solver scope (deep jumbling declined).'
+        : 'No verified solution found.';
+      return;
+    }
+    if (moves.length <= 40) {
+      for (const [i, move] of moves.entries()) {
+        const legal = resolveLegalReplayMove(sim, move);
+        if (!legal) throw new Error('Replay diverged');
+        solveStatus.textContent = 'Playing move ' + (i + 1) + ' of ' + moves.length;
+        if (!await new Promise(resolve => animateTurn(legal, true, resolve))) throw new Error('Replay blocked');
+      }
+    } else {
+      const batchSize = Math.max(2, Math.ceil(moves.length / 36));
+      for (let i = 0; i < moves.length; i += batchSize) {
+        const end = Math.min(moves.length, i + batchSize);
+        for (let j = i; j < end; j++) {
+          const legal = resolveLegalReplayMove(sim, moves[j]);
+          if (!legal) throw new Error('Replay diverged');
+          const prepared = sim.prepare(legal, 1);
+          if (!prepared) throw new Error('Replay blocked');
+          sim.turn(prepared, 1);
+          undoStack.push(prepared);
+        }
+        solveStatus.textContent = 'Playing move ' + end + ' of ' + moves.length;
+        syncControls();
+        draw();
+        await new Promise(resolve => requestAnimationFrame(() => resolve()));
+      }
     }
     solveStatus.textContent = sim.isSolved() ? 'Solved in ' + moves.length + ' moves.' : 'Replay did not solve this state.';
   } catch {
@@ -343,6 +390,7 @@ async function selectPuzzle(entryId) {
     spec = await res.json();
     entry.spec = spec;
   }
+  currentRawSpec = spec;
   sim = createDynamicSimulator(spec);
   addDarkBodies(sim, spec);
   get('puzzle-title').textContent = entry.name; document.title = entry.name + ' | Cube Lab'; puzzleSelect.value = entry.id;
@@ -474,7 +522,7 @@ async function init() {
   }
   await selectPuzzle((direct ?? allEntries.find(visible)).id);
   window.__cubeLabDynamic = {
-    entryCount: allEntries.length,
+    entryCount: allEntries.length, solverScopeCount: solveIds.size, solverScopeMode: () => solverScopeModeOf(puzzleSelect.value), solveButtonHidden: () => solveButton.hidden,
     renderedTiles: () => projectedTiles.length,
     findLegalDragPoints() {
       if (!sim || !camera) return null;
