@@ -138,3 +138,4 @@ td small{color:var(--muted)}
 .section a{text-decoration:underline}
 @media(max-width:620px){.rungs{font-size:10px;margin-inline:-10px}.rungs b{font-size:clamp(9px,2.55vw,13px)}}
 @media(min-width:921px) and (max-width:1100px){.sorting{grid-template-columns:1fr}.sorting select{width:100%}}
+#exerciseFilter{grid-column:1 / -1;width:100%}

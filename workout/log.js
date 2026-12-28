@@ -11,7 +11,14 @@ const formulas = {
 };
 let source, names, lifts, selected, metric='e1RM', period='All', model='Brzycki', extra=[], series=[], current;
 const storeKey='cp-workout-v1';
-const priority=['Bench Press','Squat','Deadlift','Shoulder Press','Lat Pulldown','Single Leg Extension'];
+const priority=[
+  'Bench Press', 'Incline Bench Press', 'Shoulder Press', 'Seated Shoulder Press',
+  'Cable Overhead Tricep Extension', 'Tricep Pushdown', 'Incline Dumbbell Curl',
+  'Machine Chest Fly', 'Cable Lateral Raise', 'Lat Pulldown', 'Wrist Curl',
+  'Leg Extension', 'Single Leg Extension', 'Seated Leg Curl'
+];
+const recentStart='2026-10-01';
+const recentEnd='2026-12-01';
 const slug = name => name.toLowerCase().replace(/'/g,'').replace(/[^a-z0-9]+/g,'-');
 const estimate = a => a[2]===1?a[1]:a[2]>0 && a[2]<37?formulas[model][0](a[1],a[2]):0;
 const sort = (a,b)=>a[0].localeCompare(b[0]);
@@ -117,7 +124,16 @@ function changes(n){
 }
 function sortedNames(){
   const by=$('sort').value;
-  const items=names.map(n=>{
+  const filter=$('exerciseFilter').value;
+  const query=$('search').value.trim().toLowerCase();
+  const eligible=names.filter(n=>{
+    if(!n.toLowerCase().includes(query))return false;
+    if(filter==='main')return priority.includes(n);
+    if(filter!=='recent')return true;
+    const dates=new Set(lifts[n].map(set=>set[0]).filter(d=>d>=recentStart&&d<recentEnd));
+    return dates.size>=2;
+  });
+  const items=eligible.map(n=>{
     const {first,last,best,jump,pr,unit,gain,days}=changes(n);
     const peak=days>1&&first.v?(best.v/first.v-1)*100:null;
     const score=({gain,loss:gain===null?null:-gain,jump:jump?.delta>0?jump.delta:null,peak,days,pr:unit==='lb'?pr?.diff:null,
@@ -154,25 +170,31 @@ function rankPanel(n){
     <p class="tiny"><a href="https://strengthlevel.com/strength-standards/${slug(n)}/lb" target="_blank" rel="noopener noreferrer">Strength Level ↗</a> · 160 lb male lifters.${caveat} Approximate comparison. High reps can inflate estimates.</p></section>`;
 }
 function sidebar(){
-  const q=$('search').value.trim().toLowerCase();
-  const visible=sortedNames().filter(o=>o.n.toLowerCase().includes(q));
-  const main=$('sort').value==='main'&&!q;
+  const visible=sortedNames();
+  const grouped=$('sort').value==='main'&&!$('search').value.trim();
   $('count').textContent=visible.length+' / '+names.length;
-  $('list').innerHTML=visible.map(({n,label})=>
-    (main&&n===names[0]?'<div class="label">Main lifts</div>':main&&n===names[6]?'<div class="label">A — Z</div>':'')+
-    `<a class="indexitem" href="#${slug(n)}" aria-current="${n===selected}"><span>${n}</span>${['main','az'].includes($('sort').value)?spark(n):'<small>'+label+'</small>'}</a>`).join('')||'<p class="tiny">No matching exercises</p>';
+  $('list').innerHTML=visible.map(({n,label},i)=>{
+    const group=priority.includes(n)?'Main lifts':'A — Z';
+    const startsGroup=i===0||priority.includes(n)!==priority.includes(visible[i-1].n);
+    const heading=grouped&&startsGroup?'<div class="label">'+group+'</div>':'';
+    return heading+
+    `<a class="indexitem" href="#${slug(n)}" aria-current="${n===selected}"><span>${n}</span>${['main','az'].includes($('sort').value)?spark(n):'<small>'+label+'</small>'}</a>`;
+  }).join('')||'<p class="tiny">No matching exercises</p>';
 }
 function render(){
   sidebar();
   const box=$('content');
   if(!selected){
     series=[];
-    box.innerHTML=`<div class="hero"><div><div class="eyebrow">Training archive</div><h1>All graphs</h1></div>${iron()}</div>
-      <p class="tiny" style="margin-top:16px">Each line follows training days in order, scaled to that exercise. Peak values shown below.</p>
-      <div id="grid">${sortedNames().map(({n,label})=>{
+    const items=sortedNames();
+    const filter=$('exerciseFilter').value;
+    const title=filter==='main'?'Main lifts':filter==='recent'?'October–November 2026':'All graphs';
+    box.innerHTML=`<div class="hero"><div><div class="eyebrow">Training archive</div><h1 class="${filter==='recent'?'long':''}">${title}</h1></div>${iron()}</div>
+      <p class="tiny" style="margin-top:16px">${items.length} exercises${filter==='recent'?' · 2+ training days in October–November · full history shown':''}</p>
+      <div id="grid">${items.map(({n,label})=>{
         const {best,unit,pts}=performance(n);
         return `<a class="card" href="#${slug(n)}"><div class="row"><h3>${n}</h3><em>${label==='—'?'':label}</em></div>${spark(n,true)}<div class="row"><strong>${num(best.v)} ${unit}</strong><span class="tiny">${type(n)} · ${pts.length}d</span></div>${progress(n)}<span class="label">${benchmark(n)?.level||''}</span></a>`;
-      }).join('')}</div>`;
+      }).join('')||'<p>No matching exercises.</p>'}</div>`;
     return;
   }
   const n=selected,kind=type(n),weighted=kind==='e1RM',timed=kind==='Time';
@@ -364,14 +386,15 @@ function wire(){
     $('list').scrollTop=0;
     if(!selected)window.scrollTo(0,0);
   };
-  $('search').oninput=sidebar;
+  $('exerciseFilter').onchange=$('sort').onchange;
+  $('search').oninput=()=>{if(selected)sidebar();else render()};
   $('search').onkeydown=e=>{if(e.key==='Enter')$('list').querySelector('a')?.click()};
   $('close').onclick=()=>$('library').classList.remove('open');
   $('browse').onclick=browse;
   $('all').onclick=()=>{location.hash='all';$('close').click()};
   document.addEventListener('keydown',e=>{
     if(document.querySelector('dialog[open]'))return;
-    if(e.key==='Escape'){$('close').click();$('search').blur();$('search').value='';sidebar()}
+    if(e.key==='Escape'){$('close').click();$('search').blur();$('search').value='';if(selected)sidebar();else render()}
     if(e.key==='/'&&!e.ctrlKey&&!e.metaKey){e.preventDefault();browse()}
   });
   $('list').onclick=e=>{if(e.target.closest('a'))$('close').click()};
@@ -403,7 +426,7 @@ function wire(){
 }
 async function start(){
   source=await (await fetch('sets.json?v=2')).json();
-  names=priority.concat(Object.keys(source).filter(n=>!priority.includes(n)));
+  names=priority.filter(n=>Object.hasOwn(source,n)).concat(Object.keys(source).filter(n=>!priority.includes(n)));
   try{
     const rows=JSON.parse(localStorage.getItem(storeKey)||'[]');
     extra=rows.filter(a=>Array.isArray(a)&&a.length===7&&names.includes(a[0])&&/^\d{4}-\d\d-\d\d$/.test(a[1])&&a[4]==='Local'&&[2,3,5,6].every(i=>Number.isFinite(a[i])));

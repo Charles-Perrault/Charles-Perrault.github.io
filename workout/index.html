@@ -7,8 +7,8 @@
 <title>Lift Log — Charles Perrault</title>
 <link rel="icon" href="mark.svg">
 <link rel="preload" href="barlow.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="log.css?v=2">
-<script defer src="log.js?v=2"></script>
+<link rel="stylesheet" href="log.css?v=3">
+<script defer src="log.js?v=3"></script>
 </head>
 <body>
 <header>
@@ -20,7 +20,13 @@
   <aside id="library">
     <div class="sidehead"><b>Exercises</b><span id="count"></span><button id="close" aria-label="Close exercise list">×</button></div>
     <label id="finder"><svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.7" fill="none"><circle cx="8" cy="8" r="5.7"/><path d="M12 12l6 6"/></svg><input type="search" id="search" placeholder="Find an exercise" aria-label="Find an exercise"><kbd>/</kbd></label>
-    <div class="sorting"><select id="sort" aria-label="Sort exercises">
+    <div class="sorting">
+<select id="exerciseFilter" aria-label="Filter exercises">
+<option value="all">All exercises</option>
+<option value="recent">Oct–Nov 2026 · 2+ days</option>
+<option value="main">Main lifts only</option>
+</select>
+<select id="sort" aria-label="Sort exercises">
 <option value="main">Main lifts first</option><option value="gain">First → latest %</option><option value="jump">Biggest jump %</option><option value="pr">Biggest PR jump · lb</option><option value="lb">First → latest · lb</option><option value="peak">First → best %</option><option value="loss">Biggest drop %</option><option value="days">Training days</option><option value="level">Strength level</option><option value="az">A → Z</option></select>
 <select id="minimum" aria-label="Minimum training days"><option value="1">All days</option><option value="2">2+ days</option><option value="5">5+ days</option><option value="10">10+ days</option></select></div>
 <button id="all"><span aria-hidden="true">▦</span> All graphs</button>
@@ -39,6 +45,7 @@
 <p>Estimated one-rep max uses the best estimate from the sets you logged. High-rep estimates are less reliable. The calculator skips sets above 36 reps. A single always counts at its actual weight.</p>
 <p>Pull-ups, chin-ups and dips use 160 lb plus added weight. Assisted dips use 160 lb minus assistance. Other unloaded movements use reps. Assisted weight is assistance, not load. Timed work uses seconds. Dates follow the export. The last 90 days and one-year views end on each lift’s most recent date.</p>
 <p>Fifty Google Sheets entries match Liftoff sets. The October 19, 2026 deadlift uses the sheet’s 264.6 lb, assuming the app’s 120 was kg. The identical 10-set workout on September 27 counts once. Unmatched OHP entries stay separate from seated and standing presses.</p>
+<p>The Oct–Nov 2026 filter shows exercises logged on at least two distinct dates in those months. The graphs and sort values use the full history for each matching exercise.</p>
 <p>Sorting uses daily best estimated maxes, reps for unloaded work, and seconds for timed sets. Biggest jump compares consecutive training dates. PR jump compares consecutive records. A dash means there is no comparable result. Strength levels use the 160 lb male reference group on Strength Level.</p><p>New sets stay in this browser. Export a CSV for a backup. The public history is a snapshot.</p>
 </dialog>
 <dialog id="editor"><form id="entry">
