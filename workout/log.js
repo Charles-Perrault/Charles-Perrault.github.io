@@ -88,13 +88,79 @@ function iron(){
   </g><path stroke="#24251f" d="M244 100h60m-30-4v8m-25-6v4m50-4v4M37 33h36l18 16"/><circle cx="91" cy="49" r="2.5" fill="#1c1d19"/>
   <text x="238" y="121" font-size="10" fill="#45483f" font-family="monospace">Ø 28.5 mm</text></svg>`;
 }
+const standards={"dumbbell-shoulder-press":[29,44,63,85,110],"dumbbell-curl":[16,28,45,66,89],"hammer-curl":[20,32,48,67,87],"incline-dumbbell-bench-press":[42,58,79,102,127],"leg-extension":[96,148,214,293,379],"shoulder-press":[63,90,124,163,206],"dumbbell-bench-press":[37,56,80,109,140],"squat":[145,199,265,340,421],"chin-ups":[1,8,14,22,30],"seated-cable-row":[93,131,177,231,289],"bench-press":[108,148,196,250,308],"hex-bar-deadlift":[197,261,339,426,519],"lat-pulldown":[95,131,174,224,278],"barbell-curl":[42,65,94,129,167],"pull-ups":[0,7,14,22,30],"push-ups":[5,20,40,63,88],"dips":[3,10,20,32,43],"incline-bench-press":[95,130,172,220,271],"deadlift":[174,236,312,398,490]};
+const levels=['Beginner','Novice','Intermediate','Advanced','Elite'];
+function benchmark(n){
+  const limits=standards[slug(n)];
+  if(!limits)return null;
+  const reps=['Pull Ups','Chin Ups','Dips','Push Ups'].includes(n);
+  const value=reps?Math.max(0,...lifts[n].filter(a=>a[1]===(n==='Push Ups'?0:160)).map(a=>a[2])):performance(n).best.v;
+  if(!value)return null;
+  const index=limits.filter(v=>value>=v).length-1;
+  return {value,index,limits,level:levels[index]||'Below beginner',unit:reps?'reps':'lb'};
+}
+const signed=(x,s='%')=>(x>0?'+':'')+num(x)+s;
+function changes(n){
+  const {pts,best,unit}=performance(n), first=pts[0],last=pts.at(-1);
+  let jump,pr;
+  for(let i=1;i<pts.length;i++){
+    const p=pts[i],prev=pts[i-1];
+    if(prev.v>0){
+      const delta=(p.v/prev.v-1)*100;
+      if(!jump||delta>jump.delta)jump={prev,p,delta};
+    }
+    const diff=p.high-prev.high;
+    if(diff>0&&(!pr||diff>pr.diff))pr={prev,p,diff};
+  }
+  const gain=pts.length>1&&first.v?(last.v/first.v-1)*100:null;
+  return {first,last,best,jump,pr,unit,gain,days:pts.length};
+}
+function sortedNames(){
+  const by=$('sort').value;
+  const items=names.map(n=>{
+    const {first,last,best,jump,pr,unit,gain,days}=changes(n);
+    const peak=days>1&&first.v?(best.v/first.v-1)*100:null;
+    const score=({gain,loss:gain===null?null:-gain,jump:jump?.delta>0?jump.delta:null,peak,days,pr:unit==='lb'?pr?.diff:null,
+      lb:unit==='lb'&&days>1?last.v-first.v:null,level:benchmark(n)?.index})[by];
+    const label=score==null?'—':by==='level'?benchmark(n).level:by==='days'?score+'d':signed(by==='loss'?gain:score,['lb','pr'].includes(by)?' lb':'%');
+    return {n,score,label,days};
+  }).filter(o=>o.days>=+$('minimum').value);
+  if(by==='az')items.sort((a,b)=>a.n.localeCompare(b.n));
+  else if(by!=='main')items.sort((a,b)=>(b.score??-1e9)-(a.score??-1e9));
+  return items;
+}
+function progress(n){
+  const {first,last,jump,gain,unit}=changes(n);
+  if(gain==null)return '<span class="tiny">One training date</span>';
+  const line=(a,b)=>num(a.v)+' → '+num(b.v)+' '+unit;
+  return `<span class="tiny shift">First → latest　<b>${signed(gain)}</b><br>${line(first,last)}${jump&&jump.delta>0?'<br>Biggest jump　<b>'+signed(jump.delta)+'</b><br>'+line(jump.prev,jump.p)+' · '+date(jump.p.d):''}</span>`;
+}
+// Front view of the bar and progressively loaded plates.
+function plates(i){
+  let pair='';
+  for(let k=0;k<=i;k++)pair+=`<rect x="${16+k*5}" y="${4+k*1.5}" width="4" height="${26-3*k}" rx="1"/>`;
+  return `<svg class="plates" viewBox="-46 0 92 34" aria-hidden="true"><path d="M-45 15h90v4h-90z"/>${pair}<g transform="scale(-1 1)">${pair}</g></svg>`;
+}
+function rankPanel(n){
+  const b=benchmark(n);
+  const {first,last,jump,gain,unit}=changes(n);
+  const heading=`<div class="row"><h2>Progress</h2><span class="tiny">All time · ${type(n)}${type(n)==='e1RM'?' · '+model:''}</span></div>`;
+  const change=gain==null?'':`<div class="row movement"><div><span class="label">First → latest</span><br>${num(first.v)} → ${num(last.v)} ${unit}　<b>${signed(gain)}</b></div>${jump&&jump.delta>0?`<div><span class="label">Biggest jump</span><br>${num(jump.prev.v)} → ${num(jump.p.v)} ${unit}　<b>${signed(jump.delta)}</b><div class="tiny">${date(jump.prev.d)} → ${date(jump.p.d)}</div></div>`:''}</div>`;
+  if(!b)return change?'<section class="section">'+heading+change+'</section>':'';
+  const {limits,index,value,level,unit:u}=b;
+  const caveat=/dumbbell|hammer curl/i.test(n)?' Weight per hand.':/pulldown|cable|leg extension/i.test(n)?' Machine loads vary by equipment.':'';
+  return `<section class="section">${heading}${change}<div class="row benchline"><h2 class="red">${level}</h2><span class="tiny">Best ${u==='reps'?'unweighted set':model+' e1RM'}　${num(value)} ${u}${index<4?'　/　'+num(limits[index+1]-value)+' '+u+' to '+levels[index+1]:''}</span></div>
+    <div class="rungs">${limits.map((v,i)=>`<div class="${i===index?'active':''}">${plates(i)}<b>${levels[i]}</b><br>${v||'&lt;1'} ${u}</div>`).join('')}</div>
+    <p class="tiny"><a href="https://strengthlevel.com/strength-standards/${slug(n)}/lb" target="_blank" rel="noopener noreferrer">Strength Level ↗</a> · 160 lb male lifters.${caveat} Approximate comparison. High reps can inflate estimates.</p></section>`;
+}
 function sidebar(){
   const q=$('search').value.trim().toLowerCase();
-  const visible=names.filter(n=>n.toLowerCase().includes(q));
+  const visible=sortedNames().filter(o=>o.n.toLowerCase().includes(q));
+  const main=$('sort').value==='main'&&!q;
   $('count').textContent=visible.length+' / '+names.length;
-  $('list').innerHTML=visible.map(n=>
-    (!q&&n===names[0]?'<div class="label">Main lifts</div>':!q&&n===names[6]?'<div class="label">A — Z</div>':'')+
-    `<a class="indexitem" href="#${slug(n)}" aria-current="${n===selected}"><span>${n}</span>${spark(n)}</a>`).join('')||'<p class="tiny">No matching exercises</p>';
+  $('list').innerHTML=visible.map(({n,label})=>
+    (main&&n===names[0]?'<div class="label">Main lifts</div>':main&&n===names[6]?'<div class="label">A — Z</div>':'')+
+    `<a class="indexitem" href="#${slug(n)}" aria-current="${n===selected}"><span>${n}</span>${['main','az'].includes($('sort').value)?spark(n):'<small>'+label+'</small>'}</a>`).join('')||'<p class="tiny">No matching exercises</p>';
 }
 function render(){
   sidebar();
@@ -103,9 +169,9 @@ function render(){
     series=[];
     box.innerHTML=`<div class="hero"><div><div class="eyebrow">Training archive</div><h1>All graphs</h1></div>${iron()}</div>
       <p class="tiny" style="margin-top:16px">Each line follows training days in order, scaled to that exercise. Peak values shown below.</p>
-      <div id="grid">${names.map(n=>{
+      <div id="grid">${sortedNames().map(({n,label})=>{
         const {best,unit,pts}=performance(n);
-        return `<a class="card" href="#${slug(n)}"><h3>${n}</h3>${spark(n,true)}<div class="row"><strong>${num(best.v)} ${unit}</strong><span class="tiny">${type(n)} · ${pts.length}d</span></div></a>`;
+        return `<a class="card" href="#${slug(n)}"><div class="row"><h3>${n}</h3><em>${label==='—'?'':label}</em></div>${spark(n,true)}<div class="row"><strong>${num(best.v)} ${unit}</strong><span class="tiny">${type(n)} · ${pts.length}d</span></div>${progress(n)}<span class="label">${benchmark(n)?.level||''}</span></a>`;
       }).join('')}</div>`;
     return;
   }
@@ -134,6 +200,7 @@ function render(){
     <div class="formula row"><span>${m==='e1RM'?'<b>e1RM</b> = '+formulas[model][1]+'　·　w = lb, r = reps':m==='Volume'?'Volume = Σ (weight × reps) per day':timed?'Longest interval each day':m==='Reps'?'Most reps in a single set':'Heaviest successful set each day'}</span>
     <span>Latest　<b>${num(last.v)} ${unit}</b>　${date(last.d)}</span></div>
     ${body(n)?'<p class="tiny">Body weight　160 lb　'+(n==='Assisted Dips'?'− assistance':'+ added weight')+'　/　All loads include body weight.</p>':''}
+    ${rankPanel(n)}
     ${detail(sets,weighted,timed)}
     ${weighted?compare(sets):''}`;
   $('metrics').onclick=e=>{if(e.target.tagName==='BUTTON'){metric=e.target.textContent;render()}};
@@ -292,6 +359,11 @@ function inputs(){
   $('repLabel').textContent=timed?'Seconds':'Reps';
 }
 function wire(){
+  $('sort').onchange=$('minimum').onchange=()=>{
+    if(selected)sidebar();else render();
+    $('list').scrollTop=0;
+    if(!selected)window.scrollTo(0,0);
+  };
   $('search').oninput=sidebar;
   $('search').onkeydown=e=>{if(e.key==='Enter')$('list').querySelector('a')?.click()};
   $('close').onclick=()=>$('library').classList.remove('open');
@@ -330,7 +402,7 @@ function wire(){
   window.addEventListener('resize',plot);
 }
 async function start(){
-  source=await (await fetch('sets.json?v=1')).json();
+  source=await (await fetch('sets.json?v=2')).json();
   names=priority.concat(Object.keys(source).filter(n=>!priority.includes(n)));
   try{
     const rows=JSON.parse(localStorage.getItem(storeKey)||'[]');
