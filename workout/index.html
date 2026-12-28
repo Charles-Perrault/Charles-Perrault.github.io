@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Lift Log — Charles Perrault</title>
+<link rel="icon" href="mark.svg">
+<link rel="preload" href="barlow.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="log.css?v=1">
+<script defer src="log.js?v=1"></script>
+</head>
+<body>
+<header>
+  <a href="./" class="brand"><img src="mark.svg" alt="" width="38" height="38">LIFT LOG</a>
+  <span class="owner">Charles Perrault</span>
+  <nav><a href="/?app=bench-press-study">Bench Press Study ↗</a><a href="/">← Desktop</a></nav>
+</header>
+<div id="layout">
+  <aside id="library">
+    <div class="sidehead"><b>Exercises</b><span id="count"></span><button id="close" aria-label="Close exercise list">×</button></div>
+    <label id="finder"><svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.7" fill="none"><circle cx="8" cy="8" r="5.7"/><path d="M12 12l6 6"/></svg><input type="search" id="search" placeholder="Find an exercise" aria-label="Find an exercise"><kbd>/</kbd></label>
+    <button id="all"><span aria-hidden="true">▦</span> All graphs</button>
+    <div id="list"></div>
+  </aside>
+  <main>
+    <div id="mobile"><button id="browse">☰　Exercises</button><a href="/?app=bench-press-study">Bench Press Study ↗</a></div>
+    <div id="content" aria-live="polite">Loading sets…</div>
+    <footer><div><b id="totals"></b><br>Google Sheets + Liftoff　/　<span id="span"></span></div>
+    <div><button id="notes">Method</button> <button id="csv">Export CSV ↓</button> <button id="add">+ Log set</button></div></footer>
+  </main>
+</div>
+<dialog id="info"><form method="dialog"><button aria-label="Close" class="dismiss">×</button></form>
+<h2>Field notes</h2>
+<p>The solid trace shows each day’s best set for the selected metric. The red staircase tracks the record since the start of the log. Volume sums weight × reps for every recorded set. Gaps are days with no entries.</p>
+<p>Estimated one-rep max uses the best estimate from the sets you logged. High-rep estimates are less reliable. The calculator skips sets above 36 reps. A single always counts at its actual weight.</p>
+<p>Pull-ups, chin-ups and dips use 160 lb plus added weight. Assisted dips use 160 lb minus assistance. Other unloaded movements use reps. Assisted weight is assistance, not load. Timed work uses seconds. Dates follow the export. The last 90 days and one-year views end on each lift’s most recent date.</p>
+<p>Fifty Google Sheets entries match Liftoff sets. The October 19, 2026 deadlift uses the sheet’s 264.6 lb, assuming the app’s 120 was kg. The identical 10-set workout on September 27 counts once. Unmatched OHP entries stay separate from seated and standing presses.</p>
+<p>New sets stay in this browser. Export a CSV for a backup. The public history is a snapshot.</p>
+</dialog>
+<dialog id="editor"><form id="entry">
+<button class="dismiss" type="button" aria-label="Close">×</button><h2>Log a set</h2>
+<p>Only saved in this browser. This won’t change the public log.</p>
+<label>Exercise<select id="exercise"></select></label>
+<label>Date<input id="day" type="date" required></label>
+<label id="weightLabel"><span>Weight (lb)</span><input id="weight" type="number" required min="0" max="99999" step="any"></label>
+<label><span id="repLabel">Reps</span><input id="reps" type="number" required min="1" max="99999"></label>
+<button class="save">Save set</button></form></dialog>
+</body></html>
