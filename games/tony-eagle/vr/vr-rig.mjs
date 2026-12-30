@@ -3,16 +3,26 @@
 // on Meta Quest 2, with procedural 2-bone IK for pelvis, torso, elbows, knees, and board-aligned feet.
 import * as T from './vendor/three.module.js';
 import { createSkateAvatar, BOARD_TOP_Y, computeProportions, DEFAULT_AVATAR_CONFIG } from './vr-avatar.mjs';
-import { createComfortVignette, computeComfortRigQuat, createSnapTurnState, DEFAULT_COMFORT_CONFIG } from './vr-comfort.mjs';
+import { createComfortVignette, computeComfortRigQuat, createSnapTurnState, isFullFlipMode, DEFAULT_COMFORT_CONFIG } from './vr-comfort.mjs';
 import { createXRControls } from './vr-controls.mjs';
 import { createWristHUD } from './vr-hud.mjs';
 
-const STORAGE_KEY = 'tony_eagle_vr_prefs_v1';
+const STORAGE_KEY = 'tony_eagle_vr_prefs_v2';
+const LEGACY_STORAGE_KEY = 'tony_eagle_vr_prefs_v1';
 
 function loadPrefs() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : {};
+    if (raw) return JSON.parse(raw);
+    // Migrate avatar & non-horizonLock comfort prefs from v1 while adopting Full-Flip default
+    const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (legacyRaw) {
+      const legacy = JSON.parse(legacyRaw);
+      const comfort = { ...(legacy.comfort || {}) };
+      delete comfort.horizonLock;
+      return { comfort, avatar: legacy.avatar || {} };
+    }
+    return {};
   } catch {
     return {};
   }
@@ -82,6 +92,9 @@ export function createVRRig({
   let previewLookYaw = 0;
   let previewLookPitch = -0.18;
   let lastTotalYaw = 0;
+  let wasCool = false;
+  let prevHorizonLock = comfortConfig.horizonLock;
+  let recoveryBlend = 0;
   let lastXRStatus = 'Checking WebXR support...';
   let lastTracking = {
     headTracked: false, leftTracked: false, rightTracked: false,
@@ -101,6 +114,8 @@ export function createVRRig({
   const _rightHandBodyPos = new T.Vector3();
   const _rightHandBodyQuat = new T.Quaternion();
   const _rigQuat = new T.Quaternion();
+  const _lastRigQuat = new T.Quaternion();
+  const _recoveryStartQuat = new T.Quaternion();
   const _snapQuat = new T.Quaternion();
   const _boardQuat = new T.Quaternion();
   const _euler = new T.Euler(0, 0, 0, 'YXZ');
@@ -110,6 +125,8 @@ export function createVRRig({
   const _wLeftShoe = new T.Vector3();
   const _wRightShoe = new T.Vector3();
   const _wStereoEye = new T.Vector3();
+  const _wStereoQuat = new T.Quaternion();
+  const _wCalibQuat = new T.Quaternion();
 
   const listeners = new Set();
   function notify() {
@@ -397,17 +414,29 @@ export function createVRRig({
     player.updateMatrixWorld(true);
     _boardQuat.copy(player.quaternion);
     const boardYaw = (run.yaw || 0) + (run.hasQuat ? 0 : (run.stanceYaw || 0));
+    const fullFlip = isFullFlipMode(comfortConfig.horizonLock);
 
-    // CRIT-R1-02: In 'full' and 'gentle' horizon-lock modes, anchor vrRig.position to world-up-stabilized
-    // deck height (player.position.y + BOARD_TOP_Y = run.y + 0.464 m) so 360-deg flips never heave the camera!
-    if (comfortConfig.horizonLock === 'board') {
+    // Detect bail recovery (cool -> 0) or comfort mode switch to smoothly return upright without snapping.
+    // During active tricks in Full-Flip Immersive Mode, recoveryBlend stays 0 (zero inertial horizon lag).
+    const isCoolNow = (run.cool || 0) > 0;
+    if ((wasCool && !isCoolNow) || prevHorizonLock !== comfortConfig.horizonLock) {
+      _recoveryStartQuat.copy(vrRig.quaternion);
+      recoveryBlend = 1.0;
+    }
+    wasCool = isCoolNow;
+    prevHorizonLock = comfortConfig.horizonLock;
+
+    // Embodied Full-Flip Immersive Mode ('board'/'full-flip'): anchor vrRig rigidly at _deckLocal in player
+    // space so shoes stay glued to 378:Board and the head somersaults cleanly 360 deg around player.position.
+    // Horizon-Level Comfort Modes ('full'/'gentle'): world-up-stabilized deck height (zero vertical heave).
+    if (fullFlip) {
       _deckWorld.copy(_deckLocal).applyMatrix4(player.matrixWorld);
       vrRig.position.copy(_deckWorld);
     } else {
       vrRig.position.set(player.position.x, player.position.y + BOARD_TOP_Y, player.position.z);
     }
 
-    // CRIT-R1-03: vrRig holds board-yaw-aligned body (snapYawOffset = 0), while viewerTurnGroup holds snapYawOffset.
+    // CRIT-R1-03: vrRig holds board-aligned body (snapYawOffset = 0), while viewerTurnGroup holds snapYawOffset.
     computeComfortRigQuat({
       horizonLock: comfortConfig.horizonLock,
       boardQuat: _boardQuat,
@@ -417,8 +446,18 @@ export function createVRRig({
       groundGx: run.ground?.gx || 0,
       groundGz: run.ground?.gz || 0,
       dt,
+      prevQuat: _lastRigQuat,
       outQuat: _rigQuat
     });
+    if (recoveryBlend > 0) {
+      recoveryBlend = Math.max(0, recoveryBlend - dt * 4.5);
+      const t = 1 - recoveryBlend * recoveryBlend;
+      if (_recoveryStartQuat.dot(_rigQuat) < 0) {
+        _recoveryStartQuat.set(-_recoveryStartQuat.x, -_recoveryStartQuat.y, -_recoveryStartQuat.z, -_recoveryStartQuat.w);
+      }
+      _rigQuat.slerpQuaternions(_recoveryStartQuat, _rigQuat, t).normalize();
+    }
+    _lastRigQuat.copy(_rigQuat);
     vrRig.quaternion.copy(_rigQuat);
 
     _snapQuat.setFromAxisAngle(_up, snapTurn.yawOffset);
@@ -504,11 +543,14 @@ export function createVRRig({
     _wRightHand.copy(avatar.joints.rightHandPos).applyMatrix4(vrRig.matrixWorld);
     avatar.leftShoe.getWorldPosition(_wLeftShoe);
     avatar.rightShoe.getWorldPosition(_wRightShoe);
-    // Stereo eye world position = calibrationGroup.matrixWorld * _rawHeadRefPos (exact WebXRManager formula)
+    // Stereo eye world pose = calibrationGroup.matrixWorld * _rawHeadRefPose (exact WebXRManager composition: rigQuat * snapQuat * xrHeadPose)
     if (xrActive) {
       _wStereoEye.copy(_rawHeadRefPos).applyMatrix4(calibrationGroup.matrixWorld);
+      calibrationGroup.getWorldQuaternion(_wCalibQuat);
+      _wStereoQuat.copy(_wCalibQuat).multiply(_rawHeadRefQuat).normalize();
     } else {
       camera.getWorldPosition(_wStereoEye);
+      camera.getWorldQuaternion(_wStereoQuat);
     }
     return {
       xrSupported,
@@ -516,6 +558,7 @@ export function createVRRig({
       firstPersonPreview,
       refSpaceTypeUsed,
       status: lastXRStatus,
+      fullFlipActive: isFullFlipMode(comfortConfig.horizonLock),
       trackingModel: '3-point-head-hands-ik (Quest 2 approximation; no native lower-body trackers)',
       tracking: { ...lastTracking },
       comfort: { ...comfortConfig },
@@ -525,6 +568,8 @@ export function createVRRig({
       vignetteIntensity: vignette.intensity,
       vignetteClipSpace: Boolean(vignette.mesh.userData.clipSpaceOverlay),
       rigPosition: vrRig.position.toArray(),
+      rigQuaternion: vrRig.quaternion.toArray(),
+      stereoEyeWorldQuat: _wStereoQuat.toArray(),
       joints: {
         head: avatar.joints.headPos.toArray(),
         pelvis: avatar.joints.pelvisPos.toArray(),

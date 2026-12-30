@@ -5,7 +5,7 @@ import {
   GAME_START, PLAZA_START,
   isClassicChampion, orderChampions, defaultChampionIndex, formatChampionLabel
 } from './style-sim.mjs?v=og-12';
-import {createVRRig} from './vr-rig.mjs?v=tony-vr-3';
+import {createVRRig} from './vr-rig.mjs?v=tony-vr-4';
 
 const $=id=>document.getElementById(id);
 const read=async(url,noCache=false)=>{const res=await fetch(url,noCache?{cache:'no-cache'}:undefined);if(!res.ok)throw Error('Could not load '+url);return res.json();};
@@ -511,6 +511,7 @@ try{
  if($('vr-enter'))$('vr-enter').disabled=false;
  if($('vr-fp-toggle'))$('vr-fp-toggle').disabled=false;
  if($('vr-settings-toggle'))$('vr-settings-toggle').disabled=false;
+ if($('vr-comfort-toggle'))$('vr-comfort-toggle').disabled=false;
  vrRig=createVRRig({
   renderer,scene,camera,camPivot,player,legacyDude,
   onToggleBot:()=>{setBotEnabled(!botEnabled);if(paused)setPaused(false);},
@@ -529,6 +530,11 @@ try{
   }
   if($('vr-status'))$('vr-status').textContent=st.status;
   if($('vr-horizon'))$('vr-horizon').value=st.comfort.horizonLock;
+  if($('vr-comfort-toggle')){
+   const comfortOn=st.comfort.horizonLock==='full';
+   $('vr-comfort-toggle').dataset.active=String(comfortOn);
+   $('vr-comfort-toggle').textContent=comfortOn?'ON (Horizon-Level)':(st.comfort.horizonLock==='gentle'?'Gentle Slope':'OFF (Full-Flip 360°)');
+  }
   if($('vr-snap'))$('vr-snap').value=String(st.comfort.snapTurnDeg);
   if($('vr-vignette'))$('vr-vignette').value=st.comfort.vignetteStrength;
   if($('vr-hand-balance'))$('vr-hand-balance').value=st.comfort.handBalanceControl?'on':'off';
@@ -545,6 +551,7 @@ try{
  if($('vr-settings-toggle'))$('vr-settings-toggle').onclick=()=>{if($('vr-panel'))$('vr-panel').hidden=!$('vr-panel').hidden;};
  if($('vr-panel-close'))$('vr-panel-close').onclick=()=>{if($('vr-panel'))$('vr-panel').hidden=true;$('game').focus();};
  if($('vr-horizon'))$('vr-horizon').onchange=e=>vrRig.setComfort({horizonLock:e.target.value});
+ if($('vr-comfort-toggle'))$('vr-comfort-toggle').onclick=()=>{const cur=vrRig.getState().comfort.horizonLock;vrRig.setComfort({horizonLock:cur==='full'?'board':'full'});$('game').focus();};
  if($('vr-snap'))$('vr-snap').onchange=e=>vrRig.setComfort({snapTurnDeg:Number(e.target.value)});
  if($('vr-vignette'))$('vr-vignette').onchange=e=>vrRig.setComfort({vignetteStrength:e.target.value});
  if($('vr-hand-balance'))$('vr-hand-balance').onchange=e=>vrRig.setComfort({handBalanceControl:e.target.value==='on'});

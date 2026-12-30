@@ -30,8 +30,10 @@ button,a,select{cursor:pointer}:focus-visible{outline:2px solid #ffdf6f;outline-
 <section id="moves" aria-label="Scoring moves"><h2 style="font-size:13px">LINE LOG</h2><ol id="move-list"></ol></section>
 <aside id="vr-panel" hidden aria-label="VR comfort and avatar settings">
   <h2>VR COMFORT &amp; AVATAR</h2>
+  <p class="vr-note"><strong>Motion-Sickness Notice:</strong> <strong>Full-Flip Immersive Mode</strong> (default) rotates your view 360° with every trick flip and roll. Enable <strong>Horizon-Level Comfort Mode</strong> below anytime if you feel discomfort.</p>
   <p class="vr-note"><strong>Quest 2 Tracking Note:</strong> Uses <strong>3-point Head + Hands IK</strong> (Touch controllers or native <code>XRHand</code> joints with pinch-to-ollie/brake, 300ms-debounced middle-pinch toggles, and opt-in 3-point Hand-Balance carving/push). Pelvis, torso, knees, and board-aligned feet are procedurally solved (no native lower-body trackers).</p>
-  <div class="vr-row"><label for="vr-horizon">Horizon-Lock</label><select id="vr-horizon"><option value="full">Full (Anti-flip comfort)</option><option value="gentle">Gentle (Slope tilt)</option><option value="board">Board (6-DOF veteran)</option></select></div>
+  <div class="vr-row"><label for="vr-comfort-toggle">Horizon-Level Comfort</label><button id="vr-comfort-toggle" type="button" data-active="false" disabled>OFF (Full-Flip 360°)</button></div>
+  <div class="vr-row"><label for="vr-horizon">Flip / Horizon Mode</label><select id="vr-horizon"><option value="board">Full-Flip Immersive (Default · 360°)</option><option value="full">Horizon-Level Comfort (Anti-flip)</option><option value="gentle">Gentle Slope Comfort</option></select></div>
   <div class="vr-row"><label for="vr-snap">Snap-Turn</label><select id="vr-snap"><option value="30">30° Snap</option><option value="15">15° Snap</option><option value="45">45° Snap</option><option value="0">Off (Smooth)</option></select></div>
   <div class="vr-row"><label for="vr-vignette">Comfort Vignette</label><select id="vr-vignette"><option value="medium">Medium</option><option value="low">Low</option><option value="high">High</option><option value="off">Off</option></select></div>
   <div class="vr-row"><label for="vr-hand-balance">Hand-Balance (XRHand Solo)</label><select id="vr-hand-balance"><option value="on">On (3-pt lean/reach)</option><option value="off">Off (Bot Co-Op only)</option></select></div>
@@ -51,4 +53,4 @@ button,a,select{cursor:pointer}:focus-visible{outline:2px solid #ffdf6f;outline-
 <button id="restart" type="button" disabled>Restart</button><button id="pause" type="button" disabled>Pause</button><a href="../" id="exit">Back to Tony Eagle</a>
 <span id="about">GloveGames park · Three.js + WebXR · 3-Pt IK</span></footer>
 <p id="load" role="status">Loading the park and saved skaters…</p>
-<script type="module" src="./watch.mjs?v=tony-vr-3"></script></body></html>
+<script type="module" src="./watch.mjs?v=tony-vr-4"></script></body></html>

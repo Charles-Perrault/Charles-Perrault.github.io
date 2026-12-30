@@ -4,9 +4,13 @@ import * as T from './vendor/three.module.js';
 export const DEFAULT_COMFORT_CONFIG = Object.freeze({
   vignetteStrength: 'medium', // 'off' | 'low' | 'medium' | 'high'
   snapTurnDeg: 30,            // 0 (smooth/off) | 15 | 30 | 45
-  horizonLock: 'full',        // 'full' | 'gentle' | 'board'
+  horizonLock: 'board',       // 'board' (Embodied Full-Flip Immersive default) | 'full' (Horizon-Level Comfort) | 'gentle'
   handBalanceControl: true    // opt-in 3-point Hand-Balance carve/push in bare-hand Solo play
 });
+
+export function isFullFlipMode(horizonLock) {
+  return horizonLock === 'board' || horizonLock === 'full-flip';
+}
 
 const VIGNETTE_PARAMS = {
   off:    { maxOpacity: 0.0,  minInner: 0.95 },
@@ -22,13 +26,14 @@ const _surfUp = new T.Vector3();
 const _smoothUp = new T.Vector3(0, 1, 0);
 
 /**
- * Pure horizon-lock rig orientation computation.
- * - 'full': Keeps VR rig strictly level with world up [0,1,0], rotating only by yaw + snapYawOffset.
- * - 'gentle': Follows gentle slope pitch/roll (clamped to ~18 deg) while grounded, locks horizon in air.
- * - 'board': Full 6-DOF lock to skateboard quaternion (for VR veterans).
+ * Pure rig orientation computation.
+ * - 'board' / 'full-flip' (Default): Embodied Full-Flip Immersive Mode. Rotates the XR rig 1:1 with the
+ *   rider's actual trick quaternion (front/back flips + roll, full 360 deg continuity, zero horizon stabilization).
+ * - 'full': Optional Horizon-Level Comfort Mode. Keeps VR rig level with world up [0,1,0].
+ * - 'gentle': Gentle slope tilt (clamped to ~18 deg) while grounded, horizon-level in air.
  */
 export function computeComfortRigQuat({
-  horizonLock = 'full',
+  horizonLock = 'board',
   boardQuat,
   boardYaw = 0,
   snapYawOffset = 0,
@@ -36,11 +41,20 @@ export function computeComfortRigQuat({
   groundGx = 0,
   groundGz = 0,
   dt = 0.016,
+  prevQuat = null,
   outQuat = new T.Quaternion()
 }) {
-  if (horizonLock === 'board' && boardQuat) {
-    _qYaw.setFromAxisAngle(_up, snapYawOffset);
-    return outQuat.copy(boardQuat).multiply(_qYaw);
+  if (isFullFlipMode(horizonLock) && boardQuat) {
+    if (Math.abs(snapYawOffset) > 1e-6) {
+      _qYaw.setFromAxisAngle(_up, snapYawOffset);
+      outQuat.copy(boardQuat).multiply(_qYaw).normalize();
+    } else {
+      outQuat.copy(boardQuat).normalize();
+    }
+    if (prevQuat && outQuat.dot(prevQuat) < 0) {
+      outQuat.set(-outQuat.x, -outQuat.y, -outQuat.z, -outQuat.w);
+    }
+    return outQuat;
   }
   const totalYaw = boardYaw + snapYawOffset;
   _qYaw.setFromAxisAngle(_up, totalYaw);
@@ -50,10 +64,15 @@ export function computeComfortRigQuat({
     _surfUp.set(-gx, 1, -gz).normalize();
     _smoothUp.lerp(_surfUp, 1 - Math.exp(-6 * Math.min(0.05, dt))).normalize();
     _qTilt.setFromUnitVectors(_up, _smoothUp);
-    return outQuat.copy(_qTilt).multiply(_qYaw);
+    outQuat.copy(_qTilt).multiply(_qYaw).normalize();
+  } else {
+    _smoothUp.lerp(_up, 1 - Math.exp(-8 * Math.min(0.05, dt))).normalize();
+    outQuat.copy(_qYaw).normalize();
   }
-  _smoothUp.lerp(_up, 1 - Math.exp(-8 * Math.min(0.05, dt))).normalize();
-  return outQuat.copy(_qYaw);
+  if (prevQuat && outQuat.dot(prevQuat) < 0) {
+    outQuat.set(-outQuat.x, -outQuat.y, -outQuat.z, -outQuat.w);
+  }
+  return outQuat;
 }
 
 /**

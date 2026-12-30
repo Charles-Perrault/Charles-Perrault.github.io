@@ -72,7 +72,8 @@ export function createWristHUD() {
     ctx.fillText(`SPD ${spd.toFixed(1)} m/s  BOT:${botEnabled ? 'ON' : 'OFF'}`, 16, 114);
     ctx.fillStyle = '#c2cdc3';
     ctx.font = '16px monospace';
-    ctx.fillText(`HORIZON:${horizonLock.toUpperCase()}  ${lastTrick ? '· ' + lastTrick.slice(0, 14) : ''}`, 16, 148);
+    const flipLabel = (horizonLock === 'board' || horizonLock === 'full-flip') ? 'FULL-FLIP 360' : ('COMFORT:' + horizonLock.toUpperCase());
+    ctx.fillText(`${flipLabel}  ${lastTrick ? '· ' + lastTrick.slice(0, 12) : ''}`, 16, 148);
 
     tex.needsUpdate = true;
   }
