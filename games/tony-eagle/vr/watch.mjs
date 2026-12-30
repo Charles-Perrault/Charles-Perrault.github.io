@@ -5,7 +5,7 @@ import {
   GAME_START, PLAZA_START,
   isClassicChampion, orderChampions, defaultChampionIndex, formatChampionLabel
 } from './style-sim.mjs?v=og-12';
-import {createVRRig} from './vr-rig.mjs?v=tony-vr-2';
+import {createVRRig} from './vr-rig.mjs?v=tony-vr-3';
 
 const $=id=>document.getElementById(id);
 const read=async(url,noCache=false)=>{const res=await fetch(url,noCache?{cache:'no-cache'}:undefined);if(!res.ok)throw Error('Could not load '+url);return res.json();};
@@ -62,6 +62,16 @@ scene.add(sun);scene.add(sun.target);
 const sunFill=new T.DirectionalLight(sunColor,0.38*Math.PI);
 sunFill.castShadow=false;
 scene.add(sunFill);scene.add(sunFill.target);
+
+function setShadowQualityForXR(xrActive){
+ const sz=xrActive?1024:2048, half=xrActive?55:95;
+ if(sun.shadow.mapSize.x===sz&&sun.shadow.camera.right===half)return;
+ sun.shadow.mapSize.set(sz,sz);
+ sun.shadow.camera.left=-half;sun.shadow.camera.right=half;
+ sun.shadow.camera.top=half;sun.shadow.camera.bottom=-half;
+ sun.shadow.camera.updateProjectionMatrix();
+ if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}
+}
 
 function resize(){if(renderer.xr.isPresenting)return;renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
 addEventListener('resize',resize);resize();
@@ -442,7 +452,7 @@ function draw(dt,xrFrame=null,polledXR=null){
 
 function frame(t,xrFrame){
  const dt=Math.min(.08,(t-old)/1000||0);old=t;
- lastPolledXR=vrRig?.pollInputs(xrFrame,dt)||null;
+ lastPolledXR=vrRig?.pollInputs(xrFrame,dt,run,botEnabled)||null;
  const stepDt=stepDuration(run), maxTicks=roundLimitTicks(run);
  const canStep=!paused&&(botEnabled?run.frame<maxTicks:true);
  if(canStep){
@@ -464,14 +474,14 @@ window.addEventListener('keydown',e=>{
  if(e.target instanceof Element&&e.target.closest('input,textarea,select,[contenteditable]'))return;
  if(e.code==='Escape'){e.preventDefault();setPaused(!paused);return;}
  if(e.code==='KeyK'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();setBotEnabled(!botEnabled);if(paused)setPaused(false);return;}
- if(e.code==='KeyV'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&vrRig){e.preventDefault();vrRig.setFirstPersonPreview(!vrRig.isFirstPersonPreview);return;}
+ if(e.code==='KeyV'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&vrRig&&!vrRig.isXRActive){e.preventDefault();vrRig.setFirstPersonPreview(!vrRig.isFirstPersonPreview);return;}
  if(e.code==='KeyR'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&vrRig?.isFirstPerson){e.preventDefault();vrRig.recenter();return;}
  if(controlCodes.has(e.code)){if(e.code.startsWith('Arrow')||e.code==='Space')e.preventDefault();if(!heldKeys.has(e.code)&&(e.code==='Space'||e.code==='KeyB'))jumpPressedLatch=true;heldKeys.add(e.code);updateControlUi();}
 });
 window.addEventListener('keyup',e=>{if(heldKeys.delete(e.code)){if(e.code==='Space'||e.code==='KeyB')jumpReleasedLatch=true;updateControlUi();}});
 window.addEventListener('message',e=>{if(e.source===window.parent&&e.origin===location.origin&&e.data?.type==='tony-eagle:pause')setPaused(true);});
-window.addEventListener('blur',()=>{heldKeys.clear();setPaused(true);});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){heldKeys.clear();setPaused(true);}});
+window.addEventListener('blur',()=>{heldKeys.clear();if(!vrRig?.isXRActive)setPaused(true);});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){heldKeys.clear();if(!vrRig?.isXRActive)setPaused(true);}});
 $('bot-toggle').onclick=()=>{setBotEnabled(!botEnabled);$('game').focus();};
 $('generation').onchange=()=>{restart(false);setPaused(false);$('game').focus();};
 $('restart').onclick=$('spawn').onchange=()=>{randomSpot=null;restart(false);setPaused(false);$('game').focus();};
@@ -501,7 +511,13 @@ try{
  if($('vr-enter'))$('vr-enter').disabled=false;
  if($('vr-fp-toggle'))$('vr-fp-toggle').disabled=false;
  if($('vr-settings-toggle'))$('vr-settings-toggle').disabled=false;
- vrRig=createVRRig({renderer,scene,camera,camPivot,player,legacyDude,onToggleBot:()=>setBotEnabled(!botEnabled)});
+ vrRig=createVRRig({
+  renderer,scene,camera,camPivot,player,legacyDude,
+  onToggleBot:()=>{setBotEnabled(!botEnabled);if(paused)setPaused(false);},
+  onXRVisibilityPause:p=>setPaused(p),
+  onUnpause:()=>{if(paused)setPaused(false);},
+  onXRStateChange:setShadowQualityForXR
+ });
  function syncVRUi(st){
   if($('vr-enter')){
    $('vr-enter').dataset.active=String(st.xrActive);
@@ -515,6 +531,7 @@ try{
   if($('vr-horizon'))$('vr-horizon').value=st.comfort.horizonLock;
   if($('vr-snap'))$('vr-snap').value=String(st.comfort.snapTurnDeg);
   if($('vr-vignette'))$('vr-vignette').value=st.comfort.vignetteStrength;
+  if($('vr-hand-balance'))$('vr-hand-balance').value=st.comfort.handBalanceControl?'on':'off';
   if($('vr-stance'))$('vr-stance').value=st.avatar.stance;
   if($('vr-height'))$('vr-height').value=String(st.avatar.heightM);
   if($('vr-height-val'))$('vr-height-val').textContent=Number(st.avatar.heightM).toFixed(2);
@@ -530,6 +547,7 @@ try{
  if($('vr-horizon'))$('vr-horizon').onchange=e=>vrRig.setComfort({horizonLock:e.target.value});
  if($('vr-snap'))$('vr-snap').onchange=e=>vrRig.setComfort({snapTurnDeg:Number(e.target.value)});
  if($('vr-vignette'))$('vr-vignette').onchange=e=>vrRig.setComfort({vignetteStrength:e.target.value});
+ if($('vr-hand-balance'))$('vr-hand-balance').onchange=e=>vrRig.setComfort({handBalanceControl:e.target.value==='on'});
  if($('vr-stance'))$('vr-stance').onchange=e=>vrRig.setAvatarConfig({stance:e.target.value});
  if($('vr-height'))$('vr-height').oninput=e=>vrRig.setAvatarConfig({heightM:Number(e.target.value)});
  if($('vr-jacket'))$('vr-jacket').onchange=e=>vrRig.setAvatarConfig({jacketColor:e.target.value});
@@ -540,11 +558,23 @@ try{
   enterVR:()=>vrRig.enterVR(),
   exitVR:()=>vrRig.exitVR(),
   setFirstPersonPreview:v=>vrRig.setFirstPersonPreview(v),
+  setPreviewLook:(pitch,yaw)=>vrRig.setPreviewLook(pitch,yaw),
   setComfort:p=>vrRig.setComfort(p),
   setAvatarConfig:p=>vrRig.setAvatarConfig(p),
   recenter:()=>vrRig.recenter(),
   setBotEnabled:v=>setBotEnabled(v),
-  getRunSummary:()=>run?{frame:run.frame,score:run.score,x:run.x,y:run.y,z:run.z,v:run.v,grounded:run.grounded,botEnabled}:null
+  setSpawn:mode=>{$('spawn').value=mode;randomSpot=null;restart(false);setPaused(false);},
+  getShadowMapSize:()=>[sun.shadow.mapSize.x,sun.shadow.mapSize.y],
+  getBoardWorldInfo:()=>{
+   const board=worldNodes.get('378');
+   if(!board||!player)return null;
+   player.updateMatrixWorld(true);
+   const c=new T.Vector3();board.getWorldPosition(c);
+   const fwd=new T.Vector3(0,0,-1).applyQuaternion(player.quaternion).normalize();
+   const right=new T.Vector3(1,0,0).applyQuaternion(player.quaternion).normalize();
+   return {center:c.toArray(),forward:fwd.toArray(),right:right.toArray()};
+  },
+  getRunSummary:()=>run?{frame:run.frame,score:run.score,x:run.x,y:run.y,z:run.z,v:run.v,grounded:run.grounded,botEnabled,paused,physics:run.physics,totalPitchDeg:run.totalPitchDeg||0,braking:run.braking||0}:null
  };
  await vrRig.checkSupport();
  $('load').hidden=true;restart(true);

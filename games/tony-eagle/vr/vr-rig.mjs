@@ -1,6 +1,6 @@
 // WebXR Immersive-VR Rig & First-Person Rider Orchestrator
-// Tracking Honesty: Uses 3-point tracking (Head HMD + Left/Right Hand controllers) on Quest 2
-// with procedural 2-bone IK for pelvis, torso, elbows, knees, and board-aligned feet.
+// Tracking Honesty: Uses 3-point tracking (Head HMD + Left/Right Hands via Touch controllers or XRHand)
+// on Meta Quest 2, with procedural 2-bone IK for pelvis, torso, elbows, knees, and board-aligned feet.
 import * as T from './vendor/three.module.js';
 import { createSkateAvatar, BOARD_TOP_Y, computeProportions, DEFAULT_AVATAR_CONFIG } from './vr-avatar.mjs';
 import { createComfortVignette, computeComfortRigQuat, createSnapTurnState, DEFAULT_COMFORT_CONFIG } from './vr-comfort.mjs';
@@ -26,16 +26,31 @@ function savePrefs(prefs) {
   }
 }
 
-export function createVRRig({ renderer, scene, camera, camPivot, player, legacyDude, onToggleBot }) {
+export function createVRRig({
+  renderer, scene, camera, camPivot, player, legacyDude,
+  onToggleBot, onXRVisibilityPause, onXRStateChange, onUnpause
+}) {
   const saved = loadPrefs();
   const comfortConfig = { ...DEFAULT_COMFORT_CONFIG, ...(saved.comfort || {}) };
   const avatarConfig = { ...DEFAULT_AVATAR_CONFIG, ...(saved.avatar || {}) };
 
-  // Root rig positioned at the skateboard deck surface in world space
+  // CRIT-R1-03: Split rig into board-aligned body root (vrRig) and snap-turn viewer sub-group.
+  // - vrRig stays aligned with boardYaw (no snapYawOffset) so avatar shoes stay planted on 378:Board.
+  // - viewerTurnGroup rotates by snapTurn.yawOffset around local +Y.
+  // - calibrationGroup (CRIT-R1-04) applies seated height & XZ recenter offset to camera + tracked poses
+  //   in one unified coordinate frame so WebXRManager stereo eyes, hands, and IK head never desync.
   const vrRig = new T.Group();
   vrRig.name = 'TonyEagleVRRig';
   vrRig.visible = false;
   scene.add(vrRig);
+
+  const viewerTurnGroup = new T.Group();
+  viewerTurnGroup.name = 'VRViewerTurnGroup';
+  vrRig.add(viewerTurnGroup);
+
+  const calibrationGroup = new T.Group();
+  calibrationGroup.name = 'VRCalibrationGroup';
+  viewerTurnGroup.add(calibrationGroup);
 
   const avatar = createSkateAvatar(avatarConfig);
   vrRig.add(avatar.root);
@@ -57,22 +72,44 @@ export function createVRRig({ renderer, scene, camera, camPivot, player, legacyD
   let xrSupported = false;
   let xrActive = false;
   let firstPersonPreview = false;
+  let preVRFirstPersonPreview = false;
   let activeSession = null;
+  let enteringPromise = null; // CRIT-R1-08: mutex preventing concurrent requestSession() races
   let refSpaceTypeUsed = 'none';
-  let heightOffsetY = 0; // calibration offset applied to HMD/hands so eye height matches avatar
+  let calibOffsetX = 0;
+  let calibOffsetY = 0;
+  let calibOffsetZ = 0;
   let previewLookYaw = 0;
-  let previewLookPitch = -0.18; // gentle downward angle so rider sees nose of board & park ahead
-  let lastBoardYaw = 0;
+  let previewLookPitch = -0.18;
+  let lastTotalYaw = 0;
   let lastXRStatus = 'Checking WebXR support...';
-  let lastTracking = { headTracked: false, leftTracked: false, rightTracked: false, leftMode: 'none', rightMode: 'none', leftPinch: false, rightPinch: false };
+  let lastTracking = {
+    headTracked: false, leftTracked: false, rightTracked: false,
+    leftMode: 'none', rightMode: 'none', leftPinch: false, rightPinch: false
+  };
 
+  // Pre-allocated scratch objects
+  const _up = new T.Vector3(0, 1, 0);
   const _deckLocal = new T.Vector3(0, BOARD_TOP_Y, 0);
   const _deckWorld = new T.Vector3();
-  const _headPos = new T.Vector3();
-  const _headQuat = new T.Quaternion();
+  const _rawHeadRefPos = new T.Vector3(0, 1.66, 0);
+  const _rawHeadRefQuat = new T.Quaternion();
+  const _headBodyPos = new T.Vector3();
+  const _headBodyQuat = new T.Quaternion();
+  const _leftHandBodyPos = new T.Vector3();
+  const _leftHandBodyQuat = new T.Quaternion();
+  const _rightHandBodyPos = new T.Vector3();
+  const _rightHandBodyQuat = new T.Quaternion();
   const _rigQuat = new T.Quaternion();
+  const _snapQuat = new T.Quaternion();
   const _boardQuat = new T.Quaternion();
   const _euler = new T.Euler(0, 0, 0, 'YXZ');
+  const _wHead = new T.Vector3();
+  const _wLeftHand = new T.Vector3();
+  const _wRightHand = new T.Vector3();
+  const _wLeftShoe = new T.Vector3();
+  const _wRightShoe = new T.Vector3();
+  const _wStereoEye = new T.Vector3();
 
   const listeners = new Set();
   function notify() {
@@ -84,16 +121,23 @@ export function createVRRig({ renderer, scene, camera, camPivot, player, legacyD
     savePrefs({ comfort: comfortConfig, avatar: { ...avatar.config } });
   }
 
+  function applyCalibrationTransform() {
+    calibrationGroup.position.set(calibOffsetX, calibOffsetY, calibOffsetZ);
+  }
+
   function attachCameraForFirstPerson() {
-    if (camera.parent !== vrRig) {
-      vrRig.add(camera);
+    if (camera.parent !== calibrationGroup) {
+      calibrationGroup.add(camera);
     }
     if (legacyDude) legacyDude.visible = false;
     vrRig.visible = true;
+    applyCalibrationTransform();
     if (xrActive) {
       camera.position.set(0, 0, 0);
       camera.quaternion.identity();
     } else {
+      calibOffsetX = calibOffsetY = calibOffsetZ = 0;
+      applyCalibrationTransform();
       const p = computeProportions(avatar.config.heightM);
       camera.position.set(0, p.eyeHeight, 0);
       _euler.set(previewLookPitch, previewLookYaw, 0, 'YXZ');
@@ -136,49 +180,76 @@ export function createVRRig({ renderer, scene, camera, camPivot, player, legacyD
     return xrSupported;
   }
 
-  async function enterVR() {
+  function handleXRVisibilityChange() {
+    if (!activeSession || typeof onXRVisibilityPause !== 'function') return;
+    const vis = activeSession.visibilityState;
+    onXRVisibilityPause(vis !== 'visible');
+  }
+
+  // CRIT-R1-08: Guard enterVR() with an in-flight promise lock so concurrent calls spawn at most 1 XRSession
+  function enterVR() {
+    if (activeSession) return Promise.resolve(true);
+    if (enteringPromise) return enteringPromise;
     if (!navigator.xr || typeof navigator.xr.requestSession !== 'function') {
       lastXRStatus = 'WebXR API unavailable in this browser';
       notify();
-      return false;
+      return Promise.resolve(false);
     }
-    if (activeSession) return true;
-    try {
-      renderer.xr.enabled = true;
-      renderer.xr.setReferenceSpaceType('local-floor');
-      refSpaceTypeUsed = 'local-floor';
-      let session;
+    enteringPromise = (async () => {
       try {
-        session = await navigator.xr.requestSession('immersive-vr', {
-          optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
-        });
-      } catch {
-        renderer.xr.setReferenceSpaceType('local');
-        refSpaceTypeUsed = 'local';
-        session = await navigator.xr.requestSession('immersive-vr');
+        renderer.xr.enabled = true;
+        renderer.xr.setReferenceSpaceType('local-floor');
+        refSpaceTypeUsed = 'local-floor';
+        let session;
+        try {
+          session = await navigator.xr.requestSession('immersive-vr', {
+            optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
+          });
+        } catch {
+          renderer.xr.setReferenceSpaceType('local');
+          refSpaceTypeUsed = 'local';
+          session = await navigator.xr.requestSession('immersive-vr');
+        }
+        activeSession = session;
+        session.addEventListener('end', handleSessionEnd, { once: true });
+        session.addEventListener('visibilitychange', handleXRVisibilityChange);
+        await renderer.xr.setSession(session);
+        preVRFirstPersonPreview = firstPersonPreview;
+        xrActive = true;
+        calibOffsetX = calibOffsetY = calibOffsetZ = 0;
+        snapTurn.reset();
+        attachCameraForFirstPerson();
+        if (typeof onXRStateChange === 'function') onXRStateChange(true);
+        if (typeof onUnpause === 'function') onUnpause();
+        lastXRStatus = `In WebXR immersive-vr (${refSpaceTypeUsed} · 3-point Head+Hands IK)`;
+        notify();
+        return true;
+      } catch (err) {
+        lastXRStatus = 'VR entry failed: ' + (err?.message || String(err));
+        notify();
+        return false;
+      } finally {
+        enteringPromise = null;
       }
-      activeSession = session;
-      session.addEventListener('end', handleSessionEnd, { once: true });
-      await renderer.xr.setSession(session);
-      xrActive = true;
-      firstPersonPreview = false;
-      heightOffsetY = 0;
-      snapTurn.reset();
-      attachCameraForFirstPerson();
-      lastXRStatus = `In WebXR immersive-vr (${refSpaceTypeUsed} · 3-point Head+Hands IK)`;
-      notify();
-      return true;
-    } catch (err) {
-      lastXRStatus = 'VR entry failed: ' + (err?.message || String(err));
-      notify();
-      return false;
-    }
+    })();
+    return enteringPromise;
   }
 
   function handleSessionEnd() {
+    if (activeSession) {
+      activeSession.removeEventListener('visibilitychange', handleXRVisibilityChange);
+    }
     activeSession = null;
     xrActive = false;
-    lastTracking = { headTracked: false, leftTracked: false, rightTracked: false, leftMode: 'none', rightMode: 'none', leftPinch: false, rightPinch: false };
+    calibOffsetX = calibOffsetY = calibOffsetZ = 0;
+    applyCalibrationTransform();
+    lastTracking = {
+      headTracked: false, leftTracked: false, rightTracked: false,
+      leftMode: 'none', rightMode: 'none', leftPinch: false, rightPinch: false
+    };
+    if (typeof onXRStateChange === 'function') onXRStateChange(false);
+    // CRIT-R1-08: Restore pre-VR firstPersonPreview state on exit
+    firstPersonPreview = preVRFirstPersonPreview;
     if (firstPersonPreview) {
       attachCameraForFirstPerson();
     } else {
@@ -191,31 +262,41 @@ export function createVRRig({ renderer, scene, camera, camPivot, player, legacyD
   }
 
   async function exitVR() {
+    if (enteringPromise) await enteringPromise;
     if (activeSession) { await activeSession.end(); }
   }
 
   function setFirstPersonPreview(enabled) {
+    // CRIT-R1-08: Ignore preview toggles while immersive-vr is active
+    if (xrActive) return;
     firstPersonPreview = Boolean(enabled);
-    if (!xrActive) {
-      if (firstPersonPreview) {
-        snapTurn.reset();
-        attachCameraForFirstPerson();
-      } else {
-        restoreDesktopCamera();
-      }
+    if (firstPersonPreview) {
+      snapTurn.reset();
+      attachCameraForFirstPerson();
+    } else {
+      restoreDesktopCamera();
     }
     notify();
   }
 
+  function setPreviewLook(pitch, yaw) {
+    if (Number.isFinite(pitch)) previewLookPitch = Math.max(-1.45, Math.min(1.2, pitch));
+    if (Number.isFinite(yaw)) previewLookYaw = yaw;
+  }
+
+  // CRIT-R1-04: Calibrate height & horizontal XZ on calibrationGroup so stereo eyes, hands, and avatar head
+  // share one exact world coordinate frame.
   function recenter() {
     snapTurn.reset();
+    viewerTurnGroup.quaternion.identity();
     previewLookYaw = 0;
     previewLookPitch = -0.18;
-    // Calibrate eye height if currently in XR
-    if (xrActive && _headPos.y > 0.3) {
+    if (xrActive && _rawHeadRefPos.y > 0.25) {
       const targetEye = computeProportions(avatar.config.heightM).eyeHeight;
-      const rawEye = _headPos.y - heightOffsetY;
-      heightOffsetY = Math.max(-0.5, Math.min(0.6, targetEye - rawEye));
+      calibOffsetY = Math.max(-0.5, Math.min(0.8, targetEye - _rawHeadRefPos.y));
+      calibOffsetX = Math.max(-1.5, Math.min(1.5, -_rawHeadRefPos.x));
+      calibOffsetZ = Math.max(-1.5, Math.min(1.5, -_rawHeadRefPos.z));
+      applyCalibrationTransform();
     }
     notify();
   }
@@ -235,14 +316,54 @@ export function createVRRig({ renderer, scene, camera, camPivot, player, legacyD
     notify();
   }
 
-  /**
-   * Polls WebXR controller inputs for the physics step.
-   * Returns null when not in VR or no VR inputs are active.
-   */
-  function pollInputs(xrFrame, dt) {
-    if (!xrActive || !activeSession) return null;
+  function readRawHeadPose(xrFrame) {
+    const p = computeProportions(avatar.config.heightM);
     const refSpace = renderer.xr.getReferenceSpace?.() || null;
-    const res = xrControls.poll(activeSession, xrFrame, refSpace, heightOffsetY);
+    let viewerPose = null;
+    if (xrFrame && refSpace) {
+      try { viewerPose = xrFrame.getViewerPose(refSpace); } catch { viewerPose = null; }
+    }
+    if (viewerPose?.transform) {
+      const vp = viewerPose.transform.position;
+      const vo = viewerPose.transform.orientation;
+      _rawHeadRefPos.set(vp.x, vp.y, vp.z);
+      _rawHeadRefQuat.set(vo.x, vo.y, vo.z, vo.w);
+      lastTracking.headTracked = true;
+      return true;
+    }
+    const xrCam = renderer.xr.getCamera?.();
+    if (xrCam && xrCam.position.lengthSq() > 0.001) {
+      _rawHeadRefPos.copy(xrCam.position);
+      _rawHeadRefQuat.copy(xrCam.quaternion);
+      lastTracking.headTracked = true;
+      return true;
+    }
+    _rawHeadRefPos.set(0, p.eyeHeight, 0);
+    _rawHeadRefQuat.identity();
+    lastTracking.headTracked = false;
+    return false;
+  }
+
+  /**
+   * Polls WebXR controller / XRHand inputs for the physics step.
+   */
+  function pollInputs(xrFrame, dt, run, botEnabled) {
+    if (!xrActive || !activeSession) return null;
+    readRawHeadPose(xrFrame);
+    const refSpace = renderer.xr.getReferenceSpace?.() || null;
+    const res = xrControls.poll(activeSession, xrFrame, refSpace, {
+      dt,
+      grounded: run ? Boolean(run.grounded) : true,
+      physics: run?.physics || 'unity',
+      speed: run?.v || 0,
+      forwardAccel: run?.acceleration || 0,
+      botEnabled: Boolean(botEnabled),
+      handBalanceEnabled: Boolean(comfortConfig.handBalanceControl),
+      headRefPos: _rawHeadRefPos
+    });
+    if (res.anyButtonOrPinchActive && typeof onUnpause === 'function') {
+      onUnpause();
+    }
     if (res.toggleBotPressed && typeof onToggleBot === 'function') {
       onToggleBot();
     }
@@ -259,6 +380,13 @@ export function createVRRig({ renderer, scene, camera, camPivot, player, legacyD
     return res;
   }
 
+  function refPoseToBodySpace(refPos, refQuat, outPos, outQuat) {
+    // Transform from XR reference space -> calibrationGroup -> viewerTurnGroup -> vrRig (board-body space)
+    outPos.set(refPos.x + calibOffsetX, refPos.y + calibOffsetY, refPos.z + calibOffsetZ);
+    outPos.applyQuaternion(_snapQuat);
+    outQuat.copy(_snapQuat).multiply(refQuat);
+  }
+
   /**
    * Updates the VR rig transform, 3-point IK avatar, comfort vignette, and wrist HUD each render frame.
    */
@@ -266,18 +394,25 @@ export function createVRRig({ renderer, scene, camera, camPivot, player, legacyD
     const inFirstPerson = xrActive || firstPersonPreview;
     if (!inFirstPerson || !run) return;
 
-    // Compute exact world position of the top of the skateboard deck
     player.updateMatrixWorld(true);
-    _deckWorld.copy(_deckLocal).applyMatrix4(player.matrixWorld);
-    vrRig.position.copy(_deckWorld);
-
     _boardQuat.copy(player.quaternion);
     const boardYaw = (run.yaw || 0) + (run.hasQuat ? 0 : (run.stanceYaw || 0));
+
+    // CRIT-R1-02: In 'full' and 'gentle' horizon-lock modes, anchor vrRig.position to world-up-stabilized
+    // deck height (player.position.y + BOARD_TOP_Y = run.y + 0.464 m) so 360-deg flips never heave the camera!
+    if (comfortConfig.horizonLock === 'board') {
+      _deckWorld.copy(_deckLocal).applyMatrix4(player.matrixWorld);
+      vrRig.position.copy(_deckWorld);
+    } else {
+      vrRig.position.set(player.position.x, player.position.y + BOARD_TOP_Y, player.position.z);
+    }
+
+    // CRIT-R1-03: vrRig holds board-yaw-aligned body (snapYawOffset = 0), while viewerTurnGroup holds snapYawOffset.
     computeComfortRigQuat({
       horizonLock: comfortConfig.horizonLock,
       boardQuat: _boardQuat,
       boardYaw,
-      snapYawOffset: snapTurn.yawOffset,
+      snapYawOffset: 0,
       grounded: Boolean(run.grounded),
       groundGx: run.ground?.gx || 0,
       groundGz: run.ground?.gz || 0,
@@ -286,52 +421,43 @@ export function createVRRig({ renderer, scene, camera, camPivot, player, legacyD
     });
     vrRig.quaternion.copy(_rigQuat);
 
-    // Read HMD head pose (or simulated first-person head pose in desktop preview)
+    _snapQuat.setFromAxisAngle(_up, snapTurn.yawOffset);
+    viewerTurnGroup.quaternion.copy(_snapQuat);
+    applyCalibrationTransform();
+
+    // Read HMD head pose (or simulated 1st-person preview pose) into board-body space
     const p = computeProportions(avatar.config.heightM);
     if (xrActive) {
-      const refSpace = renderer.xr.getReferenceSpace?.() || null;
-      let viewerPose = null;
-      if (xrFrame && refSpace) {
-        try { viewerPose = xrFrame.getViewerPose(refSpace); } catch { viewerPose = null; }
-      }
-      if (viewerPose?.transform) {
-        const vp = viewerPose.transform.position;
-        const vo = viewerPose.transform.orientation;
-        _headPos.set(vp.x, vp.y + heightOffsetY, vp.z);
-        _headQuat.set(vo.x, vo.y, vo.z, vo.w);
-        lastTracking.headTracked = true;
-      } else {
-        const xrCam = renderer.xr.getCamera?.();
-        if (xrCam && xrCam.position.lengthSq() > 0.001) {
-          _headPos.copy(xrCam.position); _headPos.y += heightOffsetY;
-          _headQuat.copy(xrCam.quaternion);
-          lastTracking.headTracked = true;
-        } else {
-          _headPos.set(0, p.eyeHeight, 0);
-          _headQuat.identity();
-          lastTracking.headTracked = false;
-        }
-      }
+      readRawHeadPose(xrFrame);
+      refPoseToBodySpace(_rawHeadRefPos, _rawHeadRefQuat, _headBodyPos, _headBodyQuat);
     } else {
-      // Desktop 1st-Person Preview
-      _headPos.set(0, p.eyeHeight, 0);
+      _headBodyPos.set(0, p.eyeHeight, 0);
       _euler.set(previewLookPitch, previewLookYaw, 0, 'YXZ');
-      _headQuat.setFromEuler(_euler);
-      camera.position.copy(_headPos);
-      camera.quaternion.copy(_headQuat);
+      _headBodyQuat.setFromEuler(_euler);
+      camera.position.copy(_headBodyPos);
+      camera.quaternion.copy(_headBodyQuat);
       lastTracking.headTracked = false;
     }
 
-    // Update 3-point Head + Hands IK Avatar
+    // Transform tracked hand poses from XR reference space into board-body space
+    const leftTracked = Boolean(polledXR?.leftTracked);
+    const rightTracked = Boolean(polledXR?.rightTracked);
+    if (leftTracked) {
+      refPoseToBodySpace(polledXR.leftPos, polledXR.leftQuat, _leftHandBodyPos, _leftHandBodyQuat);
+    }
+    if (rightTracked) {
+      refPoseToBodySpace(polledXR.rightPos, polledXR.rightQuat, _rightHandBodyPos, _rightHandBodyQuat);
+    }
+
     avatar.update({
-      headPos: _headPos,
-      headQuat: _headQuat,
-      leftHandPos: polledXR?.leftPos,
-      leftHandQuat: polledXR?.leftQuat,
-      leftTracked: Boolean(polledXR?.leftTracked),
-      rightHandPos: polledXR?.rightPos,
-      rightHandQuat: polledXR?.rightQuat,
-      rightTracked: Boolean(polledXR?.rightTracked),
+      headPos: _headBodyPos,
+      headQuat: _headBodyQuat,
+      leftHandPos: leftTracked ? _leftHandBodyPos : null,
+      leftHandQuat: leftTracked ? _leftHandBodyQuat : null,
+      leftTracked,
+      rightHandPos: rightTracked ? _rightHandBodyPos : null,
+      rightHandQuat: rightTracked ? _rightHandBodyQuat : null,
+      rightTracked,
       firstPerson: true,
       steer: run.steer || 0,
       charge: run.charge || 0,
@@ -341,9 +467,10 @@ export function createVRRig({ renderer, scene, camera, camPivot, player, legacyD
       dt
     });
 
-    // Dynamic comfort vignette driven by yaw rate, speed, airborne state, and snap turns
-    const dyaw = Math.atan2(Math.sin(boardYaw - lastBoardYaw), Math.cos(boardYaw - lastBoardYaw));
-    lastBoardYaw = boardYaw;
+    // CRIT-R1-07: Include snapTurn.yawOffset in total yaw so smooth-turning (snapTurnDeg=0) drives vignette
+    const totalYaw = boardYaw + snapTurn.yawOffset;
+    const dyaw = Math.atan2(Math.sin(totalYaw - lastTotalYaw), Math.cos(totalYaw - lastTotalYaw));
+    lastTotalYaw = totalYaw;
     const angularSpeed = dt > 1e-4 ? dyaw / dt : 0;
     vignette.update({
       strength: comfortConfig.vignetteStrength,
@@ -354,7 +481,6 @@ export function createVRRig({ renderer, scene, camera, camPivot, player, legacyD
       dt
     });
 
-    // Update diegetic left-wrist HUD
     const lastEv = run.notableEvents?.length ? run.notableEvents[run.notableEvents.length - 1]?.tag || '' : '';
     wristHud.update({
       visible: xrActive || firstPersonPreview,
@@ -364,11 +490,26 @@ export function createVRRig({ renderer, scene, camera, camPivot, player, legacyD
       lastTrick: lastEv,
       horizonLock: comfortConfig.horizonLock,
       handPos: avatar.joints.leftHandPos,
-      handQuat: polledXR?.leftTracked ? polledXR.leftQuat : _headQuat
+      handQuat: leftTracked ? _leftHandBodyQuat : _headBodyQuat,
+      handMode: lastTracking.leftMode === 'hand' ? 'hand' : 'controller'
     });
+
+    vrRig.updateMatrixWorld(true);
   }
 
   function getState() {
+    vrRig.updateMatrixWorld(true);
+    _wHead.copy(avatar.joints.headPos).applyMatrix4(vrRig.matrixWorld);
+    _wLeftHand.copy(avatar.joints.leftHandPos).applyMatrix4(vrRig.matrixWorld);
+    _wRightHand.copy(avatar.joints.rightHandPos).applyMatrix4(vrRig.matrixWorld);
+    avatar.leftShoe.getWorldPosition(_wLeftShoe);
+    avatar.rightShoe.getWorldPosition(_wRightShoe);
+    // Stereo eye world position = calibrationGroup.matrixWorld * _rawHeadRefPos (exact WebXRManager formula)
+    if (xrActive) {
+      _wStereoEye.copy(_rawHeadRefPos).applyMatrix4(calibrationGroup.matrixWorld);
+    } else {
+      camera.getWorldPosition(_wStereoEye);
+    }
     return {
       xrSupported,
       xrActive,
@@ -380,7 +521,9 @@ export function createVRRig({ renderer, scene, camera, camPivot, player, legacyD
       comfort: { ...comfortConfig },
       avatar: { ...avatar.config },
       snapYawOffset: snapTurn.yawOffset,
+      calibrationOffset: [calibOffsetX, calibOffsetY, calibOffsetZ],
       vignetteIntensity: vignette.intensity,
+      vignetteClipSpace: Boolean(vignette.mesh.userData.clipSpaceOverlay),
       rigPosition: vrRig.position.toArray(),
       joints: {
         head: avatar.joints.headPos.toArray(),
@@ -391,18 +534,29 @@ export function createVRRig({ renderer, scene, camera, camPivot, player, legacyD
         rightAnkle: avatar.joints.rightAnklePos.toArray(),
         leftKnee: avatar.joints.leftKneePos.toArray(),
         rightKnee: avatar.joints.rightKneePos.toArray()
+      },
+      worldPositions: {
+        stereoEye: _wStereoEye.toArray(),
+        head: _wHead.toArray(),
+        leftHand: _wLeftHand.toArray(),
+        rightHand: _wRightHand.toArray(),
+        leftShoe: _wLeftShoe.toArray(),
+        rightShoe: _wRightShoe.toArray()
       }
     };
   }
 
   return {
     vrRig,
+    viewerTurnGroup,
+    calibrationGroup,
     avatar,
     vignette,
     checkSupport,
     enterVR,
     exitVR,
     setFirstPersonPreview,
+    setPreviewLook,
     recenter,
     setComfort,
     setAvatarConfig,

@@ -1,10 +1,11 @@
-// VR Comfort System: Dynamic Tunnel Vignette, Horizon-Lock Filter, and Snap-Turn Controller
+// VR Comfort System: Clip-Space Stereo-Safe Dynamic Tunnel Vignette, Horizon-Lock Filter, and Snap-Turn Controller
 import * as T from './vendor/three.module.js';
 
 export const DEFAULT_COMFORT_CONFIG = Object.freeze({
   vignetteStrength: 'medium', // 'off' | 'low' | 'medium' | 'high'
   snapTurnDeg: 30,            // 0 (smooth/off) | 15 | 30 | 45
-  horizonLock: 'full'         // 'full' | 'gentle' | 'board'
+  horizonLock: 'full',        // 'full' | 'gentle' | 'board'
+  handBalanceControl: true    // opt-in 3-point Hand-Balance carve/push in bare-hand Solo play
 });
 
 const VIGNETTE_PARAMS = {
@@ -22,8 +23,7 @@ const _smoothUp = new T.Vector3(0, 1, 0);
 
 /**
  * Pure horizon-lock rig orientation computation.
- * - 'full': Keeps VR rig strictly level with world up [0,1,0], rotating only by yaw + user snapOffset.
- *           Prevents VR sickness during high-rate 217.8 deg/s flips & rolls.
+ * - 'full': Keeps VR rig strictly level with world up [0,1,0], rotating only by yaw + snapYawOffset.
  * - 'gentle': Follows gentle slope pitch/roll (clamped to ~18 deg) while grounded, locks horizon in air.
  * - 'board': Full 6-DOF lock to skateboard quaternion (for VR veterans).
  */
@@ -45,7 +45,6 @@ export function computeComfortRigQuat({
   const totalYaw = boardYaw + snapYawOffset;
   _qYaw.setFromAxisAngle(_up, totalYaw);
   if (horizonLock === 'gentle' && grounded) {
-    // Clamp slope tilt to ~18 degrees (tan(18 deg) ~ 0.325)
     const gx = Math.max(-0.325, Math.min(0.325, groundGx * 0.55));
     const gz = Math.max(-0.325, Math.min(0.325, groundGz * 0.55));
     _surfUp.set(-gx, 1, -gz).normalize();
@@ -53,7 +52,6 @@ export function computeComfortRigQuat({
     _qTilt.setFromUnitVectors(_up, _smoothUp);
     return outQuat.copy(_qTilt).multiply(_qYaw);
   }
-  // 'full' horizon-lock (default)
   _smoothUp.lerp(_up, 1 - Math.exp(-8 * Math.min(0.05, dt))).normalize();
   return outQuat.copy(_qYaw);
 }
@@ -70,17 +68,10 @@ export function createSnapTurnState() {
     get yawOffset() { return yawOffset; },
     get lastSnapPulse() { return lastSnapPulse; },
     reset() { armed = true; yawOffset = 0; lastSnapPulse = 0; },
-    /**
-     * @param {number} stickX - Right thumbstick X in [-1, 1]
-     * @param {number} snapTurnDeg - 0 for smooth, or 15/30/45 for discrete snap
-     * @param {number} dt - frame delta seconds
-     * @returns {{ snapped: boolean, deltaRad: number, yawOffset: number }}
-     */
     update(stickX, snapTurnDeg, dt = 0.016) {
       lastSnapPulse = Math.max(0, lastSnapPulse - dt * 4.5);
       const x = Number.isFinite(stickX) ? stickX : 0;
       if (!snapTurnDeg || snapTurnDeg <= 0) {
-        // Smooth turn when snap-turn is disabled
         if (Math.abs(x) > 0.15) {
           const delta = -x * 1.9 * dt;
           yawOffset = Math.atan2(Math.sin(yawOffset + delta), Math.cos(yawOffset + delta));
@@ -105,8 +96,9 @@ export function createSnapTurnState() {
 }
 
 /**
- * Creates a camera-space radial comfort vignette shader mesh.
- * Attach to the active camera at z = -0.35 (just beyond near=0.3).
+ * Creates a clip-space full-frustum radial comfort vignette shader mesh.
+ * Renders directly in NDC [-1, +1] for each eye with ZERO stereo vergence disparity
+ * and 100% peripheral coverage at any headset FOV (>= 104 deg).
  */
 export function createComfortVignette() {
   const uniforms = {
@@ -123,7 +115,7 @@ export function createComfortVignette() {
       varying vec2 vUv;
       void main() {
         vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        gl_Position = vec4(position.xy * 2.0, -0.999, 1.0);
       }
     `,
     fragmentShader: `
@@ -138,9 +130,9 @@ export function createComfortVignette() {
       }
     `
   });
-  const mesh = new T.Mesh(new T.PlaneGeometry(1.1, 1.1), mat);
+  const mesh = new T.Mesh(new T.PlaneGeometry(1, 1), mat);
   mesh.name = 'VRComfortVignette';
-  mesh.position.set(0, 0, -0.34);
+  mesh.userData.clipSpaceOverlay = true;
   mesh.renderOrder = 999;
   mesh.frustumCulled = false;
   mesh.visible = false;

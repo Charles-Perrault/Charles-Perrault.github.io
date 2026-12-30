@@ -15,27 +15,45 @@ export const DEFAULT_AVATAR_CONFIG = Object.freeze({
   showHeadInFirstPerson: false
 });
 
+// Pre-allocated scratch temporaries (0 per-frame heap allocations in update())
 const _a = new T.Vector3();
 const _b = new T.Vector3();
 const _c = new T.Vector3();
 const _d = new T.Vector3();
-const _e = new T.Vector3();
+const _torsoRight = new T.Vector3();
+const _torsoFwd = new T.Vector3();
+const _leftKneePole = new T.Vector3();
+const _rightKneePole = new T.Vector3();
+const _shoulderCenter = new T.Vector3();
+const _leftElbowPole = new T.Vector3();
+const _rightElbowPole = new T.Vector3();
+const _spineDir = new T.Vector3();
+const _spineNorm = new T.Vector3();
 const _up = new T.Vector3(0, 1, 0);
 const _yAxis = new T.Vector3(0, 1, 0);
-const _qTmp = new T.Quaternion();
+const _qTorso = new T.Quaternion();
+const _qTilt = new T.Quaternion();
 const _eulerTmp = new T.Euler(0, 0, 0, 'YXZ');
+
+// Reusable proportions object to avoid per-frame object allocations
+const _props = {
+  heightM: 1.78,
+  eyeHeight: 1.78 * 0.935,
+  headRadius: 1.78 * 0.062,
+  neckLen: 1.78 * 0.065,
+  torsoLen: 1.78 * 0.295,
+  shoulderHalfWidth: 1.78 * 0.118,
+  hipHalfWidth: 1.78 * 0.068,
+  upperArmLen: 1.78 * 0.168,
+  forearmLen: 1.78 * 0.155,
+  thighLen: 1.78 * 0.245,
+  shinLen: 1.78 * 0.240,
+  footHeight: 1.78 * 0.048
+};
 
 /**
  * Analytic 2-bone IK solver using the Law of Cosines.
  * Pure math (usable in Node unit tests and browser).
- * @param {THREE.Vector3} root - Hip or shoulder position in rig space
- * @param {THREE.Vector3} target - Ankle or wrist target in rig space
- * @param {THREE.Vector3} poleDir - Preferred bend direction (knee forward/out, elbow back/out)
- * @param {number} len1 - Upper segment length (thigh / upper arm)
- * @param {number} len2 - Lower segment length (shin / forearm)
- * @param {THREE.Vector3} [outMid] - Optional output vector for mid joint (knee / elbow)
- * @param {THREE.Vector3} [outEnd] - Optional output vector for clamped end effector
- * @returns {{ mid: THREE.Vector3, end: THREE.Vector3, reachRatio: number }}
  */
 export function solveTwoBoneIK(root, target, poleDir, len1, len2, outMid = new T.Vector3(), outEnd = new T.Vector3()) {
   const maxReach = Math.max(0.001, (len1 + len2) * 0.996);
@@ -45,24 +63,21 @@ export function solveTwoBoneIK(root, target, poleDir, len1, len2, outMid = new T
   const rawDist = _a.length();
   const clampedDist = Math.min(maxReach, Math.max(minReach, rawDist));
   if (rawDist > 1e-5) {
-    _a.multiplyScalar(1 / rawDist); // unit dir root -> target
+    _a.multiplyScalar(1 / rawDist);
   } else {
     _a.set(0, -1, 0);
   }
   outEnd.copy(root).addScaledVector(_a, clampedDist);
 
-  // Project poleDir perpendicular to root->target axis
   _b.copy(poleDir);
   const proj = _b.dot(_a);
   _b.addScaledVector(_a, -proj);
   if (_b.lengthSq() < 1e-6) {
-    // Fallback orthogonal axis
     _b.set(0, 0, -1).addScaledVector(_a, -_a.z);
     if (_b.lengthSq() < 1e-6) _b.set(1, 0, 0);
   }
   _b.normalize();
 
-  // Law of cosines for angle at root
   const cosAngle = Math.max(-1, Math.min(1, (len1 * len1 + clampedDist * clampedDist - len2 * len2) / (2 * len1 * clampedDist)));
   const along = len1 * cosAngle;
   const perp = len1 * Math.sqrt(Math.max(0, 1 - cosAngle * cosAngle));
@@ -71,25 +86,28 @@ export function solveTwoBoneIK(root, target, poleDir, len1, len2, outMid = new T
   return { mid: outMid, end: outEnd, reachRatio: rawDist / maxReach };
 }
 
+function fillProportions(heightM, out) {
+  const h = Math.max(1.4, Math.min(2.1, Number(heightM) || 1.78));
+  out.heightM = h;
+  out.eyeHeight = h * 0.935;
+  out.headRadius = h * 0.062;
+  out.neckLen = h * 0.065;
+  out.torsoLen = h * 0.295;
+  out.shoulderHalfWidth = h * 0.118;
+  out.hipHalfWidth = h * 0.068;
+  out.upperArmLen = h * 0.168;
+  out.forearmLen = h * 0.155;
+  out.thighLen = h * 0.245;
+  out.shinLen = h * 0.240;
+  out.footHeight = h * 0.048;
+  return out;
+}
+
 /**
  * Computes anatomical proportions from total avatar height (meters).
  */
 export function computeProportions(heightM = 1.78) {
-  const h = Math.max(1.4, Math.min(2.1, Number(heightM) || 1.78));
-  return {
-    heightM: h,
-    eyeHeight: h * 0.935,
-    headRadius: h * 0.062,
-    neckLen: h * 0.065,
-    torsoLen: h * 0.295,
-    shoulderHalfWidth: h * 0.118,
-    hipHalfWidth: h * 0.068,
-    upperArmLen: h * 0.168,
-    forearmLen: h * 0.155,
-    thighLen: h * 0.245,
-    shinLen: h * 0.240,
-    footHeight: h * 0.048
-  };
+  return fillProportions(heightM, {});
 }
 
 function orientLimbSegment(mesh, from, to, radius = 1) {
@@ -102,7 +120,7 @@ function orientLimbSegment(mesh, from, to, radius = 1) {
 }
 
 /**
- * Builds a clean, generic, adjustable full-body skate avatar in VR rig local space
+ * Builds a clean, generic, adjustable full-body skate avatar in board-body local space
  * (origin y=0 is the top of the skateboard deck, -Z is riding forward).
  */
 export function createSkateAvatar(initialConfig = {}) {
@@ -133,13 +151,11 @@ export function createSkateAvatar(initialConfig = {}) {
     return m;
   };
 
-  // Pelvis & Torso
   const pelvis = mkMesh(boxGeo, mats.pants, 'Pelvis');
   const torso = mkMesh(boxGeo, mats.jacket, 'Torso');
   const collar = mkMesh(cylGeo, mats.stripe, 'Collar');
   const neck = mkMesh(cylGeo, mats.skin, 'Neck');
 
-  // Head group (hidden in 1st-person VR to avoid near-plane clipping)
   const headGroup = new T.Group();
   headGroup.name = 'AvatarHead';
   const cranium = mkMesh(sphGeo, mats.skin, 'Cranium');
@@ -151,7 +167,6 @@ export function createSkateAvatar(initialConfig = {}) {
   visor.scale.set(0.14, 0.035, 0.06);
   headGroup.add(cranium, helmet, visor);
 
-  // Shoulders, Arms, Hands
   const leftShoulder = mkMesh(sphGeo, mats.jacket, 'LeftShoulder');
   const rightShoulder = mkMesh(sphGeo, mats.jacket, 'RightShoulder');
   const leftUpperArm = mkMesh(cylGeo, mats.jacket, 'LeftUpperArm');
@@ -179,7 +194,6 @@ export function createSkateAvatar(initialConfig = {}) {
   const leftHand = buildHand('Left');
   const rightHand = buildHand('Right');
 
-  // Legs & Skate Shoes
   const leftHip = mkMesh(sphGeo, mats.pants, 'LeftHip');
   const rightHip = mkMesh(sphGeo, mats.pants, 'RightHip');
   const leftThigh = mkMesh(cylGeo, mats.pants, 'LeftThigh');
@@ -212,7 +226,6 @@ export function createSkateAvatar(initialConfig = {}) {
     leftShoe, rightShoe
   );
 
-  // Reusable solve state (also exported for telemetry/tests)
   const joints = {
     headPos: new T.Vector3(),
     neckPos: new T.Vector3(),
@@ -246,32 +259,23 @@ export function createSkateAvatar(initialConfig = {}) {
   }
 
   /**
-   * Updates the 3-point IK full-body avatar in VR rig local space.
-   * @param {object} pose - {
-   *   headPos: Vector3, headQuat: Quaternion,
-   *   leftHandPos?: Vector3, leftHandQuat?: Quaternion, leftTracked?: boolean,
-   *   rightHandPos?: Vector3, rightHandQuat?: Quaternion, rightTracked?: boolean,
-   *   firstPerson?: boolean, steer?: number, charge?: number, pushing?: number,
-   *   grounded?: boolean, speed?: number, dt?: number
-   * }
+   * Updates the 3-point IK full-body avatar in board-body local space.
+   * Zero per-frame heap allocations.
    */
   function update(pose) {
-    const p = computeProportions(config.heightM);
-    const stanceSign = config.stance === 'goofy' ? -1 : 1; // +1 regular (left fwd), -1 goofy (right fwd)
+    const p = fillProportions(config.heightM, _props);
+    const stanceSign = config.stance === 'goofy' ? -1 : 1;
     joints.stanceSign = stanceSign;
     const dt = Math.min(0.05, Math.max(0.001, pose.dt ?? 0.016));
 
-    // 1. Head pose (tracked HMD or simulated FP camera)
+    // 1. Head pose (in board-body local space)
     const hp = joints.headPos.copy(pose.headPos);
     const hq = pose.headQuat;
     _eulerTmp.setFromQuaternion(hq, 'YXZ');
     const headYaw = _eulerTmp.y;
 
-    // Natural sideways skate torso yaw (~42 deg turned toward open side) blended with head yaw
-    // Regular: chest faces +X (-PI/2 is right, wait: +Y yaw rotates -Z toward -X, so -0.72 rad turns chest toward +X)
     const naturalStanceYaw = -stanceSign * 0.72;
     const yawDiff = Math.atan2(Math.sin(headYaw - naturalStanceYaw), Math.cos(headYaw - naturalStanceYaw));
-    // Keep neck twist realistic (<= 55 deg) by rotating torso if head turns far
     const maxNeckTwist = 0.95;
     let torsoYaw = naturalStanceYaw;
     if (Math.abs(yawDiff) > maxNeckTwist) {
@@ -281,10 +285,9 @@ export function createSkateAvatar(initialConfig = {}) {
     }
     joints.torsoYaw = torsoYaw;
 
-    // Torso basis vectors in rig space
     const sinT = Math.sin(torsoYaw), cosT = Math.cos(torsoYaw);
-    const torsoRight = _e.set(cosT, 0, -sinT); // +X rotated by torsoYaw
-    const torsoFwd = new T.Vector3(-sinT, 0, -cosT); // -Z rotated by torsoYaw
+    _torsoRight.set(cosT, 0, -sinT);
+    _torsoFwd.set(-sinT, 0, -cosT);
 
     // 2. Neck, Chest, and Pelvis placement from head height (3-point IK spine approximation)
     const crouchExtra = Math.min(0.28, Math.max(0, (pose.charge || 0) * 0.045));
@@ -301,7 +304,6 @@ export function createSkateAvatar(initialConfig = {}) {
     const rawPelvisY = joints.neckPos.y - p.torsoLen;
     const pelvisY = Math.max(minPelvisY, Math.min(maxPelvisY, rawPelvisY));
 
-    // Slight carve lean shifted into pelvis/chest
     const steerLean = Math.max(-0.18, Math.min(0.18, -(pose.steer || 0) * 0.11));
     joints.pelvisPos.set(
       hp.x * 0.45 + steerLean * 0.25,
@@ -309,12 +311,11 @@ export function createSkateAvatar(initialConfig = {}) {
       hp.z * 0.35
     );
 
-    // 3. Board-aligned feet targets (y = p.footHeight is ankle height when sole sits on y = 0 deck)
+    // 3. Board-aligned feet targets (y = p.footHeight when sole sits on y = 0 deck)
     const frontZ = -0.45;
     const backZ = 0.43;
     const airTuck = pose.grounded === false ? 0.09 : 0;
 
-    // Push-leg kick animation when accelerating on ground
     const isPushing = pose.grounded !== false && (pose.pushing || 0) > 0.05;
     if (isPushing) {
       pushPhase += dt * Math.min(11, 4.5 + (pose.speed || 0) * 0.4);
@@ -327,75 +328,79 @@ export function createSkateAvatar(initialConfig = {}) {
     if (leftIsFront) {
       joints.leftAnklePos.set(-0.02, p.footHeight + airTuck, frontZ);
       joints.rightAnklePos.set(
-        0.03 + (isPushing ? 0.24 : 0),
-        p.footHeight + airTuck + (isPushing ? Math.max(0, -pushSwing) * 0.09 : 0),
-        backZ + (isPushing ? pushSwing * 0.28 : 0)
+        0.03 + (isPushing ? 0.14 : 0),
+        p.footHeight + airTuck + (isPushing ? Math.max(0, -pushSwing) * 0.08 : 0),
+        backZ + (isPushing ? pushSwing * 0.11 : 0)
       );
     } else {
       joints.rightAnklePos.set(0.02, p.footHeight + airTuck, frontZ);
       joints.leftAnklePos.set(
-        -0.03 - (isPushing ? 0.24 : 0),
-        p.footHeight + airTuck + (isPushing ? Math.max(0, -pushSwing) * 0.09 : 0),
-        backZ + (isPushing ? pushSwing * 0.28 : 0)
+        -0.03 - (isPushing ? 0.14 : 0),
+        p.footHeight + airTuck + (isPushing ? Math.max(0, -pushSwing) * 0.08 : 0),
+        backZ + (isPushing ? pushSwing * 0.11 : 0)
       );
     }
 
     // 4. Hips & 2-bone Leg IK
-    joints.leftHipPos.copy(joints.pelvisPos).addScaledVector(torsoRight, -p.hipHalfWidth);
-    joints.rightHipPos.copy(joints.pelvisPos).addScaledVector(torsoRight, p.hipHalfWidth);
+    joints.leftHipPos.copy(joints.pelvisPos).addScaledVector(_torsoRight, -p.hipHalfWidth);
+    joints.rightHipPos.copy(joints.pelvisPos).addScaledVector(_torsoRight, p.hipHalfWidth);
 
-    const leftKneePole = new T.Vector3().copy(torsoFwd).addScaledVector(torsoRight, -0.35).normalize();
-    const rightKneePole = new T.Vector3().copy(torsoFwd).addScaledVector(torsoRight, 0.35).normalize();
-    solveTwoBoneIK(joints.leftHipPos, joints.leftAnklePos, leftKneePole, p.thighLen, p.shinLen, joints.leftKneePos, joints.leftAnklePos);
-    solveTwoBoneIK(joints.rightHipPos, joints.rightAnklePos, rightKneePole, p.thighLen, p.shinLen, joints.rightKneePos, joints.rightAnklePos);
+    _leftKneePole.copy(_torsoFwd).addScaledVector(_torsoRight, -0.35).normalize();
+    _rightKneePole.copy(_torsoFwd).addScaledVector(_torsoRight, 0.35).normalize();
+    solveTwoBoneIK(joints.leftHipPos, joints.leftAnklePos, _leftKneePole, p.thighLen, p.shinLen, joints.leftKneePos, joints.leftAnklePos);
+    solveTwoBoneIK(joints.rightHipPos, joints.rightAnklePos, _rightKneePole, p.thighLen, p.shinLen, joints.rightKneePos, joints.rightAnklePos);
 
     // 5. Shoulders & 2-bone Arm IK (driven by tracked Left/Right WebXR hands)
     const shoulderY = joints.neckPos.y - p.torsoLen * 0.12;
-    const shoulderCenter = new T.Vector3(joints.chestPos.x, shoulderY, joints.chestPos.z);
-    joints.leftShoulderPos.copy(shoulderCenter).addScaledVector(torsoRight, -p.shoulderHalfWidth);
-    joints.rightShoulderPos.copy(shoulderCenter).addScaledVector(torsoRight, p.shoulderHalfWidth);
+    _shoulderCenter.set(joints.chestPos.x, shoulderY, joints.chestPos.z);
+    joints.leftShoulderPos.copy(_shoulderCenter).addScaledVector(_torsoRight, -p.shoulderHalfWidth);
+    joints.rightShoulderPos.copy(_shoulderCenter).addScaledVector(_torsoRight, p.shoulderHalfWidth);
 
-    // Default natural skate balance hand poses when controllers aren't tracked
     const balanceSway = Math.sin((pose.speed || 0) * 0.4) * 0.04;
     if (pose.leftTracked && pose.leftHandPos) {
       joints.leftHandPos.copy(pose.leftHandPos);
     } else {
       joints.leftHandPos.copy(joints.leftShoulderPos)
-        .addScaledVector(torsoRight, -0.22)
-        .addScaledVector(torsoFwd, 0.14)
-        .add(new T.Vector3(0, -0.22 + balanceSway, 0));
+        .addScaledVector(_torsoRight, -0.22)
+        .addScaledVector(_torsoFwd, 0.14);
+      joints.leftHandPos.y += -0.22 + balanceSway;
     }
     if (pose.rightTracked && pose.rightHandPos) {
       joints.rightHandPos.copy(pose.rightHandPos);
     } else {
       joints.rightHandPos.copy(joints.rightShoulderPos)
-        .addScaledVector(torsoRight, 0.22)
-        .addScaledVector(torsoFwd, 0.14)
-        .add(new T.Vector3(0, -0.22 - balanceSway, 0));
+        .addScaledVector(_torsoRight, 0.22)
+        .addScaledVector(_torsoFwd, 0.14);
+      joints.rightHandPos.y += -0.22 - balanceSway;
     }
 
-    const leftElbowPole = new T.Vector3().copy(torsoRight).multiplyScalar(-0.75).addScaledVector(torsoFwd, -0.55).add(new T.Vector3(0, -0.45, 0)).normalize();
-    const rightElbowPole = new T.Vector3().copy(torsoRight).multiplyScalar(0.75).addScaledVector(torsoFwd, -0.55).add(new T.Vector3(0, -0.45, 0)).normalize();
-    solveTwoBoneIK(joints.leftShoulderPos, joints.leftHandPos, leftElbowPole, p.upperArmLen, p.forearmLen, joints.leftElbowPos, joints.leftHandPos);
-    solveTwoBoneIK(joints.rightShoulderPos, joints.rightHandPos, rightElbowPole, p.upperArmLen, p.forearmLen, joints.rightElbowPos, joints.rightHandPos);
+    _leftElbowPole.copy(_torsoRight).multiplyScalar(-0.75).addScaledVector(_torsoFwd, -0.55);
+    _leftElbowPole.y -= 0.45;
+    _leftElbowPole.normalize();
+    _rightElbowPole.copy(_torsoRight).multiplyScalar(0.75).addScaledVector(_torsoFwd, -0.55);
+    _rightElbowPole.y -= 0.45;
+    _rightElbowPole.normalize();
+    solveTwoBoneIK(joints.leftShoulderPos, joints.leftHandPos, _leftElbowPole, p.upperArmLen, p.forearmLen, joints.leftElbowPos, joints.leftHandPos);
+    solveTwoBoneIK(joints.rightShoulderPos, joints.rightHandPos, _rightElbowPole, p.upperArmLen, p.forearmLen, joints.rightElbowPos, joints.rightHandPos);
 
     // 6. Apply transforms to meshes
-    const spineDir = new T.Vector3().subVectors(joints.neckPos, joints.pelvisPos);
-    const spineLen = Math.max(0.18, spineDir.length());
-    const torsoQ = _qTmp.setFromAxisAngle(_up, torsoYaw);
-    const tiltQ = new T.Quaternion().setFromUnitVectors(_up, spineDir.clone().normalize());
-    const bodyQ = tiltQ.multiply(torsoQ);
+    _spineDir.subVectors(joints.neckPos, joints.pelvisPos);
+    const spineLen = Math.max(0.18, _spineDir.length());
+    _spineNorm.copy(_spineDir).multiplyScalar(1 / spineLen);
+    _qTorso.setFromAxisAngle(_up, torsoYaw);
+    _qTilt.setFromUnitVectors(_up, _spineNorm);
+    _qTilt.multiply(_qTorso); // _qTilt now holds bodyQ
 
     pelvis.position.copy(joints.pelvisPos);
-    pelvis.quaternion.copy(bodyQ);
+    pelvis.quaternion.copy(_qTilt);
     pelvis.scale.set(p.hipHalfWidth * 2.35, p.torsoLen * 0.24, p.hipHalfWidth * 1.65);
 
-    torso.position.copy(joints.pelvisPos).addScaledVector(spineDir, 0.56);
-    torso.quaternion.copy(bodyQ);
+    torso.position.copy(joints.pelvisPos).addScaledVector(_spineDir, 0.56);
+    torso.quaternion.copy(_qTilt);
     torso.scale.set(p.shoulderHalfWidth * 1.95, spineLen * 0.72, p.hipHalfWidth * 1.55);
 
-    collar.position.copy(joints.neckPos).add(new T.Vector3(0, -0.02, 0));
-    collar.quaternion.copy(bodyQ);
+    collar.position.set(joints.neckPos.x, joints.neckPos.y - 0.02, joints.neckPos.z);
+    collar.quaternion.copy(_qTilt);
     collar.scale.set(p.headRadius * 0.85, 0.04, p.headRadius * 0.85);
 
     orientLimbSegment(neck, joints.neckPos, hp, p.headRadius * 0.45);
@@ -419,10 +424,10 @@ export function createSkateAvatar(initialConfig = {}) {
 
     leftHand.position.copy(joints.leftHandPos);
     if (pose.leftTracked && pose.leftHandQuat) leftHand.quaternion.copy(pose.leftHandQuat);
-    else leftHand.quaternion.copy(bodyQ);
+    else leftHand.quaternion.copy(_qTilt);
     rightHand.position.copy(joints.rightHandPos);
     if (pose.rightTracked && pose.rightHandQuat) rightHand.quaternion.copy(pose.rightHandQuat);
-    else rightHand.quaternion.copy(bodyQ);
+    else rightHand.quaternion.copy(_qTilt);
 
     leftHip.position.copy(joints.leftHipPos); leftHip.scale.setScalar(legR * 1.1);
     rightHip.position.copy(joints.rightHipPos); rightHip.scale.setScalar(legR * 1.1);
@@ -433,7 +438,6 @@ export function createSkateAvatar(initialConfig = {}) {
     orientLimbSegment(leftShin, joints.leftKneePos, joints.leftAnklePos, legR * 0.82);
     orientLimbSegment(rightShin, joints.rightKneePos, joints.rightAnklePos, legR * 0.82);
 
-    // Board-aligned skate shoes (planted on deck y=0, angled in skate stance)
     leftShoe.position.set(joints.leftAnklePos.x, Math.max(0, joints.leftAnklePos.y - p.footHeight), joints.leftAnklePos.z);
     rightShoe.position.set(joints.rightAnklePos.x, Math.max(0, joints.rightAnklePos.y - p.footHeight), joints.rightAnklePos.z);
     if (leftIsFront) {
@@ -447,5 +451,5 @@ export function createSkateAvatar(initialConfig = {}) {
     return joints;
   }
 
-  return { root, config, joints, setConfig, update };
+  return { root, config, joints, leftShoe, rightShoe, setConfig, update };
 }

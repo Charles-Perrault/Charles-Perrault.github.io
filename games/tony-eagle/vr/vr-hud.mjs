@@ -1,13 +1,19 @@
 // Diegetic Left-Wrist HUD for Immersive WebXR Sessions
+// Normalizes orientation across xr-standard Touch controller gripSpace vs native XRHand metacarpal axes.
 import * as T from './vendor/three.module.js';
 
 export function createWristHUD() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 320;
-  canvas.height = 176;
-  const ctx = canvas.getContext('2d');
-  const tex = new T.CanvasTexture(canvas);
-  tex.colorSpace = T.NoColorSpace;
+  let canvas = null;
+  let ctx = null;
+  let tex = null;
+  if (typeof document !== 'undefined') {
+    canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 176;
+    ctx = canvas.getContext('2d');
+    tex = new T.CanvasTexture(canvas);
+    tex.colorSpace = T.NoColorSpace;
+  }
 
   const mat = new T.MeshBasicMaterial({
     map: tex,
@@ -20,22 +26,29 @@ export function createWristHUD() {
 
   let lastKey = '';
 
-  function update({ visible, score = 0, speed = 0, botEnabled = true, lastTrick = '', horizonLock = 'full', handPos, handQuat }) {
+  function update({ visible, score = 0, speed = 0, botEnabled = true, lastTrick = '', horizonLock = 'full', handPos, handQuat, handMode = 'controller' }) {
     panel.visible = Boolean(visible);
     if (!panel.visible) return;
 
     if (handPos && handQuat) {
       panel.position.copy(handPos);
       panel.quaternion.copy(handQuat);
-      // Offset slightly above the back of the left wrist/forearm
-      panel.translateY(0.065);
-      panel.translateZ(0.05);
-      panel.rotateX(-Math.PI * 0.35);
+      if (handMode === 'hand') {
+        // XRHand metacarpal +Y is dorsal (back of hand), -Z is toward fingertips
+        panel.translateY(0.055);
+        panel.translateZ(0.075);
+        panel.rotateX(-Math.PI * 0.45);
+      } else {
+        // xr-standard Touch controller gripSpace
+        panel.translateY(0.065);
+        panel.translateZ(0.05);
+        panel.rotateX(-Math.PI * 0.35);
+      }
     }
 
     const s = Math.round(score);
     const spd = Math.round(speed * 10) / 10;
-    const key = `${s}|${spd}|${botEnabled}|${lastTrick}|${horizonLock}`;
+    const key = `${s}|${spd}|${botEnabled}|${lastTrick}|${horizonLock}|${handMode}`;
     if (key === lastKey || !ctx) return;
     lastKey = key;
 
@@ -48,7 +61,7 @@ export function createWristHUD() {
 
     ctx.fillStyle = '#9fe6d1';
     ctx.font = 'bold 18px monospace';
-    ctx.fillText('TONY EAGLE VR · 3-PT IK', 16, 30);
+    ctx.fillText(handMode === 'hand' ? 'TONY EAGLE VR · XRHAND' : 'TONY EAGLE VR · 3-PT IK', 16, 30);
 
     ctx.fillStyle = '#ffdf6f';
     ctx.font = 'bold 42px monospace';
