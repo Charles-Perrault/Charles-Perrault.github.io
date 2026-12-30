@@ -13,6 +13,7 @@ h1,h2,p{margin:0}h1{font-size:13px;letter-spacing:.12em}#score{font:bold 32px/1.
 button,a,select{border:1px solid #b4c4b5;background:#d8e1ce;color:#15241d;padding:4px 9px;font:inherit;text-decoration:none;height:29px}
 button,a,select{cursor:pointer}:focus-visible{outline:2px solid #ffdf6f;outline-offset:2px}
 #bot-toggle[data-active="false"]{background:#f2d29b;color:#23180a}
+#enter-vr{background:#8fe0c6;color:#0e231c;font-weight:bold}
 #about{margin-left:auto;color:#c2cdc3} @media(max-width:520px){#about{width:100%;margin:0}#moves{top:190px;left:12px;right:auto;width:min(256px,65vw)}#move-list li:nth-child(n+3){display:none}}
 </style></head>
 <body><canvas id="game" tabindex="0" aria-label="Tony Eagle skater riding the park"></canvas>
@@ -21,7 +22,7 @@ button,a,select{cursor:pointer}:focus-visible{outline:2px solid #ffdf6f;outline-
 <footer id="bar"><label>Skater <select id="generation" disabled aria-label="Skater generation"></select></label>
 <label>Start <select id="spawn" disabled aria-label="Start location"><option value="home">Usual spot (cove)</option><option value="plaza">Flat plaza</option><option value="random">Random park spot</option></select></label>
 <button id="bot-toggle" type="button" data-active="true" disabled title="Press K to toggle bot controller on/off">Bot: ON (K)</button>
-<button id="restart" type="button" disabled>Restart</button><button id="pause" type="button" disabled>Pause</button><a href="../" id="exit">Back to Tony Eagle</a>
+<button id="restart" type="button" disabled>Restart</button><button id="pause" type="button" disabled>Pause</button><a href="../vr/" id="enter-vr" target="_blank" rel="noopener noreferrer">Enter VR</a><a href="../" id="exit">Back to Tony Eagle</a>
 <span id="about">GloveGames park · Three.js sim · Unranked</span></footer>
 <p id="load" role="status">Loading the park and saved skaters…</p>
 <script type="module" src="./watch.mjs?v=tony-ai-16"></script></body></html>
