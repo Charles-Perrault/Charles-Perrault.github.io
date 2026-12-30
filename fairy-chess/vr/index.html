@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Fairy Chess VR — Desktop, 2D &amp; WebXR Tabletop</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='12' fill='%23161d27'/><text x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='38' fill='%23f4c15d'>&#x265E;</text></svg>">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three/three.module.js",
+      "three/addons/": "./vendor/three/addons/"
+    }
+  }
+  </script>
+  <script src="vendor/engine/neural-weights.js"></script>
+  <script src="vendor/engine/neural-rect-weights.js"></script>
+  <script src="vendor/engine/neural-rect-base-weights.js"></script>
+  <script src="vendor/engine/neural-trained-weights.js"></script>
+  <script src="vendor/engine/engine.js"></script>
+  <script src="vendor/engine/eval-display-model.js"></script>
+  <script src="vendor/engine/eval-display.js"></script>
+  <script type="module" src="src/main.mjs"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <section class="stage-pane" aria-label="Fairy Chess Stage">
+      <header class="topbar">
+        <div class="brand-pill">
+          <h1>Fairy Chess VR</h1>
+          <span id="board-size-tag" class="size-tag">12 &times; 12</span>
+          <a href="../" style="color:#98a9be;font-size:12px;text-decoration:none;border-left:1px solid #2c3a4f;padding-left:8px" title="Return to standalone 2D Fairy Chess">2D Engine</a>
+        </div>
+        <div class="view-bar" role="group" aria-label="View mode">
+          <button type="button" id="view-3d-btn" aria-pressed="true">3D / VR</button>
+          <button type="button" id="view-2d-btn" aria-pressed="false">2D Board</button>
+          <button type="button" id="view-gallery-btn" aria-pressed="false">Piece Gallery</button>
+        </div>
+        <div class="camera-bar" id="camera-bar" aria-label="Camera presets">
+          <button type="button" id="cam-white">White</button>
+          <button type="button" id="cam-black">Black</button>
+          <button type="button" id="cam-iso">Iso</button>
+          <button type="button" id="cam-top">Top</button>
+        </div>
+        <div class="xr-bar">
+          <span id="xr-status-badge" class="xr-badge" data-state="desktop">Desktop 3D Mode</span>
+          <button type="button" id="vr-toggle-btn" class="vr-btn" disabled>Enter VR</button>
+        </div>
+      </header>
+      <div id="viewport"></div>
+      <div id="board-2d-wrap" class="board-2d-wrap" hidden>
+        <div id="board-2d" class="board-2d" aria-label="2D Chessboard with 3D-rendered piece sprites"></div>
+      </div>
+      <div id="gallery-wrap" class="gallery-wrap" hidden>
+        <div class="gallery-head">
+          <div>
+            <h2>Bespoke 3D Piece Gallery</h2>
+            <p class="hint">Every built-in orthodox and fairy piece is individually sculpted in 3D and rendered directly for both VR tabletop and 2D board clarity.</p>
+          </div>
+          <span id="gallery-count" class="size-tag">26 built-in sculptures</span>
+        </div>
+        <div id="gallery-grid" class="gallery-grid" aria-label="Piece gallery"></div>
+      </div>
+    </section>
+
+    <aside class="sidebar" aria-label="Game and VR Controls">
+      <div class="tabs">
+        <button type="button" id="play-tab" aria-pressed="true">Play</button>
+        <button type="button" id="setup-tab" aria-pressed="false">Setup</button>
+      </div>
+
+      <section class="panel-section" id="play-panel">
+        <div class="turn-card">
+          <span id="turn-dot" class="turn-dot"></span>
+          <div>
+            <h2 id="status-headline" aria-live="polite">White to move</h2>
+            <p id="status-detail">Pick up or click a piece to see its legal moves.</p>
+          </div>
+        </div>
+
+        <div class="eval-wrap">
+          <div id="eval-bar" class="eval-bar" role="img" aria-label="Engine evaluation">
+            <span id="eval-label" class="eval-label">0.0</span>
+          </div>
+        </div>
+
+        <label class="field">Variant Layout
+          <select id="quick-layout">
+            <option value="fairy" selected>Fairy Chess &middot; 12&times;12</option>
+            <option value="classic">Classic &middot; 8&times;8</option>
+            <option value="960">Chess960 &middot; 8&times;8</option>
+            <option value="fairy960">Fairy Random &middot; 10&times;10</option>
+            <option value="duel">Maharaja Duel &middot; 6&times;6</option>
+            <option value="maharaja">Maharaja &amp; Sepoys &middot; 8&times;8</option>
+            <option value="twins">Twin Maharajas &middot; 8&times;8</option>
+            <option value="almost">Almost Chess &middot; 8&times;8</option>
+            <option value="grand">Grand Chess &middot; 10&times;10</option>
+            <option value="big">Big Board &middot; 16&times;16</option>
+            <option value="crossing">Riders' Crossing &middot; 8&times;8</option>
+            <option value="citadel">Citadel &middot; 24&times;24</option>
+            <option value="vanguard-duel">Vanguard Duel &middot; 8&times;8 (Opt-In)</option>
+          </select>
+        </label>
+
+        <label class="field">Play Mode
+          <select id="opponent">
+            <option value="black" selected>Computer plays Black</option>
+            <option value="white">Computer plays White</option>
+            <option value="none">Two players (local / tabletop)</option>
+            <option value="both">Engine vs. engine</option>
+          </select>
+        </label>
+
+        <div id="engine-settings" class="panel-section">
+          <div class="row">
+            <label class="field" id="white-skill-field">White engine
+              <select id="white-skill">
+                <option value="beginner">Beginner</option>
+                <option value="quick">Neural Quick</option>
+                <option value="club" selected>Club</option>
+                <option value="strong">Strong</option>
+                <option value="deep">Deep</option>
+              </select>
+            </label>
+            <label class="field" id="black-skill-field">Black engine
+              <select id="black-skill">
+                <option value="beginner">Beginner</option>
+                <option value="quick">Neural Quick</option>
+                <option value="club" selected>Club</option>
+                <option value="strong">Strong</option>
+                <option value="deep">Deep</option>
+              </select>
+            </label>
+          </div>
+          <div class="row">
+            <label class="field">Engine model
+              <select id="engine-model">
+                <option value="trained" selected>Trained (new)</option>
+                <option value="original">Original</option>
+              </select>
+            </label>
+            <label class="field">Engine pace
+              <select id="engine-speed">
+                <option value="300">Instant &middot; 0.3 s</option>
+                <option value="900" selected>Fast &middot; 0.9 s</option>
+                <option value="2000">Relaxed &middot; 2 s</option>
+                <option value="4000">Slow &middot; 4 s</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="row">
+          <button type="button" id="undo-btn">Undo</button>
+          <button type="button" id="restart-btn">Restart</button>
+          <button type="button" id="pause-btn" hidden>Pause engines</button>
+        </div>
+
+        <div class="cal-box">
+          <h3>VR Tabletop Calibration</h3>
+          <div class="row">
+            <button type="button" id="cal-seated" aria-pressed="true">Seated</button>
+            <button type="button" id="cal-standing" aria-pressed="false">Standing</button>
+            <button type="button" id="cal-auto">Auto H</button>
+            <button type="button" id="cal-flip">Flip</button>
+          </div>
+          <label class="slider-row">
+            <span>Table H</span>
+            <input id="vr-height-slider" type="range" min="0.55" max="1.25" step="0.01" value="0.74">
+            <span id="vr-height-val">74 cm</span>
+          </label>
+          <label class="slider-row">
+            <span>Scale</span>
+            <input id="vr-scale-slider" type="range" min="0.70" max="1.40" step="0.05" value="1.00">
+            <span id="vr-scale-val">1.00&times;</span>
+          </label>
+          <label class="field">VR Quality Profile
+            <select id="vr-quality-profile">
+              <option value="auto" selected>Auto (Detect Quest 2 / Quest 3 / Desktop)</option>
+              <option value="quest2">Quest 2 Conservative (72 Hz budget)</option>
+              <option value="quest3">Quest 3 Adaptive (Dynamic 90/72 Hz)</option>
+              <option value="desktop">Desktop High</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="moves-box">
+          <h3>Moves</h3>
+          <p id="empty-moves" class="hint">Your moves will appear here.</p>
+          <ol id="move-list"></ol>
+        </div>
+
+        <details class="guide">
+          <summary>Fairy pieces &amp; VR controls</summary>
+          <p><strong>Desktop:</strong> Click or drag-and-drop pieces on the 3D board, or switch to the 2D Board rendered directly from the 3D sculptures.</p>
+          <p><strong>WebXR VR:</strong> Point with controller ray and press trigger/squeeze to pick &amp; place, or pinch with tracked hands. Use the 3D side slate for Undo, Seated/Standing height, and Exit VR.</p>
+          <div id="fairy-legend"></div>
+        </details>
+      </section>
+
+      <section class="panel-section" id="setup-panel" hidden>
+        <form id="resize-form" class="row">
+          <label class="field">Width<input id="setup-width" type="number" min="4" max="24" value="12" required></label>
+          <label class="field">Height<input id="setup-height" type="number" min="4" max="24" value="12" required></label>
+          <button type="submit">Resize</button>
+        </form>
+        <label class="field">First move
+          <select id="first-turn"><option value="white">White</option><option value="black">Black</option></select>
+        </label>
+        <div class="row">
+          <button type="button" id="white-palette" aria-pressed="true">White pieces</button>
+          <button type="button" id="black-palette" aria-pressed="false">Black pieces</button>
+        </div>
+        <div id="palette" class="palette-grid" aria-label="Piece palette"></div>
+        <div class="row">
+          <button type="button" id="custom-piece-btn">+ Custom piece</button>
+          <button type="button" id="edit-custom-btn" hidden>Edit piece</button>
+        </div>
+        <label class="field">Preset layout
+          <select id="setup-layout">
+            <option value="fairy">Fairy Chess &middot; 12&times;12</option>
+            <option value="classic">Classic &middot; 8&times;8</option>
+            <option value="960">Chess960 &middot; 8&times;8</option>
+            <option value="fairy960">Fairy Random &middot; any size</option>
+            <option value="duel">Maharaja Duel &middot; 6&times;6</option>
+            <option value="maharaja">Maharaja &amp; Sepoys &middot; 8&times;8</option>
+            <option value="twins">Twin Maharajas &middot; 8&times;8</option>
+            <option value="almost">Almost Chess &middot; 8&times;8</option>
+            <option value="grand">Grand Chess &middot; 10&times;10</option>
+            <option value="big">Big Board &middot; 16&times;16</option>
+            <option value="crossing">Riders' Crossing &middot; 8&times;8</option>
+            <option value="citadel">Citadel &middot; 24&times;24</option>
+            <option value="vanguard-duel">Vanguard Duel &middot; 8&times;8 (Opt-In)</option>
+          </select>
+        </label>
+        <div class="row">
+          <button type="button" id="load-layout-btn">Load layout</button>
+          <button type="button" id="clear-board-btn">Clear board</button>
+        </div>
+        <p id="layout-hint" class="hint"></p>
+        <p id="setup-message" class="hint" aria-live="polite"></p>
+        <button type="button" id="play-position-btn" class="primary">Play this position</button>
+      </section>
+    </aside>
+  </div>
+
+  <dialog id="promotion-dialog" aria-labelledby="promotion-title">
+    <h2 id="promotion-title">Promote pawn</h2>
+    <div id="promotion-choices" class="row"></div>
+  </dialog>
+
+  <dialog id="piece-dialog" aria-labelledby="piece-dialog-title">
+    <form id="piece-form" class="panel-section">
+      <div class="row">
+        <h2 id="piece-dialog-title" style="margin:0">Create custom piece</h2>
+        <button type="button" id="close-piece-dialog" style="flex:0 0 36px">&times;</button>
+      </div>
+      <div class="row">
+        <label class="field">Name<input id="piece-name" required maxlength="28" placeholder="e.g. Wazir"></label>
+        <label class="field">Symbol<input id="piece-mark" required maxlength="2" pattern="[A-Za-z]{1,2}" placeholder="W"></label>
+        <label class="field">Value<input id="piece-value" type="number" required min="1" max="100" value="3"></label>
+      </div>
+      <div id="custom-rules"></div>
+      <button type="button" id="add-rule-btn">+ Add rule</button>
+      <p id="piece-error" class="hint"></p>
+      <button type="submit" class="primary">Save piece</button>
+    </form>
+  </dialog>
+</body>
+</html>
