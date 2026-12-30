@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tony Eagle VR · Desktop + WebXR</title><link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#222a29;color:#fff;font:13px/1.4 Tahoma,sans-serif}canvas{display:block;width:100%;height:100%;outline:none}
+#bar,#scoreboard,#moves,#load,#vr-panel{position:absolute;background:#171e1de8;color:#f3eee0;border:1px solid #86968b;padding:10px 12px}
+#bar{right:12px;left:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#scoreboard{top:12px;left:12px;width:min(320px,calc(100vw - 24px))}#moves{top:12px;right:12px;width:min(295px,44vw)}
+#load{left:50%;top:46%;width:min(360px,90%);transform:translate(-50%,-50%);text-align:center}
+#vr-panel{right:12px;bottom:64px;width:min(340px,calc(100vw - 24px));max-height:calc(100vh - 140px);overflow:auto;z-index:10}
+#vr-panel h2{font-size:13px;letter-spacing:.08em;color:#9fe6d1;margin:0 0 6px}
+#vr-panel .vr-note{font-size:11.5px;color:#d6e0d7;background:#202b29;border-left:3px solid #9fe6d1;padding:6px 8px;margin:0 0 8px}
+#vr-panel .vr-row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0}
+#vr-panel .vr-row label{font-size:12px;color:#e7e2d5}
+#vr-panel .vr-status{font-size:11.5px;color:#ffdf6f;margin-top:8px;border-top:1px solid #48544e;padding-top:6px}
+h1,h2,p{margin:0}h1{font-size:13px;letter-spacing:.12em}#score{font:bold 32px/1.1 monospace;color:#ffdf6f;margin:3px 0 4px}
+#ctrl-mode{margin-top:4px;font-size:11.5px;color:#9fe6d1}
+#move-list{list-style:none;margin:5px 0 0;padding:0}#move-list li{padding:4px 0;border-top:1px solid #58615c;display:flex;justify-content:space-between;gap:6px}#move-list b{color:#ffdf6f}
+button,a,select,input[type="color"]{border:1px solid #b4c4b5;background:#d8e1ce;color:#15241d;padding:4px 9px;font:inherit;text-decoration:none;height:29px}
+input[type="range"]{accent-color:#9fe6d1;width:130px}
+button,a,select{cursor:pointer}:focus-visible{outline:2px solid #ffdf6f;outline-offset:2px}
+#bot-toggle[data-active="false"]{background:#f2d29b;color:#23180a}
+#vr-enter{background:#8fe0c6;color:#0e231c;font-weight:bold}
+#vr-enter[data-active="true"]{background:#ffdf6f;color:#241c05}
+#vr-fp-toggle[data-active="true"]{background:#ffdf6f;color:#241c05}
+#about{margin-left:auto;color:#c2cdc3} @media(max-width:520px){#about{width:100%;margin:0}#moves{top:190px;left:12px;right:auto;width:min(256px,65vw)}#move-list li:nth-child(n+3){display:none}}
+</style></head>
+<body><canvas id="game" tabindex="0" aria-label="Tony Eagle skater riding the park"></canvas>
+<section id="scoreboard" aria-label="Bot and score"><h1>Tony Eagle VR</h1><p>Desktop + Native WebXR first-person skateboarding with 3-point Head+Hands IK avatar.</p><p id="bot-gen"></p><p id="score">0</p><p id="counts">Loading skater</p><p id="clock"></p><p id="ctrl-mode">Bot + You (WASD/Arrows blend · K toggles bot)</p></section>
+<section id="moves" aria-label="Scoring moves"><h2 style="font-size:13px">LINE LOG</h2><ol id="move-list"></ol></section>
+<aside id="vr-panel" hidden aria-label="VR comfort and avatar settings">
+  <h2>VR COMFORT &amp; AVATAR</h2>
+  <p class="vr-note"><strong>Quest 2 Tracking Note:</strong> Uses <strong>3-point Head + Hands IK</strong> (Touch controllers or native <code>XRHand</code> joints with pinch-to-ollie/brake/toggle; analog stick carving &amp; snap-turn require Touch controllers). Pelvis, torso, knees, and board-aligned feet are procedurally solved (no native lower-body trackers).</p>
+  <div class="vr-row"><label for="vr-horizon">Horizon-Lock</label><select id="vr-horizon"><option value="full">Full (Anti-flip comfort)</option><option value="gentle">Gentle (Slope tilt)</option><option value="board">Board (6-DOF veteran)</option></select></div>
+  <div class="vr-row"><label for="vr-snap">Snap-Turn</label><select id="vr-snap"><option value="30">30° Snap</option><option value="15">15° Snap</option><option value="45">45° Snap</option><option value="0">Off (Smooth)</option></select></div>
+  <div class="vr-row"><label for="vr-vignette">Comfort Vignette</label><select id="vr-vignette"><option value="medium">Medium</option><option value="low">Low</option><option value="high">High</option><option value="off">Off</option></select></div>
+  <div class="vr-row"><label for="vr-stance">Skate Stance</label><select id="vr-stance"><option value="regular">Regular (Left fwd)</option><option value="goofy">Goofy (Right fwd)</option></select></div>
+  <div class="vr-row"><label for="vr-height">Rider Height (<span id="vr-height-val">1.78</span>m)</label><input id="vr-height" type="range" min="1.45" max="2.05" step="0.01" value="1.78"></div>
+  <div class="vr-row"><label for="vr-jacket">Hoodie / Jacket</label><select id="vr-jacket"><option value="#2c6e7a">Teal</option><option value="#384554">Slate</option><option value="#8c4637">Rust</option><option value="#4c6b47">Olive</option><option value="#26292e">Charcoal</option></select></div>
+  <div class="vr-row"><label for="vr-pants">Pants</label><select id="vr-pants"><option value="#2a3340">Dark Denim</option><option value="#232629">Charcoal</option><option value="#6b5d49">Khaki</option><option value="#3d4f63">Blue Jeans</option></select></div>
+  <div class="vr-row"><button id="vr-recenter" type="button">Recenter / Calibrate (R)</button><button id="vr-panel-close" type="button">Close</button></div>
+  <p id="vr-status" class="vr-status">Checking WebXR…</p>
+</aside>
+<footer id="bar"><label>Skater <select id="generation" disabled aria-label="Skater generation"></select></label>
+<label>Start <select id="spawn" disabled aria-label="Start location"><option value="home">Usual spot (cove)</option><option value="plaza">Flat plaza</option><option value="random">Random park spot</option></select></label>
+<button id="bot-toggle" type="button" data-active="true" disabled title="Press K to toggle bot controller on/off">Bot: ON (K)</button>
+<button id="vr-enter" type="button" data-active="false" disabled title="Enter immersive WebXR VR session">Enter VR</button>
+<button id="vr-fp-toggle" type="button" data-active="false" disabled title="Preview first-person VR rider &amp; IK body on desktop (V)">1st-Person (V)</button>
+<button id="vr-settings-toggle" type="button" disabled title="VR comfort &amp; avatar settings">VR Settings</button>
+<button id="restart" type="button" disabled>Restart</button><button id="pause" type="button" disabled>Pause</button><a href="../" id="exit">Back to Tony Eagle</a>
+<span id="about">GloveGames park · Three.js + WebXR · 3-Pt IK</span></footer>
+<p id="load" role="status">Loading the park and saved skaters…</p>
+<script type="module" src="./watch.mjs?v=tony-vr-2"></script></body></html>
