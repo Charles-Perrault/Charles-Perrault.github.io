@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0a0f17" />
     <title>Cube Lab VR — Immersive 3D Simulation Room (Desktop + WebXR)</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23101a2c'/%3E%3Crect x='6' y='6' width='9' height='9' rx='2' fill='%234c8ef7'/%3E%3Crect x='17' y='6' width='9' height='9' rx='2' fill='%2322b874'/%3E%3Crect x='6' y='17' width='9' height='9' rx='2' fill='%23e2962e'/%3E%3Crect x='17' y='17' width='9' height='9' rx='2' fill='%23e8cb3d'/%3E%3C/svg%3E" />
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="styles.css?v=ord8-1" />
   </head>
   <body>
     <main class="vr-shell">
@@ -15,6 +15,17 @@
         tabindex="0"
         aria-label="Cube Lab VR 3D Simulation Room. Watch genuine Cube Lab puzzle simulations from any angle, orbit/zoom, or enter WebXR immersive-vr."
       ></canvas>
+
+      <div id="boot-overlay" class="boot-overlay" role="status" aria-live="polite">
+        <div class="boot-card">
+          <strong id="boot-title">Starting Cube Lab VR…</strong>
+          <p id="boot-detail">Initializing lightweight 3D engine and WebXR check.</p>
+          <div id="boot-actions" class="boot-actions" hidden>
+            <button id="boot-retry" class="btn btn-vr" type="button">Retry</button>
+            <a href="../" class="btn" style="text-decoration:none;">Open Desktop Mode</a>
+          </div>
+        </div>
+      </div>
 
       <header class="hud-top">
         <div class="brand-block">
@@ -43,7 +54,8 @@
             <span id="catalog-index-pill" class="pill pill-solved">1 / —</span>
           </div>
           <select id="family-select" aria-label="Filter by puzzle family"></select>
-          <input id="puzzle-search" type="search" placeholder="Search 9,200+ puzzles…" aria-label="Search puzzles" />
+          <button id="btn-load-full-catalog" class="btn" type="button">Load Full RC72 Catalog (+9,031)</button>
+          <input id="puzzle-search" type="search" placeholder="Search 9,043 puzzles…" aria-label="Search puzzles" />
           <select id="puzzle-select" aria-label="Select puzzle"></select>
           <div class="row-2">
             <button id="prev-family" class="btn" type="button">◀ Family</button>
@@ -105,6 +117,6 @@
         </footer>
       </aside>
     </main>
-    <script type="module" src="src/main.mjs"></script>
+    <script type="module" src="src/main.mjs?v=ord8-1"></script>
   </body>
 </html>

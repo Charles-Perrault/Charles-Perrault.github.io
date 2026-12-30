@@ -1,6 +1,4 @@
 import { spatialPuzzle, inTurn } from '/cube-lab/more-puzzles/model.mjs';
-import { solveSkewb } from '/cube-lab/more-puzzles/skewb-solver.mjs';
-import { solveRedi } from '/cube-lab/more-puzzles/redi-solver.mjs';
 import { vAdd, vCross, vDot, vNorm, vScale, vSub, hexToRgb } from '../math3d.mjs';
 
 const DEFAULT_PALETTE = [
@@ -184,8 +182,8 @@ export function createSpatialAdapter(kind = 'skewb', n = kind === 'skewb' ? 2 : 
         return { moves: [], backend: 'already-solved' };
       }
       const moves = isSkewb2
-        ? solveSkewb(puzzle, puzzle.state.slice())
-        : solveRedi(puzzle, puzzle.state.slice());
+        ? (await import('/cube-lab/more-puzzles/skewb-solver.mjs')).solveSkewb(puzzle, puzzle.state.slice())
+        : (await import('/cube-lab/more-puzzles/redi-solver.mjs')).solveRedi(puzzle, puzzle.state.slice());
       const saved = puzzle.state.slice();
       for (const m of moves) puzzle.turn(m.turn, m.direction);
       const ok = puzzle.state.every((c, i) => c === puzzle.home[i]);

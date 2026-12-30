@@ -1,7 +1,4 @@
 import { Octahedron, faces as ftoFaces, step as ftoStep, scrambleMoves, layerAt } from '/cube-lab/fto/puzzle.mjs';
-import { shortSolution } from '/cube-lab/fto/short-solve.mjs';
-import { plannedSolution, simplifyMoves } from '/cube-lab/fto/commutator-planner.mjs';
-import { constructiveSolution } from '/cube-lab/fto/constructive-solver.mjs';
 import { vAdd, vCross, vDot, vNorm, vScale, vSub, hexToRgb } from '../math3d.mjs';
 
 const BODY_COLOR = [0.09, 0.1, 0.12];
@@ -187,6 +184,11 @@ export function createFtoAdapter(size = 3) {
         } catch { return null; }
         return check.solved ? plan : null;
       };
+      const [{ shortSolution }, { plannedSolution, simplifyMoves }, { constructiveSolution }] = await Promise.all([
+        import('/cube-lab/fto/short-solve.mjs'),
+        import('/cube-lab/fto/commutator-planner.mjs'),
+        import('/cube-lab/fto/constructive-solver.mjs'),
+      ]);
       let moves = verifyPlan(shortSolution(size, snap));
       let backend = 'fto/short-solve.mjs';
       if (!moves) {

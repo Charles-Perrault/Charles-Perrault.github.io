@@ -1,5 +1,4 @@
 import { Pyraminx, faces as pyraFaces, vertices as pyraVertices, step as pyraStep, scrambleMoves, layerAt } from '/cube-lab/pyraminx/puzzle.mjs';
-import { solve as solvePyraminx } from '/cube-lab/pyraminx/solver.mjs';
 import { vAdd, vCross, vDot, vNorm, vScale, vSub, hexToRgb } from '../math3d.mjs';
 
 const BODY_COLOR = [0.09, 0.1, 0.12];
@@ -191,6 +190,7 @@ export function createPyraminxAdapter(size = 3) {
     },
     async solve() {
       if (puzzle.solved) return { moves: [], backend: 'already-solved' };
+      const { solve: solvePyraminx } = await import('/cube-lab/pyraminx/solver.mjs');
       const collected = [];
       solvePyraminx(size, puzzle.state.slice(), (batch) => {
         if (Array.isArray(batch)) collected.push(...batch);

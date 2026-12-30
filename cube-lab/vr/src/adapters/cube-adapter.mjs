@@ -1,6 +1,4 @@
 import { Cube, faceCoordinates } from '/cube-lab/cube.mjs';
-import { solveSmallCube } from '/cube-lab/small-cube-solver.mjs';
-import { solveFour } from '/cube-lab/four-solver.mjs';
 import { vAdd, vCross, vDot, vNorm, vScale, hexToRgb } from '../math3d.mjs';
 
 // Standard Cube Lab palette: 0=White, 1=Red, 2=Green, 3=Yellow, 4=Orange, 5=Blue
@@ -237,9 +235,11 @@ export function createCubeAdapter(size = 3) {
       let moves;
       let backend;
       if (size <= 3) {
+        const { solveSmallCube } = await import('/cube-lab/small-cube-solver.mjs');
         moves = await solveSmallCube(snapshot, () => {});
         backend = size === 2 ? 'small-cube-solver (2x2 optimal)' : 'small-cube-solver (3x3)';
       } else {
+        const { solveFour } = await import('/cube-lab/four-solver.mjs');
         moves = await solveFour(snapshot, () => {}, { thorough: false });
         backend = 'four-solver (4x4)';
       }

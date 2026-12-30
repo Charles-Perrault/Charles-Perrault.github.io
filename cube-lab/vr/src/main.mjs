@@ -2,7 +2,7 @@ import {
   mat4FromAxisAngle, mat4Invert, mat4LookAt, mat4Mul, mat4Perspective, mat4TransformPoint,
   vAdd, vNorm, vScale, vSub,
 } from './math3d.mjs';
-import { getFullCatalog } from './adapters/catalog.mjs';
+import { getInitialCatalog, loadFullCatalog } from './adapters/catalog.mjs';
 import { RoomSceneRenderer } from './room-scene.mjs';
 import { WebXRController } from './xr-controller.mjs';
 import { QuestQualityManager } from './quest-quality.mjs';
@@ -39,45 +39,113 @@ const btnPrev = document.getElementById('prev-puzzle');
 const btnNext = document.getElementById('next-puzzle');
 const btnPrevFamily = document.getElementById('prev-family');
 const btnNextFamily = document.getElementById('next-family');
+const btnLoadFullCatalog = document.getElementById('btn-load-full-catalog');
+const bootOverlay = document.getElementById('boot-overlay');
+const bootTitleEl = document.getElementById('boot-title');
+const bootDetailEl = document.getElementById('boot-detail');
+const bootActionsEl = document.getElementById('boot-actions');
+const bootRetryBtn = document.getElementById('boot-retry');
 
-const renderer = new RoomSceneRenderer(canvas);
+function showBootOverlay(title, detail, isError = false) {
+  if (!bootOverlay) return;
+  bootOverlay.hidden = false;
+  if (bootTitleEl) bootTitleEl.textContent = title;
+  if (bootDetailEl) bootDetailEl.textContent = detail;
+  if (bootActionsEl) bootActionsEl.hidden = !isError;
+}
+function hideBootOverlay() {
+  if (bootOverlay) bootOverlay.hidden = true;
+}
+
+let renderer;
+try {
+  renderer = new RoomSceneRenderer(canvas);
+} catch (err) {
+  showBootOverlay('WebGL2 Unavailable', `${err?.message || err}. Open Desktop Mode or update Quest Browser.`, true);
+  throw err;
+}
 const qualityManager = new QuestQualityManager();
 qualityManager.initFromGL(renderer.gl);
 renderer.applyQualityProfile(qualityManager.getProfile());
-const catalog = getFullCatalog();
+let catalog = getInitialCatalog();
+let familyCounts = new Map();
+let familyNames = [];
+let loadingFullCatalog = false;
 
-const familyCounts = new Map();
-for (const item of catalog.items) {
-  familyCounts.set(item.family, (familyCounts.get(item.family) || 0) + 1);
+function rebuildFamilySelect() {
+  familyCounts = new Map();
+  for (const item of catalog.items) {
+    familyCounts.set(item.family, (familyCounts.get(item.family) || 0) + 1);
+  }
+  familyNames = Array.from(familyCounts.keys());
+  familySelect.innerHTML = '';
+  const SPECIAL_FILTERS = [
+    { value: '__ALL__', label: catalog.dynamicLoaded ? `All RC72 Puzzles (${catalog.totalCount.toLocaleString()})` : `Quick-Boot Puzzles (${catalog.totalCount})` },
+    { value: '__SOLVER_ONLY__', label: `Verified Solver-Backed (${catalog.solverBackedCount})` },
+    { value: '__SIM_ONLY__', label: `Simulator-Only (${catalog.simulatorOnlyCount.toLocaleString()})` },
+  ];
+  for (const sf of SPECIAL_FILTERS) {
+    const opt = document.createElement('option');
+    opt.value = sf.value;
+    opt.textContent = sf.label;
+    familySelect.appendChild(opt);
+  }
+  for (const fname of familyNames) {
+    const opt = document.createElement('option');
+    opt.value = fname;
+    opt.textContent = `${fname} (${familyCounts.get(fname).toLocaleString()})`;
+    familySelect.appendChild(opt);
+  }
+  familySelect.value = activeFilter;
+  coverageNoteEl.textContent = catalog.dynamicLoaded
+    ? `Full RC72 Catalog: ${catalog.totalCount.toLocaleString()} selectable (${catalog.solverBackedCount} verified solver-backed: ${catalog.coreCount} core + ${catalog.liveDynamicSolverCount} live RC72; ${catalog.simulatorOnlyCount.toLocaleString()} simulator-only). ${catalog.pendingPrivateRc74Count} private RC74 routes pending separately.`
+    : `Fast Quest Boot: ${catalog.totalCount} core & spatial puzzles ready now. Click "Load Full RC72 Catalog (+9,031)" on demand for all 9,043 routes.`;
+  if (btnLoadFullCatalog) {
+    btnLoadFullCatalog.hidden = Boolean(catalog.dynamicLoaded);
+    btnLoadFullCatalog.disabled = loadingFullCatalog;
+  }
 }
-const familyNames = Array.from(familyCounts.keys());
-
-const SPECIAL_FILTERS = [
-  { value: '__ALL__', label: `All RC72 Puzzles (${catalog.totalCount.toLocaleString()})` },
-  { value: '__SOLVER_ONLY__', label: `Verified Solver-Backed (${catalog.solverBackedCount})` },
-  { value: '__SIM_ONLY__', label: `Simulator-Only (${catalog.simulatorOnlyCount.toLocaleString()})` },
-];
-for (const sf of SPECIAL_FILTERS) {
-  const opt = document.createElement('option');
-  opt.value = sf.value;
-  opt.textContent = sf.label;
-  familySelect.appendChild(opt);
-}
-for (const fname of familyNames) {
-  const opt = document.createElement('option');
-  opt.value = fname;
-  opt.textContent = `${fname} (${familyCounts.get(fname).toLocaleString()})`;
-  familySelect.appendChild(opt);
-}
-
-coverageNoteEl.textContent =
-  `Full RC72 Catalog: ${catalog.totalCount.toLocaleString()} selectable (${catalog.solverBackedCount} verified solver-backed: ${catalog.coreCount} core + ${catalog.liveDynamicSolverCount} live RC72; ${catalog.simulatorOnlyCount.toLocaleString()} simulator-only). ${catalog.pendingPrivateRc74Count} private RC74 solver routes pending separately.`;
 
 let activeFilter = '__ALL__';
 let searchQuery = '';
 let filteredItems = catalog.items;
 let currentFilteredIndex = 0;
 let availableMoves = [];
+rebuildFamilySelect();
+
+async function ensureFullCatalog() {
+  if (catalog.dynamicLoaded) return catalog;
+  if (loadingFullCatalog) return catalog;
+  loadingFullCatalog = true;
+  if (btnLoadFullCatalog) {
+    btnLoadFullCatalog.disabled = true;
+    btnLoadFullCatalog.textContent = 'Loading RC72 Catalog…';
+  }
+  setStatus('Loading full 9,031-route RC72 catalog on demand…');
+  try {
+    catalog = await loadFullCatalog((msg) => setStatus(msg));
+    rebuildFamilySelect();
+    rebuildFilteredList(adapter?.id || 'cube-3x3');
+    setStatus(`Full RC72 catalog ready: ${catalog.totalCount.toLocaleString()} puzzles (${catalog.solverBackedCount} solver-backed, ${catalog.simulatorOnlyCount.toLocaleString()} simulator-only).`);
+    syncHud();
+    return catalog;
+  } catch (err) {
+    if (btnLoadFullCatalog) {
+      btnLoadFullCatalog.disabled = false;
+      btnLoadFullCatalog.textContent = 'Retry Full RC72 Catalog (+9,031)';
+    }
+    setStatus(`Catalog load failed: ${err?.message || err}`);
+    throw err;
+  } finally {
+    loadingFullCatalog = false;
+  }
+}
+if (btnLoadFullCatalog) {
+  btnLoadFullCatalog.addEventListener('click', () => { ensureFullCatalog().catch(() => {}); });
+}
+if (bootRetryBtn) {
+  bootRetryBtn.addEventListener('click', () => { bootApp(); });
+}
 
 function rebuildFilteredList(preserveId = null) {
   const q = searchQuery.trim().toLowerCase();
@@ -298,7 +366,11 @@ function stepAnimations(now) {
 }
 
 async function loadPuzzleById(id) {
-  const item = catalog.items.find((i) => i.id === id);
+  let item = catalog.items.find((i) => i.id === id);
+  if (!item && !catalog.dynamicLoaded) {
+    await ensureFullCatalog();
+    item = catalog.items.find((i) => i.id === id);
+  }
   if (!item) throw new Error(`Unknown puzzle id: ${id}`);
   loadingPuzzle = true;
   turnQueue = [];
@@ -835,6 +907,7 @@ window.__CUBE_LAB_VR__ = {
     lastAction,
     status: statusTextEl.textContent,
     catalogCounts: {
+      dynamicLoaded: Boolean(catalog.dynamicLoaded),
       total: catalog.totalCount,
       core: catalog.coreCount,
       mappedLegacy: catalog.mappedLegacyCount,
@@ -876,6 +949,7 @@ window.__CUBE_LAB_VR__ = {
     rebuildFilteredList();
     return filteredItems.length;
   },
+  ensureFullCatalog,
   loadPuzzleById,
   actionScramble,
   actionSolve,
@@ -930,9 +1004,28 @@ window.__CUBE_LAB_VR__ = {
   },
 };
 
-// Boot
-rebuildFilteredList('cube-3x3');
-refreshXRSupport();
-loadPuzzleById('cube-3x3').then(() => {
-  requestAnimationFrame(desktopLoop);
+let loopStarted = false;
+async function bootApp() {
+  showBootOverlay('Starting Cube Lab VR…', 'Loading lightweight 3×3×3 engine and checking WebXR.');
+  try {
+    rebuildFilteredList('cube-3x3');
+    await refreshXRSupport();
+    await loadPuzzleById('cube-3x3');
+    hideBootOverlay();
+    if (!loopStarted) {
+      loopStarted = true;
+      requestAnimationFrame(desktopLoop);
+    }
+  } catch (err) {
+    showBootOverlay('Cube Lab VR failed to load', `${err?.message || err}`, true);
+  }
+}
+
+window.addEventListener('error', (ev) => {
+  if (!loopStarted) showBootOverlay('Cube Lab VR Error', ev?.message || 'Unexpected startup error', true);
 });
+window.addEventListener('unhandledrejection', (ev) => {
+  if (!loopStarted) showBootOverlay('Cube Lab VR Error', String(ev?.reason?.message || ev?.reason || 'Startup promise rejected'), true);
+});
+
+bootApp();

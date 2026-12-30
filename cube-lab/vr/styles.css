@@ -219,3 +219,30 @@ select, input[type='search'] {
   font-size: 11px;
   color: var(--muted);
 }
+
+.boot-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 13, 21, 0.88);
+  z-index: 30;
+  padding: 20px;
+}
+.boot-overlay[hidden] { display: none; }
+.boot-card {
+  max-width: 420px;
+  width: 100%;
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: rgba(15, 23, 37, 0.96);
+  border: 1px solid rgba(148, 178, 220, 0.3);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: center;
+}
+.boot-card strong { font-size: 16px; }
+.boot-card p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
+.boot-actions { display: flex; justify-content: center; gap: 10px; margin-top: 4px; }

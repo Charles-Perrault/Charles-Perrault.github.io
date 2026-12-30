@@ -1,8 +1,6 @@
-import { createCubeAdapter } from './cube-adapter.mjs';
-import { createPyraminxAdapter } from './pyraminx-adapter.mjs';
-import { createFtoAdapter } from './fto-adapter.mjs';
-import { createSpatialAdapter } from './spatial-adapter.mjs';
-import { createDynamicAdapter, getAllDynamicRoutes } from './dynamic-adapter.mjs';
+// Lightweight progressive catalog: ZERO heavy static imports at boot.
+// Initial boot exposes 7 core + 5 mapped legacy spatial puzzles immediately (<150 KB total),
+// and lazily indexes all 9,031 RC72 dynamic routes on demand.
 
 export const CORE_PUZZLES = [
   {
@@ -11,7 +9,7 @@ export const CORE_PUZZLES = [
     family: 'Core · Cubic (NxNxN)',
     scopeMode: 'core-cubic',
     solverSupported: true,
-    create: async () => createCubeAdapter(3),
+    create: async () => (await import('./cube-adapter.mjs')).createCubeAdapter(3),
   },
   {
     id: 'cube-2x2',
@@ -19,7 +17,7 @@ export const CORE_PUZZLES = [
     family: 'Core · Cubic (NxNxN)',
     scopeMode: 'core-cubic',
     solverSupported: true,
-    create: async () => createCubeAdapter(2),
+    create: async () => (await import('./cube-adapter.mjs')).createCubeAdapter(2),
   },
   {
     id: 'cube-4x4',
@@ -27,7 +25,7 @@ export const CORE_PUZZLES = [
     family: 'Core · Cubic (NxNxN)',
     scopeMode: 'core-cubic',
     solverSupported: true,
-    create: async () => createCubeAdapter(4),
+    create: async () => (await import('./cube-adapter.mjs')).createCubeAdapter(4),
   },
   {
     id: 'pyraminx-3',
@@ -35,7 +33,7 @@ export const CORE_PUZZLES = [
     family: 'Core · Tetrahedral',
     scopeMode: 'core-tetrahedral',
     solverSupported: true,
-    create: async () => createPyraminxAdapter(3),
+    create: async () => (await import('./pyraminx-adapter.mjs')).createPyraminxAdapter(3),
   },
   {
     id: 'fto-3',
@@ -43,7 +41,7 @@ export const CORE_PUZZLES = [
     family: 'Core · Octahedral',
     scopeMode: 'core-octahedral',
     solverSupported: true,
-    create: async () => createFtoAdapter(3),
+    create: async () => (await import('./fto-adapter.mjs')).createFtoAdapter(3),
   },
   {
     id: 'skewb',
@@ -51,7 +49,7 @@ export const CORE_PUZZLES = [
     family: 'Core · Corner-Turning',
     scopeMode: 'core-spatial',
     solverSupported: true,
-    create: async () => createSpatialAdapter('skewb', 2),
+    create: async () => (await import('./spatial-adapter.mjs')).createSpatialAdapter('skewb', 2),
   },
   {
     id: 'redi-cube',
@@ -59,11 +57,10 @@ export const CORE_PUZZLES = [
     family: 'Core · Corner-Turning',
     scopeMode: 'core-spatial',
     solverSupported: true,
-    create: async () => createSpatialAdapter('redi', 3),
+    create: async () => (await import('./spatial-adapter.mjs')).createSpatialAdapter('redi', 3),
   },
 ];
 
-// 5 newly mapped genuine legacy spatial routes from RC72 (ord:5 reconciliation)
 export const MAPPED_LEGACY_PUZZLES = [
   {
     id: 'dodecacopter',
@@ -72,7 +69,7 @@ export const MAPPED_LEGACY_PUZZLES = [
     scopeMode: 'legacy-spatial-sim',
     solverSupported: false,
     legacyHref: 'more-puzzles/?puzzle=dodecacopter',
-    create: async () => createSpatialAdapter('dodecacopter', 3, { id: 'dodecacopter', title: 'Dodecacopter', family: 'Legacy Mapped · Spatial Polyhedra' }),
+    create: async () => (await import('./spatial-adapter.mjs')).createSpatialAdapter('dodecacopter', 3, { id: 'dodecacopter', title: 'Dodecacopter', family: 'Legacy Mapped · Spatial Polyhedra' }),
   },
   {
     id: 'tuttminx',
@@ -81,7 +78,7 @@ export const MAPPED_LEGACY_PUZZLES = [
     scopeMode: 'legacy-spatial-sim',
     solverSupported: false,
     legacyHref: 'more-puzzles/?puzzle=tuttminx',
-    create: async () => createSpatialAdapter('tuttminx', 2, { id: 'tuttminx', title: 'Tuttminx', family: 'Legacy Mapped · Spatial Polyhedra' }),
+    create: async () => (await import('./spatial-adapter.mjs')).createSpatialAdapter('tuttminx', 2, { id: 'tuttminx', title: 'Tuttminx', family: 'Legacy Mapped · Spatial Polyhedra' }),
   },
   {
     id: 'wandering-tuttminx',
@@ -90,7 +87,7 @@ export const MAPPED_LEGACY_PUZZLES = [
     scopeMode: 'legacy-spatial-sim',
     solverSupported: false,
     legacyHref: 'more-puzzles/?puzzle=wandering-tuttminx',
-    create: async () => createSpatialAdapter('wandering-tuttminx', 2, { id: 'wandering-tuttminx', title: 'Wandering Tuttminx', family: 'Legacy Mapped · Spatial Polyhedra' }),
+    create: async () => (await import('./spatial-adapter.mjs')).createSpatialAdapter('wandering-tuttminx', 2, { id: 'wandering-tuttminx', title: 'Wandering Tuttminx', family: 'Legacy Mapped · Spatial Polyhedra' }),
   },
   {
     id: 'skewb-master',
@@ -99,7 +96,7 @@ export const MAPPED_LEGACY_PUZZLES = [
     scopeMode: 'legacy-spatial-sim',
     solverSupported: false,
     legacyHref: 'more-puzzles/?puzzle=skewb&layers=3',
-    create: async () => createSpatialAdapter('skewb', 3, { id: 'skewb-master', title: 'DaYan Master F-Skewb', family: 'Legacy Mapped · Spatial Polyhedra' }),
+    create: async () => (await import('./spatial-adapter.mjs')).createSpatialAdapter('skewb', 3, { id: 'skewb-master', title: 'DaYan Master F-Skewb', family: 'Legacy Mapped · Spatial Polyhedra' }),
   },
   {
     id: 'skewb-professor',
@@ -108,33 +105,60 @@ export const MAPPED_LEGACY_PUZZLES = [
     scopeMode: 'legacy-spatial-sim',
     solverSupported: false,
     legacyHref: 'more-puzzles/?puzzle=skewb&layers=7',
-    create: async () => createSpatialAdapter('skewb', 7, { id: 'skewb-professor', title: 'DaYan Professor Skewb (7×7)', family: 'Legacy Mapped · Spatial Polyhedra' }),
+    create: async () => (await import('./spatial-adapter.mjs')).createSpatialAdapter('skewb', 7, { id: 'skewb-professor', title: 'DaYan Professor Skewb (7×7)', family: 'Legacy Mapped · Spatial Polyhedra' }),
   },
 ];
 
-export function getFullCatalog() {
-  const dynamicRoutes = getAllDynamicRoutes().map((r) => ({
-    id: r.id,
-    title: r.title,
-    family: r.family,
-    section: r.section,
-    scopeMode: r.scopeMode,
-    solverSupported: r.solverSupported,
-    wave: r.wave,
-    create: () => createDynamicAdapter(r.id),
-  }));
-  const liveDynamicSolverCount = dynamicRoutes.filter((r) => r.solverSupported).length;
-  const items = [...CORE_PUZZLES, ...MAPPED_LEGACY_PUZZLES, ...dynamicRoutes];
-  const solverBackedCount = CORE_PUZZLES.length + liveDynamicSolverCount;
-  const simulatorOnlyCount = items.length - solverBackedCount;
+export function getInitialCatalog() {
+  const items = [...CORE_PUZZLES, ...MAPPED_LEGACY_PUZZLES];
   return {
+    dynamicLoaded: false,
     totalCount: items.length,
     coreCount: CORE_PUZZLES.length,
     mappedLegacyCount: MAPPED_LEGACY_PUZZLES.length,
-    liveDynamicSolverCount,
-    solverBackedCount,
-    simulatorOnlyCount,
+    liveDynamicSolverCount: 0,
+    solverBackedCount: CORE_PUZZLES.length,
+    simulatorOnlyCount: MAPPED_LEGACY_PUZZLES.length,
     pendingPrivateRc74Count: 670,
     items,
   };
+}
+
+let _fullCatalogPromise = null;
+export async function loadFullCatalog(onProgress = () => {}) {
+  if (!_fullCatalogPromise) {
+    _fullCatalogPromise = (async () => {
+      onProgress('Loading RC72 dynamic catalog index…');
+      const dyn = await import('./dynamic-adapter.mjs');
+      const dynamicRoutes = (await dyn.ensureDynamicRoutes(onProgress)).map((r) => ({
+        id: r.id,
+        title: r.title,
+        family: r.family,
+        section: r.section,
+        scopeMode: r.scopeMode,
+        solverSupported: r.solverSupported,
+        wave: r.wave,
+        create: () => dyn.createDynamicAdapter(r.id),
+      }));
+      const liveDynamicSolverCount = dynamicRoutes.filter((r) => r.solverSupported).length;
+      const items = [...CORE_PUZZLES, ...MAPPED_LEGACY_PUZZLES, ...dynamicRoutes];
+      const solverBackedCount = CORE_PUZZLES.length + liveDynamicSolverCount;
+      const simulatorOnlyCount = items.length - solverBackedCount;
+      return {
+        dynamicLoaded: true,
+        totalCount: items.length,
+        coreCount: CORE_PUZZLES.length,
+        mappedLegacyCount: MAPPED_LEGACY_PUZZLES.length,
+        liveDynamicSolverCount,
+        solverBackedCount,
+        simulatorOnlyCount,
+        pendingPrivateRc74Count: 670,
+        items,
+      };
+    })().catch((err) => {
+      _fullCatalogPromise = null;
+      throw err;
+    });
+  }
+  return _fullCatalogPromise;
 }

@@ -1,47 +1,5 @@
-import { createDynamicSimulator } from '/cube-lab/dynamic-ports/src/dynamic-simulator.mjs';
-import { bandagePorts } from '/cube-lab/dynamic-ports/src/bandage-ports.mjs';
-import { canSolveBandage } from '/cube-lab/dynamic-ports/src/bandaged-solver-scope.mjs';
-import { V3_VERIFIED_FINITE_POSE_IDS, V4_HOME_BLOCKED_COSET_IDS } from '/cube-lab/dynamic-ports/src/v4-solver-scope.mjs';
-import { rcCatalogBySection } from '/cube-lab/dynamic-ports/src/rc-catalog-data.mjs';
-import { includeAuditedRoute } from '/cube-lab/rc54-catalog-policy.mjs';
-import { rc58Admitted } from '/cube-lab/rc58-novel-policy.mjs';
-import { GUNNER_PORTS } from '/cube-lab/dynamic-ports/src/gunner-ports.mjs';
-import { trajberPort } from '/cube-lab/dynamic-ports/src/trajber-port.mjs';
-import { comboctahedronPort } from '/cube-lab/dynamic-ports/src/comboctahedron-port.mjs';
-import { hexagramOctahedronPort } from '/cube-lab/dynamic-ports/src/hexagram-octahedron-port.mjs';
-import { kCubePort } from '/cube-lab/dynamic-ports/src/k-cube-port.mjs';
-import { lighthouseCubePort } from '/cube-lab/dynamic-ports/src/lighthouse-cube-port.mjs';
-import { meltyDPort } from '/cube-lab/dynamic-ports/src/melty-d-port.mjs';
-import { mystruncatedCubePort } from '/cube-lab/dynamic-ports/src/mystruncated-cube-port.mjs';
-import { stickeredTripodPort } from '/cube-lab/dynamic-ports/src/stickered-tripod-port.mjs';
-import { triamondPort } from '/cube-lab/dynamic-ports/src/triamond-port.mjs';
-import { pyraminxWithHexagonsPort } from '/cube-lab/dynamic-ports/src/pyraminx-with-hexagons-port.mjs';
-import { spikyDinoPort } from '/cube-lab/dynamic-ports/src/spiky-dino-port.mjs';
-import { quadstarPort } from '/cube-lab/dynamic-ports/src/quadstar-port.mjs';
-import { tetragramPort } from '/cube-lab/dynamic-ports/src/tetragram-port.mjs';
-import { octicPort } from '/cube-lab/dynamic-ports/src/octic-port.mjs';
-import { rotocrystalPort } from '/cube-lab/dynamic-ports/src/rotocrystal-port.mjs';
-import { pebbleZockPort } from '/cube-lab/dynamic-ports/src/pebble-zock-port.mjs';
-import { pentanglePort } from '/cube-lab/dynamic-ports/src/pentangle-port.mjs';
-import { ufoFtoPort } from '/cube-lab/dynamic-ports/src/ufo-fto-port.mjs';
-import { tetrasectPort } from '/cube-lab/dynamic-ports/src/tetrasect-port.mjs';
-import { voidPentagonalPrismPort } from '/cube-lab/dynamic-ports/src/void-pentagonal-prism-port.mjs';
-import { triaxePort } from '/cube-lab/dynamic-ports/src/triaxe-port.mjs';
-import { qboidPort } from '/cube-lab/dynamic-ports/src/qboid-1x2x3-port.mjs';
-import { tetragonPort } from '/cube-lab/dynamic-ports/src/tetragon-port.mjs';
-import { mysticPuzzle5Port } from '/cube-lab/dynamic-ports/src/mystic-puzzle-5-port.mjs';
-import { voidCuboctahedronPort } from '/cube-lab/dynamic-ports/src/void-cuboctahedron-port.mjs';
-import { voidMastermorphixPort } from '/cube-lab/dynamic-ports/src/void-mastermorphix-port.mjs';
-import { sloppyCubePort } from '/cube-lab/dynamic-ports/src/sloppy-cube-port.mjs';
-import { scaliumPort } from '/cube-lab/dynamic-ports/src/scalium-port.mjs';
-import { octoloid1Port } from '/cube-lab/dynamic-ports/src/octoloid-1-port.mjs';
-import { octoloidVariants } from '/cube-lab/dynamic-ports/src/octoloid-variants.mjs';
-import { RC58_NEW_PORTS } from '/cube-lab/dynamic-ports/src/rc58-new-ports.mjs';
-import { RC67_OVERLAY_PORTS } from '/cube-lab/dynamic-ports/src/rc67-overlay-ports.mjs';
-import { RC68_STAGE21_STAGE3_OVERLAY_PORTS } from '/cube-lab/dynamic-ports/src/rc68-stage21-stage3-overlay-ports.mjs';
-import { RC69_V8_VERIFIED_OVERLAY_PORTS } from '/cube-lab/dynamic-ports/src/rc69-v8-verified-overlay-ports.mjs';
-import { RC70_V8_B0C_OVERLAY_PORTS } from '/cube-lab/dynamic-ports/src/rc70-v8-b0c-overlay-ports.mjs';
-import { wrapPi, transformPointMat4, transformDirMat4, unit3 } from '/cube-lab/dynamic-ports/src/math3d.mjs';
+// Progressive, lazily-loaded RC72 dynamic puzzle adapter.
+// Zero heavy static imports at module evaluation time — indexes & wave specs load on demand.
 import { vCross, vDot, vNorm, vScale, vSub, hexToRgb } from '../math3d.mjs';
 
 const DEFAULT_COLORS = [
@@ -75,12 +33,102 @@ async function loadRcWave(waveName) {
   return list;
 }
 
+const DIRECT_PORT_MODULES = [
+  ['/cube-lab/dynamic-ports/src/trajber-port.mjs', 'trajberPort'],
+  ['/cube-lab/dynamic-ports/src/comboctahedron-port.mjs', 'comboctahedronPort'],
+  ['/cube-lab/dynamic-ports/src/hexagram-octahedron-port.mjs', 'hexagramOctahedronPort'],
+  ['/cube-lab/dynamic-ports/src/k-cube-port.mjs', 'kCubePort'],
+  ['/cube-lab/dynamic-ports/src/lighthouse-cube-port.mjs', 'lighthouseCubePort'],
+  ['/cube-lab/dynamic-ports/src/melty-d-port.mjs', 'meltyDPort'],
+  ['/cube-lab/dynamic-ports/src/mystruncated-cube-port.mjs', 'mystruncatedCubePort'],
+  ['/cube-lab/dynamic-ports/src/stickered-tripod-port.mjs', 'stickeredTripodPort'],
+  ['/cube-lab/dynamic-ports/src/triamond-port.mjs', 'triamondPort'],
+  ['/cube-lab/dynamic-ports/src/pyraminx-with-hexagons-port.mjs', 'pyraminxWithHexagonsPort'],
+  ['/cube-lab/dynamic-ports/src/spiky-dino-port.mjs', 'spikyDinoPort'],
+  ['/cube-lab/dynamic-ports/src/quadstar-port.mjs', 'quadstarPort'],
+  ['/cube-lab/dynamic-ports/src/tetragram-port.mjs', 'tetragramPort'],
+  ['/cube-lab/dynamic-ports/src/octic-port.mjs', 'octicPort'],
+  ['/cube-lab/dynamic-ports/src/rotocrystal-port.mjs', 'rotocrystalPort'],
+  ['/cube-lab/dynamic-ports/src/pebble-zock-port.mjs', 'pebbleZockPort'],
+  ['/cube-lab/dynamic-ports/src/pentangle-port.mjs', 'pentanglePort'],
+  ['/cube-lab/dynamic-ports/src/ufo-fto-port.mjs', 'ufoFtoPort'],
+  ['/cube-lab/dynamic-ports/src/tetrasect-port.mjs', 'tetrasectPort'],
+  ['/cube-lab/dynamic-ports/src/void-pentagonal-prism-port.mjs', 'voidPentagonalPrismPort'],
+  ['/cube-lab/dynamic-ports/src/triaxe-port.mjs', 'triaxePort'],
+  ['/cube-lab/dynamic-ports/src/qboid-1x2x3-port.mjs', 'qboidPort'],
+  ['/cube-lab/dynamic-ports/src/tetragon-port.mjs', 'tetragonPort'],
+  ['/cube-lab/dynamic-ports/src/mystic-puzzle-5-port.mjs', 'mysticPuzzle5Port'],
+  ['/cube-lab/dynamic-ports/src/void-cuboctahedron-port.mjs', 'voidCuboctahedronPort'],
+  ['/cube-lab/dynamic-ports/src/void-mastermorphix-port.mjs', 'voidMastermorphixPort'],
+  ['/cube-lab/dynamic-ports/src/sloppy-cube-port.mjs', 'sloppyCubePort'],
+  ['/cube-lab/dynamic-ports/src/scalium-port.mjs', 'scaliumPort'],
+  ['/cube-lab/dynamic-ports/src/octoloid-1-port.mjs', 'octoloid1Port'],
+];
+
+const OVERLAY_PORT_MODULES = [
+  ['/cube-lab/dynamic-ports/src/rc67-overlay-ports.mjs', 'RC67_OVERLAY_PORTS'],
+  ['/cube-lab/dynamic-ports/src/rc68-stage21-stage3-overlay-ports.mjs', 'RC68_STAGE21_STAGE3_OVERLAY_PORTS'],
+  ['/cube-lab/dynamic-ports/src/rc69-v8-verified-overlay-ports.mjs', 'RC69_V8_VERIFIED_OVERLAY_PORTS'],
+  ['/cube-lab/dynamic-ports/src/rc70-v8-b0c-overlay-ports.mjs', 'RC70_V8_B0C_OVERLAY_PORTS'],
+];
+
 let _fullDynamicRouteIndex = null;
 let _fullDynamicRouteMap = null;
+let _overlaySpecCache = null;
+let _rc58SpecCache = null;
 
-export function getAllDynamicRoutes() {
+async function loadOverlaySpecs() {
+  if (_overlaySpecCache) return _overlaySpecCache;
+  const mods = await Promise.all(OVERLAY_PORT_MODULES.map(([u]) => import(u)));
+  const map = new Map();
+  mods.forEach((m, i) => {
+    for (const e of (m[OVERLAY_PORT_MODULES[i][1]] || [])) {
+      if (e?.id) map.set(e.id, e);
+    }
+  });
+  _overlaySpecCache = map;
+  return map;
+}
+
+async function loadRc58Specs() {
+  if (_rc58SpecCache) return _rc58SpecCache;
+  const mod = await import('/cube-lab/dynamic-ports/src/rc58-new-ports.mjs');
+  const map = new Map();
+  for (const e of (mod.RC58_NEW_PORTS || [])) {
+    if (e?.id) map.set(e.id, e);
+  }
+  _rc58SpecCache = map;
+  return map;
+}
+
+export async function ensureDynamicRoutes(onProgress = () => {}) {
   if (_fullDynamicRouteIndex) return _fullDynamicRouteIndex;
 
+  onProgress('Loading RC72 catalog & solver scopes…');
+  const [
+    { bandagePorts },
+    { canSolveBandage },
+    { V3_VERIFIED_FINITE_POSE_IDS, V4_HOME_BLOCKED_COSET_IDS },
+    { rcCatalogBySection },
+    { includeAuditedRoute },
+    { rc58Admitted, rc58Catalog },
+    { GUNNER_PORTS },
+    { octoloidVariants },
+    ...directMods
+  ] = await Promise.all([
+    import('/cube-lab/dynamic-ports/src/bandage-ports.mjs'),
+    import('/cube-lab/dynamic-ports/src/bandaged-solver-scope.mjs'),
+    import('/cube-lab/dynamic-ports/src/v4-solver-scope.mjs'),
+    import('/cube-lab/dynamic-ports/src/rc-catalog-data.mjs'),
+    import('/cube-lab/rc54-catalog-policy.mjs'),
+    import('/cube-lab/rc58-novel-policy.mjs'),
+    import('/cube-lab/dynamic-ports/src/gunner-ports.mjs'),
+    import('/cube-lab/dynamic-ports/src/octoloid-variants.mjs'),
+    ...DIRECT_PORT_MODULES.map(([u]) => import(u)),
+  ]);
+
+  onProgress('Indexing 9,031 RC72 dynamic routes…');
+  const directEntries = directMods.map((m, i) => m[DIRECT_PORT_MODULES[i][1]]).filter(Boolean);
   const allBandage = bandagePorts();
   const legacySolveIds = new Set(allBandage.filter(canSolveBandage).map((e) => e.id));
 
@@ -113,27 +161,28 @@ export function getAllDynamicRoutes() {
     }
   }
 
-  const overlayEntries = [
-    ...RC67_OVERLAY_PORTS,
-    ...RC68_STAGE21_STAGE3_OVERLAY_PORTS,
-    ...RC69_V8_VERIFIED_OVERLAY_PORTS,
-    ...RC70_V8_B0C_OVERLAY_PORTS,
-  ];
-  const overlayIds = new Set(overlayEntries.map((e) => e.id));
+  // Use lightweight rc58Catalog metadata (avoids decompressing rc60..65 .mjs.gz until a puzzle is chosen)
+  const rc58StubEntries = (rc58Catalog || []).map((item) => {
+    const id = item.href?.split('?puzzle=')[1] || item.id;
+    return {
+      id,
+      name: item.name,
+      title: item.name,
+      section: 'pCubes Source',
+      family: 'pCubes source',
+      isRc58Lazy: true,
+      spec: null,
+    };
+  });
 
   const rawAll = [
     ...GUNNER_PORTS,
-    trajberPort, comboctahedronPort, hexagramOctahedronPort, kCubePort, lighthouseCubePort,
-    meltyDPort, mystruncatedCubePort, stickeredTripodPort, triamondPort, pyraminxWithHexagonsPort,
-    spikyDinoPort, quadstarPort, tetragramPort, octicPort, rotocrystalPort, pebbleZockPort,
-    pentanglePort, ufoFtoPort, tetrasectPort, voidPentagonalPrismPort, triaxePort, qboidPort,
-    tetragonPort, mysticPuzzle5Port, voidCuboctahedronPort, voidMastermorphixPort, sloppyCubePort,
-    scaliumPort, octoloid1Port, ...octoloidVariants, ...allBandage,
+    ...directEntries,
+    ...octoloidVariants,
+    ...allBandage,
     ...rcStubEntries,
-    ...RC58_NEW_PORTS,
-  ]
-    .filter((e) => e?.id && !overlayIds.has(e.id))
-    .concat(overlayEntries);
+    ...rc58StubEntries,
+  ];
 
   const byId = new Map();
   for (const e of rawAll) {
@@ -149,6 +198,7 @@ export function getAllDynamicRoutes() {
       scopeMode,
       solverSupported: scopeMode !== 'simulator-only',
       wave: e.rcWave || null,
+      isRc58Lazy: Boolean(e.isRc58Lazy),
       entry: e.spec || e.url ? e : null,
     });
   }
@@ -158,17 +208,22 @@ export function getAllDynamicRoutes() {
   return _fullDynamicRouteIndex;
 }
 
-export function getLiveDynamicSolverRoutes() {
-  return getAllDynamicRoutes().filter((r) => r.solverSupported);
-}
-
 async function resolveRawSpec(routeMeta) {
   if (routeMeta.entry?.spec) return routeMeta.entry.spec;
+  // Check verified RC67-70 overlays first when wave is missing or overridden
+  if (routeMeta.isRc58Lazy) {
+    const rc58 = await loadRc58Specs();
+    const hit = rc58.get(routeMeta.id);
+    if (hit?.spec) return hit.spec;
+  }
   if (routeMeta.wave) {
     const waveList = await loadRcWave(routeMeta.wave);
     const found = waveList.find((e) => e.id === routeMeta.id || e.slug === routeMeta.id);
     if (found?.spec) return found.spec;
   }
+  const overlays = await loadOverlaySpecs();
+  const ov = overlays.get(routeMeta.id);
+  if (ov?.spec) return ov.spec;
   if (routeMeta.entry?.url) {
     const res = await fetch(routeMeta.entry.url);
     if (res.ok) return await res.json();
@@ -194,20 +249,6 @@ function requestUnifiedV4WorkerSolve(id, snapshot, rawSpec) {
   });
 }
 
-function resolveLegalReplayMove(sim, move) {
-  const wantW = wrapPi(move.angle);
-  const bm = sim.moves.find((m) => m.axisNo === move.axisNo && m.layer === move.layer);
-  if (bm) {
-    const opt = sim.options(bm).find((c) => Math.abs(wrapPi(c.angle - wantW)) < 1e-4);
-    if (opt) return opt;
-  }
-  return (
-    sim.legalMoves().find(
-      (m) => m.axisNo === move.axisNo && m.layer === move.layer && Math.abs(wrapPi(m.angle - wantW)) < 1e-4,
-    ) ?? null
-  );
-}
-
 function computeBoundingRadius(sim) {
   let maxR = 0.1;
   for (const part of sim.parts) {
@@ -221,11 +262,30 @@ function computeBoundingRadius(sim) {
 }
 
 export async function createDynamicAdapter(routeId) {
-  getAllDynamicRoutes();
+  await ensureDynamicRoutes();
   const meta = _fullDynamicRouteMap.get(routeId);
   if (!meta) throw new Error(`Dynamic route '${routeId}' was not found in the RC72 selectable catalog.`);
 
-  const rawSpec = await resolveRawSpec(meta);
+  const [{ createDynamicSimulator }, { wrapPi, transformPointMat4, transformDirMat4, unit3 }, rawSpec] = await Promise.all([
+    import('/cube-lab/dynamic-ports/src/dynamic-simulator.mjs'),
+    import('/cube-lab/dynamic-ports/src/math3d.mjs'),
+    resolveRawSpec(meta),
+  ]);
+
+  const resolveLegalReplayMove = (sim, move) => {
+    const wantW = wrapPi(move.angle);
+    const bm = sim.moves.find((m) => m.axisNo === move.axisNo && m.layer === move.layer);
+    if (bm) {
+      const opt = sim.options(bm).find((c) => Math.abs(wrapPi(c.angle - wantW)) < 1e-4);
+      if (opt) return opt;
+    }
+    return (
+      sim.legalMoves().find(
+        (m) => m.axisNo === move.axisNo && m.layer === move.layer && Math.abs(wrapPi(m.angle - wantW)) < 1e-4,
+      ) ?? null
+    );
+  };
+
   const sim = createDynamicSimulator(rawSpec);
   const radius = computeBoundingRadius(sim);
   const scaleToUnit = 1 / radius;

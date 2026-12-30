@@ -241,13 +241,15 @@ export const VR_PANEL_BUTTONS = [
 export class RoomSceneRenderer {
   constructor(canvas) {
     this.canvas = canvas;
-    const gl = canvas.getContext('webgl2', {
+    const glOpts = {
       antialias: true,
       alpha: false,
       depth: true,
       xrCompatible: true,
-      preserveDrawingBuffer: true,
-    });
+      preserveDrawingBuffer: false,
+      powerPreference: 'high-performance',
+    };
+    const gl = canvas.getContext('webgl2', glOpts) || canvas.getContext('webgl2', { antialias: false, alpha: false, depth: true });
     if (!gl) throw new Error('WebGL2 context unavailable.');
     this.gl = gl;
     this.program = createProgram(gl, VS_SRC, FS_SRC);
