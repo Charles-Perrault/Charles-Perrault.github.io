@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0a0f17" />
+    <title>Cube Lab VR — Immersive 3D Simulation Room (Desktop + WebXR)</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23101a2c'/%3E%3Crect x='6' y='6' width='9' height='9' rx='2' fill='%234c8ef7'/%3E%3Crect x='17' y='6' width='9' height='9' rx='2' fill='%2322b874'/%3E%3Crect x='6' y='17' width='9' height='9' rx='2' fill='%23e2962e'/%3E%3Crect x='17' y='17' width='9' height='9' rx='2' fill='%23e8cb3d'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="vr-shell">
+      <canvas
+        id="vr-canvas"
+        tabindex="0"
+        aria-label="Cube Lab VR 3D Simulation Room. Watch genuine Cube Lab puzzle simulations from any angle, orbit/zoom, or enter WebXR immersive-vr."
+      ></canvas>
+
+      <header class="hud-top">
+        <div class="brand-block">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <div>
+            <h1>Cube Lab VR</h1>
+            <p id="puzzle-meta" class="subtitle">Loading genuine Cube Lab engine…</p>
+          </div>
+        </div>
+        <div class="xr-cluster">
+          <a href="../" class="btn" style="text-decoration:none;">Desktop Mode</a>
+          <select id="quality-select" aria-label="Quest quality profile" style="width:auto;padding:5px 8px;font-size:12px;">
+            <option value="auto">Quality: Auto</option>
+            <option value="quest2">Quest 2 (72Hz Conservative)</option>
+            <option value="quest3">Quest 3 (90Hz Adaptive)</option>
+          </select>
+          <span id="xr-badge" class="badge badge-neutral">Checking WebXR…</span>
+          <button id="enter-vr" class="btn btn-vr" type="button" disabled>Enter VR</button>
+        </div>
+      </header>
+
+      <aside class="hud-panel" aria-label="Full RC72 catalog and simulation playback controls">
+        <section class="panel-section">
+          <div class="section-head">
+            <label class="field-label" for="family-select">Full RC72 Catalog</label>
+            <span id="catalog-index-pill" class="pill pill-solved">1 / —</span>
+          </div>
+          <select id="family-select" aria-label="Filter by puzzle family"></select>
+          <input id="puzzle-search" type="search" placeholder="Search 9,200+ puzzles…" aria-label="Search puzzles" />
+          <select id="puzzle-select" aria-label="Select puzzle"></select>
+          <div class="row-2">
+            <button id="prev-family" class="btn" type="button">◀ Family</button>
+            <button id="next-family" class="btn" type="button">Family ▶</button>
+          </div>
+          <div class="row-2">
+            <button id="prev-puzzle" class="btn" type="button">← Prev Puzzle</button>
+            <button id="next-puzzle" class="btn" type="button">Next Puzzle ▶</button>
+          </div>
+          <p id="coverage-note" class="micro-note"></p>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-head">
+            <span class="field-label">Simulation &amp; Playback</span>
+            <span id="state-pill" class="pill pill-solved">Solved</span>
+          </div>
+          <div class="row-2">
+            <button id="btn-scramble" class="btn btn-amber" type="button">Scramble</button>
+            <button id="btn-solve" class="btn btn-emerald" type="button">Solve</button>
+          </div>
+          <div class="row-move">
+            <select id="manual-move-select" aria-label="Select manual move"></select>
+            <button id="btn-manual-move" class="btn" type="button">Turn</button>
+          </div>
+          <div class="row-3">
+            <button id="btn-play-pause" class="btn" type="button">⏸ Pause</button>
+            <button id="btn-step-back" class="btn" type="button">Step ◀</button>
+            <button id="btn-step-fwd" class="btn" type="button">Step ▶</button>
+          </div>
+          <div class="row-3">
+            <button id="btn-reset" class="btn" type="button">Reset</button>
+            <button id="btn-auto-orbit" class="btn" type="button">Auto-Orbit</button>
+            <button id="btn-reset-view" class="btn" type="button">Recenter</button>
+          </div>
+          <div class="speed-row">
+            <label for="turn-speed">Speed</label>
+            <input id="turn-speed" type="range" min="1" max="24" step="1" value="6" />
+            <span id="turn-speed-label">6/s</span>
+          </div>
+        </section>
+
+        <section class="panel-section status-box">
+          <div class="stat-row">
+            <span>Playback</span><strong id="playback-progress">Idle</strong>
+          </div>
+          <div class="stat-row">
+            <span>Moves Applied</span><strong id="move-count">0</strong>
+          </div>
+          <div class="stat-row">
+            <span>Solver Status</span><strong id="solver-contract" class="truncate">—</strong>
+          </div>
+          <p id="status-text" class="status-text" role="status">Ready. Browse all 9,200+ genuine RC72 puzzles, Scramble, Turn, or Solve supported routes.</p>
+        </section>
+
+        <footer class="panel-footer">
+          <span>Desktop: Drag bg = orbit · Scroll = zoom · Click 3D console or HUD · Optional sticker drag</span>
+          <span>VR: Walk around hero puzzle · Thumbsticks = orbit/scale · Ray/XRHand pinch 3D Console</span>
+        </footer>
+      </aside>
+    </main>
+    <script type="module" src="src/main.mjs"></script>
+  </body>
+</html>

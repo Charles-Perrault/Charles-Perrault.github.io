@@ -147,6 +147,14 @@ function initPuzzleSwitcher(document, location, raf, MutationObserver) {
     }, { passive: false });
   }
   const header = document.querySelector('main > header');
+  if (header && !header.querySelector('.playground-vr')) {
+    const vr = document.createElement('a');
+    vr.className = 'playground-vr';
+    vr.href = '/cube-lab/vr/';
+    vr.target = '_top';
+    vr.textContent = 'Enter VR';
+    header.append(vr);
+  }
   if (header && !header.querySelector('.playground-home')) {
     const home = document.createElement('a');
     home.className = 'playground-home';
