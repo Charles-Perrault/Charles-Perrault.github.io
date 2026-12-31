@@ -10,7 +10,8 @@ const DEFAULT_CALIBRATION = {
   tableDistance: 0.56,
   boardScale: 1.0,
   flipped: false,
-  qualityProfile: "auto"
+  qualityProfile: "auto",
+  slateDock: "side"
 };
 
 const QUEST2_FB_SCALE = 0.78;
@@ -74,8 +75,8 @@ export function createVRTabletop(container, gameController, callbacks = {}) {
   const camera = new THREE.PerspectiveCamera(
     46,
     Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight),
-    0.05,
-    35
+    0.08,
+    28
   );
   camera.position.set(0, 1.56, 0.92);
 
@@ -132,10 +133,17 @@ export function createVRTabletop(container, gameController, callbacks = {}) {
 
   const rug = new THREE.Mesh(
     new THREE.RingGeometry(0.9, 2.2, 32),
-    new THREE.MeshLambertMaterial({ color: 0x202a38 })
+    new THREE.MeshLambertMaterial({
+      color: 0x202a38,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1
+    })
   );
   rug.rotation.x = -Math.PI / 2;
-  rug.position.y = 0.002;
+  rug.position.y = 0.006;
+  rug.renderOrder = 1;
   scene.add(rug);
 
   // Table rig — moves vertically & forward/back for Seated/Standing VR calibration
@@ -147,21 +155,30 @@ export function createVRTabletop(container, gameController, callbacks = {}) {
   const lightSquareTex = makeWoodTexture("#e5d2ad", "#c7ab7c", true);
   const darkSquareTex = makeWoodTexture("#694b38", "#3e291d", false);
 
-  const tableMat = new THREE.MeshStandardMaterial({ map: walnutTex, roughness: 0.52, metalness: 0.08 });
-  const brassMat = new THREE.MeshStandardMaterial({ color: 0xc59d56, roughness: 0.32, metalness: 0.65 });
-  const lightSquareMat = new THREE.MeshStandardMaterial({ map: lightSquareTex, roughness: 0.56, metalness: 0.04 });
-  const darkSquareMat = new THREE.MeshStandardMaterial({ map: darkSquareTex, roughness: 0.60, metalness: 0.06 });
-  const highlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.64, side: THREE.DoubleSide });
+  const tableMat = new THREE.MeshStandardMaterial({ map: walnutTex, roughness: 0.50, metalness: 0.08 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xc59d56, roughness: 0.30, metalness: 0.68 });
+  const lightSquareMat = new THREE.MeshStandardMaterial({ map: lightSquareTex, roughness: 0.52, metalness: 0.04 });
+  const darkSquareMat = new THREE.MeshStandardMaterial({ map: darkSquareTex, roughness: 0.56, metalness: 0.06 });
+  const highlightMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.66,
+    side: THREE.FrontSide,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2
+  });
 
-  // Physical tabletop slab + pedestal
-  const tableTop = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.045, 1.12), tableMat);
-  tableTop.position.y = -0.0225;
+  // Physical tabletop slab + pedestal (top face at y = 0.000, trim strictly below slab)
+  const tableTop = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.044, 1.16), tableMat);
+  tableTop.position.y = -0.022;
   tableTop.receiveShadow = true;
   tableTop.castShadow = true;
   tableRig.add(tableTop);
 
-  const tableTrim = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.014, 1.14), brassMat);
-  tableTrim.position.y = -0.042;
+  const tableTrim = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.012, 1.18), brassMat);
+  tableTrim.position.y = -0.050;
   tableRig.add(tableTrim);
 
   const pedestal = new THREE.Mesh(
@@ -374,53 +391,89 @@ export function createVRTabletop(container, gameController, callbacks = {}) {
   let pieceEntries = new Map(); // index -> { mesh, piece, restPos }
   let boardMetrics = { size: 12, height: 12, sq: 0.06, widthM: 0.72, depthM: 0.72, surfaceY: 0.02 };
 
-  // Hover reticle on board
+  // Hover reticle on board (depthWrite: false + polygonOffset to eliminate Z-fighting)
   const hoverRing = new THREE.Mesh(
     new THREE.RingGeometry(0.36, 0.46, 24),
-    new THREE.MeshBasicMaterial({ color: 0xffd166, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+    new THREE.MeshBasicMaterial({
+      color: 0xffd166,
+      side: THREE.FrontSide,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3
+    })
   );
   hoverRing.rotation.x = -Math.PI / 2;
+  hoverRing.renderOrder = 3;
   hoverRing.visible = false;
   boardGroup.add(hoverRing);
 
-  // Diegetic In-VR Slate (high-contrast 640x480 canvas status + clickable 3D buttons)
+  // Diegetic In-VR Options & Status Panel (strictly above/beside board — ZERO intersection)
   const vrSlateGroup = new THREE.Group();
-  vrSlateGroup.position.set(0.57, 0.28, -0.05);
-  vrSlateGroup.rotation.y = -0.42;
+  vrSlateGroup.name = "vr-options-slate";
   tableRig.add(vrSlateGroup);
 
   const slateCanvas = document.createElement("canvas");
   slateCanvas.width = 640;
-  slateCanvas.height = 480;
+  slateCanvas.height = 360;
   const slateCtx = slateCanvas.getContext("2d");
   const slateTex = new THREE.CanvasTexture(slateCanvas);
   slateTex.colorSpace = THREE.SRGBColorSpace;
   const slateMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.36, 0.27),
+    new THREE.PlaneGeometry(0.44, 0.245),
     new THREE.MeshBasicMaterial({ map: slateTex })
   );
+  slateMesh.position.set(0, 0.135, 0.006);
   vrSlateGroup.add(slateMesh);
 
   const slateBack = new THREE.Mesh(
-    new THREE.BoxGeometry(0.38, 0.29, 0.012),
-    new THREE.MeshStandardMaterial({ color: 0x16202c, roughness: 0.45, metalness: 0.2 })
+    new THREE.BoxGeometry(0.48, 0.56, 0.014),
+    new THREE.MeshStandardMaterial({ color: 0x101824, roughness: 0.42, metalness: 0.22 })
   );
-  slateBack.position.z = -0.008;
+  slateBack.position.set(0, -0.005, -0.008);
   vrSlateGroup.add(slateBack);
 
+  const VR_LAYOUT_CATALOG = [
+    { id: "fairy", label: "Fairy 12×12" },
+    { id: "classic", label: "Classic 8×8" },
+    { id: "960", label: "Chess960" },
+    { id: "fairy960", label: "Fairy Random" },
+    { id: "duel", label: "Maharaja Duel" },
+    { id: "maharaja", label: "Maharaja 8×8" },
+    { id: "twins", label: "Twin Maharajas" },
+    { id: "almost", label: "Almost Chess" },
+    { id: "grand", label: "Grand 10×10" },
+    { id: "big", label: "Big 16×16" },
+    { id: "crossing", label: "Crossing 8×8" },
+    { id: "citadel", label: "Citadel 24×24" },
+    { id: "vanguard-duel", label: "Vanguard Duel" }
+  ];
+  let activeVRLayoutIdx = 0;
+
   const vrButtons = [];
+  // 4 columns x 5 rows strictly inside the slate backing plate (y in [-0.245, -0.025])
   const vrButtonDefs = [
-    { id: "undo", label: "Undo", x: -0.118, y: -0.178 },
-    { id: "restart", label: "New Game", x: 0.0, y: -0.178 },
-    { id: "mode", label: "Mode", x: 0.118, y: -0.178 },
-    { id: "seated", label: "Seated", x: -0.118, y: -0.232 },
-    { id: "standing", label: "Stand", x: 0.0, y: -0.232 },
-    { id: "auto", label: "Auto H", x: 0.118, y: -0.232 },
-    { id: "hdown", label: "H -", x: -0.118, y: -0.286 },
-    { id: "hup", label: "H +", x: 0.0, y: -0.286 },
-    { id: "flip", label: "Flip", x: 0.118, y: -0.286 },
-    { id: "vgduel", label: "VG Duel", x: -0.064, y: -0.340 },
-    { id: "exitvr", label: "Exit VR", x: 0.064, y: -0.340 }
+    { id: "layoutPrev", label: "Layout <", x: -0.168, y: -0.028 },
+    { id: "layoutNext", label: "Layout >", x: -0.056, y: -0.028 },
+    { id: "mode", label: "Play Mode", x: 0.056, y: -0.028 },
+    { id: "skill", label: "AI Skill", x: 0.168, y: -0.028 },
+    { id: "model", label: "AI Model", x: -0.168, y: -0.082 },
+    { id: "pause", label: "Pause AI", x: -0.056, y: -0.082 },
+    { id: "undo", label: "Undo", x: 0.056, y: -0.082 },
+    { id: "restart", label: "New Game", x: 0.168, y: -0.082 },
+    { id: "seated", label: "Seated", x: -0.168, y: -0.136 },
+    { id: "standing", label: "Standing", x: -0.056, y: -0.136 },
+    { id: "auto", label: "Auto H", x: 0.056, y: -0.136 },
+    { id: "flip", label: "Flip Side", x: 0.168, y: -0.136 },
+    { id: "hdown", label: "H -", x: -0.168, y: -0.190 },
+    { id: "hup", label: "H +", x: -0.056, y: -0.190 },
+    { id: "sdown", label: "Scale -", x: 0.056, y: -0.190 },
+    { id: "sup", label: "Scale +", x: 0.168, y: -0.190 },
+    { id: "vgduel", label: "VG Duel", x: -0.112, y: -0.244, w: 0.145 },
+    { id: "dock", label: "Move UI", x: 0.028, y: -0.244, w: 0.125 },
+    { id: "exitvr", label: "Exit VR", x: 0.158, y: -0.244, w: 0.120 }
   ];
 
   function makeButtonMesh(label, width = 0.108, height = 0.046, bg = "#1d2c40", fg = "#ffffff", border = "#7cc0ff", sublabel = "") {
@@ -452,11 +505,28 @@ export function createVRTabletop(container, gameController, callbacks = {}) {
   }
 
   for (const def of vrButtonDefs) {
-    const btn = makeButtonMesh(def.label);
-    btn.position.set(def.x, def.y, 0.005);
+    const btn = makeButtonMesh(def.label, def.w || 0.104, 0.046);
+    btn.position.set(def.x, def.y, 0.008);
     btn.userData = { vrAction: def.id };
     vrSlateGroup.add(btn);
     vrButtons.push(btn);
+  }
+
+  function positionVRSlate() {
+    const halfW = (boardMetrics.widthM * calibration.boardScale) * 0.5;
+    const halfD = (boardMetrics.depthM * calibration.boardScale) * 0.5;
+    if (calibration.slateDock === "above") {
+      // Floating cleanly above the far edge of the board — zero intersection with pieces or board
+      vrSlateGroup.position.set(0, 0.56, -(halfD + 0.18));
+      vrSlateGroup.rotation.set(-0.16, 0, 0);
+    } else {
+      // Side-docked cleanly outside the board + captured tray, elevated well above the tabletop
+      // Lowest point of slateBack is local y = -0.285 -> world tableRig y = +0.195 (~16.6 cm above board surface with tilt)
+      const sideX = Math.max(0.72, halfW + 0.36);
+      vrSlateGroup.position.set(sideX, 0.48, -0.06);
+      vrSlateGroup.rotation.set(-0.08, -0.38, 0);
+    }
+    vrSlateGroup.updateMatrixWorld(true);
   }
 
   let vrPromoButtons = [];
@@ -499,17 +569,19 @@ export function createVRTabletop(container, gameController, callbacks = {}) {
     const sq = targetSpan / maxDim;
     const widthM = size * sq;
     const depthM = height * sq;
-    const surfaceY = 0.02;
+    // Strict vertical layering to eliminate ALL coplanar Z-fighting:
+    // tableTop: [-0.044, 0.000] | frame: [0.000, 0.016] | tiles: [0.016, 0.022] | highlights: 0.025 | hover: 0.027
+    const surfaceY = 0.022;
     boardMetrics = { size, height, sq, widthM, depthM, surfaceY };
     builtBoardKey = `${size}x${height}`;
     lastPiecesSig = "";
 
-    // Board frame
+    // Board frame strictly below tile top face (top at y = 0.016 < 0.022)
     const frame = new THREE.Mesh(
-      new THREE.BoxGeometry(widthM + 0.07, 0.026, depthM + 0.07),
+      new THREE.BoxGeometry(widthM + 0.07, 0.016, depthM + 0.07),
       tableMat
     );
-    frame.position.y = 0.007;
+    frame.position.y = 0.008;
     frame.receiveShadow = true;
     frame.castShadow = true;
     boardGroup.add(frame);
@@ -524,7 +596,7 @@ export function createVRTabletop(container, gameController, callbacks = {}) {
     boardPlaneMesh.position.y = surfaceY;
     boardGroup.add(boardPlaneMesh);
 
-    // Batched InstancedMesh for all light and dark squares (2 draw calls total, even at 24x24!)
+    // Batched InstancedMesh for all light and dark squares (2 draw calls total, top at y = 0.022, bottom at 0.016)
     const totalSquares = size * height;
     const lightIndices = [];
     const darkIndices = [];
@@ -534,12 +606,12 @@ export function createVRTabletop(container, gameController, callbacks = {}) {
       if ((height - row + col) % 2 === 1) darkIndices.push(index);
       else lightIndices.push(index);
     }
-    const sqGeom = new THREE.BoxGeometry(sq * 0.99, 0.008, sq * 0.99);
+    const sqGeom = new THREE.BoxGeometry(sq * 0.992, 0.006, sq * 0.992);
     lightSquaresInst = new THREE.InstancedMesh(sqGeom, lightSquareMat, lightIndices.length);
     lightSquaresInst.receiveShadow = true;
     lightIndices.forEach((index, i) => {
       const pos = squareCenterLocal(index);
-      _instDummy.position.set(pos.x, surfaceY - 0.004, pos.z);
+      _instDummy.position.set(pos.x, surfaceY - 0.003, pos.z);
       _instDummy.rotation.set(0, 0, 0);
       _instDummy.scale.set(1, 1, 1);
       _instDummy.updateMatrix();
@@ -552,7 +624,7 @@ export function createVRTabletop(container, gameController, callbacks = {}) {
     darkSquaresInst.receiveShadow = true;
     darkIndices.forEach((index, i) => {
       const pos = squareCenterLocal(index);
-      _instDummy.position.set(pos.x, surfaceY - 0.004, pos.z);
+      _instDummy.position.set(pos.x, surfaceY - 0.003, pos.z);
       _instDummy.rotation.set(0, 0, 0);
       _instDummy.scale.set(1, 1, 1);
       _instDummy.updateMatrix();
@@ -561,23 +633,28 @@ export function createVRTabletop(container, gameController, callbacks = {}) {
     darkSquaresInst.instanceMatrix.needsUpdate = true;
     squaresGroup.add(darkSquaresInst);
 
-    // Single batched InstancedMesh for all dynamic highlights (0 draw calls when idle, 1 when active)
+    // Single batched InstancedMesh for all dynamic highlights (depthWrite: false + polygonOffset)
     const hlGeom = new THREE.PlaneGeometry(sq * 0.88, sq * 0.88);
     hlGeom.rotateX(-Math.PI / 2);
     highlightInst = new THREE.InstancedMesh(hlGeom, highlightMat, totalSquares);
+    highlightInst.renderOrder = 2;
     highlightInst.count = 0;
     highlightInst.visible = false;
     highlightsGroup.add(highlightInst);
 
     hoverRing.scale.setScalar(sq);
+    positionVRSlate();
     markShadowDirty();
   }
 
   function updateVRSlate(snapshot) {
     const { size, height = size } = snapshot.position;
-    const recent = snapshot.history.slice(-3);
+    const recent = snapshot.history.slice(-2);
+    const layoutLabel = VR_LAYOUT_CATALOG[activeVRLayoutIdx]?.label || `${size}×${height}`;
+    const activeSkill = snapshot.opponent === "white" ? snapshot.whiteSkill : snapshot.blackSkill;
     const sig = [
-      size, height, snapshot.opponent, calibration.mode, calibration.tableHeight.toFixed(2),
+      size, height, layoutLabel, snapshot.opponent, activeSkill, snapshot.model, snapshot.enginesPaused,
+      calibration.mode, calibration.tableHeight.toFixed(2), calibration.boardScale.toFixed(2), calibration.slateDock,
       snapshot.status.headline, snapshot.status.detail, snapshot.evalDisplay.whiteShare.toFixed(1),
       snapshot.evalDisplay.leader || "", snapshot.evalDisplay.label,
       snapshot.history.length, recent.map(r => r.notation).join("|")
@@ -587,55 +664,56 @@ export function createVRTabletop(container, gameController, callbacks = {}) {
 
     const ctx = slateCtx;
     ctx.fillStyle = "#0b1118";
-    ctx.fillRect(0, 0, 640, 480);
+    ctx.fillRect(0, 0, 640, 360);
     ctx.strokeStyle = "#6ea8fe";
     ctx.lineWidth = 8;
-    ctx.strokeRect(4, 4, 632, 472);
+    ctx.strokeRect(4, 4, 632, 352);
 
     ctx.fillStyle = "#ffd166";
-    ctx.font = "800 38px system-ui, sans-serif";
-    ctx.fillText("FAIRY CHESS VR", 28, 56);
+    ctx.font = "800 32px system-ui, sans-serif";
+    ctx.fillText(`FAIRY CHESS VR  ·  ${layoutLabel}`, 24, 44);
 
     ctx.fillStyle = "#bdd0e6";
-    ctx.font = "600 24px system-ui, sans-serif";
+    ctx.font = "600 21px system-ui, sans-serif";
     const modeLabel = snapshot.opponent === "black" ? "vs Black AI"
       : snapshot.opponent === "white" ? "vs White AI"
       : snapshot.opponent === "none" ? "2-Player"
-      : "AI vs AI";
-    ctx.fillText(`${size}×${height}  ·  ${modeLabel}  ·  ${calibration.mode.toUpperCase()} ${(calibration.tableHeight * 100).toFixed(0)}cm`, 28, 98);
+      : (snapshot.enginesPaused ? "AI vs AI (Paused)" : "AI vs AI");
+    ctx.fillText(`${size}×${height} | ${modeLabel} | AI: ${activeSkill}/${snapshot.model}`, 24, 78);
+    ctx.fillText(`${calibration.mode.toUpperCase()} ${(calibration.tableHeight * 100).toFixed(0)}cm | Scale ${calibration.boardScale.toFixed(2)}× | Dock: ${calibration.slateDock.toUpperCase()}`, 24, 108);
 
     ctx.fillStyle = "#ffffff";
-    ctx.font = "800 40px system-ui, sans-serif";
-    ctx.fillText(snapshot.status.headline, 28, 162);
+    ctx.font = "800 34px system-ui, sans-serif";
+    ctx.fillText(snapshot.status.headline, 24, 154);
 
     ctx.fillStyle = "#d2e0ef";
-    ctx.font = "500 24px system-ui, sans-serif";
-    ctx.fillText(snapshot.status.detail.slice(0, 44), 28, 204);
+    ctx.font = "500 21px system-ui, sans-serif";
+    ctx.fillText(snapshot.status.detail.slice(0, 48), 24, 188);
 
     // High-contrast Eval bar
     const share = Math.max(0, Math.min(100, snapshot.evalDisplay.whiteShare));
     ctx.fillStyle = "#1c2530";
-    ctx.fillRect(28, 236, 584, 40);
+    ctx.fillRect(24, 210, 592, 34);
     ctx.fillStyle = "#fbf3e0";
-    ctx.fillRect(28, 236, 584 * (share / 100), 40);
+    ctx.fillRect(24, 210, 592 * (share / 100), 34);
     ctx.strokeStyle = "#9cb6d6";
     ctx.lineWidth = 3;
-    ctx.strokeRect(28, 236, 584, 40);
+    ctx.strokeRect(24, 210, 592, 34);
     ctx.fillStyle = share > 48 ? "#101720" : "#ffffff";
-    ctx.font = "800 25px system-ui, sans-serif";
+    ctx.font = "800 22px system-ui, sans-serif";
     const evalTxt = `Eval: ${snapshot.evalDisplay.leader ? snapshot.evalDisplay.leader[0].toUpperCase() + "+" : ""}${snapshot.evalDisplay.label}`;
-    ctx.fillText(evalTxt, 42, 265);
+    ctx.fillText(evalTxt, 36, 235);
 
     // Recent moves
     ctx.fillStyle = "#9db7d4";
-    ctx.font = "700 24px system-ui, sans-serif";
-    ctx.fillText("Recent moves:", 28, 320);
+    ctx.font = "700 20px system-ui, sans-serif";
+    ctx.fillText("Recent:", 24, 280);
     ctx.fillStyle = "#f2f7fc";
-    ctx.font = "600 24px system-ui, sans-serif";
+    ctx.font = "600 21px system-ui, sans-serif";
     if (!recent.length) {
-      ctx.fillText("(No moves yet)", 28, 360);
+      ctx.fillText("(No moves yet)", 110, 280);
     } else {
-      recent.forEach((h, i) => ctx.fillText(`${snapshot.history.length - recent.length + i + 1}. ${h.notation}`, 28, 360 + i * 34));
+      recent.forEach((h, i) => ctx.fillText(`${snapshot.history.length - recent.length + i + 1}. ${h.notation}`, 110, 280 + i * 32));
     }
     slateTex.needsUpdate = true;
   }
@@ -829,7 +907,7 @@ export function createVRTabletop(container, gameController, callbacks = {}) {
       }
       if (colorHex !== null) {
         const pos = squareCenterLocal(i);
-        _instDummy.position.set(pos.x, boardMetrics.surfaceY + 0.0022, pos.z);
+        _instDummy.position.set(pos.x, boardMetrics.surfaceY + 0.003, pos.z);
         _instDummy.rotation.set(0, 0, 0);
         _instDummy.scale.set(1, 1, 1);
         _instDummy.updateMatrix();
@@ -856,6 +934,7 @@ export function createVRTabletop(container, gameController, callbacks = {}) {
     boardGroup.rotation.y = calibration.flipped ? Math.PI : 0;
     controls.target.set(0, calibration.tableHeight + 0.02, -calibration.tableDistance);
     controls.update();
+    positionVRSlate();
     saveCalibration(calibration);
     markShadowDirty();
     if (lastSnapshot) {
@@ -892,22 +971,54 @@ export function createVRTabletop(container, gameController, callbacks = {}) {
     setCalibration({ mode: headY > 1.42 ? "standing" : "seated", tableHeight: Number(nextHeight.toFixed(2)) });
   }
 
+  function applyVRLayoutByIndex(idx) {
+    activeVRLayoutIdx = ((idx % VR_LAYOUT_CATALOG.length) + VR_LAYOUT_CATALOG.length) % VR_LAYOUT_CATALOG.length;
+    const item = VR_LAYOUT_CATALOG[activeVRLayoutIdx];
+    if (item.id === "vanguard-duel") {
+      gameController.loadVanguardShowcase(true);
+    } else {
+      const w = item.id === "fairy960" ? 10 : undefined;
+      gameController.loadLayout(item.id, w, w, true);
+    }
+  }
+
   function handleVRAction(actionId) {
     if (actionId === "undo") gameController.undo();
     else if (actionId === "restart") gameController.restart();
+    else if (actionId === "layoutPrev") applyVRLayoutByIndex(activeVRLayoutIdx - 1);
+    else if (actionId === "layoutNext") applyVRLayoutByIndex(activeVRLayoutIdx + 1);
     else if (actionId === "mode") {
       const order = ["black", "none", "white", "both"];
       const cur = gameController.getSnapshot().opponent;
       const next = order[(order.indexOf(cur) + 1) % order.length];
       gameController.setOpponent(next);
     }
+    else if (actionId === "skill") {
+      const skills = ["beginner", "quick", "club", "strong", "deep"];
+      const snap = gameController.getSnapshot();
+      const cur = snap.opponent === "white" ? snap.whiteSkill : snap.blackSkill;
+      const next = skills[(skills.indexOf(cur) + 1) % skills.length];
+      gameController.setSkill("white", next);
+      gameController.setSkill("black", next);
+    }
+    else if (actionId === "model") {
+      const snap = gameController.getSnapshot();
+      if (snap.trainedAvailable) gameController.setModel(snap.model === "trained" ? "original" : "trained");
+    }
+    else if (actionId === "pause") gameController.togglePause();
     else if (actionId === "flip") setCalibration({ flipped: !calibration.flipped });
     else if (actionId === "seated") setCalibration({ mode: "seated", tableHeight: 0.74, tableDistance: 0.54 });
     else if (actionId === "standing") setCalibration({ mode: "standing", tableHeight: 0.98, tableDistance: 0.56 });
     else if (actionId === "auto") autoCalibrateFromHeadset();
     else if (actionId === "hup") setCalibration({ mode: "custom", tableHeight: Number((calibration.tableHeight + 0.04).toFixed(2)) });
     else if (actionId === "hdown") setCalibration({ mode: "custom", tableHeight: Number((calibration.tableHeight - 0.04).toFixed(2)) });
-    else if (actionId === "vgduel") gameController.loadVanguardShowcase(true);
+    else if (actionId === "sup") setCalibration({ boardScale: Number((calibration.boardScale + 0.10).toFixed(2)) });
+    else if (actionId === "sdown") setCalibration({ boardScale: Number((calibration.boardScale - 0.10).toFixed(2)) });
+    else if (actionId === "dock") setCalibration({ slateDock: calibration.slateDock === "side" ? "above" : "side" });
+    else if (actionId === "vgduel") {
+      activeVRLayoutIdx = VR_LAYOUT_CATALOG.findIndex(x => x.id === "vanguard-duel");
+      gameController.loadVanguardShowcase(true);
+    }
     else if (actionId === "exitvr") exitVR();
   }
 
@@ -1673,6 +1784,31 @@ export function createVRTabletop(container, gameController, callbacks = {}) {
       shadowMapHeight: keyLight.shadow.mapSize.height
     }),
     getVRButtonIds: () => vrButtons.map(b => b.userData.vrAction),
+    getVRLayoutCatalog: () => VR_LAYOUT_CATALOG.map(x => ({ ...x })),
+    getSceneGeometryAudit: () => {
+      scene.updateMatrixWorld(true);
+      const boardBox = new THREE.Box3().setFromObject(boardGroup);
+      const slateBox = new THREE.Box3().setFromObject(vrSlateGroup);
+      const frameTopY = frameMesh ? frameMesh.position.y + 0.008 : null;
+      const tileTopY = boardMetrics.surfaceY;
+      const tileBottomY = boardMetrics.surfaceY - 0.006;
+      return {
+        cameraNear: camera.near,
+        cameraFar: camera.far,
+        frameTopY: Number(frameTopY.toFixed(4)),
+        tileBottomY: Number(tileBottomY.toFixed(4)),
+        tileTopY: Number(tileTopY.toFixed(4)),
+        highlightY: Number((tileTopY + 0.003).toFixed(4)),
+        highlightDepthWrite: highlightMat.depthWrite,
+        highlightPolygonOffset: highlightMat.polygonOffset,
+        hoverDepthWrite: hoverRing.material.depthWrite,
+        slateDock: calibration.slateDock,
+        slateIntersectsBoard: slateBox.intersectsBox(boardBox),
+        slateMinYAboveBoardTopM: Number((slateBox.min.y - boardBox.max.y).toFixed(4)),
+        slateMinYAboveTileSurfaceM: Number((slateBox.min.y - (tableRig.position.y + boardMetrics.surfaceY * calibration.boardScale)).toFixed(4)),
+        slateMinXGapToBoardM: Number((slateBox.min.x - boardBox.max.x).toFixed(4))
+      };
+    },
     getVRPromotionButtonCount: () => vrPromoButtons.length,
     getVRPromotionLayout: () => {
       scene.updateMatrixWorld(true);
