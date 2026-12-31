@@ -30,13 +30,24 @@
     'neat_ord16_first_genuine_controlled_juggle.replay.json': {
       label: 'Train Seed 31103: Controlled Juggle (14 touches)',
       badge: 'TRAIN SEED 31103 • CONTROLLED JUGGLE (14 TOUCHES)',
+      lineage: 'PURE RANDOM-INIT NEAT',
+    },
+    'branch_a_ord30_id641055_vs_id17623_canonical_kickoff_seed432012.replay.json': {
+      label: 'ord:30 Branch A id641055 vs id17623 (2-0, Seed 432012)',
+      badge: 'ORD:30 BRANCH A • ID641055 VS ID17623 (2-0)',
+      lineage: 'WEIGHT-SPACE SEEDED + NEAT (BRANCH A)',
+    },
+    'branch_b_ord30_sk_id320964_unseen_juggle_carry.replay.json': {
+      label: 'ord:30 Branch B id320964 Unseen Juggle Carry (Seed 438310)',
+      badge: 'ORD:30 BRANCH B • UNSEEN JUGGLE CARRY',
+      lineage: 'SKILL-SEEDED + NEAT (BRANCH B)',
     },
   };
 
   const state = {
     tab: ['rl', 'srb2', 'br'].includes(params.get('tab')) ? params.get('tab') : 'rl',
-    rlSummary: null, rlReplay: null, rlReplayName: null, rlFrame: 0, rlPlaying: true, rlSpeed: 1, rlCam: 'broadcast', rlAccum: 0, rlGen: 660,
-    srb2: null, srb2TraceKey: 'best', srb2Idx: 0, srb2Playing: true, srb2Accum: 0, srb2Gen: 86, srb2Unavail: false,
+    rlSummary: null, rlReplay: null, rlReplayName: null, rlFrame: 0, rlPlaying: true, rlSpeed: 1, rlCam: 'broadcast', rlAccum: 0, rlGen: 940, rlMaxGen: 940, rlReqId: 0,
+    srb2: null, srb2TraceKey: 'best', srb2Idx: 0, srb2Playing: true, srb2Accum: 0, srb2Gen: 149, srb2MaxGen: 296, srb2BestGen: 149, srb2Unavail: false,
     brSummary: null, brReplays: [], brReplay: null, brIdx: 0, brPlaying: true, brAccum: 0, brGen: 16,
     lastTs: performance.now(),
   };
@@ -249,12 +260,20 @@
 
   async function loadRLReplay(fn) {
     if (!fn) return;
+    const reqId = ++state.rlReqId;
     const res = await fetch('data/rl_replays/' + encodeURIComponent(fn));
-    if (!res.ok) return;
+    if (!res.ok || reqId !== state.rlReqId) return;
     const data = await res.json();
+    if (reqId !== state.rlReqId) return;
     state.rlReplay = data; state.rlReplayName = fn; state.rlFrame = 0; state.rlAccum = 0;
     const ml = RL_LABELS[fn];
     $('rlSourceBadge').textContent = ml ? ml.badge : 'ARCHIVED REPLAY';
+    const linEl = $('rlLineageBadge');
+    if (linEl) {
+      const lin = (ml && ml.lineage) || 'PURE RANDOM-INIT NEAT';
+      linEl.textContent = lin;
+      linEl.className = lin.startsWith('PURE') ? 'badge b-ckpt' : 'badge b-val';
+    }
     $('blueName').textContent = (data.match && data.match.blue_name) || 'BLUE';
     $('orangeName').textContent = (data.match && data.match.orange_name) || 'ORANGE';
     $('metaSeed').textContent = data.match ? data.match.seed : '-';
@@ -344,7 +363,7 @@
   });
   $('rlGenSlider').oninput = (e) => selectRLGen(parseInt(e.target.value, 10));
   $('rlPrevGenBtn').onclick = () => selectRLGen(Math.max(0, state.rlGen - 5));
-  $('rlNextGenBtn').onclick = () => selectRLGen(Math.min(660, state.rlGen + 5));
+  $('rlNextGenBtn').onclick = () => selectRLGen(Math.min(state.rlMaxGen, state.rlGen + 5));
 
   // ================= 2. SRB2 GREENFLOWER STORED TRACE =================
   function getSrb2Traces() {
@@ -418,7 +437,7 @@
     const hist = (state.srb2 && state.srb2.generation_history) || []; if (!hist.length) return;
     const row = hist.find((r) => r.generation === gv) || hist[hist.length - 1];
     state.srb2Gen = row.generation; $('srb2GenSlider').value = row.generation; $('srb2GenBadge').textContent = `Gen ${row.generation}`;
-    const tr = getSrb2Traces(), key = tr[`gen_${row.generation}`] ? `gen_${row.generation}` : (row.generation === 86 && tr.best ? 'best' : null);
+    const tr = getSrb2Traces(), key = tr[`gen_${row.generation}`] ? `gen_${row.generation}` : (row.generation === state.srb2BestGen && tr.best ? 'best' : (row.generation === state.srb2MaxGen && tr.latest ? 'latest' : null));
     if (key) { state.srb2TraceKey = key; state.srb2Unavail = false; $('srb2TraceSelect').value = key; $('srb2UnavailOverlay').classList.add('hidden'); $('srb2GenTraceBadge').textContent = `STORED: ${key}`; $('srb2GenTraceBadge').className = 'badge b-ckpt'; }
     else { state.srb2Unavail = true; $('srb2UnavailTitle').textContent = `No Stored Trace for Gen ${row.generation}`; $('srb2UnavailOverlay').classList.remove('hidden'); $('srb2GenTraceBadge').textContent = 'TRACE UNAVAILABLE'; $('srb2GenTraceBadge').className = 'badge b-val'; }
     $('srb2GenGrid').innerHTML = [
@@ -434,10 +453,10 @@
   $('srb2NextBtn').onclick = () => { const p = getSrb2Traces()[state.srb2TraceKey]; if (!p) return; state.srb2Playing = false; $('srb2PlayBtn').textContent = 'Play'; state.srb2Idx = (state.srb2Idx + 1) % p.length; renderSrb2Trace(); };
   $('srb2Scrubber').oninput = (e) => { state.srb2Idx = parseInt(e.target.value, 10) || 0; renderSrb2Trace(); };
   $('srb2TraceSelect').onchange = (e) => { state.srb2TraceKey = e.target.value; state.srb2Unavail = false; state.srb2Idx = 0; $('srb2UnavailOverlay').classList.add('hidden'); renderSrb2Trace(); };
-  $('srb2JumpBestBtn').onclick = () => selectSrb2Gen(86);
+  $('srb2JumpBestBtn').onclick = () => selectSrb2Gen(state.srb2BestGen);
   $('srb2GenSlider').oninput = (e) => selectSrb2Gen(parseInt(e.target.value, 10));
   $('srb2PrevGenBtn').onclick = () => selectSrb2Gen(Math.max(0, state.srb2Gen - 1));
-  $('srb2NextGenBtn').onclick = () => selectSrb2Gen(state.srb2Gen + 1);
+  $('srb2NextGenBtn').onclick = () => selectSrb2Gen(Math.min(state.srb2MaxGen, state.srb2Gen + 1));
 
   // ================= 3. MINI MOTORWAYS (BUDGET ROADS) =================
   const BR_PAL = ['#ef4444', '#f59e0b', '#3b82f6', '#10b981', '#8b5cf6', '#ec4899'];
@@ -571,13 +590,30 @@
       const c = info.combined_60g || {};
       return `<tr><td><b>${o}</b></td><td>${c.wdl || '-'}</td><td>${c.score_rate != null ? (c.score_rate * 100).toFixed(1) + '%' : '-'}</td><td>${c.goal_diff_per_game != null ? c.goal_diff_per_game.toFixed(2) : '-'}</td></tr>`;
     }).join('');
-    selectRLGen(rlS.max_generation || 660);
+    const rlGens = rlS.generations || [];
+    state.rlMaxGen = rlS.max_generation || (rlGens.length ? rlGens[rlGens.length - 1].g : 940);
+    $('rlGenSlider').min = rlGens.length ? rlGens[0].g : 0;
+    $('rlGenSlider').max = state.rlMaxGen;
+    if ($('rlFitTitle')) $('rlFitTitle').textContent = `Raw Training Fitness & Curriculum Boundaries (Gen ${$('rlGenSlider').min}–${state.rlMaxGen})`;
+    if ($('rlBranchesTbody') && rlS.three_branch_summary && rlS.three_branch_summary.branches) {
+      $('rlBranchesTbody').innerHTML = rlS.three_branch_summary.branches.map((b) =>
+        `<tr><td><b>${b.branch}</b></td><td>id${b.ord30_id} / id${b.ord31_id}</td><td>${b.ord31_topo}</td><td>${b.focus}</td></tr>`
+      ).join('');
+    }
+    selectRLGen(state.rlMaxGen);
     if (rlS.replays && rlS.replays.length) await loadRLReplay(rlS.replays[0]);
 
     $('srb2StatusBadge').textContent = (srb2S.stage_status || 'WIP').replace(/_/g, ' ').toUpperCase();
+    const srb2Hist = srb2S.generation_history || [];
+    state.srb2MaxGen = srb2Hist.length ? srb2Hist[srb2Hist.length - 1].generation : 296;
+    state.srb2BestGen = 149;
+    $('srb2GenSlider').min = srb2Hist.length ? srb2Hist[0].generation : 0;
+    $('srb2GenSlider').max = state.srb2MaxGen;
+    if ($('srb2HistTitle')) $('srb2HistTitle').textContent = `SRB2 Generation History (Gen ${$('srb2GenSlider').min}–${state.srb2MaxGen})`;
+    if ($('srb2ScopeGens')) $('srb2ScopeGens').textContent = `${srb2Hist.length} Cumulative Gens`;
     const tSel = $('srb2TraceSelect'), tr = getSrb2Traces();
     tSel.innerHTML = Object.keys(tr).map((k) => `<option value="${k}">${k} (${tr[k].length} pts)</option>`).join('');
-    selectSrb2Gen(86);
+    selectSrb2Gen(state.srb2BestGen);
 
     $('brReplaySelect').innerHTML = state.brReplays.map((r) => `<option value="${r.id}">${r.label || r.id}</option>`).join('');
     if (state.brReplays.length) selectBrReplay(state.brReplays[0].id);

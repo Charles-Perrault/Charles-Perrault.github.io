@@ -23,7 +23,7 @@ button,a,select{cursor:pointer}:focus-visible{outline:2px solid #ffdf6f;outline-
 #vr-enter{background:#8fe0c6;color:#0e231c;font-weight:bold}
 #vr-enter[data-active="true"]{background:#ffdf6f;color:#241c05}
 #vr-fp-toggle[data-active="true"]{background:#ffdf6f;color:#241c05}
-#about{margin-left:auto;color:#c2cdc3} @media(max-width:520px){#about{width:100%;margin:0}#moves{top:216px;left:12px;right:auto;width:min(256px,65vw)}#move-list li:nth-child(n+3){display:none}}
+#about{margin-left:auto;color:#c2cdc3} @media(max-width:520px){#scoreboard{width:calc(100vw - 104px)}#bar label{width:100%;display:flex;flex-direction:column;gap:4px}#bar select#generation{width:100%;max-width:100%}#about{width:100%;margin:0}#moves{top:254px;left:12px;right:auto;width:min(256px,65vw)}#move-list li:nth-child(n+3){display:none}}
 </style></head>
 <body><canvas id="game" tabindex="0" aria-label="Tony Eagle skater riding the park"></canvas>
 <section id="scoreboard" aria-label="Bot and score"><h1>Tony Eagle VR</h1><p>Desktop + Native WebXR first-person skateboarding with 3-point Head+Hands IK avatar.</p><p id="bot-gen"></p><p id="score">0</p><p id="counts">Loading skater</p><p id="clock"></p><p id="ctrl-mode">Bot + You (WASD/Arrows blend · K toggles bot)</p></section>
