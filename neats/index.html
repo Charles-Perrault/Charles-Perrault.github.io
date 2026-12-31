@@ -202,8 +202,8 @@
     <section class="panel hero-stage">
       <div class="panel-head">
         <div class="panel-title">
-          <span>Mini Motorways (Budget Roads) &mdash; Sealed Hybrid Planner Replays (ord:115 &amp; ord:95)</span>
-          <span id="brPolicyBadge" class="badge b-replay">ORD:115 CORRIDOR V18 TIER_512 HYBRID PLANNER</span>
+          <span>Mini Motorways (Budget Roads) &mdash; Sealed Hybrid Planner Replays (ord:121, ord:115 &amp; ord:95)</span>
+          <span id="brPolicyBadge" class="badge b-replay">ORD:121 CORRIDOR V24 TIER_512 HYBRID PLANNER</span>
           <span class="badge b-val">SELECTED REPLAY &mdash; NOT AN UNBIASED BENCHMARK</span>
         </div>
         <select id="brReplaySelect" aria-label="Select Mini Motorways archived replay" style="max-width:340px"></select>
@@ -223,7 +223,7 @@
           </div>
           <div class="t-card">
             <h4>Replay Policy Provenance (Distinct from Gen 16 NEAT)</h4>
-            <div id="brPolicyDesc" style="color:var(--muted);font-size:11.5px;line-height:1.45"><b>Policy:</b> <code>ord:115 Corridor v18 tier_512 FastHybridPlannerBot + MmNeuralCandidateRanker</code> (11/11 SHA-256 sealed manifest, 0 illegal actions). <b>Not</b> the 13-connection Gen 16 NEAT network benchmarked separately below. Original clean-room simulator; not affiliated with Dinosaur Polo Club.</div>
+            <div id="brPolicyDesc" style="color:var(--muted);font-size:11.5px;line-height:1.45"><b>Policy:</b> <code>ord:121 Corridor v24 tier_512 FastHybridPlannerBot + MmNeuralCandidateRanker</code> (11/11 SHA-256 sealed manifest, 0 illegal actions). <b>Not</b> the 13-connection Gen 16 NEAT network benchmarked separately below. Original clean-room simulator; not affiliated with Dinosaur Polo Club.</div>
           </div>
         </aside>
       </div>
@@ -239,7 +239,8 @@
     </section>
 
     <section class="summary-strip">
-      <div class="stat-card"><div class="stat-label">ord:115 Hybrid Planner (8 Fresh Held-Out Cities)</div><div class="stat-val">500.13 vs 489.50 v1</div><div class="stat-sub">+10.63 mean trips &bull; 0 illegal actions &bull; 11/11 sealed SHA-256 manifest &bull; 2x2 spaghetti 23.0 &rarr; 4.25</div></div>
+      <div class="stat-card"><div class="stat-label">ord:121 Corridor v24 Hybrid Planner (8 Unseen Cities)</div><div class="stat-val">544.63 vs 457.50 V1</div><div class="stat-sub">+87.13 mean trips (5W-0T-3L) &bull; 0 illegal actions &bull; 11/11 sealed SHA-256 manifest &bull; 2x2 spaghetti 26.38 &rarr; 3.88</div></div>
+      <div class="stat-card"><div class="stat-label">Prior ord:115 Hybrid Planner (8 Fresh Held-Out)</div><div class="stat-val">500.13 vs 489.50 v1</div><div class="stat-sub">+10.63 mean trips &bull; 0 illegal actions &bull; 11/11 sealed SHA-256 manifest &bull; Lisbon 708 preserved</div></div>
       <div class="stat-card"><div class="stat-label">Separate Benchmark: Minimal NEAT (Gen 16)</div><div class="stat-val">486.6 Val Mean Trips</div><div class="stat-sub">0H / 13C topology (13 connections, max innovation 29) &bull; separate from tier_512 hybrid planner above</div></div>
       <div class="stat-card"><div class="stat-label">Gen 16 NEAT Combined Held-Out (65 eps)</div><div class="stat-val">447.6 vs 395.8 Baseline</div><div class="stat-sub">42W-0T-23L (64.6% win rate vs SegregatedCorridorBot, +51.8 trips) &bull; Gen 10 wide (429.1) not promoted</div></div>
       <div class="stat-card"><div class="stat-label">Gen 16 NEAT 5 Unseen Cities (25 eps)</div><div class="stat-val">525.4 vs 473.2 Baseline</div><div class="stat-sub">17W-0T-8L (68.0% win rate, +52.2 mean trips) &bull; 0 illegal placement attempts</div></div>
