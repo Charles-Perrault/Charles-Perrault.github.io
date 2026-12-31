@@ -42,6 +42,16 @@
       badge: 'ORD:30 BRANCH B • UNSEEN JUGGLE CARRY',
       lineage: 'SKILL-SEEDED + NEAT (BRANCH B)',
     },
+    'branch_a_ord31_id641240_vs_id17623_aerial_lob_transition_seed472126.replay.json': {
+      label: 'ord:31 Branch A id641240 vs id17623 (Aerial Lob, Seed 472126)',
+      badge: 'ORD:31 BRANCH A • ID641240 VS ID17623',
+      lineage: 'WEIGHT-SPACE SEEDED + NEAT (BRANCH A)',
+    },
+    'branch_b_ord31_sk_id321067_unseen_juggle_carry.replay.json': {
+      label: 'ord:31 Branch B id321067 Unseen Juggle Carry',
+      badge: 'ORD:31 BRANCH B • UNSEEN JUGGLE CARRY',
+      lineage: 'SKILL-SEEDED + NEAT (BRANCH B)',
+    },
   };
 
   const state = {
@@ -437,7 +447,7 @@
     const hist = (state.srb2 && state.srb2.generation_history) || []; if (!hist.length) return;
     const row = hist.find((r) => r.generation === gv) || hist[hist.length - 1];
     state.srb2Gen = row.generation; $('srb2GenSlider').value = row.generation; $('srb2GenBadge').textContent = `Gen ${row.generation}`;
-    const tr = getSrb2Traces(), key = tr[`gen_${row.generation}`] ? `gen_${row.generation}` : (row.generation === state.srb2BestGen && tr.best ? 'best' : (row.generation === state.srb2MaxGen && tr.latest ? 'latest' : null));
+    const tr = getSrb2Traces(), key = (row.generation === state.srb2BestGen && tr.best) ? 'best' : (tr[`gen_${row.generation}`] ? `gen_${row.generation}` : (row.generation === state.srb2MaxGen && tr.latest ? 'latest' : null));
     if (key) { state.srb2TraceKey = key; state.srb2Unavail = false; $('srb2TraceSelect').value = key; $('srb2UnavailOverlay').classList.add('hidden'); $('srb2GenTraceBadge').textContent = `STORED: ${key}`; $('srb2GenTraceBadge').className = 'badge b-ckpt'; }
     else { state.srb2Unavail = true; $('srb2UnavailTitle').textContent = `No Stored Trace for Gen ${row.generation}`; $('srb2UnavailOverlay').classList.remove('hidden'); $('srb2GenTraceBadge').textContent = 'TRACE UNAVAILABLE'; $('srb2GenTraceBadge').className = 'badge b-val'; }
     $('srb2GenGrid').innerHTML = [
@@ -465,6 +475,8 @@
     if (!rep) return;
     state.brReplay = rep; state.brIdx = 0; state.brAccum = 0;
     $('brCity').textContent = `${rep.cityId || rep.city || '-'} / ${rep.seed ?? '-'}`;
+    if ($('brPolicyBadge') && rep.policyBadge) $('brPolicyBadge').textContent = rep.policyBadge;
+    if ($('brPolicyDesc') && rep.policyDesc) $('brPolicyDesc').textContent = rep.policyDesc;
     if ($('brReplaySelect').value !== rep.id) $('brReplaySelect').value = rep.id;
     renderBrFrame();
   }
