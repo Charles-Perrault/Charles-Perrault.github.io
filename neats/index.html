@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEATs Showcase — Charles Perrault</title>
+  <link rel="icon" href="../assets/neats-icon-16.png" />
+  <link rel="stylesheet" href="styles.css?v=1" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-wrap">
+      <a class="back-link" href="../">&larr; Desktop</a>
+      <div class="brand">NEATs Showcase</div>
+      <nav class="tabs" role="tablist" aria-label="NEAT Projects">
+        <button id="tabRL" class="tab-btn active" role="tab" aria-selected="true">Rocket League <span class="tab-pill pill-ok">WIP</span></button>
+        <button id="tabSRB2" class="tab-btn" role="tab" aria-selected="false">SRB2 <span class="tab-pill pill-wip">WIP</span></button>
+        <button id="tabBR" class="tab-btn" role="tab" aria-selected="false">Mini Motorways <span class="tab-pill pill-wip">WIP</span></button>
+      </nav>
+    </div>
+    <span class="badge b-metrics">Archived Static Replays &bull; Zero Proprietary Assets</span>
+  </header>
+
+  <!-- ================= 1. ROCKET LEAGUE TAB ================= -->
+  <main id="paneRL" class="container">
+    <section class="panel hero-stage">
+      <div class="panel-head">
+        <div class="panel-title">
+          <span>Rocket League (Offline RocketSim 1v1 NEAT)</span>
+          <span id="rlSourceBadge" class="badge b-replay">ARCHIVED REPLAY</span>
+          <span class="badge b-ckpt">PURE RANDOM-INIT NEAT</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <select id="rlReplaySelect" aria-label="Select Rocket League replay" style="max-width:330px"></select>
+          <button id="camBroadcast" class="active">3D Broadcast</button>
+          <button id="camBlue">Chase Blue</button>
+          <button id="camTop">2D Tactical</button>
+        </div>
+      </div>
+      <div class="stage-grid">
+        <div class="viewport">
+          <canvas id="rlStage"></canvas>
+          <div class="hud-scoreboard">
+            <div class="sb-team sb-blue"><span id="blueName">BLUE</span><span class="sb-score" id="blueScore">0</span></div>
+            <div class="sb-clock"><span class="sb-time" id="clockText">0.00s</span><span class="sb-sub">15 Hz Replay</span></div>
+            <div class="sb-team sb-orange"><span class="sb-score" id="orangeScore">0</span><span id="orangeName">ORANGE</span></div>
+          </div>
+          <div class="banner" id="eventBanner">GOAL!</div>
+        </div>
+        <aside class="telemetry">
+          <div class="t-card">
+            <h4>Verified Archived Replays</h4>
+            <div id="rlQuickBtns" class="quick-btns"></div>
+          </div>
+          <div class="t-card">
+            <h4>Match Telemetry</h4>
+            <div class="kv"><span>Seed</span><span id="metaSeed">-</span></div>
+            <div class="kv"><span>Ball Speed</span><span id="ballSpd">0 uu/s</span></div>
+            <div class="kv"><span>Blue Boost</span><span id="bBoostTxt">33</span></div>
+            <div class="bar-wrap"><div class="bar-fill" id="bBoostBar" style="width:33%;background:#3b82f6"></div></div>
+            <div class="kv" style="margin-top:6px"><span>Orange Boost</span><span id="oBoostTxt">33</span></div>
+            <div class="bar-wrap"><div class="bar-fill" id="oBoostBar" style="width:33%;background:#f97316"></div></div>
+          </div>
+        </aside>
+      </div>
+      <div class="replay-footer">
+        <div class="events-strip" id="rlEventsStrip"></div>
+        <div class="timeline-row">
+          <button id="rlPlayBtn">Pause</button>
+          <button id="rlPrevBtn" aria-label="Previous frame">&lt;</button>
+          <button id="rlNextBtn" aria-label="Next frame">&gt;</button>
+          <input type="range" id="rlScrubber" min="0" max="0" value="0" aria-label="Rocket League replay timeline" />
+          <span id="rlFrameLabel" style="font-size:12px;color:var(--muted);min-width:74px;text-align:right">0 / 0</span>
+          <select id="rlSpeedSelect" aria-label="Playback speed">
+            <option value="0.5">0.5x</option>
+            <option value="1" selected>1.0x</option>
+            <option value="2">2.0x</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <section class="summary-strip">
+      <div class="stat-card"><div class="stat-label">Deployed Match Champion</div><div class="stat-val">id17623 (Gen 660)</div><div class="stat-sub">Pure Random-Init NEAT &bull; 42 in / 13 hid / 8 out (68 edges, 21 biases)</div></div>
+      <div class="stat-card"><div class="stat-label">Sealed ord:14 Public Bots (180g)</div><div class="stat-val">65W-65D-50L (54.17%)</div><div class="stat-sub">Offline RocketSim 1v1 vs MIT RLBot bots &bull; Zero human rank/MMR claim</div></div>
+      <div class="stat-card"><div class="stat-label">Lineage &amp; WIP Status</div><div class="stat-val">WIP &bull; 661+ Gens</div><div class="stat-sub">Pure Random-Init NEAT kept strictly separate from Weight-Space Seeded + NEAT branches</div></div>
+    </section>
+
+    <section class="two-col">
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title">Raw Training Fitness &amp; Curriculum Boundaries (Gen 0&ndash;660)</div><span class="badge b-val">NOT COMPARABLE ACROSS PHASES</span></div>
+        <div class="panel-body">
+          <div class="honesty-note"><b>Honesty Note:</b> Dashed amber markers indicate curriculum / opponent-mix phase transitions. Apparent raw fitness drops at boundaries reflect harder opponents, not regression.</div>
+          <div class="chart-wrap"><canvas id="rlFitnessChart"></canvas></div>
+          <div class="rewind-bar">
+            <button id="rlPrevGenBtn">&laquo; -5</button>
+            <input type="range" id="rlGenSlider" min="0" max="660" value="660" aria-label="Rocket League generation" />
+            <button id="rlNextGenBtn">+5 &raquo;</button>
+            <span id="rlGenBadge" class="badge b-ckpt">Gen 660</span>
+          </div>
+          <div class="kv-grid" id="rlGenInfoGrid"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title">Common-Seed Evaluation, ord:14 Bots &amp; Limitations</div><span class="badge b-ckpt">IDENTICAL RULES</span></div>
+        <div class="panel-body">
+          <div class="chart-wrap sm"><canvas id="rlCommonChart"></canvas></div>
+          <div class="table-wrap" style="margin-top:10px">
+            <table><thead><tr><th>Opponent (ord:14, 60g)</th><th>W-D-L</th><th>Score Rate</th><th>GD/g</th></tr></thead><tbody id="rlOrd14Tbody"></tbody></table>
+          </div>
+          <ul class="lim-list">
+            <li><b>15 Hz Action Quantization:</b> All bots act at <code>tick_skip=8</code> (15 Hz) on 120 Hz RocketSim physics.</li>
+            <li><b>Clean-Room Collision Mesh:</b> Procedural Soccar <code>.cmf</code> stadium mesh; zero proprietary Rocket League assets.</li>
+            <li><b>Ball-Only Lookahead &amp; 40s Horizon:</b> 60 Hz ball-only predictor and 40.0 s regulation matches without sudden-death overtime.</li>
+            <li><b>Zero Human Rank / MMR Claim:</b> Strictly offline bot-vs-bot simulation metrics.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= 2. SRB2 TAB ================= -->
+  <main id="paneSRB2" class="container hidden">
+    <section class="panel hero-stage">
+      <div class="panel-head">
+        <div class="panel-title">
+          <span>Sonic Robo Blast 2 (MAP01 Greenflower Zone Act 1 — Stored C-Engine Traces)</span>
+          <span id="srb2StatusBadge" class="badge b-ckpt">LOADING</span>
+        </div>
+        <select id="srb2TraceSelect" aria-label="Select SRB2 stored trace" style="max-width:300px"></select>
+      </div>
+      <div class="stage-grid">
+        <div class="viewport">
+          <canvas id="srb2MapCanvas"></canvas>
+          <div id="srb2UnavailOverlay" class="srb2-unavail-overlay hidden">
+            <span class="badge b-val">TRACE UNAVAILABLE</span>
+            <h3 id="srb2UnavailTitle">No Stored Trace for Selected Generation</h3>
+            <p>Only actual stored traces from the authentic headless SRB2 v2.2.15 C engine are rendered (zero fake trajectories, zero proprietary assets or music).</p>
+            <button id="srb2JumpBestBtn">Jump to Promoted Champion Trace (Gen 86, id=3951)</button>
+          </div>
+        </div>
+        <aside class="telemetry">
+          <div class="t-card">
+            <h4>Elevation (Z) &amp; Progress %</h4>
+            <div class="chart-wrap sm" style="height:145px"><canvas id="srb2ElevCanvas"></canvas></div>
+          </div>
+          <div class="t-card">
+            <h4>Stored Trace Telemetry (35 Hz)</h4>
+            <div class="kv"><span>Trace Key</span><span id="srb2TelKey">-</span></div>
+            <div class="kv"><span>Tic / Time</span><span id="srb2TelTic">0</span></div>
+            <div class="kv"><span>Position (X,Y,Z)</span><span id="srb2TelPos">0, 0, 0</span></div>
+            <div class="kv"><span>MAP01 Progress</span><span id="srb2TelProg" style="color:#86efac;font-weight:700">0%</span></div>
+            <div class="kv"><span>Starpost / Rings</span><span id="srb2TelSp">SP 0 &bull; 0 rings</span></div>
+          </div>
+        </aside>
+      </div>
+      <div class="replay-footer">
+        <div class="timeline-row">
+          <button id="srb2PlayBtn">Pause</button>
+          <button id="srb2PrevBtn" aria-label="Previous trace point">&lt;</button>
+          <button id="srb2NextBtn" aria-label="Next trace point">&gt;</button>
+          <input type="range" id="srb2Scrubber" min="0" max="0" value="0" aria-label="SRB2 trace timeline" />
+          <span id="srb2FrameLabel" style="font-size:12px;color:var(--muted);min-width:74px;text-align:right">0 / 0</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="summary-strip">
+      <div class="stat-card"><div class="stat-label">Promoted Champion (ord:3)</div><div class="stat-val">Gen 86 &bull; id=3951</div><div class="stat-sub">52.67% train MAP01 / 59.91% holdout (1 holdout segment completion)</div></div>
+      <div class="stat-card"><div class="stat-label">Authentic Engine Parity</div><div class="stat-val">Exact 0-Error Parity</div><div class="stat-sub">STJr/SRB2 v2.2.15 (GPL-2.0, commit 8701ef41) &bull; silent, music.pk3 excluded</div></div>
+      <div class="stat-card"><div class="stat-label">Scope &amp; WIP Honesty</div><div class="stat-val">94 Cumulative Gens</div><div class="stat-sub">single_level_completed: false &bull; full_campaign_completed: false</div></div>
+    </section>
+
+    <section class="two-col">
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title">SRB2 Generation History (Gen 0&ndash;91)</div><span class="badge b-ckpt">TRAIN + HOLDOUT</span></div>
+        <div class="panel-body">
+          <div class="chart-wrap"><canvas id="srb2HistChart"></canvas></div>
+          <div class="rewind-bar">
+            <button id="srb2PrevGenBtn">&laquo; Prev</button>
+            <input type="range" id="srb2GenSlider" min="0" max="91" value="86" aria-label="SRB2 generation" />
+            <button id="srb2NextGenBtn">Next &raquo;</button>
+            <span id="srb2GenBadge" class="badge b-ckpt">Gen 86</span>
+          </div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title">Selected Generation Metrics</div><span id="srb2GenTraceBadge" class="badge b-ckpt">STORED TRACE</span></div>
+        <div class="panel-body">
+          <div class="kv-grid" id="srb2GenGrid"></div>
+          <div class="info-note" style="margin-top:10px;margin-bottom:0">Original trajectory visualization plotted from authentic <code>srb2_headless_sim.dll</code> coordinates (STJr/SRB2 v2.2.15, GPL-2.0; zero proprietary textures or copyrighted music redistributed).</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= 3. MINI MOTORWAYS (BUDGET ROADS) TAB ================= -->
+  <main id="paneBR" class="container hidden">
+    <section class="panel hero-stage">
+      <div class="panel-head">
+        <div class="panel-title">
+          <span>Mini Motorways (Budget Roads NEAT) — Curated Archived Replays</span>
+          <span class="badge b-val">SELECTED REPLAY &mdash; NOT AN UNBIASED BENCHMARK</span>
+        </div>
+        <select id="brReplaySelect" aria-label="Select Mini Motorways archived replay" style="max-width:340px"></select>
+      </div>
+      <div class="stage-grid">
+        <div class="viewport" style="background:#0c1622">
+          <canvas id="brCanvas"></canvas>
+        </div>
+        <aside class="telemetry">
+          <div class="t-card">
+            <h4>Replay Telemetry</h4>
+            <div class="kv"><span>City / Seed</span><span id="brCity">-</span></div>
+            <div class="kv"><span>Day / Week</span><span id="brDay">Day 1 &bull; Wk 1</span></div>
+            <div class="kv"><span>Completed Trips</span><span id="brTrips" style="color:#86efac;font-weight:700">0</span></div>
+            <div class="kv"><span>Houses / Dests</span><span id="brEntities">0 / 0</span></div>
+            <div class="kv"><span>Roads / Cars</span><span id="brRoads">0 / 0</span></div>
+          </div>
+          <div class="t-card">
+            <h4>Clean-Room Provenance &amp; WIP Scope</h4>
+            <div style="color:var(--muted);font-size:11.5px;line-height:1.45">Original clean-room traffic simulator (Budget Roads). Not affiliated with Dinosaur Polo Club; zero proprietary maps, RNG, or assets. Larger Gen 10 wide challenger (429.1 mean trips) was not promoted over Gen 16 NEAT.</div>
+          </div>
+        </aside>
+      </div>
+      <div class="replay-footer">
+        <div class="timeline-row">
+          <button id="brPlayBtn">Pause</button>
+          <button id="brPrevBtn" aria-label="Previous frame">&lt;</button>
+          <button id="brNextBtn" aria-label="Next frame">&gt;</button>
+          <input type="range" id="brScrubber" min="0" max="0" value="0" aria-label="Budget Roads replay timeline" />
+          <span id="brFrameLabel" style="font-size:12px;color:var(--muted);min-width:74px;text-align:right">0 / 0</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="summary-strip">
+      <div class="stat-card"><div class="stat-label">Gen 16 NEAT Champion</div><div class="stat-val">486.6 Val Mean Trips</div><div class="stat-sub">0H / 13C topology (max innovation 29) &bull; 0 illegal placement attempts</div></div>
+      <div class="stat-card"><div class="stat-label">Combined Held-Out (65 eps)</div><div class="stat-val">447.6 vs 395.8 Baseline</div><div class="stat-sub">42W-0T-23L (64.6% win rate vs SegregatedCorridorBot, +51.8 trips)</div></div>
+      <div class="stat-card"><div class="stat-label">5 Unseen Cities (25 eps)</div><div class="stat-val">525.4 vs 473.2 Baseline</div><div class="stat-sub">17W-0T-8L (68.0% win rate, +52.2 mean trips)</div></div>
+    </section>
+
+    <section class="two-col">
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title">Budget Roads NEAT Evolution (Gen 1&ndash;16)</div><span class="badge b-ckpt">TRAIN + VALIDATION</span></div>
+        <div class="panel-body">
+          <div class="chart-wrap"><canvas id="brHistChart"></canvas></div>
+          <div class="rewind-bar">
+            <button id="brPrevGenBtn">&laquo; Prev</button>
+            <input type="range" id="brGenSlider" min="1" max="16" value="16" aria-label="Budget Roads generation" />
+            <button id="brNextGenBtn">Next &raquo;</button>
+            <span id="brGenBadge" class="badge b-ckpt">Gen 16</span>
+          </div>
+          <div class="kv-grid" id="brGenGrid"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title">Per-City Held-Out Benchmark (Seeds 1001&ndash;5005)</div><span class="badge b-val">8 SEEN + 5 UNSEEN</span></div>
+        <div class="panel-body">
+          <div class="table-wrap">
+            <table><thead><tr><th>City</th><th>Split</th><th>NEAT Gen 16</th><th>Baseline</th><th>W-L</th></tr></thead><tbody id="brEvalTbody"></tbody></table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js?v=1"></script>
+</body>
+</html>
