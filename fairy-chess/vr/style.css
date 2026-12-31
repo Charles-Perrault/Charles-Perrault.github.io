@@ -368,3 +368,6 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.65); }
   .app-shell { grid-template-columns: 1fr; grid-template-rows: 58vh 42vh; }
   .sidebar { border-left: none; border-top: 1px solid var(--border); }
 }
+
+/* ord7-mobile-vr-wrap */
+@media (max-width: 640px) { .topbar, .camera-bar, .xr-bar, .view-bar { flex-wrap: wrap !important; max-width: 100% !important; } }

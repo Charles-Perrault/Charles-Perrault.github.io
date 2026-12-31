@@ -34,10 +34,10 @@ button { font: inherit; color: inherit; }
 .task-button span { overflow: hidden; text-overflow: ellipsis; }
 .system-tray { margin-left: auto; display: flex; align-items: center; gap: 9px; padding: 0 9px; border: 1px solid; border-color: #808080 white white #808080; white-space: nowrap; }
 .system-tray .pixel-icon { width: 17px; height: 17px; }
-.start-menu { position: fixed; left: 4px; bottom: 37px; width: 252px; display: flex; padding: 3px; background: #c0c0c0; border: 2px solid; border-color: white #404040 #404040 white; z-index: 101; box-shadow: 2px 2px #0005; }
+.start-menu { position: fixed; left: 4px; bottom: 37px; width: 252px; max-height: calc(100dvh - 46px); display: flex; padding: 3px; background: #c0c0c0; border: 2px solid; border-color: white #404040 #404040 white; z-index: 101; box-shadow: 2px 2px #0005; }
 .start-brand { writing-mode: vertical-rl; transform: rotate(180deg); background: #808080; color: #c0c0c0; font-size: 22px; padding: 10px 5px; letter-spacing: 1px; }
 .start-brand b { color: white; }
-.start-items { flex: 1; }
+.start-items { flex: 1; overflow-y: auto; overscroll-behavior: contain; }
 .start-item { width: 100%; display: flex; align-items: center; gap: 12px; border: 0; background: transparent; padding: 9px 10px; color: #000; text-decoration: none; font-size: 12px; text-align: left; cursor: pointer; }
 .start-item:hover, .start-item:focus-visible { color: white; background: #000080; outline: none; }
 .start-item .pixel-icon { width: 28px; height: 28px; }
@@ -56,11 +56,12 @@ button { font: inherit; color: inherit; }
 .notepad { width: 100%; height: 220px; resize: vertical; border: 2px inset; padding: 10px; font: 13px/1.5 'Courier New', monospace; background: white; color: black; }
 .utility-note { margin-bottom: 0; color: #404040; font-size: 11px; }
 button:focus-visible, a:focus-visible { outline: 1px dotted currentColor; outline-offset: -4px; }
+@media (min-width: 601px) and (max-width: 1159px) { .window { left: 292px; width: calc(100% - 304px); } }
 @media (max-width: 600px) {
   .desktop-icons { display: flex; flex-wrap: wrap; width: 100%; height: auto; gap: 0; padding: 8px 4px; }
   .desktop-icon { width: 70px; min-height: 68px; font-size: 10px; }
   .desktop-icons .pixel-icon { width: 28px; height: 28px; }
-  .window { left: 8px; top: 164px; width: calc(100% - 16px); height: calc(100dvh - 210px); }
+  .window { left: 8px; top: 164px; width: calc(100% - 16px); height: calc(100dvh - 252px); }
   .window .content { padding: 16px 12px; }
   .window .statusbar { flex-direction: row; flex-wrap: wrap; gap: 3px; padding: 3px; }
   .statusbar .cell { padding: 2px 4px; font-size: 9px; }
@@ -87,6 +88,7 @@ button:focus-visible, a:focus-visible { outline: 1px dotted currentColor; outlin
 .cube-lab-toolbar .cube-lab-vr-link { background: #1f4f9e; color: #fff; font-weight: 700; border-color: #7ea8f8 #0d244d #0d244d #7ea8f8; }
 #cube-lab.maximized { height: calc(100dvh - 76px) !important; }
 #game-frame, #cube-lab-frame { display: block; width: 100%; flex: 1; min-height: 0; border: 2px inset #dfdfdf; background: #151b21; }
+@media (min-width: 601px) and (max-width: 1159px) { .window { left: 292px; width: calc(100% - 304px); } }
 @media (max-width: 600px) { .game-window { top: 16px; left: 4px; width: calc(100% - 8px); height: calc(100dvh - 58px); } .game-toolbar span { flex-basis: 100%; } .task-button { min-width: 0; } }
 @media print { .game-window { display: none !important; } }
 
@@ -102,6 +104,7 @@ button:focus-visible, a:focus-visible { outline: 1px dotted currentColor; outlin
 .word-paper { box-sizing: border-box; min-height: 650px; width: 100%; padding: clamp(24px, 8vw, 72px); background: white; color: black; box-shadow: 2px 2px 0 #404040; font: 16px/1.5 'Times New Roman', serif; }
 .word-paper p { margin: 0; }
 .word-status { padding: 2px 8px; border-top: 1px solid white; font-size: 11px; }
+@media (min-width: 601px) and (max-width: 1159px) { .window { left: 292px; width: calc(100% - 304px); } }
 @media (max-width: 600px) { .word-window { top: 24px; height: calc(100dvh - 78px); } .word-workspace { padding: 12px; } }
 
 .word-paper h2 { font: bold 16px/1.5 'Times New Roman', serif; margin: 0 0 8px; }

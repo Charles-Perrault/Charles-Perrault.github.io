@@ -342,7 +342,7 @@ function restart(useCarry=false){
  document.body.dataset.spawnSeed=String(run.seed);
  hold=0;frames=0;shownEvents=0;pushPhase=0;
  snapCameraToPlayer();
- document.title='Tony Eagle AI';
+ document.title='Tony Eagle VR';
  $('bot-gen').textContent='This is generation '+model.generation+'.';
  document.body.dataset.generation=model.run+':'+model.generation;
  $('move-list').replaceChildren();

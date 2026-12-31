@@ -4,7 +4,7 @@
 <style>
 *{box-sizing:border-box}[hidden]{display:none!important}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#222a29;color:#fff;font:13px/1.4 Tahoma,sans-serif}canvas{display:block;width:100%;height:100%;outline:none}
 #bar,#scoreboard,#moves,#load,#vr-panel{position:absolute;background:#171e1de8;color:#f3eee0;border:1px solid #86968b;padding:10px 12px}
-#bar{right:12px;left:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#bar{right:12px;left:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}#bar select#generation{max-width:min(560px,calc(100vw - 32px))}
 #scoreboard{top:12px;left:12px;width:min(320px,calc(100vw - 24px))}#moves{top:12px;right:12px;width:min(295px,44vw)}
 #load{left:50%;top:46%;width:min(360px,90%);transform:translate(-50%,-50%);text-align:center}
 #vr-panel{right:12px;bottom:64px;width:min(340px,calc(100vw - 24px));max-height:calc(100vh - 140px);overflow:auto;z-index:10}
@@ -23,7 +23,7 @@ button,a,select{cursor:pointer}:focus-visible{outline:2px solid #ffdf6f;outline-
 #vr-enter{background:#8fe0c6;color:#0e231c;font-weight:bold}
 #vr-enter[data-active="true"]{background:#ffdf6f;color:#241c05}
 #vr-fp-toggle[data-active="true"]{background:#ffdf6f;color:#241c05}
-#about{margin-left:auto;color:#c2cdc3} @media(max-width:520px){#about{width:100%;margin:0}#moves{top:190px;left:12px;right:auto;width:min(256px,65vw)}#move-list li:nth-child(n+3){display:none}}
+#about{margin-left:auto;color:#c2cdc3} @media(max-width:520px){#about{width:100%;margin:0}#moves{top:216px;left:12px;right:auto;width:min(256px,65vw)}#move-list li:nth-child(n+3){display:none}}
 </style></head>
 <body><canvas id="game" tabindex="0" aria-label="Tony Eagle skater riding the park"></canvas>
 <section id="scoreboard" aria-label="Bot and score"><h1>Tony Eagle VR</h1><p>Desktop + Native WebXR first-person skateboarding with 3-point Head+Hands IK avatar.</p><p id="bot-gen"></p><p id="score">0</p><p id="counts">Loading skater</p><p id="clock"></p><p id="ctrl-mode">Bot + You (WASD/Arrows blend · K toggles bot)</p></section>
@@ -53,4 +53,5 @@ button,a,select{cursor:pointer}:focus-visible{outline:2px solid #ffdf6f;outline-
 <button id="restart" type="button" disabled>Restart</button><button id="pause" type="button" disabled>Pause</button><a href="../" id="exit">Back to Tony Eagle</a>
 <span id="about">GloveGames park · Three.js + WebXR · 3-Pt IK</span></footer>
 <p id="load" role="status">Loading the park and saved skaters…</p>
+<a href="/" style="position:fixed;top:10px;right:10px;z-index:30;background:#171e1de8;color:#f3eee0;border:1px solid #86968b;padding:4px 9px;font:600 12px system-ui,sans-serif;text-decoration:none">&larr; Desktop</a>
 <script type="module" src="./watch.mjs?v=tony-vr-4"></script></body></html>

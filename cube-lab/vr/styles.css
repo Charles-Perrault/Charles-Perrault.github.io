@@ -246,3 +246,6 @@ select, input[type='search'] {
 .boot-card strong { font-size: 16px; }
 .boot-card p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
 .boot-actions { display: flex; justify-content: center; gap: 10px; margin-top: 4px; }
+
+/* ord7-mobile-vr-wrap */
+@media (max-width: 640px) { .topbar, .xr-cluster, .brand-block { flex-wrap: wrap !important; max-width: 100% !important; } }
