@@ -630,7 +630,7 @@
     $('brReplaySelect').innerHTML = state.brReplays.map((r) => `<option value="${r.id}">${r.label || r.id}</option>`).join('');
     if (state.brReplays.length) selectBrReplay(state.brReplays[0].id);
     const rows = (brS.neat_eval_report && brS.neat_eval_report.perCity) || [];
-    $('brEvalTbody').innerHTML = rows.map((r) => `<tr><td><b>${r.city}</b></td><td>${r.split || '-'}</td><td style="color:#86efac">${r.neatMeanTrips ?? '-'}</td><td>${r.baselineMeanTrips ?? '-'}</td><td>${r.wins ?? 0}W-${r.losses ?? 0}L</td></tr>`).join('');
+    $('brEvalTbody').innerHTML = rows.map((r) => `<tr><td><b>${r.cityId ?? r.city ?? '-'}</b></td><td>${r.split || '-'}</td><td style="color:#86efac">${r.neatMean ?? r.neatMeanTrips ?? '-'}</td><td>${r.baseMean ?? r.baselineMeanTrips ?? '-'}</td><td>${r.wins ?? 0}W-${r.losses ?? 0}L</td></tr>`).join('');
     selectBrGen(16);
 
     setTab(state.tab);
