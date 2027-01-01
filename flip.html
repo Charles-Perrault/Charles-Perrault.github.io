@@ -26,6 +26,7 @@
   ul { padding-left: 1em; }
   h2 { padding: 3px 7px; background: #ddd; color: navy; font-size: 15px; }
   a, summary { display: block; padding: 5px 7px; border-top: 1px solid #ddd; color: #0000a0; }
+  [hidden] { display: none !important; }
   summary { display: list-item; cursor: pointer; }
   a:focus, summary:focus { background: navy; color: white; outline: 1px dotted white; outline-offset: -3px; }
   footer a { border: 2px outset #eee; margin-top: 3px; text-align: center; }
@@ -89,7 +90,7 @@
   <a href="./?app=bench-press-study">My Bench Press Study</a>
   <a href="games/tony-eagle/index.html">Tony Eagle (WebGL)</a>
   <a href="games/tony-eagle/vr/">Tony Eagle VR</a>
-  <a href="quest/">Beast Mode VR</a>
+  <a href="quest/" data-quest-only hidden>Beast Mode VR</a>
 
   <a href="./?app=squat-protocol">Squat Protocol</a>
   <a href="./?app=magnet-implant">BADASS MAGNET IMPLANT!</a>
@@ -104,8 +105,11 @@
 </main>
 <footer><a href="./?view=full">Full site</a></footer>
 <script>
+  if (/\b(?:OculusBrowser|MetaQuestBrowser)\//i.test(navigator.userAgent || '') || (/\bMobile VR\b/i.test(navigator.userAgent || '') && /\b(?:Quest|Oculus)\b/i.test(navigator.userAgent || ''))) {
+    document.querySelectorAll('[data-quest-only]').forEach(function (el) { el.hidden = false; });
+  }
   // Keep native Enter, Tab, and Back behavior. Page through long sections before moving focus.
-  var items = document.querySelectorAll('a, summary');
+  var items = document.querySelectorAll('a:not([hidden]), summary');
   document.addEventListener('keydown', function (event) {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     var step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
