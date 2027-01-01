@@ -1,0 +1,577 @@
+/* Dual-Theme Layer for Fairy Chess Engine: Computer Chess Lab (2D) & Grandmaster Parlor (3D) */
+
+.masthead-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.view-toggle, .theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.view-toggle button, .theme-toggle button {
+  min-height: 28px;
+  padding: 3px 9px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.board-3d-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  min-height: 360px;
+  overflow: hidden;
+}
+
+.board-3d-canvas-host {
+  width: 100%;
+  height: 100%;
+  min-height: 360px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.board-3d-canvas-host:active { cursor: grabbing; }
+.board-3d-canvas-host canvas { display: block; width: 100%; height: 100%; }
+
+.controls-3d-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 5px 7px;
+}
+
+.controls-3d-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.controls-3d-group label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.controls-3d-bar button, .controls-3d-bar select {
+  min-height: 26px;
+  padding: 2px 7px;
+  font-size: 0.75rem;
+}
+
+.board-3d-status {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 3px 8px;
+  font-size: 0.74rem;
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* =========================================================================
+   THEME 1: COMPUTER CHESS LAB (1990s Windows Gray Beveled Desktop App)
+   ========================================================================= */
+html[data-theme="lab"] {
+  color-scheme: light;
+  font-family: "Tahoma", "MS Sans Serif", "Segoe UI", Arial, sans-serif;
+  color: #111111;
+  background: #008080;
+  --muted: #333333;
+  --surface: #c0c0c0;
+  --border: #808080;
+  --cream: #eeeed2;
+  --green: #6f8f5c;
+  --accent: #000080;
+}
+
+html[data-theme="lab"] body {
+  background: #008080;
+  padding: 10px 0 18px;
+}
+
+html[data-theme="lab"] .app-window-frame {
+  width: min(1160px, calc(100% - 20px));
+  margin: 0 auto;
+  background: #c0c0c0;
+  border: 2px solid;
+  border-color: #ffffff #404040 #404040 #ffffff;
+  box-shadow: inset 1px 1px 0 #dfdfdf, inset -1px -1px 0 #808080, 3px 3px 0 rgba(0, 0, 0, 0.35);
+  padding: 3px;
+}
+
+html[data-theme="lab"] .masthead {
+  width: 100%;
+  padding: 4px 8px;
+  gap: 8px;
+  background: linear-gradient(90deg, #000080 0%, #1084d0 100%);
+  color: #ffffff;
+  border-bottom: 2px solid #808080;
+}
+
+html[data-theme="lab"] .brand-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 0;
+  background: #c0c0c0;
+  border: 1px solid;
+  border-color: #ffffff #404040 #404040 #ffffff;
+}
+
+html[data-theme="lab"] .brand-icon .piece { width: 20px; height: 20px; }
+
+html[data-theme="lab"] h1 {
+  font-size: 0.96rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: #ffffff;
+  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.45);
+}
+
+html[data-theme="lab"] .size-tag {
+  border-radius: 0;
+  background: #c0c0c0;
+  color: #111111;
+  border: 2px solid;
+  border-color: #808080 #ffffff #ffffff #808080;
+  padding: 2px 7px;
+  font-size: 0.76rem;
+  font-family: "Courier New", Consolas, monospace;
+  margin-left: 0;
+}
+
+html[data-theme="lab"] button,
+html[data-theme="lab"] .vr-entry-btn,
+html[data-theme="lab"] .main-site-link {
+  border-radius: 0;
+  background: #c0c0c0;
+  color: #111111;
+  border: 2px solid;
+  border-color: #ffffff #404040 #404040 #ffffff;
+  box-shadow: inset -1px -1px 0 #808080;
+  font-family: "Tahoma", "MS Sans Serif", Arial, sans-serif;
+  font-weight: 700;
+  text-decoration: none;
+  min-height: 28px;
+  padding: 3px 9px;
+  font-size: 0.78rem;
+}
+
+html[data-theme="lab"] button:hover:not(:disabled),
+html[data-theme="lab"] .vr-entry-btn:hover,
+html[data-theme="lab"] .main-site-link:hover {
+  background: #d4d0c8;
+}
+
+html[data-theme="lab"] button:active:not(:disabled),
+html[data-theme="lab"] button[aria-pressed="true"] {
+  border-color: #404040 #ffffff #ffffff #404040;
+  box-shadow: inset 1px 1px 0 #808080;
+  background: #dcdcdc;
+}
+
+html[data-theme="lab"] .view-toggle button[aria-pressed="true"],
+html[data-theme="lab"] .theme-toggle button[aria-pressed="true"],
+html[data-theme="lab"] .tabs button[aria-pressed="true"],
+html[data-theme="lab"] .segmented button[aria-pressed="true"],
+html[data-theme="lab"] #palette button[aria-pressed="true"] {
+  background: #000080;
+  color: #ffffff;
+  border-color: #404040 #ffffff #ffffff #404040;
+}
+
+html[data-theme="lab"] .vr-entry-btn {
+  background: #000080;
+  color: #ffffff;
+  border-color: #80a8ff #000038 #000038 #80a8ff;
+}
+
+html[data-theme="lab"] .vr-entry-btn:hover { background: #1038a8; }
+
+html[data-theme="lab"] select,
+html[data-theme="lab"] input[type="number"],
+html[data-theme="lab"] input[type="text"],
+html[data-theme="lab"] input:not([type="checkbox"]) {
+  border-radius: 0;
+  background: #ffffff;
+  color: #111111;
+  border: 2px solid;
+  border-color: #808080 #ffffff #ffffff #808080;
+  min-height: 28px;
+  padding: 2px 6px;
+  font-size: 0.8rem;
+}
+
+html[data-theme="lab"] .workspace {
+  width: 100%;
+  padding: 10px 10px 12px;
+  gap: 12px;
+  grid-template-columns: minmax(0, 720px) minmax(300px, 390px);
+}
+
+html[data-theme="lab"] .player {
+  padding: 4px 6px;
+  margin: 4px 0;
+  background: #d4d0c8;
+  border: 2px solid;
+  border-color: #808080 #ffffff #ffffff #808080;
+  color: #111111;
+}
+
+html[data-theme="lab"] .player strong { color: #000000; font-size: 0.84rem; }
+html[data-theme="lab"] .player span { color: #333333; font-size: 0.74rem; }
+html[data-theme="lab"] .player .piece { width: 28px; height: 28px; background: #c0c0c0; border-radius: 0; border: 1px solid #808080; }
+html[data-theme="lab"] .player.current { background: #e8ecd8; border-color: #000080 #ffffff #ffffff #000080; }
+html[data-theme="lab"] .player.current .piece { background: #000080; box-shadow: none; }
+
+html[data-theme="lab"] #board,
+html[data-theme="lab"] .board-3d-wrap {
+  border-radius: 0;
+  border: 3px solid;
+  border-color: #404040 #ffffff #ffffff #404040;
+  box-shadow: inset 1px 1px 0 #000000;
+}
+
+html[data-theme="lab"] .square.light { background: #eeeed2; color: #39502b; }
+html[data-theme="lab"] .square.dark { background: #6f8f5c; color: #f6f4df; }
+html[data-theme="lab"] .square.active-square { background: #f0d55c; }
+html[data-theme="lab"] .square.last-square { box-shadow: inset 0 0 0 3px #000080aa; }
+
+html[data-theme="lab"] .evaluation {
+  border-radius: 0;
+  border: 2px solid;
+  border-color: #404040 #ffffff #ffffff #404040;
+  background: #1c1c1c;
+  color: #ffffff;
+}
+html[data-theme="lab"] .eval-fill { background: #f4f4ec; }
+html[data-theme="lab"] .evaluation.white-leads .eval-score { color: #000000; }
+html[data-theme="lab"] .eval-score { font-family: "Courier New", Consolas, monospace; }
+
+html[data-theme="lab"] .panel {
+  background: #c0c0c0;
+  border: 2px solid;
+  border-color: #ffffff #404040 #404040 #ffffff;
+  padding: 8px;
+}
+
+html[data-theme="lab"] .panel-body { gap: 9px; }
+html[data-theme="lab"] .tabs { gap: 2px; border-bottom: 1px solid #808080; padding-bottom: 6px; margin-bottom: 8px; }
+
+html[data-theme="lab"] .turn-card {
+  background: #ffffff;
+  border: 2px solid;
+  border-color: #808080 #ffffff #ffffff #808080;
+  border-radius: 0;
+  padding: 6px 8px;
+}
+html[data-theme="lab"] .turn-card h2 { font-size: 0.9rem; color: #000080; }
+html[data-theme="lab"] .turn-card p { font-size: 0.76rem; color: #222222; }
+
+html[data-theme="lab"] .field { font-size: 0.76rem; font-weight: 700; color: #111111; gap: 3px; }
+html[data-theme="lab"] .hint { color: #222222; font-size: 0.74rem; }
+
+html[data-theme="lab"] .moves {
+  background: #ffffff;
+  border: 2px solid;
+  border-color: #808080 #ffffff #ffffff #808080;
+  border-radius: 0;
+  padding: 6px 8px;
+}
+html[data-theme="lab"] .moves h3 {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #000080;
+  border-bottom: 1px solid #c0c0c0;
+  padding-bottom: 3px;
+  margin-bottom: 4px;
+}
+html[data-theme="lab"] #move-list {
+  font-family: "Courier New", Consolas, monospace;
+  font-size: 0.78rem;
+  color: #111111;
+  max-height: 150px;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 10px;
+  padding-left: 22px;
+}
+html[data-theme="lab"] #empty-moves { color: #555555; font-family: "Courier New", Consolas, monospace; font-size: 0.76rem; }
+
+html[data-theme="lab"] .piece-inspector,
+html[data-theme="lab"] .guide,
+html[data-theme="lab"] .controls-3d-bar {
+  background: #d4d0c8;
+  border: 2px solid;
+  border-color: #808080 #ffffff #ffffff #808080;
+  border-radius: 0;
+  padding: 6px 8px;
+}
+html[data-theme="lab"] .piece-points {
+  border-radius: 0;
+  background: #ffffff;
+  color: #000080;
+  border: 1px solid #808080;
+  font-family: "Courier New", Consolas, monospace;
+}
+html[data-theme="lab"] .primary {
+  background: #000080;
+  color: #ffffff;
+  border-color: #80a8ff #000038 #000038 #80a8ff;
+}
+html[data-theme="lab"] .primary:hover:not(:disabled) { background: #1038a8; }
+html[data-theme="lab"] dialog {
+  background: #c0c0c0;
+  color: #111111;
+  border-radius: 0;
+  border: 2px solid;
+  border-color: #ffffff #404040 #404040 #ffffff;
+}
+html[data-theme="lab"] .board-3d-status {
+  background: #ffffe1;
+  color: #111111;
+  border: 1px solid #000000;
+}
+
+/* =========================================================================
+   THEME 2: GRANDMASTER PARLOR (Chessmaster 6000-Inspired Rich Wood & Brass)
+   ========================================================================= */
+html[data-theme="parlor"] {
+  color-scheme: dark;
+  font-family: "Georgia", "Palatino Linotype", "Book Antiqua", serif;
+  color: #f4e6c8;
+  background: radial-gradient(circle at 30% 15%, #3d2415 0%, #23140b 58%, #150b06 100%);
+  --muted: #cbb48b;
+  --surface: #2d1a0f;
+  --border: #7a5832;
+  --cream: #ecd9b5;
+  --green: #7c4c27;
+  --accent: #e0b667;
+}
+
+html[data-theme="parlor"] body {
+  background: radial-gradient(circle at 30% 15%, #3d2415 0%, #23140b 58%, #150b06 100%);
+  padding: 10px 0 22px;
+}
+
+html[data-theme="parlor"] .app-window-frame {
+  width: min(1180px, calc(100% - 20px));
+  margin: 0 auto;
+  background: linear-gradient(180deg, #351f12 0%, #24140b 100%);
+  border: 2px solid #9d753d;
+  box-shadow: inset 0 1px 0 #d9b46e55, inset 0 -2px 0 #120904, 0 14px 36px rgba(0, 0, 0, 0.65);
+  padding: 0 0 10px;
+}
+
+html[data-theme="parlor"] .masthead {
+  width: 100%;
+  padding: 10px 14px;
+  gap: 10px;
+  background: linear-gradient(180deg, #4b2b18 0%, #2e190d 100%);
+  border-bottom: 2px solid #9d753d;
+  box-shadow: inset 0 1px 0 #e0be7a55;
+}
+
+html[data-theme="parlor"] .brand-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 3px;
+  background: radial-gradient(circle at 35% 30%, #6b4122, #2b170b);
+  border: 1px solid #c99c52;
+}
+html[data-theme="parlor"] .brand-icon .piece { width: 28px; height: 28px; }
+
+html[data-theme="parlor"] h1 {
+  font-size: 1.28rem;
+  letter-spacing: 0.02em;
+  color: #f8e7c2;
+  text-shadow: 0 2px 3px rgba(0, 0, 0, 0.7);
+}
+
+html[data-theme="parlor"] .size-tag {
+  border-radius: 2px;
+  background: #1d1008;
+  color: #e4c27a;
+  border: 1px solid #8f6a37;
+  font-family: "Courier New", Consolas, monospace;
+  font-size: 0.78rem;
+  padding: 3px 8px;
+  margin-left: 0;
+}
+
+html[data-theme="parlor"] button,
+html[data-theme="parlor"] .vr-entry-btn,
+html[data-theme="parlor"] .main-site-link {
+  border-radius: 2px;
+  background: linear-gradient(180deg, #56341d 0%, #3a2111 100%);
+  color: #f6e7c8;
+  border: 1px solid #b58946;
+  box-shadow: inset 0 1px 0 #e9c98744, 0 1px 2px rgba(0, 0, 0, 0.5);
+  font-family: "Segoe UI", Tahoma, sans-serif;
+  font-weight: 700;
+  text-decoration: none;
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 0.79rem;
+}
+
+html[data-theme="parlor"] button:hover:not(:disabled),
+html[data-theme="parlor"] .vr-entry-btn:hover,
+html[data-theme="parlor"] .main-site-link:hover {
+  background: linear-gradient(180deg, #694024 0%, #482915 100%);
+  border-color: #dfba72;
+}
+
+html[data-theme="parlor"] button[aria-pressed="true"] {
+  background: linear-gradient(180deg, #c99a4c 0%, #8e6526 100%);
+  color: #190e06;
+  border-color: #f1d38e;
+}
+
+html[data-theme="parlor"] .vr-entry-btn {
+  background: linear-gradient(180deg, #c89a49 0%, #8a6223 100%);
+  color: #1a0f06;
+  border-color: #f3d796;
+}
+html[data-theme="parlor"] .vr-entry-btn:hover {
+  background: linear-gradient(180deg, #dbaf5f 0%, #9d712c 100%);
+}
+
+html[data-theme="parlor"] select,
+html[data-theme="parlor"] input[type="number"],
+html[data-theme="parlor"] input[type="text"],
+html[data-theme="parlor"] input:not([type="checkbox"]) {
+  border-radius: 2px;
+  background: #1b0f08;
+  color: #f5e6c8;
+  border: 1px solid #8a6534;
+  min-height: 30px;
+  padding: 3px 8px;
+  font-family: "Segoe UI", Tahoma, sans-serif;
+  font-size: 0.82rem;
+}
+
+html[data-theme="parlor"] .workspace {
+  width: 100%;
+  padding: 14px 16px 10px;
+  gap: 18px;
+  grid-template-columns: minmax(0, 740px) minmax(300px, 370px);
+}
+
+html[data-theme="parlor"] .player {
+  padding: 6px 10px;
+  margin: 5px 0;
+  background: linear-gradient(180deg, #3c2314 0%, #2a180d 100%);
+  border: 1px solid #7d5930;
+  border-radius: 2px;
+  color: #d8c094;
+}
+html[data-theme="parlor"] .player.current { border-color: #dfb76a; box-shadow: inset 0 0 0 1px #dfb76a55; }
+html[data-theme="parlor"] .player .piece { width: 32px; height: 32px; background: #1e1109; border: 1px solid #8f6a37; }
+
+html[data-theme="parlor"] #board,
+html[data-theme="parlor"] .board-3d-wrap {
+  border-radius: 2px;
+  border: 4px solid #6e4823;
+  box-shadow: inset 0 0 0 1px #d7b16a88, 0 10px 26px rgba(0, 0, 0, 0.72);
+}
+
+html[data-theme="parlor"] .square.light { background: #e8cfa4; color: #543218; }
+html[data-theme="parlor"] .square.dark { background: #8b562e; color: #f6e4c1; }
+html[data-theme="parlor"] .square.active-square { background: #d6a442; }
+html[data-theme="parlor"] .square.last-square { box-shadow: inset 0 0 0 3px #f0c96e; }
+
+html[data-theme="parlor"] .evaluation {
+  border-radius: 2px;
+  border: 1px solid #9d753d;
+  background: #170d07;
+}
+html[data-theme="parlor"] .eval-fill { background: #efe0bf; }
+html[data-theme="parlor"] .evaluation.white-leads .eval-score { color: #24140a; }
+
+html[data-theme="parlor"] .panel {
+  background: linear-gradient(180deg, #331e11 0%, #23130a 100%);
+  border: 1px solid #8c6635;
+  box-shadow: inset 0 1px 0 #d5ae6833;
+  padding: 12px;
+}
+
+html[data-theme="parlor"] .turn-card,
+html[data-theme="parlor"] .piece-inspector,
+html[data-theme="parlor"] .guide,
+html[data-theme="parlor"] .controls-3d-bar {
+  background: #1e1109;
+  border: 1px solid #7d5930;
+  border-radius: 2px;
+  padding: 8px 10px;
+}
+
+html[data-theme="parlor"] .moves {
+  background: #190e07;
+  border: 1px solid #8d6736;
+  border-radius: 2px;
+  padding: 8px 10px;
+}
+html[data-theme="parlor"] .moves h3 {
+  color: #e6c27a;
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border-bottom: 1px solid #593b1d;
+  padding-bottom: 4px;
+  margin-bottom: 6px;
+}
+html[data-theme="parlor"] #move-list {
+  font-family: "Courier New", Consolas, monospace;
+  font-size: 0.8rem;
+  color: #f0dfb9;
+  max-height: 155px;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 10px;
+  padding-left: 22px;
+}
+
+html[data-theme="parlor"] .board-3d-status {
+  background: rgba(24, 13, 7, 0.88);
+  color: #f0d7a2;
+  border: 1px solid #9d753d;
+}
+
+/* Mobile 390px safety for both themes */
+@media (max-width: 740px) {
+  html[data-theme="lab"] .app-window-frame,
+  html[data-theme="parlor"] .app-window-frame {
+    width: calc(100% - 8px);
+  }
+  html[data-theme="lab"] .workspace,
+  html[data-theme="parlor"] .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 8px;
+    gap: 10px;
+  }
+  .masthead-controls {
+    width: 100%;
+    margin-left: 0;
+    gap: 5px;
+  }
+  .board-3d-wrap, .board-3d-canvas-host {
+    min-height: 300px;
+  }
+}

@@ -1,12 +1,21 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="lab" data-view="2d">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="light dark">
   <title>Fairy Chess Engine</title>
   <link rel="icon" type="image/png" href="icon.png">
   <link rel="stylesheet" href="style.css?v=sim-points-2">
+  <link rel="stylesheet" href="themes.css?v=dual-theme-1">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vr/vendor/three/three.module.js",
+      "three/addons/": "./vr/vendor/three/addons/"
+    }
+  }
+  </script>
   <script defer src="piece-art.js"></script>
   <script defer src="neural-weights.js"></script>
   <script defer src="neural-rect-weights.js"></script>
@@ -14,16 +23,28 @@
   <script defer src="neural-trained-weights.js?v=1"></script>
   <script defer src="neural-tier-models.js?v=1"></script>
   <script defer src="engine.js?v=sim-points-2"></script>
-  <script defer src="app.js?v=sim-points-2"></script>
-  <style>.masthead .main-site-link{color:inherit;white-space:nowrap;font-size:.8rem}.masthead .main-site-link:focus-visible{outline:2px solid currentColor;outline-offset:3px}.masthead .vr-entry-btn{display:inline-flex;align-items:center;min-height:32px;padding:5px 12px;border-radius:6px;border:1px solid #6b8055;background:#46543b;color:#f5f2e9;font-size:.85rem;font-weight:650;text-decoration:none;white-space:nowrap}.masthead .vr-entry-btn:hover{background:#526445}.masthead .vr-entry-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}@media(max-width:450px){.masthead{flex-wrap:wrap;gap:8px}.masthead .main-site-link{margin-left:auto}}</style>
+  <script defer src="app.js?v=dual-theme-1"></script>
+  <script type="module" src="view3d-bridge.mjs?v=dual-theme-1"></script>
+  <style>.masthead .main-site-link{white-space:nowrap;font-size:.8rem}.masthead .main-site-link:focus-visible{outline:2px solid currentColor;outline-offset:3px}@media(max-width:450px){.masthead{flex-wrap:wrap;gap:6px}}</style>
 </head>
 <body>
+  <div class="app-window-frame">
   <header class="masthead">
     <div class="brand-icon" aria-hidden="true"></div>
     <h1>Fairy Chess Engine</h1>
     <span id="board-size" class="size-tag"></span>
-    <a class="vr-entry-btn" id="enter-vr-link" href="./vr/" title="Enter Fairy Chess VR — 3D Tabletop, 2D &amp; WebXR">Enter VR</a>
-    <a class="main-site-link" href="/">Main site</a>
+    <div class="masthead-controls">
+      <div class="view-toggle" role="group" aria-label="Board dimension">
+        <button type="button" id="view-2d-btn" aria-pressed="true">2D</button>
+        <button type="button" id="view-3d-btn" aria-pressed="false">3D</button>
+      </div>
+      <div class="theme-toggle" role="group" aria-label="Visual theme">
+        <button type="button" id="theme-lab-btn" aria-pressed="true" title="1990s Computer Chess Lab">Chess Lab</button>
+        <button type="button" id="theme-parlor-btn" aria-pressed="false" title="Classic Wood &amp; Brass 3D Parlor">3D Classic</button>
+      </div>
+      <a class="vr-entry-btn" id="enter-vr-link" href="./vr/" title="Enter Fairy Chess VR — 3D Tabletop, 2D &amp; WebXR">Enter VR</a>
+      <a class="main-site-link" href="/">Main site</a>
+    </div>
   </header>
   <main class="workspace">
     <section class="table" aria-label="Chess table">
@@ -34,6 +55,32 @@
           <span id="eval-score" class="eval-score">…</span>
         </div>
         <div id="board" aria-label="Chessboard"></div>
+        <div id="board-3d-wrap" class="board-3d-wrap" hidden>
+          <div id="board-3d-host" class="board-3d-canvas-host" aria-label="3D Chessboard"></div>
+          <div id="board-3d-status" class="board-3d-status">Drag to orbit &middot; Click piece or square to move</div>
+        </div>
+      </div>
+      <div id="controls-3d-bar" class="controls-3d-bar" hidden>
+        <div class="controls-3d-group" role="group" aria-label="3D camera presets">
+          <button type="button" data-cam="white" aria-pressed="true">White</button>
+          <button type="button" data-cam="black" aria-pressed="false">Black</button>
+          <button type="button" data-cam="iso" aria-pressed="false">Iso</button>
+          <button type="button" data-cam="top" aria-pressed="false">Top</button>
+        </div>
+        <div class="controls-3d-group">
+          <label>Board
+            <select id="board-3d-material">
+              <option value="wood" selected>Walnut &amp; Maple</option>
+              <option value="marble">Green Marble</option>
+            </select>
+          </label>
+          <label>Pieces
+            <select id="piece-3d-finish">
+              <option value="ivory-brass" selected>Ivory &amp; Brass</option>
+              <option value="silver-gold">Silver &amp; Gold</option>
+            </select>
+          </label>
+        </div>
       </div>
       <div class="player" id="white-player"></div>
     </section>
@@ -48,17 +95,6 @@
           <div>
             <h2 id="status" aria-live="polite">White to move</h2>
             <p id="status-detail">Select a piece to see its legal moves.</p>
-          </div>
-        </div>
-        <div id="piece-inspector" class="piece-inspector" hidden>
-          <div class="inspector-head">
-            <div id="inspector-piece" class="inspector-piece"></div>
-            <span id="inspector-points" class="piece-points"></span>
-          </div>
-          <p id="inspector-detail" class="hint"></p>
-          <div class="inspector-actions">
-            <button type="button" id="toggle-unblocked" class="subtle-button" aria-pressed="false">Show unblocked range</button>
-            <button type="button" id="inspector-demo" class="subtle-button">Empty board demo</button>
           </div>
         </div>
         <div id="piece-inspector" class="piece-inspector" hidden>
@@ -192,6 +228,7 @@
       </section>
     </aside>
   </main>
+  </div>
   <dialog id="promotion-dialog" aria-labelledby="promotion-title">
     <h2 id="promotion-title">Choose what your pawn becomes</h2>
     <div id="promotion-choices"></div>

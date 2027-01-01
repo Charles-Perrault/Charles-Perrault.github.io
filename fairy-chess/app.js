@@ -458,6 +458,8 @@ function showBoard() {
     player.replaceChildren(icon(position, royal, side), caption);
     player.classList.toggle("current", !draft && turn === side);
   }
+  const snapshot = { position, selected, targets, inspected, inspectTargets, latest, check };
+  globalThis.FairyView3D?.sync(snapshot);
 }
 
 function coordinate(axis, value) {
@@ -858,10 +860,7 @@ function choosePromotion(moves) {
   dialog.showModal();
 }
 
-board.addEventListener("click", event => {
-  const square = event.target.closest(".square");
-  if (!square) return;
-  const index = Number(square.dataset.index);
+function handleSquareIndex(index) {
   if (draft) {
     const piece = draft.board[index];
     const same = piece?.type === paletteType && piece.side === paletteSide;
@@ -912,7 +911,83 @@ board.addEventListener("click", event => {
   }
   showBoard();
   renderInspector();
+}
+
+board.addEventListener("click", event => {
+  const square = event.target.closest(".square");
+  if (!square) return;
+  handleSquareIndex(Number(square.dataset.index));
 });
+
+// Dual-theme (Computer Chess Lab / 3D Classic Parlor) + 2D/3D shared-state controls
+(() => {
+  let activeView = "2d";
+  let activeTheme = "lab";
+  let manualTheme = false;
+  const root = document.documentElement;
+  const view2dBtn = $("view-2d-btn");
+  const view3dBtn = $("view-3d-btn");
+  const themeLabBtn = $("theme-lab-btn");
+  const themeParlorBtn = $("theme-parlor-btn");
+  const wrap3d = $("board-3d-wrap");
+  const bar3d = $("controls-3d-bar");
+
+  function applyTheme(theme, isManual = false) {
+    activeTheme = theme === "parlor" ? "parlor" : "lab";
+    if (isManual) manualTheme = true;
+    root.dataset.theme = activeTheme;
+    themeLabBtn?.setAttribute("aria-pressed", String(activeTheme === "lab"));
+    themeParlorBtn?.setAttribute("aria-pressed", String(activeTheme === "parlor"));
+  }
+
+  function applyView(view) {
+    const nextView = view === "3d" ? "3d" : "2d";
+    if (nextView === "3d") {
+      if (wrap3d) wrap3d.hidden = false;
+      if (bar3d) bar3d.hidden = false;
+      board.hidden = true;
+      if (globalThis.FairyView3D && !globalThis.FairyView3D.setActive(true)) {
+        board.hidden = false;
+        if (wrap3d) wrap3d.hidden = true;
+        if (bar3d) bar3d.hidden = true;
+        return;
+      }
+    } else {
+      globalThis.FairyView3D?.setActive(false);
+      board.hidden = false;
+      if (wrap3d) wrap3d.hidden = true;
+      if (bar3d) bar3d.hidden = true;
+    }
+    activeView = nextView;
+    root.dataset.view = activeView;
+    view2dBtn?.setAttribute("aria-pressed", String(activeView === "2d"));
+    view3dBtn?.setAttribute("aria-pressed", String(activeView === "3d"));
+    if (!manualTheme) applyTheme(activeView === "3d" ? "parlor" : "lab", false);
+  }
+
+  view2dBtn?.addEventListener("click", () => applyView("2d"));
+  view3dBtn?.addEventListener("click", () => applyView("3d"));
+  themeLabBtn?.addEventListener("click", () => applyTheme("lab", true));
+  themeParlorBtn?.addEventListener("click", () => applyTheme("parlor", true));
+
+  bar3d?.querySelectorAll("[data-cam]").forEach(btn => btn.addEventListener("click", () => {
+    bar3d.querySelectorAll("[data-cam]").forEach(b => b.setAttribute("aria-pressed", String(b === btn)));
+    globalThis.FairyView3D?.setCameraPreset(btn.dataset.cam);
+  }));
+  $("board-3d-material")?.addEventListener("change", e => globalThis.FairyView3D?.setBoardMaterial(e.target.value));
+  $("piece-3d-finish")?.addEventListener("change", e => globalThis.FairyView3D?.setPieceFinish(e.target.value));
+
+  globalThis.FairyAppBridge = {
+    clickSquare: handleSquareIndex,
+    getSnapshot: () => ({
+      position: draft || game,
+      selected, targets, inspected, inspectTargets,
+      latest: draft ? null : history.at(-1)?.move,
+      check: !draft && chess.inCheck(game) ? chess.kingSquare(game, game.turn) : -1
+    })
+  };
+  applyTheme("lab", false);
+})();
 
 board.addEventListener("keydown", event => {
   const square = event.target.closest(".square");
