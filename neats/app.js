@@ -57,8 +57,8 @@
   const state = {
     tab: ['rl', 'srb2', 'br'].includes(params.get('tab')) ? params.get('tab') : 'rl',
     rlSummary: null, rlReplay: null, rlReplayName: null, rlFrame: 0, rlPlaying: true, rlSpeed: 1, rlCam: 'broadcast', rlAccum: 0, rlGen: 940, rlMaxGen: 940, rlReqId: 0,
-    srb2: null, srb2TraceKey: 'best', srb2Idx: 0, srb2Playing: true, srb2Accum: 0, srb2Gen: 149, srb2MaxGen: 296, srb2BestGen: 149, srb2Unavail: false,
-    brSummary: null, brReplays: [], brReplay: null, brIdx: 0, brPlaying: true, brAccum: 0, brGen: 16,
+    srb2: null, srb2TraceKey: 'best', srb2Idx: 0, srb2Playing: true, srb2Speed: 1, srb2Accum: 0, srb2Gen: 149, srb2MaxGen: 296, srb2BestGen: 149, srb2Unavail: false,
+    brSummary: null, brReplays: [], brReplay: null, brIdx: 0, brPlaying: true, brSpeed: 1, brAccum: 0, brGen: 16,
     lastTs: performance.now(),
   };
 
@@ -77,9 +77,17 @@
   $('tabSRB2').onclick = () => setTab('srb2');
   $('tabBR').onclick = () => setTab('br');
 
+  const customRenderers = { rl: null, srb2: null, br: null };
+  window.NEATS_SHOWCASE = {
+    registerRenderer(key, fn) { if (key in customRenderers) customRenderers[key] = fn; },
+    getState: () => state,
+  };
+
   // ================= 1. ROCKET LEAGUE 3D SOLID ARENA =================
   const rlCanvas = $('rlStage');
-  const rlCtx = rlCanvas.getContext('2d');
+  let rlCtx = null;
+  let rlStage3D = null;
+  let rlStage3DInitTried = false;
   const NEAR = 65;
 
   function makeCam(pos, target, w, h) {
@@ -194,18 +202,10 @@
     rlCtx.fillStyle = g; rlCtx.beginPath(); rlCtx.arc(bp[0], bp[1], br, 0, Math.PI * 2); rlCtx.fill();
   }
 
-  function renderRLFrame() {
+  function renderRLFrame(dt = 1 / 60) {
     if (state.tab !== 'rl') return;
-    const dpr = window.devicePixelRatio || 1, w = rlCanvas.clientWidth, h = rlCanvas.clientHeight;
-    if (!w || !h) return;
-    if (rlCanvas.width !== Math.round(w * dpr) || rlCanvas.height !== Math.round(h * dpr)) { rlCanvas.width = Math.round(w * dpr); rlCanvas.height = Math.round(h * dpr); }
-    rlCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const sky = rlCtx.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#091224'); sky.addColorStop(0.5, '#11223e'); sky.addColorStop(1, '#08101e');
-    rlCtx.fillStyle = sky; rlCtx.fillRect(0, 0, w, h);
     const r = state.rlReplay; if (!r || !r.frames || !r.frames.length) return;
     const f = r.frames[state.rlFrame], ar = r.arena;
-    const ex = ar.extent_x, ey = ar.extent_y, cb = ar.corner_bevel, gw = ar.goal_half_width, gh = ar.goal_height, gd = ar.goal_depth, brad = ar.ball_radius || 91.25;
-
     $('blueScore').textContent = f.score[0]; $('orangeScore').textContent = f.score[1];
     $('clockText').textContent = `${f.t.toFixed(2)}s`;
     $('rlFrameLabel').textContent = `${state.rlFrame} / ${r.frames.length - 1}`;
@@ -216,6 +216,29 @@
     const ban = $('eventBanner');
     if (f.ev && f.ev.startsWith('goal_')) { ban.textContent = f.ev === 'goal_blue' ? 'BLUE GOAL!' : 'ORANGE GOAL!'; ban.classList.add('show'); }
     else ban.classList.remove('show');
+
+    const subAlpha = state.rlPlaying ? Math.min(1, state.rlAccum * 15) : 0;
+    if (customRenderers.rl) {
+      customRenderers.rl(rlCanvas, { replay: r, frameIdx: state.rlFrame, subAlpha, camMode: state.rlCam, dt });
+      return;
+    }
+    if (!rlStage3DInitTried && typeof window.createRLStage3D === 'function') {
+      rlStage3DInitTried = true;
+      try { rlStage3D = window.createRLStage3D(rlCanvas); } catch (e) { rlStage3D = null; }
+    }
+    if (rlStage3D) {
+      rlStage3D.render(r, state.rlFrame, subAlpha, state.rlCam, dt);
+      return;
+    }
+    if (!rlCtx) rlCtx = rlCanvas.getContext('2d');
+    if (!rlCtx) return;
+    const dpr = window.devicePixelRatio || 1, w = rlCanvas.clientWidth, h = rlCanvas.clientHeight;
+    if (!w || !h) return;
+    if (rlCanvas.width !== Math.round(w * dpr) || rlCanvas.height !== Math.round(h * dpr)) { rlCanvas.width = Math.round(w * dpr); rlCanvas.height = Math.round(h * dpr); }
+    rlCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const sky = rlCtx.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#091224'); sky.addColorStop(0.5, '#11223e'); sky.addColorStop(1, '#08101e');
+    rlCtx.fillStyle = sky; rlCtx.fillRect(0, 0, w, h);
+    const ex = ar.extent_x, ey = ar.extent_y, cb = ar.corner_bevel, gw = ar.goal_half_width, gh = ar.goal_height, gd = ar.goal_depth, brad = ar.ball_radius || 91.25;
 
     const perim = [[ex - cb, -ey], [ex, -ey + cb], [ex, ey - cb], [ex - cb, ey], [-ex + cb, ey], [-ex, ey - cb], [-ex, -ey + cb], [-ex + cb, -ey]];
     if (state.rlCam === 'top') {
@@ -363,9 +386,9 @@
   }
 
   $('rlPlayBtn').onclick = () => { state.rlPlaying = !state.rlPlaying; $('rlPlayBtn').textContent = state.rlPlaying ? 'Pause' : 'Play'; };
-  $('rlPrevBtn').onclick = () => { if (!state.rlReplay) return; state.rlPlaying = false; $('rlPlayBtn').textContent = 'Play'; state.rlFrame = (state.rlFrame - 1 + state.rlReplay.frames.length) % state.rlReplay.frames.length; };
-  $('rlNextBtn').onclick = () => { if (!state.rlReplay) return; state.rlPlaying = false; $('rlPlayBtn').textContent = 'Play'; state.rlFrame = (state.rlFrame + 1) % state.rlReplay.frames.length; };
-  $('rlScrubber').oninput = (e) => { state.rlFrame = parseInt(e.target.value, 10) || 0; };
+  $('rlPrevBtn').onclick = () => { if (!state.rlReplay) return; state.rlPlaying = false; state.rlAccum = 0; $('rlPlayBtn').textContent = 'Play'; state.rlFrame = (state.rlFrame - 1 + state.rlReplay.frames.length) % state.rlReplay.frames.length; renderRLFrame(0); };
+  $('rlNextBtn').onclick = () => { if (!state.rlReplay) return; state.rlPlaying = false; state.rlAccum = 0; $('rlPlayBtn').textContent = 'Play'; state.rlFrame = (state.rlFrame + 1) % state.rlReplay.frames.length; renderRLFrame(0); };
+  $('rlScrubber').oninput = (e) => { state.rlFrame = parseInt(e.target.value, 10) || 0; state.rlAccum = 0; renderRLFrame(0); };
   $('rlSpeedSelect').onchange = (e) => { state.rlSpeed = parseFloat(e.target.value) || 1; };
   $('rlReplaySelect').onchange = (e) => loadRLReplay(e.target.value);
   [['camBroadcast', 'broadcast'], ['camBlue', 'blue'], ['camTop', 'top']].forEach(([id, m]) => {
@@ -381,10 +404,22 @@
     Object.entries(tr).forEach(([k, v]) => { if (Array.isArray(v) && v.length) out[k] = v; });
     return out;
   }
-  function renderSrb2Trace() {
+  function renderSrb2Trace(dt = 1 / 60) {
     if (state.tab !== 'srb2') return;
     const c = $('srb2MapCanvas'), ec = $('srb2ElevCanvas'); if (!c || !ec) return;
     const pts = getSrb2Traces()[state.srb2TraceKey];
+    if (customRenderers.srb2 && pts && pts.length && !state.srb2Unavail) {
+      const idx = Math.max(0, Math.min(pts.length - 1, state.srb2Idx)), cur = pts[idx];
+      $('srb2Scrubber').max = pts.length - 1; $('srb2Scrubber').value = idx;
+      $('srb2FrameLabel').textContent = `${idx} / ${pts.length - 1}`;
+      $('srb2TelKey').textContent = state.srb2TraceKey;
+      $('srb2TelTic').textContent = `${cur.tic} (${(cur.tic / 35).toFixed(2)}s)`;
+      $('srb2TelPos').textContent = `${cur.x.toFixed(0)}, ${cur.y.toFixed(0)}, ${cur.z.toFixed(0)}`;
+      $('srb2TelProg').textContent = `${Number(cur.progress_pct || 0).toFixed(2)}%`;
+      $('srb2TelSp').textContent = `SP ${cur.starpost ?? 0} • ${cur.rings ?? 0} rings`;
+      customRenderers.srb2(c, { pts, idx, cur, elevCanvas: ec, state, dt });
+      return;
+    }
     const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight; if (!w || !h) return;
     if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
     const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -461,7 +496,8 @@
   $('srb2PlayBtn').onclick = () => { state.srb2Playing = !state.srb2Playing; $('srb2PlayBtn').textContent = state.srb2Playing ? 'Pause' : 'Play'; };
   $('srb2PrevBtn').onclick = () => { const p = getSrb2Traces()[state.srb2TraceKey]; if (!p) return; state.srb2Playing = false; $('srb2PlayBtn').textContent = 'Play'; state.srb2Idx = (state.srb2Idx - 1 + p.length) % p.length; renderSrb2Trace(); };
   $('srb2NextBtn').onclick = () => { const p = getSrb2Traces()[state.srb2TraceKey]; if (!p) return; state.srb2Playing = false; $('srb2PlayBtn').textContent = 'Play'; state.srb2Idx = (state.srb2Idx + 1) % p.length; renderSrb2Trace(); };
-  $('srb2Scrubber').oninput = (e) => { state.srb2Idx = parseInt(e.target.value, 10) || 0; renderSrb2Trace(); };
+  $('srb2Scrubber').oninput = (e) => { state.srb2Idx = parseInt(e.target.value, 10) || 0; renderSrb2Trace(0); };
+  if ($('srb2SpeedSelect')) $('srb2SpeedSelect').onchange = (e) => { state.srb2Speed = parseFloat(e.target.value) || 1; };
   $('srb2TraceSelect').onchange = (e) => { state.srb2TraceKey = e.target.value; state.srb2Unavail = false; state.srb2Idx = 0; $('srb2UnavailOverlay').classList.add('hidden'); renderSrb2Trace(); };
   $('srb2JumpBestBtn').onclick = () => selectSrb2Gen(state.srb2BestGen);
   $('srb2GenSlider').oninput = (e) => selectSrb2Gen(parseInt(e.target.value, 10));
@@ -480,13 +516,9 @@
     if ($('brReplaySelect').value !== rep.id) $('brReplaySelect').value = rep.id;
     renderBrFrame();
   }
-  function renderBrFrame() {
+  function renderBrFrame(dt = 1 / 60) {
     if (state.tab !== 'br' || !state.brReplay) return;
     const c = $('brCanvas'), r = state.brReplay, frames = r.frames || []; if (!c || !frames.length) return;
-    const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight; if (!w || !h) return;
-    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
-    const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.fillStyle = '#0e1726'; g.fillRect(0, 0, w, h);
     const f = frames[state.brIdx];
     $('brScrubber').max = frames.length - 1; $('brScrubber').value = state.brIdx;
     $('brFrameLabel').textContent = `${state.brIdx} / ${frames.length - 1}`;
@@ -494,6 +526,14 @@
     $('brTrips').textContent = f.trips ?? 0;
     $('brEntities').textContent = `${(f.houses || []).length} / ${(f.destinations || []).length}`;
     $('brRoads').textContent = `${(f.roads || []).length} / ${(f.cars || []).length}`;
+    if (customRenderers.br) {
+      customRenderers.br(c, { replay: r, frame: f, idx: state.brIdx, state, dt });
+      return;
+    }
+    const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight; if (!w || !h) return;
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = '#0e1726'; g.fillRect(0, 0, w, h);
     const gw = r.width || 36, gh = r.height || 22, cs = Math.min((w - 32) / gw, (h - 32) / gh);
     const ox = (w - gw * cs) * 0.5, oy = (h - gh * cs) * 0.5;
     g.strokeStyle = 'rgba(148,163,184,0.08)'; g.lineWidth = 1;
@@ -553,7 +593,8 @@
   $('brPlayBtn').onclick = () => { state.brPlaying = !state.brPlaying; $('brPlayBtn').textContent = state.brPlaying ? 'Pause' : 'Play'; };
   $('brPrevBtn').onclick = () => { if (!state.brReplay) return; state.brPlaying = false; $('brPlayBtn').textContent = 'Play'; state.brIdx = (state.brIdx - 1 + state.brReplay.frames.length) % state.brReplay.frames.length; renderBrFrame(); };
   $('brNextBtn').onclick = () => { if (!state.brReplay) return; state.brPlaying = false; $('brPlayBtn').textContent = 'Play'; state.brIdx = (state.brIdx + 1) % state.brReplay.frames.length; renderBrFrame(); };
-  $('brScrubber').oninput = (e) => { state.brIdx = parseInt(e.target.value, 10) || 0; renderBrFrame(); };
+  $('brScrubber').oninput = (e) => { state.brIdx = parseInt(e.target.value, 10) || 0; renderBrFrame(0); };
+  if ($('brSpeedSelect')) $('brSpeedSelect').onchange = (e) => { state.brSpeed = parseFloat(e.target.value) || 1; };
   $('brGenSlider').oninput = (e) => selectBrGen(parseInt(e.target.value, 10));
   $('brPrevGenBtn').onclick = () => selectBrGen(Math.max(1, state.brGen - 1));
   $('brNextGenBtn').onclick = () => selectBrGen(Math.min(16, state.brGen + 1));
@@ -566,20 +607,20 @@
         state.rlAccum += dt * state.rlSpeed;
         while (state.rlAccum >= 1 / 15) { state.rlAccum -= 1 / 15; state.rlFrame = (state.rlFrame + 1) % state.rlReplay.frames.length; }
       }
-      renderRLFrame();
+      renderRLFrame(dt);
     } else if (state.tab === 'srb2') {
       const pts = getSrb2Traces()[state.srb2TraceKey];
       if (state.srb2Playing && !state.srb2Unavail && pts && pts.length > 1) {
-        state.srb2Accum += dt;
+        state.srb2Accum += dt * state.srb2Speed;
         while (state.srb2Accum >= 1 / 12) { state.srb2Accum -= 1 / 12; state.srb2Idx = (state.srb2Idx + 1) % pts.length; }
       }
-      renderSrb2Trace();
+      renderSrb2Trace(dt);
     } else if (state.tab === 'br' && state.brReplay) {
       if (state.brPlaying && state.brReplay.frames.length > 1) {
-        state.brAccum += dt;
+        state.brAccum += dt * state.brSpeed;
         while (state.brAccum >= 1 / 10) { state.brAccum -= 1 / 10; state.brIdx = (state.brIdx + 1) % state.brReplay.frames.length; }
       }
-      renderBrFrame();
+      renderBrFrame(dt);
     }
     requestAnimationFrame(tick);
   }
