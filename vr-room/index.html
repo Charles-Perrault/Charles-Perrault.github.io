@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Charles Perrault — VR Room</title>
+<link rel="icon" href="/assets/icons/win95/computer-32.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#171326;color:white;font:14px Tahoma,Arial,sans-serif;overflow:hidden}
+canvas{display:block;width:100vw;height:100dvh;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+nav{position:fixed;top:max(env(safe-area-inset-top),12px);left:50%;transform:translateX(-50%);max-width:calc(100vw - 12px);display:flex;gap:5px;padding:4px;background:silver;box-shadow:inset 1px 1px white,1px 1px #111,2px 3px 8px #10091855;white-space:nowrap}
+button,a{border:2px solid;border-color:white #333 #333 white;padding:6px 10px;background:silver;color:#111;font:bold 14px Tahoma,Arial,sans-serif;text-decoration:none;align-items:center;display:flex;gap:7px;cursor:pointer}
+button:active,a:active{border-color:#333 white white #333}
+button:focus-visible,a:focus-visible{outline:2px dotted #000080;outline-offset:-5px}
+img{image-rendering:pixelated}
+output{position:fixed;left:50%;bottom:max(env(safe-area-inset-bottom),14px);transform:translateX(-50%);max-width:95vw;width:max-content;background:#171227dc;padding:7px 12px;text-align:center;pointer-events:none}
+output:empty{display:none}
+@media(max-width:460px){button,a{font-size:12px;padding:7px 6px;gap:4px}nav{gap:3px}}
+</style>
+</head>
+<body>
+<canvas aria-label="Charles Perrault — Windows 95 desktop" tabindex="0"></canvas>
+<nav aria-label="VR Room">
+<a href="/">Exit</a>
+<button id="home" type="button">Center</button>
+<button id="zoom" type="button">Zoom</button>
+<button id="enter" type="button"><img src="/assets/icons/win95/computer-16.png" width="16" height="16" alt="">Enter VR Simulation</button>
+</nav>
+<output role="status">Loading…</output>
+<script type="module">
+import('./main.mjs').catch(error=>{
+  document.querySelector('output').textContent='The room could not start. Check WebGL 2 and reload.';
+  console.error(error);
+});
+</script>
+</body>
+</html>

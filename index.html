@@ -434,6 +434,22 @@
 <link rel="stylesheet" href="desktop.css?v=38">
 <script src="games/tony-eagle/leaderboard.js?v=4" defer></script>
 <script src="desktop.js?v=64-neats-gurt" defer></script>
+<script>
+  if (/\b(?:OculusBrowser|MetaQuestBrowser)\//i.test(navigator.userAgent)) {
+    const mountVrEntry = () => {
+      const tray = document.querySelector('.taskbar .system-tray');
+      if (!tray || document.body.classList.contains('standalone-mode') || document.querySelector('a[href="/vr-room/"]')) return;
+      const link = document.createElement('a');
+      link.className = 'taskbar-button';
+      link.href = '/vr-room/';
+      link.textContent = 'Enter VR Simulation';
+      link.style.cssText = 'flex:none;white-space:nowrap;text-decoration:none;color:black';
+      tray.before(link);
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountVrEntry);
+    else mountVrEntry();
+  }
+</script>
 <script src="workout/key.js?v=1" defer></script>
 <script src="beast-mode/key.js?v=1" defer></script>
 <!-- Napster playlist temporarily hidden; implementation retained. -->
