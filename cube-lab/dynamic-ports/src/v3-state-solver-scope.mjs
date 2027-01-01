@@ -1,38 +1,58 @@
-// Dynamic State-Only Solver Scope Bridge for RC72 Unified V4 Candidate Stage
+// Dynamic State-Only Solver Scope Bridge for Approved Rollout Batch 1 (670 Active Routes)
+// Exposes 610 non-legacy active Batch 1 routes (+ 60 legacy Bandaged-3 = 670 active state-only solvers).
 
 import {
+  APPROVED_FULL_2024_ACTIVE_IDS,
+  APPROVED_L2V30_ACTIVE_1081_IDS,
+  APPROVED_V41_ACTIVE_943_IDS,
+  ARCHIVED_DIRECT_SOLVER_IDS,
+  BATCH1_LANE1_ACTIVE_483_IDS,
+  BATCH1_LANE2_ACTIVE_187_IDS,
+  COMBINED_ACTIVE_SOLVER_IDS,
+  COMBINED_DECLINED_CANDIDATE_IDS,
+  COMBINED_NON_LEGACY_SOLVER_IDS,
+  COMBINED_PURE_JUMBLING_EXCLUDED_IDS,
+  FORBIDDEN_HISTORY_KEYS,
+  LEGACY_BANDAGED3_IDS,
+  PINNED_MANIFEST_SHAS,
+  RC72_LIVE_SOLVER_81_IDS,
+  UNREVIEWED_EXCLUDED_V42_L2V31_IDS,
   V3_VERIFIED_FINITE_POSE_IDS as V3_BASE_FINITE_POSE_IDS,
-  V4_DECLINED_HOME_BLOCKED_CANDIDATES,
-  V4_HOME_BLOCKED_COSET_IDS,
-  V4_PURE_JUMBLING_EXCLUDED_IDS,
-  getV4SolverScopeMode,
-} from './v4-solver-scope.mjs';
+  V4_PRESERVED_COSET_IDS,
+  assertNoHistoryPayload,
+  getIntegratedRouteDescriptor,
+  getUnifiedRc74SolverScopeMode,
+} from './unified-rc74-state-only-router.mjs';
 
 export {
+  APPROVED_FULL_2024_ACTIVE_IDS,
+  APPROVED_L2V30_ACTIVE_1081_IDS,
+  APPROVED_V41_ACTIVE_943_IDS,
+  ARCHIVED_DIRECT_SOLVER_IDS,
+  BATCH1_LANE1_ACTIVE_483_IDS,
+  BATCH1_LANE2_ACTIVE_187_IDS,
+  COMBINED_ACTIVE_SOLVER_IDS,
+  COMBINED_DECLINED_CANDIDATE_IDS,
+  COMBINED_NON_LEGACY_SOLVER_IDS,
+  COMBINED_PURE_JUMBLING_EXCLUDED_IDS,
+  FORBIDDEN_HISTORY_KEYS,
+  LEGACY_BANDAGED3_IDS,
+  PINNED_MANIFEST_SHAS,
+  RC72_LIVE_SOLVER_81_IDS,
+  UNREVIEWED_EXCLUDED_V42_L2V31_IDS,
   V3_BASE_FINITE_POSE_IDS,
-  V4_DECLINED_HOME_BLOCKED_CANDIDATES,
-  V4_HOME_BLOCKED_COSET_IDS,
-  V4_PURE_JUMBLING_EXCLUDED_IDS,
-  getV4SolverScopeMode,
+  V4_PRESERVED_COSET_IDS,
+  assertNoHistoryPayload,
+  getIntegratedRouteDescriptor,
+  getUnifiedRc74SolverScopeMode,
 };
 
-export const V3_VERIFIED_FINITE_POSE_IDS = Object.freeze(
-  new Set([
-    ...V3_BASE_FINITE_POSE_IDS,
-    ...V4_HOME_BLOCKED_COSET_IDS,
-  ]),
-);
-
+export const V3_VERIFIED_FINITE_POSE_IDS = COMBINED_NON_LEGACY_SOLVER_IDS;
 export const V3_BOUNDED_REGULAR_SUBGROUP_IDS = Object.freeze(new Set());
-
 export const V3_PURE_JUMBLING_EXCLUDED_IDS = Object.freeze(
-  new Set([
-    'tetragon',
-    '3x3x11',
-    'positronic-cube',
-  ]),
+  new Set(['tetragon', '3x3x11', 'positronic-cube']),
 );
 
 export function getV3SolverScopeMode(id) {
-  return getV4SolverScopeMode(id, null);
+  return getUnifiedRc74SolverScopeMode(id, null);
 }

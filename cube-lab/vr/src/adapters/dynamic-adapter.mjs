@@ -108,7 +108,7 @@ export async function ensureDynamicRoutes(onProgress = () => {}) {
   const [
     { bandagePorts },
     { canSolveBandage },
-    { V3_VERIFIED_FINITE_POSE_IDS, V4_HOME_BLOCKED_COSET_IDS },
+    { getV3SolverScopeMode },
     { rcCatalogBySection },
     { includeAuditedRoute },
     { rc58Admitted, rc58Catalog },
@@ -118,7 +118,7 @@ export async function ensureDynamicRoutes(onProgress = () => {}) {
   ] = await Promise.all([
     import('/cube-lab/dynamic-ports/src/bandage-ports.mjs'),
     import('/cube-lab/dynamic-ports/src/bandaged-solver-scope.mjs'),
-    import('/cube-lab/dynamic-ports/src/v4-solver-scope.mjs'),
+    import('/cube-lab/dynamic-ports/src/v3-state-solver-scope.mjs?v=rc74-batch1-670'),
     import('/cube-lab/dynamic-ports/src/rc-catalog-data.mjs'),
     import('/cube-lab/rc54-catalog-policy.mjs'),
     import('/cube-lab/rc58-novel-policy.mjs'),
@@ -134,9 +134,7 @@ export async function ensureDynamicRoutes(onProgress = () => {}) {
 
   const solverScopeOf = (id) => {
     if (legacySolveIds.has(id)) return 'legacy-bandaged3';
-    if (V3_VERIFIED_FINITE_POSE_IDS.has(id)) return 'v3-finite-pose';
-    if (V4_HOME_BLOCKED_COSET_IDS.has(id)) return 'v4-home-blocked-coset';
-    return 'simulator-only';
+    return getV3SolverScopeMode(id) || 'simulator-only';
   };
 
   const isVisible = (e) =>
@@ -233,7 +231,7 @@ async function resolveRawSpec(routeMeta) {
 
 function requestUnifiedV4WorkerSolve(id, snapshot, rawSpec) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker('/cube-lab/dynamic-ports/src/bandaged-solve-worker.mjs?v=rc72-unified-v4', { type: 'module' });
+    const worker = new Worker('/cube-lab/dynamic-ports/src/bandaged-solve-worker.mjs?v=rc74-batch1-670', { type: 'module' });
     const finish = (cb) => (val) => {
       clearTimeout(timer);
       worker.terminate();
