@@ -118,7 +118,7 @@ export async function ensureDynamicRoutes(onProgress = () => {}) {
   ] = await Promise.all([
     import('/cube-lab/dynamic-ports/src/bandage-ports.mjs'),
     import('/cube-lab/dynamic-ports/src/bandaged-solver-scope.mjs'),
-    import('/cube-lab/dynamic-ports/src/v3-state-solver-scope.mjs?v=rc74-batch2-1347'),
+    import('/cube-lab/dynamic-ports/src/v3-state-solver-scope.mjs?v=rc74-batch3-2024'),
     import('/cube-lab/dynamic-ports/src/rc-catalog-data.mjs'),
     import('/cube-lab/rc54-catalog-policy.mjs'),
     import('/cube-lab/rc58-novel-policy.mjs'),
@@ -232,7 +232,7 @@ async function resolveRawSpec(routeMeta) {
 let sharedVrSolveWorker = null;
 function getSharedVrSolveWorker() {
   if (!sharedVrSolveWorker) {
-    sharedVrSolveWorker = new Worker('/cube-lab/dynamic-ports/src/bandaged-solve-worker.mjs?v=rc74-batch2-1347', { type: 'module' });
+    sharedVrSolveWorker = new Worker('/cube-lab/dynamic-ports/src/bandaged-solve-worker.mjs?v=rc74-batch3-2024', { type: 'module' });
   }
   return sharedVrSolveWorker;
 }
@@ -331,7 +331,7 @@ export async function createDynamicAdapter(routeId) {
     engineName: 'dynamic-simulator.mjs',
     solverSupported: meta.solverSupported,
     solverContract: meta.solverSupported
-      ? `Verified RC74 State-Only Worker (${meta.scopeMode}, 1,347 staged routes)`
+      ? `Verified RC74 State-Only Worker (${meta.scopeMode}, 2,024 staged routes)`
       : 'Simulator only — no verified solver (honest status, zero fake solvers)',
     scopeMode: meta.scopeMode,
     radius,

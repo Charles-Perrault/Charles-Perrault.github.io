@@ -1,4 +1,4 @@
-// Unified State-Only Browser Web Worker Entrypoint (Batch 1+2: 1,347 Active Routes from Pinned V41 + Lane 2 v30)
+// Unified State-Only Browser Web Worker Entrypoint (Batch 1+2+3: 2,024 Active Routes from Pinned V41 + Lane 2 v30)
 // Strictly state-only: accepts { framePose, partPoses } XOR { worldStickers } with zero scramble history.
 // Bounded memory (<256 MB): 4-entry LRU solver cache + 8-entry isomorphic stabilizer-table cache + live progress feedback.
 

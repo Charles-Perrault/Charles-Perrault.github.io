@@ -6,7 +6,7 @@ import { RC70_V8_B0C_OVERLAY_PORTS } from './rc70-v8-b0c-overlay-ports.mjs?v=920
 import { rc58Admitted } from '../../rc58-novel-policy.mjs';
 import { includeAuditedRoute } from '../../rc54-catalog-policy.mjs';
 import { canSolveBandage } from './bandaged-solver-scope.mjs?v=2';
-import { getV3SolverScopeMode } from './v3-state-solver-scope.mjs?v=rc74-batch2-1347';
+import { getV3SolverScopeMode } from './v3-state-solver-scope.mjs?v=rc74-batch3-2024';
 import { polygonNormal, polygonCentroid, wrapPi } from './math3d.mjs';
 import { bandagePorts } from './bandage-ports.mjs?v=2';
 import { trajberPort } from './trajber-port.mjs';
@@ -164,7 +164,7 @@ let lastSolveTelemetry = null;
 
 function getSharedSolveWorker() {
   if (!sharedSolveWorker) {
-    sharedSolveWorker = new Worker(new URL('./bandaged-solve-worker.mjs?v=rc74-batch2-1347', import.meta.url), { type: 'module' });
+    sharedSolveWorker = new Worker(new URL('./bandaged-solve-worker.mjs?v=rc74-batch3-2024', import.meta.url), { type: 'module' });
   }
   return sharedSolveWorker;
 }
