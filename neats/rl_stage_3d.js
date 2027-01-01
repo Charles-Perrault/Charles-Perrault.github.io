@@ -707,20 +707,25 @@ export function createRLStage3D(canvas) {
     const desiredTgt = new THREE.Vector3();
 
     if (camMode === 'top') {
-      desiredPos.set(0, 108, 0.01);
+      camera.up.set(-1, 0, 0);
+      const tanHalf = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+      const reqY = Math.max(52 / tanHalf, (66 / tanHalf) / Math.max(0.45, camera.aspect));
+      desiredPos.set(0, reqY, 0);
       desiredTgt.set(0, 0, 0);
     } else if (camMode === 'blue') {
+      camera.up.set(0, 1, 0);
       const dx = bp.x - cp.x, dz = bp.z - cp.z;
       const dl = Math.hypot(dx, dz) || 1;
       desiredPos.set(cp.x - (dx / dl) * 7.8, Math.max(2.6, cp.y + 3.1), cp.z - (dz / dl) * 7.8);
       desiredTgt.set(cp.x * 0.35 + bp.x * 0.65, Math.max(1.0, bp.y * 0.65 + 0.6), cp.z * 0.35 + bp.z * 0.65);
     } else {
+      camera.up.set(0, 1, 0);
       // Dynamic stadium broadcast camera
       desiredPos.set(-48, 22, bp.z * 0.42);
       desiredTgt.set(bp.x * 0.45, Math.max(1.5, bp.y * 0.45 + 1.2), bp.z * 0.62);
     }
 
-    const snap = !camInitialized || lastCamMode !== camMode || ballJump;
+    const snap = !camInitialized || lastCamMode !== camMode || ballJump || dt === 0;
     if (snap) {
       smoothCamPos.copy(desiredPos);
       smoothCamTgt.copy(desiredTgt);

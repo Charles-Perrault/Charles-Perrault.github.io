@@ -392,7 +392,7 @@
   $('rlSpeedSelect').onchange = (e) => { state.rlSpeed = parseFloat(e.target.value) || 1; };
   $('rlReplaySelect').onchange = (e) => loadRLReplay(e.target.value);
   [['camBroadcast', 'broadcast'], ['camBlue', 'blue'], ['camTop', 'top']].forEach(([id, m]) => {
-    $(id).onclick = () => { state.rlCam = m; ['camBroadcast', 'camBlue', 'camTop'].forEach((b) => $(b).classList.toggle('active', b === id)); };
+    $(id).onclick = () => { state.rlCam = m; ['camBroadcast', 'camBlue', 'camTop'].forEach((b) => $(b).classList.toggle('active', b === id)); if (!state.rlPlaying) renderRLFrame(0); };
   });
   $('rlGenSlider').oninput = (e) => selectRLGen(parseInt(e.target.value, 10));
   $('rlPrevGenBtn').onclick = () => selectRLGen(Math.max(0, state.rlGen - 5));
@@ -607,7 +607,7 @@
         state.rlAccum += dt * state.rlSpeed;
         while (state.rlAccum >= 1 / 15) { state.rlAccum -= 1 / 15; state.rlFrame = (state.rlFrame + 1) % state.rlReplay.frames.length; }
       }
-      renderRLFrame(dt);
+      renderRLFrame(state.rlPlaying ? dt * state.rlSpeed : 0);
     } else if (state.tab === 'srb2') {
       const pts = getSrb2Traces()[state.srb2TraceKey];
       if (state.srb2Playing && !state.srb2Unavail && pts && pts.length > 1) {
