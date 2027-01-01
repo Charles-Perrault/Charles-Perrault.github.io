@@ -144,7 +144,9 @@ export function buildConstructiveLane2Engine({
   maxReducedDegree = 960,
   maxBuildMs = 2400,
   strictBuildBudget = false,
+  onProgress = null,
 }) {
+  let anyStabilizerCacheHit = false;
   const cpuNowMs = () => (typeof process !== 'undefined' && typeof process?.cpuUsage === 'function' ? (() => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; })() : performance.now());
   const buildStart = performance.now();
   const cpuBuildStart = cpuNowMs();
@@ -195,7 +197,12 @@ export function buildConstructiveLane2Engine({
     if (!loopMap.has(sig)) loopMap.set(sig, { fwd: cFwd, inv: canonicalizeSameAxisRuns(invSeq) });
   };
 
+  let lastCosetProgAt = buildStart;
   while (queue.length > 0) {
+    if (typeof onProgress === 'function' && performance.now() - lastCosetProgAt >= 200) {
+      lastCosetProgAt = performance.now();
+      onProgress({ stage: 'coset-bfs', elapsedMs: +(lastCosetProgAt - buildStart).toFixed(1), detail: 'Tracing cosets & part orbits (' + ((lastCosetProgAt - buildStart) / 1000).toFixed(1) + 's)…' });
+    }
     if (cpuNowMs() - cpuBuildStart > maxBuildMs) {
       throw new Error('Route \'' + id + '\' exceeded maxBuildMs during coset BFS.');
     }
@@ -754,6 +761,7 @@ export function buildConstructiveLane2Engine({
               maxBuildMs: Math.max(400, maxBuildMs - (cpuNowMs() - cpuBuildStart)),
               tightenBudgetMs: 750,
               allowCommutingMerge: allowVisualCommuting,
+              onProgress,
             });
           } catch (vErr) {
             if (strictBuildBudget) throw vErr;
@@ -764,12 +772,14 @@ export function buildConstructiveLane2Engine({
                 tightenBudgetMs: 650,
                 lightweightFallback: true,
                 allowCommutingMerge: allowVisualCommuting,
+                onProgress,
               });
             } catch {
               vInc = null;
             }
           }
           if (vInc) {
+            if (vInc.cacheHit) anyStabilizerCacheHit = true;
             const vChain = vInc.getChain();
             const vMaxLevel = vHomeBase.length > 0 ? Math.max(...vHomeBase.map(hb => vChain.base.indexOf(hb))) : -1;
             const vHomePosInBase = new Int32Array(vDegree).fill(-1);
@@ -836,6 +846,7 @@ export function buildConstructiveLane2Engine({
         tightenBudgetMs: 120,
         lightweightFallback: true,
         allowCommutingMerge,
+        onProgress,
       });
     } else {
       if (strictBuildBudget && cpuNowMs() - cpuBuildStart >= maxBuildMs) {
@@ -847,6 +858,7 @@ export function buildConstructiveLane2Engine({
           maxBuildMs: strictBuildBudget ? Math.max(200, maxBuildMs - (cpuNowMs() - cpuBuildStart)) : 6000,
           tightenBudgetMs: strictBuildBudget ? 350 : 750,
           allowCommutingMerge,
+          onProgress,
         });
       } catch (pErr) {
         if (strictBuildBudget) throw pErr;
@@ -856,9 +868,11 @@ export function buildConstructiveLane2Engine({
           tightenBudgetMs: 650,
           lightweightFallback: true,
           allowCommutingMerge,
+          onProgress,
         });
       }
     }
+    if (incSolver.cacheHit) anyStabilizerCacheHit = true;
     const chain = incSolver.getChain();
     const maxLevel = homeBase.length > 0 ? Math.max(...homeBase.map(hb => chain.base.indexOf(hb))) : -1;
     const homePosInBase = new Int32Array(reducedDegree).fill(-1);
@@ -1888,6 +1902,9 @@ export function buildConstructiveLane2Engine({
     mode,
     strategy,
     stats,
+    get stabilizerCacheHit() {
+      return anyStabilizerCacheHit;
+    },
     solve,
   });
 }

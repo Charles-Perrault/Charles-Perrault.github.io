@@ -167,7 +167,48 @@ export function createOnlineSubgroupFilter(degree) {
   };
 }
 
+const MAX_STABILIZER_TABLE_CACHE = 8;
+const stabilizerTableCache = new Map();
+let stabilizerCacheHits = 0;
+let stabilizerCacheMisses = 0;
+
+export function getStabilizerTableCacheStats() {
+  return {
+    hits: stabilizerCacheHits,
+    misses: stabilizerCacheMisses,
+    size: stabilizerTableCache.size,
+    maxEntries: MAX_STABILIZER_TABLE_CACHE,
+  };
+}
+
+export function clearStabilizerTableCache() {
+  stabilizerTableCache.clear();
+}
+
+function buildStabilizerCacheKey(rawGenerators, options) {
+  const degree = rawGenerators[0].perm.length;
+  const basePart = Array.isArray(options.base) ? options.base.join(',') : '';
+  const flags = degree + '|' + (options.lightweightFallback ? 1 : 0) + '|' + (options.allowCommutingMerge ? 1 : 0) + '|' + (options.tightenBudgetMs ?? 750) + '|' + basePart;
+  const genParts = new Array(rawGenerators.length);
+  for (let i = 0; i < rawGenerators.length; i++) {
+    const rg = rawGenerators[i];
+    const mv = rg.move;
+    const imv = rg.invMove;
+    if (!mv || typeof mv !== 'object' || !('idx' in mv) || Object.keys(mv).length > 2) return null;
+    genParts[i] = (rg.weight ?? 1) + ':' + mv.idx + ':' + (mv.dir ?? 1) + ':' + (imv?.idx ?? -1) + ':' + (imv?.dir ?? -1) + ':' + String.fromCharCode(...rg.perm);
+  }
+  return flags + '||' + genParts.join(';');
+}
+
 export function createFastLane2SchreierSolver(rawGenerators, options = {}) {
+  const cacheKey = buildStabilizerCacheKey(rawGenerators, options);
+  if (cacheKey !== null && stabilizerTableCache.has(cacheKey)) {
+    const cachedChain = stabilizerTableCache.get(cacheKey);
+    stabilizerTableCache.delete(cacheKey);
+    stabilizerTableCache.set(cacheKey, cachedChain);
+    stabilizerCacheHits++;
+    return { getChain: () => cachedChain, cacheHit: true };
+  }
   const degree = rawGenerators[0].perm.length;
   const identity = Uint16Array.from({ length: degree }, (_, i) => i);
   const hashPerm = makeZobrist(degree);
@@ -488,6 +529,16 @@ export function createFastLane2SchreierSolver(rawGenerators, options = {}) {
   const cpuNowMs = () => (typeof process !== 'undefined' && typeof process?.cpuUsage === 'function' ? (() => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; })() : performance.now());
   const t0 = performance.now();
   const cpu0 = cpuNowMs();
+  const onProgress = typeof options.onProgress === 'function' ? options.onProgress : null;
+  let lastProgAt = t0;
+  const maybeProgress = (stage, detail) => {
+    if (!onProgress) return;
+    const now = performance.now();
+    if (now - lastProgAt >= 180) {
+      lastProgAt = now;
+      onProgress({ stage, elapsedMs: +(now - t0).toFixed(1), detail });
+    }
+  };
   for (let gi = 0; gi < G; gi++) {
     const first = firstMovedBaseLvl(gens[gi].perm);
     if (first >= 0) addStrongGenAt(first, gens[gi].perm, gens[gi].invPerm, atoms[gi], 0, false);
@@ -547,6 +598,7 @@ export function createFastLane2SchreierSolver(rawGenerators, options = {}) {
 
   // Deduplicated 3-Style Disjoint-Bridge Commutators: [a * b * a^-1, c] with b ∩ c = ∅
   for (let a = 0; !lightweight && a < G && performance.now() - t0 < 480; a++) {
+    maybeProgress('stabilizer-seeding', 'Seeding stabilizer commutators (' + ((performance.now() - t0) / 1000).toFixed(1) + 's)…');
     if (genWeights[a] > 2) continue;
     const aP = gens[a].perm, aInv = gens[a].invPerm;
     for (let b = 0; b < G; b++) {
@@ -585,6 +637,7 @@ export function createFastLane2SchreierSolver(rawGenerators, options = {}) {
     const preRounds = lightweight ? Math.min(1200, Math.max(400, B * 4)) : 650;
     const roundBudget = lightweight ? maxBuildMs * 0.48 : 1080;
     for (let r = 0; r < preRounds && performance.now() - t0 < roundBudget; r++) {
+      if ((r & 31) === 0) maybeProgress('stabilizer-seeding', 'Seeding conjugacy macros (' + ((performance.now() - t0) / 1000).toFixed(1) + 's)…');
       const { cP, cW } = nonCommPairs[pRand(nonCommPairs.length)];
       const cg = pRand(G);
       const mode = r & 3;
@@ -662,6 +715,7 @@ export function createFastLane2SchreierSolver(rawGenerators, options = {}) {
   }
 
   for (let i = B - 1; i >= 0; i--) {
+    maybeProgress('stabilizer-closure', 'Building stabilizer table (' + (B - i) + '/' + B + ' levels, ' + ((performance.now() - t0) / 1000).toFixed(1) + 's)…');
     if (cpuNowMs() - cpu0 > maxBuildMs) throw new Error('Exceeded maxBuildMs (' + maxBuildMs + 'ms) during Schreier closure.');
     const lv = levels[i];
     let jumpedTo = -1;
@@ -724,6 +778,7 @@ export function createFastLane2SchreierSolver(rawGenerators, options = {}) {
   }
 
   for (let m = 0; m < B && performance.now() - tTight < tightenBudgetMs; m++) {
+    maybeProgress('stabilizer-tightening', 'Tightening stabilizer table (' + (m + 1) + '/' + B + ' levels, ' + ((performance.now() - t0) / 1000).toFixed(1) + 's)…');
     const lv = levels[m];
     if (lv.orbitPts.length <= 1) continue;
     lv.gens.sort((a, b) => a.word.len - b.word.len);
@@ -790,5 +845,12 @@ export function createFastLane2SchreierSolver(rawGenerators, options = {}) {
     EMPTY_WORD, joinWords: jWords, invertWord, expandWord: (w, _inv, mx) => expWord(w, mx ?? 60_000),
     compactGenStream: reduceGenSequence,
   };
-  return { getChain: () => chain };
+  if (cacheKey !== null) {
+    if (stabilizerTableCache.size >= MAX_STABILIZER_TABLE_CACHE) {
+      stabilizerTableCache.delete(stabilizerTableCache.keys().next().value);
+    }
+    stabilizerTableCache.set(cacheKey, chain);
+    stabilizerCacheMisses++;
+  }
+  return { getChain: () => chain, cacheHit: false };
 }

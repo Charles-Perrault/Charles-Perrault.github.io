@@ -118,7 +118,7 @@ export async function ensureDynamicRoutes(onProgress = () => {}) {
   ] = await Promise.all([
     import('/cube-lab/dynamic-ports/src/bandage-ports.mjs'),
     import('/cube-lab/dynamic-ports/src/bandaged-solver-scope.mjs'),
-    import('/cube-lab/dynamic-ports/src/v3-state-solver-scope.mjs?v=rc74-batch1-670'),
+    import('/cube-lab/dynamic-ports/src/v3-state-solver-scope.mjs?v=rc74-batch2-1347'),
     import('/cube-lab/dynamic-ports/src/rc-catalog-data.mjs'),
     import('/cube-lab/rc54-catalog-policy.mjs'),
     import('/cube-lab/rc58-novel-policy.mjs'),
@@ -229,17 +229,42 @@ async function resolveRawSpec(routeMeta) {
   throw new Error(`Could not lazily resolve rawSpec for dynamic route '${routeMeta.id}'.`);
 }
 
-function requestUnifiedV4WorkerSolve(id, snapshot, rawSpec) {
+let sharedVrSolveWorker = null;
+function getSharedVrSolveWorker() {
+  if (!sharedVrSolveWorker) {
+    sharedVrSolveWorker = new Worker('/cube-lab/dynamic-ports/src/bandaged-solve-worker.mjs?v=rc74-batch2-1347', { type: 'module' });
+  }
+  return sharedVrSolveWorker;
+}
+function resetSharedVrSolveWorker() {
+  if (sharedVrSolveWorker) {
+    sharedVrSolveWorker.terminate();
+    sharedVrSolveWorker = null;
+  }
+}
+function requestUnifiedV4WorkerSolve(id, snapshot, rawSpec, onProgress = null) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker('/cube-lab/dynamic-ports/src/bandaged-solve-worker.mjs?v=rc74-batch1-670', { type: 'module' });
-    const finish = (cb) => (val) => {
+    const worker = getSharedVrSolveWorker();
+    const cleanup = () => {
       clearTimeout(timer);
-      worker.terminate();
-      cb(val);
+      worker.onmessage = null;
+      worker.onerror = null;
+      worker.onmessageerror = null;
     };
-    const fail = finish(reject);
+    const fail = (err) => {
+      cleanup();
+      resetSharedVrSolveWorker();
+      reject(err);
+    };
     const timer = setTimeout(() => fail(new Error('State-only solver budget (30s) exhausted')), 30000);
-    worker.onmessage = finish((ev) => resolve(ev.data));
+    worker.onmessage = (ev) => {
+      if (ev?.data?.type === 'progress') {
+        if (onProgress) onProgress(ev.data);
+        return;
+      }
+      cleanup();
+      resolve(ev.data);
+    };
     worker.onerror = (err) => fail(new Error(err?.message || 'Worker error'));
     worker.onmessageerror = () => fail(new Error('Worker message deserialization error'));
     const payload = rawSpec !== undefined ? { id, snapshot, rawSpec } : { id, snapshot };
@@ -306,7 +331,7 @@ export async function createDynamicAdapter(routeId) {
     engineName: 'dynamic-simulator.mjs',
     solverSupported: meta.solverSupported,
     solverContract: meta.solverSupported
-      ? `Verified RC72 State-Only Worker (${meta.scopeMode}, 81 live routes)`
+      ? `Verified RC74 State-Only Worker (${meta.scopeMode}, 1,347 staged routes)`
       : 'Simulator only — no verified solver (honest status, zero fake solvers)',
     scopeMode: meta.scopeMode,
     radius,

@@ -6,7 +6,7 @@ import { RC70_V8_B0C_OVERLAY_PORTS } from './rc70-v8-b0c-overlay-ports.mjs?v=920
 import { rc58Admitted } from '../../rc58-novel-policy.mjs';
 import { includeAuditedRoute } from '../../rc54-catalog-policy.mjs';
 import { canSolveBandage } from './bandaged-solver-scope.mjs?v=2';
-import { getV3SolverScopeMode } from './v3-state-solver-scope.mjs?v=rc74-batch1-670';
+import { getV3SolverScopeMode } from './v3-state-solver-scope.mjs?v=rc74-batch2-1347';
 import { polygonNormal, polygonCentroid, wrapPi } from './math3d.mjs';
 import { bandagePorts } from './bandage-ports.mjs?v=2';
 import { trajberPort } from './trajber-port.mjs';
@@ -159,19 +159,51 @@ function resolveLegalReplayMove(s, move) {
   return s.legalMoves().find(m => m.axisNo === move.axisNo && m.layer === move.layer && Math.abs(wrapPi(m.angle - wantW)) < 1e-4) ?? null;
 }
 
-function requestSolution(id, snapshot, rawSpec) {
+let sharedSolveWorker = null;
+let lastSolveTelemetry = null;
+
+function getSharedSolveWorker() {
+  if (!sharedSolveWorker) {
+    sharedSolveWorker = new Worker(new URL('./bandaged-solve-worker.mjs?v=rc74-batch2-1347', import.meta.url), { type: 'module' });
+  }
+  return sharedSolveWorker;
+}
+
+function resetSharedSolveWorker() {
+  if (sharedSolveWorker) {
+    sharedSolveWorker.terminate();
+    sharedSolveWorker = null;
+  }
+}
+
+function requestSolution(id, snapshot, rawSpec, onProgress = null) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./bandaged-solve-worker.mjs?v=rc74-batch1-670', import.meta.url), { type: 'module' });
-    const finish = callback => value => {
+    const worker = getSharedSolveWorker();
+    const progressMessages = [];
+    const cleanup = () => {
       clearTimeout(timer);
-      worker.terminate();
-      callback(value);
+      worker.onmessage = null;
+      worker.onerror = null;
+      worker.onmessageerror = null;
     };
-    const fail = finish(reject);
+    const fail = err => {
+      cleanup();
+      resetSharedSolveWorker();
+      reject(err);
+    };
     const timer = setTimeout(() => fail(new Error('Search budget exhausted')), 30000);
-    worker.onmessage = finish(event => resolve(event.data));
-    worker.onerror = fail;
-    worker.onmessageerror = fail;
+    worker.onmessage = event => {
+      const msg = event?.data;
+      if (msg && msg.type === 'progress') {
+        progressMessages.push(msg);
+        if (onProgress) onProgress(msg);
+        return;
+      }
+      cleanup();
+      resolve({ ...msg, progressMessages });
+    };
+    worker.onerror = err => fail(new Error(err?.message || 'Worker error'));
+    worker.onmessageerror = () => fail(new Error('Worker message error'));
     const payload = rawSpec !== undefined ? { id, snapshot, rawSpec } : { id, snapshot };
     worker.postMessage(payload);
   });
@@ -192,7 +224,23 @@ solveButton.onclick = async () => {
       partPoses: sim.getPartPoses().map(p => Array.from(p)),
     };
     const isLegacy = legacySolveIds.has(puzzleSelect.value);
-    const solData = await requestSolution(puzzleSelect.value, snapshot, isLegacy ? undefined : currentRawSpec);
+    const solData = await requestSolution(puzzleSelect.value, snapshot, isLegacy ? undefined : currentRawSpec, prog => {
+      if (prog?.detail) solveStatus.textContent = prog.detail;
+    });
+    lastSolveTelemetry = {
+      id: puzzleSelect.value,
+      lane: solData?.lane ?? null,
+      batch: solData?.batch ?? null,
+      mode: solData?.mode ?? null,
+      movesCount: solData?.moves?.length ?? 0,
+      solverCacheHit: Boolean(solData?.solverCacheHit),
+      stabilizerCacheHit: Boolean(solData?.stabilizerCacheHit),
+      buildMs: solData?.buildMs ?? null,
+      solveMs: solData?.solveMs ?? null,
+      progressEventsEmitted: solData?.progressEventsEmitted ?? 0,
+      progressMessages: solData?.progressMessages ?? [],
+      stabilizerCacheStats: solData?.stabilizerCacheStats ?? null,
+    };
     if (!solData || solData.ok === false || solData.error) {
       const errMsg = solData?.error || 'Worker contract failure';
       solveStatus.textContent = 'Solver worker error: ' + errMsg;
@@ -370,9 +418,12 @@ function animateTurn(move, recordUndo = true, complete = null) {
   requestAnimationFrame(step);
 }
 
+let loadedPuzzleId = null;
+
 async function selectPuzzle(entryId) {
   const entry = allEntries.find(e => e.id === entryId);
   if (!entry || solving || playback) return;
+  loadedPuzzleId = null;
   solveStatus.textContent = '';
   let spec = entry.spec;
   if (!spec && entry.rcWave && RC_WAVE_LOADERS[entry.rcWave]) {
@@ -397,6 +448,7 @@ async function selectPuzzle(entryId) {
   undoStack = [];
   syncControls(true);
   draw();
+  loadedPuzzleId = entry.id;
 }
 
 puzzleSelect.onchange = () => {
@@ -524,6 +576,8 @@ async function init() {
   window.__cubeLabDynamic = {
     entryCount: allEntries.length, solverScopeCount: solveIds.size, solverScopeMode: () => solverScopeModeOf(puzzleSelect.value), solveButtonHidden: () => solveButton.hidden,
     renderedTiles: () => projectedTiles.length,
+    loadedPuzzleId: () => loadedPuzzleId,
+    lastSolveTelemetry: () => lastSolveTelemetry,
     findLegalDragPoints() {
       if (!sim || !camera) return null;
       const r = canvas.getBoundingClientRect();

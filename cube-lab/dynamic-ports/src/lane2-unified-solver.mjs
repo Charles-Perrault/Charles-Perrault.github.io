@@ -11,7 +11,7 @@ import {
   parseStrictWorkerEnvelope,
 } from './lane2-solver-scope.mjs';
 
-export function createLane2StateSolver({ id, spec }) {
+export function createLane2StateSolver({ id, spec, onProgress = null }) {
   if (typeof id !== 'string' || !id) {
     throw new TypeError('createLane2StateSolver requires a non-empty string id.');
   }
@@ -36,6 +36,7 @@ export function createLane2StateSolver({ id, spec }) {
     maxOrbitPerPart: 240,
     maxReducedDegree: 1440,
     maxBuildMs: 9600,
+    onProgress,
   });
 }
 

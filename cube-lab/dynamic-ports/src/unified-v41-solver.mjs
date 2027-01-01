@@ -33,7 +33,7 @@ function getLegacyBandagedSpecMap() {
   return _cachedLegacyMap;
 }
 
-export function createUnifiedV41StateSolver({ id, spec }) {
+export function createUnifiedV41StateSolver({ id, spec, onProgress = null }) {
   if (typeof id !== 'string' || !id) {
     throw new TypeError('createUnifiedV41StateSolver requires a non-empty string id.');
   }
@@ -186,6 +186,9 @@ export function createUnifiedV41StateSolver({ id, spec }) {
     });
   }
 
+  if (typeof onProgress === 'function') {
+    onProgress({ stage: 'v41-coset-build', elapsedMs: 0, detail: 'Building coset & stabilizer tables…' });
+  }
   const cosetSolver = createCosetGroupoidV41Solver({ id, spec });
   return Object.freeze({
     id,
