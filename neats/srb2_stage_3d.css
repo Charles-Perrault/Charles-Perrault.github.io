@@ -283,4 +283,14 @@
     text-align: left;
     font-size: 8.8px;
   }
+  #paneSRB2 .srb2-chip {
+    font-size: 8.8px;
+    padding: 2px 5px;
+  }
+  #paneSRB2 .srb2-event-banner {
+    top: auto;
+    bottom: 44px;
+    font-size: 11px;
+    padding: 4px 12px;
+  }
 }

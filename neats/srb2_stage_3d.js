@@ -465,7 +465,7 @@ function createHedgehogRunner() {
   let spinAngle = 0;
 
   function update(pose, dt) {
-    const { pos3, floorY, yawRad, speedMapPerTic, vz, flags } = pose;
+    const { pos3, floorY, yawRad, speedMapPerTic, vz, flags, animClock = 0 } = pose;
     const grounded = Boolean(flags & 1);
     const jumping = Boolean(flags & 2);
     const spinning = Boolean(flags & 4);
@@ -475,7 +475,7 @@ function createHedgehogRunner() {
     root.position.copy(pos3);
     // Local +Z forward -> SRB2 yaw: theta = PI/2 + yawRad
     root.rotation.y = Math.PI * 0.5 + yawRad;
-    root.visible = !flashing || (Math.floor(performance.now() / 45) % 2 === 0);
+    root.visible = !flashing || (Math.floor(animClock * 22) % 2 === 0);
 
     const inBall = spinning || (jumping && !grounded);
     runGroup.visible = !inBall;
@@ -515,7 +515,7 @@ function createHedgehogRunner() {
     waterRipple.visible = underwater;
     if (underwater) {
       waterRipple.position.set(pos3.x, Math.max(floorY + 0.05, -0.02), pos3.z);
-      const wp = 0.85 + 0.35 * Math.sin(performance.now() * 0.008);
+      const wp = 0.85 + 0.35 * Math.sin(animClock * 8.0);
       waterRipple.scale.setScalar(wp);
     }
   }
@@ -529,6 +529,7 @@ export function createSRB2Stage3D(canvas, manifest) {
     canvas,
     antialias: true,
     alpha: false,
+    preserveDrawingBuffer: true,
     powerPreference: 'high-performance',
   });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -1007,6 +1008,7 @@ export function createSRB2Stage3D(canvas, manifest) {
   let lastCamMode = '';
   let orbitYaw = -0.65, orbitPitch = 0.42, orbitDist = 7.4;
   let dragging = false, lastPtrX = 0, lastPtrY = 0;
+  let orbitDirty = false;
   let animClock = 0;
   let renderCount = 0;
 
@@ -1021,6 +1023,7 @@ export function createSRB2Stage3D(canvas, manifest) {
     lastPtrX = e.clientX; lastPtrY = e.clientY;
     orbitYaw -= dx * 0.0075;
     orbitPitch = Math.max(0.08, Math.min(1.28, orbitPitch + dy * 0.0065));
+    orbitDirty = true;
   });
   const stopDrag = () => { dragging = false; };
   canvas.addEventListener('pointerup', stopDrag);
@@ -1029,6 +1032,7 @@ export function createSRB2Stage3D(canvas, manifest) {
     if (!canvas.classList.contains('orbit-active')) return;
     e.preventDefault();
     orbitDist = Math.max(2.6, Math.min(28, orbitDist + e.deltaY * 0.008));
+    orbitDirty = true;
   }, { passive: false });
 
   function resizeIfNeeded() {
@@ -1087,7 +1091,7 @@ export function createSRB2Stage3D(canvas, manifest) {
     const floorY = flz * S;
     const speedMapPerTic = Math.hypot(vx, vy);
 
-    runner.update({ pos3: p3, floorY, yawRad, speedMapPerTic, vz, flags }, dt);
+    runner.update({ pos3: p3, floorY, yawRad, speedMapPerTic, vz, flags, animClock }, dt);
 
     // Keep directional shadow camera centered on Sonic
     sun.target.position.set(p3.x, p3.y, p3.z);
@@ -1149,7 +1153,7 @@ export function createSRB2Stage3D(canvas, manifest) {
 
     // Smoothed game-like camera modes with terrain anti-clipping
     const targetMotionYaw = speedMapPerTic > 2.2 ? Math.atan2(vy, vx) : yawRad;
-    const snap = !camInitialized || lastCamMode !== camMode || jumpTeleport;
+    const snap = !camInitialized || lastCamMode !== camMode || jumpTeleport || dt === 0;
     if (snap) {
       smoothHeadingRad = targetMotionYaw;
     } else {
@@ -1203,6 +1207,7 @@ export function createSRB2Stage3D(canvas, manifest) {
     renderFrame,
     resize: resizeIfNeeded,
     snapCamera() { camInitialized = false; },
+    consumeOrbitDirty() { const d = orbitDirty; orbitDirty = false; return d; },
     getRenderCount: () => renderCount,
     renderer,
   };
@@ -1344,11 +1349,15 @@ function drawHist403(canvas, hist, selectedGen) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, w, h);
 
-  const pad = { l: 42, r: 14, t: 16, b: 24 };
+  const pad = { l: 42, r: 14, t: 20, b: 24 };
   const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
   const maxG = hist[hist.length - 1].g || 1;
   let maxY = 10;
-  hist.forEach((r) => { if (r.bef > maxY) maxY = r.bef; });
+  hist.forEach((r) => {
+    ['mf', 'hf', 'bef'].forEach((k) => {
+      if (typeof r[k] === 'number' && r[k] > maxY) maxY = r[k];
+    });
+  });
   maxY *= 1.08;
   const xOf = (gv) => pad.l + (gv / maxG) * pw;
   const yOf = (v) => pad.t + (1 - Math.max(0, v) / maxY) * ph;
@@ -1356,11 +1365,26 @@ function drawHist403(canvas, hist, selectedGen) {
   g.strokeStyle = '#1b2942';
   g.fillStyle = '#94a3b8';
   g.font = '10px system-ui';
-  [0, 100, 200, 300, 372.4].forEach((v) => {
+  const stepY = maxY > 460 ? 150 : 100;
+  for (let v = 0; v <= maxY * 0.96; v += stepY) {
     const y = yOf(v);
     g.beginPath(); g.moveTo(pad.l, y); g.lineTo(w - pad.r, y); g.stroke();
     g.fillText(String(Math.round(v)), 6, y + 3);
-  });
+  }
+
+  if (maxG >= 385) {
+    const px = xOf(385);
+    g.strokeStyle = 'rgba(245, 158, 11, 0.55)';
+    g.lineWidth = 1.1;
+    g.setLineDash([4, 4]);
+    g.beginPath(); g.moveTo(px, pad.t); g.lineTo(px, h - pad.b); g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = '#fcd34d';
+    g.font = '9px system-ui';
+    g.textAlign = 'right';
+    g.fillText('Gen 385+ Cliff Pool (mf)', px - 4, pad.t - 5);
+    g.textAlign = 'left';
+  }
 
   [['mf', '#64748b', 1.15], ['hf', '#f59e0b', 1.55], ['bef', '#22c55e', 1.9]].forEach(([k, col, lw]) => {
     g.strokeStyle = col; g.lineWidth = lw;
@@ -1589,7 +1613,7 @@ async function initSonic3DModule() {
     selectedGen: ps.max_generation_index || 403,
     reqToken: 0,
     lastTs: performance.now(),
-    bannerUntilMs: 0,
+    bannerRemainSec: 0,
   };
 
   function formatTime(tics) {
@@ -1650,7 +1674,7 @@ async function initSonic3DModule() {
 
     const h = data.honesty || entry.honesty || {};
     if (statusBadge) {
-      statusBadge.textContent = h.is_tuned_calibration ? 'TUNED CALIBRATION (PENDING ORD:60)' : 'AUTHENTIC C-ENGINE REPLAY';
+      statusBadge.textContent = h.is_tuned_calibration ? 'TUNED CALIBRATION ONLY (PENDING ORD:60)' : 'AUTHENTIC C-ENGINE REPLAY';
       statusBadge.className = h.is_tuned_calibration ? 'badge b-val' : 'badge b-ckpt';
     }
     const linPill = document.getElementById('srb2LineagePill');
@@ -1694,12 +1718,16 @@ async function initSonic3DModule() {
 
   function showBanner(ev) {
     if (!ev) return;
+    const h = (ctrl.replay && ctrl.replay.honesty) || {};
     if (ev.type === 'starpost') eventBanner.textContent = `STARPOST #${ev.starpost} ACTIVATED!`;
-    else if (ev.type === 'level_exit') eventBanner.textContent = (ctrl.replay && ctrl.replay.honesty && ctrl.replay.honesty.is_tuned_calibration) ? 'SECTOR 355 EXIT (TUNED CALIBRATION 2/16)' : 'SECTOR 355 EXIT CLEAR!';
-    else if (ev.type === 'spring_launch') eventBanner.textContent = 'SPRING LAUNCH!';
+    else if (ev.type === 'level_exit') {
+      eventBanner.textContent = h.is_tuned_calibration
+        ? 'SECTOR 355 EXIT (TUNED CALIBRATION 2/16)'
+        : (!h.is_full_start ? 'MID-MAP SP3→EXIT HOLD-OUT CLEAR (NOT FULL-START)' : 'SECTOR 355 EXIT CLEAR!');
+    } else if (ev.type === 'spring_launch') eventBanner.textContent = 'SPRING LAUNCH!';
     else return;
     eventBanner.classList.add('show');
-    ctrl.bannerUntilMs = performance.now() + 1800;
+    ctrl.bannerRemainSec = 1.8;
   }
 
   function updateTelemetryUI(f, subAlpha) {
@@ -1739,10 +1767,6 @@ async function initSonic3DModule() {
     setTxt('srb2ChipSpd', `${spd.toFixed(1)} u/tic`);
     setTxt('srb2ChipAlt', `Z ${z.toFixed(0)} / FLZ ${flz.toFixed(0)}`);
 
-    if (ctrl.bannerUntilMs && performance.now() > ctrl.bannerUntilMs) {
-      eventBanner.classList.remove('show');
-      ctrl.bannerUntilMs = 0;
-    }
     drawElevationChart(document.getElementById('srb2ElevCanvas'), ctrl.replay.frames, ctrl.frameIdx + subAlpha);
   }
 
@@ -1754,7 +1778,7 @@ async function initSonic3DModule() {
     const f1 = frames[Math.min(frames.length - 1, i0 + 1)];
     const dtTics = Math.max(1, f1[0] - f0[0]);
     const frameDurSec = dtTics / 35;
-    const subAlpha = ctrl.playing ? Math.min(1, ctrl.subAccum / frameDurSec) : 0;
+    const subAlpha = Math.min(1, ctrl.subAccum / frameDurSec);
 
     updateTelemetryUI(f0, subAlpha);
     if (ctrl.camMode === '2d' || !stage3D) {
@@ -1770,6 +1794,7 @@ async function initSonic3DModule() {
     playBtn.onclick = () => {
       ctrl.playing = !ctrl.playing;
       playBtn.textContent = ctrl.playing ? 'Pause' : 'Play';
+      if (!ctrl.playing) renderCurrent(0);
     };
   }
   const prevBtn = document.getElementById('srb2PrevBtn');
@@ -1904,6 +1929,11 @@ async function initSonic3DModule() {
     ctrl.lastTs = now;
     if (!pane.classList.contains('hidden') && ctrl.replay && ctrl.replay.frames.length > 1) {
       if (ctrl.playing) {
+        const scaledDt = Math.max(1 / 240, dt) * ctrl.speed;
+        if (ctrl.bannerRemainSec > 0) {
+          ctrl.bannerRemainSec = Math.max(0, ctrl.bannerRemainSec - scaledDt);
+          if (ctrl.bannerRemainSec === 0) eventBanner.classList.remove('show');
+        }
         ctrl.subAccum += dt * ctrl.speed;
         const frames = ctrl.replay.frames;
         while (true) {
@@ -1919,8 +1949,10 @@ async function initSonic3DModule() {
           const evHit = (ctrl.replay.events || []).find((ev) => ev.frame === ctrl.frameIdx && ev.type !== 'ring_pickup');
           if (evHit) showBanner(evHit);
         }
+        renderCurrent(scaledDt);
+      } else if (stage3D && stage3D.consumeOrbitDirty()) {
+        renderCurrent(0);
       }
-      renderCurrent(dt);
     }
     requestAnimationFrame(loop);
   }
